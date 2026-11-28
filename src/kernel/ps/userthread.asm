@@ -93,12 +93,18 @@ ps_selftest:
  ret
 
 ps_run:
+%if STAGE >= 19
+ mov [ps_current],edi
+%endif
  push edi
  mov dword [edi+P_STATE],P_RUNNING
  mov eax,[edi+P_DIR]
  call ps_switch
  call user_selftest
  pop edi
+%if STAGE >= 19
+ mov dword [ps_current],0
+%endif
  jc .bad
  mov eax,[user_exit_code]
  mov [edi+P_EXIT],eax
@@ -112,3 +118,7 @@ align 4
 ps_saved_a: times 4 dd 0
 ps_ok db 'PS SELFTEST OK',10,0
 ps_error db 'PS SELFTEST ERROR',10,0
+
+%if STAGE >= 19
+ps_current dd 0
+%endif

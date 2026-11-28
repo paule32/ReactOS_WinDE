@@ -9,13 +9,13 @@ from export_fixtures import export_fixtures
 
 root = Path(__file__).resolve().parent
 parser = argparse.ArgumentParser()
-parser.add_argument('--stage', type=int, choices=(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 18), default=18)
+parser.add_argument('--stage', type=int, choices=(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19), default=19)
 parser.add_argument('--test-fault', action='store_true')
 parser.add_argument('--test-pagefault', action='store_true')
 args = parser.parse_args()
 if args.test_pagefault and (args.stage < 5 or args.test_fault):
     parser.error('--test-pagefault requires Stage 5 or later and excludes --test-fault')
-if args.test_fault and args.stage not in (3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 18):
+if args.test_fault and args.stage not in (3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19):
     parser.error('--test-fault requires Stage 3 or later')
 modules = [('boot', 'src/boot.asm', 512), ('loader', 'src/stage1/loader.asm' if args.stage == 1 else 'src/loader.asm', 8192)]
 if args.stage >= 2:
@@ -45,7 +45,7 @@ if args.stage >= 8:
     exe = None
     if args.stage >= 16:
         demo_exe = root / "win32_demo.bin"
-        subprocess.run(["nasm", "-f", "bin", "-I", str(root / "src/subsystem/win32") + "/", str(root / "src/tests/win32_demo.asm"), "-o", str(demo_exe)], check=True)
+        subprocess.run(["nasm", "-f", "bin", "-I", str(root / "src/subsystem/win32") + "/", str(root / ("src/tests/ntdll_demo.asm" if args.stage >= 19 else "src/tests/win32_demo.asm")), "-o", str(demo_exe)], check=True)
         exe = make_exe(demo_exe.read_bytes())
     payload += volume(12, pe=pe, sys=sys, exe=exe)
 image.write_bytes(payload.ljust(1474560, b'\0'))

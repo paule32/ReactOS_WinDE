@@ -4,7 +4,7 @@ title: Stage 18 - Prozessadressraeume
 ---
 # Stage 18: Prozessadressräume und User-Threads
 
-Basis: Stage 16 Fix 1. Stage 17 (vollständige Build- und QEMU-Stabilisierung) wurde nicht abgeschlossen und ist kein Buildziel. Stage 1–16 bleiben erhalten.
+Basis: Stage 16 Fix 1. Stage 17 wurde nachträglich als Regressionstest-Buildziel ergänzt; die Gastvalidierung bleibt offen. Stage 1–16 bleiben erhalten.
 
 ![Zwei Adressräume](images/stage18-process.svg)
 

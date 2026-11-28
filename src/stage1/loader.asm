@@ -227,6 +227,19 @@ protected:
  mov [test_page],eax
  call free_page
  jc pm_fail
+ pushad
+ mov esi,stage1_text
+ cmp byte [graphics],0
+ je .debug
+ mov esi,stage1_graphics
+.debug:
+ lodsb
+ test al,al
+ jz .debug_done
+ out 0xe9,al
+ jmp .debug
+.debug_done:
+ popad
  cmp byte [graphics],0
  jne draw
  mov esi,ready
@@ -344,6 +357,8 @@ free_page:
  ret
 .fail: stc
  ret
+stage1_text db 'VIDEO=TEXT ReactOS DE Stage 1: PMM SELFTEST OK',10,0
+stage1_graphics db 'VIDEO=GRAPHICS ReactOS DE Stage 1: PMM SELFTEST OK',10,0
 ready db 'ReactOS DE: physical memory manager ready.',0
 test_page dd 0
 times 8192-($-$$) db 0

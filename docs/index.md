@@ -29,9 +29,10 @@ Ein experimentelles BIOS-basiertes IA-32-Betriebssystem in NASM mit langfristige
 | 14 | SYS-Testtreiber und mehrere Imports | [Stage 14 öffnen](Stage-14-Readme.html) |
 | 15 | Plug & Play und logische Power-Zustaende | [Stage 15 öffnen](Stage-15-Readme.html) |
 | 16 | Ring 3, Systemaufrufe und Win32-Vorstufe | [Stage 16 öffnen](Stage-16-Readme.html) |
-
-| 17 | Build-Stabilisierung (offen) | Kein separates Buildziel |
+| 17 | Build-Stabilisierung und Regressionstests | [Stage 17 öffnen](Stage-17-Readme.html) |
 | 18 | Prozessadressraeume und User-Threads | [Stage 18 öffnen](Stage-18-Readme.html) |
+
+| 19 | SSDT und NTDLL-Stubs | [Stage 19 öffnen](Stage-19-Readme.html) |
 
 Weitere Stages werden hier ergänzt, sobald sie implementiert sind.
 

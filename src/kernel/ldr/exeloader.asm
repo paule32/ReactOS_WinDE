@@ -9,6 +9,12 @@ user_selftest:
  mov dword [user_rejected],0
  mov dword [user_queries],0
 %endif
+%if STAGE >= 19
+ mov dword [ssdt_bad_service],0
+ mov dword [ssdt_bad_pointer],0
+ mov dword [ssdt_process_queries],0
+ mov dword [ssdt_close_calls],0
+%endif
  mov eax,[pmm_free]
  mov [user_before],eax
  mov esi,user_filename
@@ -74,6 +80,18 @@ user_selftest:
  jne .bad
  cmp dword [user_queries],1
  jne .bad
+%if STAGE >= 19
+ cmp dword [ssdt_bad_service],1
+ jne .bad
+ cmp dword [ssdt_bad_pointer],1
+ jne .bad
+ cmp dword [ssdt_process_queries],1
+ jne .bad
+ cmp dword [ssdt_close_calls],1
+ jne .bad
+ mov esi,ssdt_ok
+ call debug_string
+%endif
  call user_unmap
  jc .bad
  mov eax,[pmm_free]

@@ -1,7 +1,7 @@
 bits 32
 org 0x10000
 %ifndef STAGE
-%define STAGE 18
+%define STAGE 19
 %endif
 %include "bootinfo.inc"
 start:
@@ -257,9 +257,15 @@ debug_string:
 .done: ret
 video_text db 'VIDEO=TEXT ',0
 video_graphics db 'VIDEO=GRAPHICS ',0
-%if STAGE >= 18
+%if STAGE >= 19
+ready db 'ReactOS DE Stage 19: PMM SELFTEST OK',0
+failed db 'ReactOS DE Stage 19: PMM ERROR',0
+%elif STAGE >= 18
 ready db 'ReactOS DE Stage 18: PMM SELFTEST OK',0
 failed db 'ReactOS DE Stage 18: PMM ERROR',0
+%elif STAGE >= 17
+ready db 'ReactOS DE Stage 17: PMM SELFTEST OK',0
+failed db 'ReactOS DE Stage 17: PMM ERROR',0
 %elif STAGE >= 16
 ready db 'ReactOS DE Stage 16: PMM SELFTEST OK',0
 failed db 'ReactOS DE Stage 16: PMM ERROR',0
@@ -398,6 +404,9 @@ page_b dd 0
 %if STAGE >= 18
 %include "process.asm"
 %include "userthread.asm"
+%if STAGE >= 19
+%include "ssdt.asm"
+%endif
 %endif
 times 32768-($-$$) db 0
 %else

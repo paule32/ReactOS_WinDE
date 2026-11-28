@@ -172,6 +172,9 @@ user_syscall:
  cmp dword [esp+36],0x1b
  jne fatal
  mov eax,[esp+28]
+%if STAGE >= 19
+ jmp ssdt_dispatch
+%endif
  cmp eax,1
  je .write
  cmp eax,2
