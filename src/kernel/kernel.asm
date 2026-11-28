@@ -1,7 +1,7 @@
 bits 32
 org 0x10000
 %ifndef STAGE
-%define STAGE 23
+%define STAGE 25
 %endif
 %include "bootinfo.inc"
 start:
@@ -136,6 +136,28 @@ start:
  call fatw_selftest
  jc fatal
 %endif
+%if STAGE >= 24
+ call input_selftest
+ jc fatal
+ call ps2_init
+ jc .ps2_bad
+ mov esi,ps2_ok
+ call debug_string
+ jmp .ps2_done
+.ps2_bad:
+ mov esi,ps2_error
+ call debug_string
+.ps2_done:
+%endif
+%if STAGE >= 25
+ call gfx_selftest
+ jc fatal
+ cmp dword [BI+BI_VIDEO],1
+ jne .gfx_checked
+ call gfx_init
+ jc fatal
+.gfx_checked:
+%endif
  mov esi,ready
  call debug_string
  cmp dword [BI+BI_VIDEO],1
@@ -154,8 +176,10 @@ start:
  jmp halt
 %endif
 .gfx:
+%if STAGE < 25
  mov ax,0x07e0
  call fill_screen
+%endif
 %if STAGE >= 4
  jmp idle
 %else
@@ -191,6 +215,9 @@ idle:
  sti
 .loop:
  hlt
+%if STAGE >= 24
+ call input_idle
+%endif
  cmp dword [BI+BI_VIDEO],1
  je .loop
  mov edi,0xb8000+4*160
@@ -269,7 +296,13 @@ debug_string:
 .done: ret
 video_text db 'VIDEO=TEXT ',0
 video_graphics db 'VIDEO=GRAPHICS ',0
-%if STAGE >= 23
+%if STAGE >= 25
+ready db 'ReactOS DE Stage 25: PMM SELFTEST OK',0
+failed db 'ReactOS DE Stage 25: PMM ERROR',0
+%elif STAGE >= 24
+ready db 'ReactOS DE Stage 24: PMM SELFTEST OK',0
+failed db 'ReactOS DE Stage 24: PMM ERROR',0
+%elif STAGE >= 23
 ready db 'ReactOS DE Stage 23: PMM SELFTEST OK',0
 failed db 'ReactOS DE Stage 23: PMM ERROR',0
 %elif STAGE >= 22
@@ -447,6 +480,16 @@ page_b dd 0
 %endif
 %endif
 %endif
+%endif
+%if STAGE >= 24
+%include "ps2.asm"
+%include "input.asm"
+%include "inputtest.asm"
+%endif
+%if STAGE >= 25
+%include "gfx.asm"
+%include "cursor.asm"
+%include "gfxtest.asm"
 %endif
 %if STAGE >= 23
 times 40960-($-$$) db 0

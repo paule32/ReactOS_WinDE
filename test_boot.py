@@ -11,7 +11,7 @@ def main():
     parser.add_argument('--timeout', type=float, default=30)
     parser.add_argument('--log-dir', type=Path)
     parser.add_argument('--qemu', default='qemu-system-i386')
-    parser.add_argument('--stage', type=int, choices=(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23), default=23)
+    parser.add_argument('--stage', type=int, choices=(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25), default=25)
     parser.add_argument('--disk', type=Path)
     parser.add_argument('--fat-kind', type=int, choices=(12,16,32))
     parser.add_argument('--expect-fault', action='store_true')
@@ -22,7 +22,7 @@ def main():
     if args.expect_pagefault and (args.stage < 5 or args.expect_fault):
         parser.error('--expect-pagefault requires Stage 5 or later and excludes --expect-fault')
     expect_stop = args.expect_fault or args.expect_pagefault
-    if args.expect_fault and args.stage not in (3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23):
+    if args.expect_fault and args.stage not in (3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25):
         parser.error('--expect-fault requires Stage 3 or later')
     if args.timeout <= 0:
         parser.error('--timeout must be positive')
@@ -50,7 +50,7 @@ def main():
                         proc.stdin.flush()
                         time.sleep(1)
                         data = log.read_text(errors='replace') if log.exists() else ''
-                        if 'PMM ERROR' in data or 'IRQ0 SELFTEST ERROR' in data or 'VMM SELFTEST ERROR' in data or 'HEAP SELFTEST ERROR' in data or 'SCHED SELFTEST ERROR' in data or 'FS SELFTEST ERROR' in data or 'PE SELFTEST ERROR' in data or 'HAL SELFTEST ERROR' in data or 'OB SELFTEST ERROR' in data or 'IO SELFTEST ERROR' in data or 'NT SELFTEST ERROR' in data or 'WDM SELFTEST ERROR' in data or 'PNP SELFTEST ERROR' in data or 'USER SELFTEST ERROR' in data or 'PS SELFTEST ERROR' in data or 'CM SELFTEST ERROR' in data or 'ABI22 SELFTEST ERROR' in data or 'FAT WRITE SELFTEST ERROR' in data:
+                        if 'PMM ERROR' in data or 'IRQ0 SELFTEST ERROR' in data or 'VMM SELFTEST ERROR' in data or 'HEAP SELFTEST ERROR' in data or 'SCHED SELFTEST ERROR' in data or 'FS SELFTEST ERROR' in data or 'PE SELFTEST ERROR' in data or 'HAL SELFTEST ERROR' in data or 'OB SELFTEST ERROR' in data or 'IO SELFTEST ERROR' in data or 'NT SELFTEST ERROR' in data or 'WDM SELFTEST ERROR' in data or 'PNP SELFTEST ERROR' in data or 'USER SELFTEST ERROR' in data or 'PS SELFTEST ERROR' in data or 'CM SELFTEST ERROR' in data or 'ABI22 SELFTEST ERROR' in data or 'FAT WRITE SELFTEST ERROR' in data or 'INPUT SELFTEST ERROR' in data or 'PS2 INIT ERROR' in data or 'GFX SELFTEST ERROR' in data:
                             raise RuntimeError(data)
                         if 'STOP:' in data and not expect_stop:
                             raise RuntimeError(data)
@@ -103,11 +103,27 @@ def main():
                                 raise RuntimeError(f"Missing ABI22 selftest: {data}")
                             if args.stage >= 23 and not expect_stop and "FAT WRITE SELFTEST OK" not in data:
                                 raise RuntimeError(f"Missing FAT write selftest: {data}")
+                            if args.stage >= 24 and not expect_stop and any(m not in data for m in ("INPUT SELFTEST OK", "PS2 INIT OK")):
+                                raise RuntimeError(f"Missing input selftest/init: {data}")
                             if args.expect_pagefault and 'CR2=0x40000000' not in data:
                                 raise RuntimeError(f'Unexpected CR2: {data}')
                             expected = 'VIDEO=TEXT' if key == '1' else 'VIDEO=GRAPHICS'
                             if expected not in data:
                                 raise RuntimeError(f'Unexpected video mode: {data}')
+                            if args.stage >= 25 and not expect_stop:
+                                if 'GFX SELFTEST OK' not in data or (key == '2' and 'GFX VESA OK' not in data):
+                                    raise RuntimeError(f'Missing graphics selftest: {data}')
+                            if args.stage >= 24 and not expect_stop:
+                                proc.stdin.write(b'sendkey y\nmouse_move 12 8\n')
+                                proc.stdin.flush()
+                                input_deadline = time.monotonic() + 5
+                                while time.monotonic() < input_deadline:
+                                    time.sleep(0.1)
+                                    data = log.read_text(errors='replace')
+                                    if 'INPUT KEY Z OK' in data and 'INPUT MOUSE OK' in data and (args.stage < 25 or key != '2' or 'GFX CURSOR MOVE OK' in data):
+                                        break
+                                else:
+                                    raise RuntimeError(f'Missing live PS/2 input: {data}')
                             print(f'Mode {key}: {data}')
                             break
                     else:

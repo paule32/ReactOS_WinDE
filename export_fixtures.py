@@ -5,8 +5,8 @@ import argparse
 
 
 def extract_fixtures(image, stage):
-    if stage not in tuple(range(8,24)):
-        raise ValueError('Stage must be 8 through 23')
+    if stage not in tuple(range(8,26)):
+        raise ValueError('Stage must be 8 through 25')
     lba = 97 if stage >= 23 else 81 if stage >= 16 else 65 if stage >= 9 else 49
     b = image[lba*512:(lba+64)*512]
     if len(b) != 32768 or b[3:11] != b'REACTOSD' or b[510:512] != b'\x55\xaa':
@@ -52,7 +52,7 @@ def export_fixtures(image, stage, output):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('image', type=Path)
-    parser.add_argument('--stage', type=int, default=23, choices=tuple(range(8,24)))
+    parser.add_argument('--stage', type=int, default=25, choices=tuple(range(8,26)))
     parser.add_argument('--output', type=Path, default=Path('dist/fixtures'))
     args = parser.parse_args()
     for name in export_fixtures(args.image.read_bytes(), args.stage, args.output):

@@ -1,0 +1,173 @@
+; Legacy 8042, single CPU. Init with IF=0, after all user tests.
+; All polling bounded. No IRQ enabled until both devices acknowledge.
+ps2_wait_in:
+ mov ecx,100000
+.loop:
+ in al,0x64
+ test al,2
+ jz .ok
+ loop .loop
+ stc
+ ret
+.ok: clc
+ ret
+ps2_cmd:
+ push eax
+ call ps2_wait_in
+ pop eax
+ jc .bad
+ out 0x64,al
+ clc
+.bad: ret
+ps2_data:
+ push eax
+ call ps2_wait_in
+ pop eax
+ jc .bad
+ out 0x60,al
+ clc
+.bad: ret
+ps2_read:
+ mov ecx,100000
+.loop:
+ in al,0x64
+ test al,1
+ jnz .ok
+ loop .loop
+ stc
+ ret
+.ok:
+ in al,0x60
+ clc
+ ret
+ps2_key_cmd:
+ call ps2_data
+ jc .bad
+ call ps2_read
+ jc .bad
+ cmp al,0xfa
+ jne .fail
+ clc
+.bad: ret
+.fail: stc
+ ret
+ps2_mouse_cmd:
+ push eax
+ mov al,0xd4
+ call ps2_cmd
+ pop eax
+ jc .bad
+ call ps2_data
+ jc .bad
+ call ps2_read
+ jc .bad
+ cmp al,0xfa
+ jne .fail
+ clc
+.bad: ret
+.fail: stc
+ ret
+ps2_init:
+ pushfd
+ cli
+ pushad
+ mov al,0xad
+ call ps2_cmd
+ jc .fail
+ mov al,0xa7
+ call ps2_cmd
+ jc .fail
+ mov ecx,32
+.flush:
+ in al,0x64
+ test al,1
+ jz .config
+ in al,0x60
+ loop .flush
+ jmp .fail
+.config:
+ mov al,0x20
+ call ps2_cmd
+ jc .fail
+ call ps2_read
+ jc .fail
+ and al,0x8c ; IRQs and port-disable bits cleared, translation explicit below
+ or al,0x70 ; translation on, both ports disabled while configuring
+ mov [ps2_config],al
+ mov al,0x60
+ call ps2_cmd
+ jc .fail
+ mov al,[ps2_config]
+ call ps2_data
+ jc .fail
+ mov al,0xae
+ call ps2_cmd
+ jc .fail
+ mov al,0xf5
+ call ps2_key_cmd
+ jc .fail
+ mov al,0xf0
+ call ps2_key_cmd
+ jc .fail
+ mov al,2
+ call ps2_key_cmd
+ jc .fail
+ mov al,0xf4
+ call ps2_key_cmd
+ jc .fail
+ mov al,0xad
+ call ps2_cmd
+ jc .fail
+ mov al,0xa8
+ call ps2_cmd
+ jc .fail
+ mov al,0xf6
+ call ps2_mouse_cmd
+ jc .fail
+ mov al,0xf4
+ call ps2_mouse_cmd
+ jc .fail
+ mov al,0xae
+ call ps2_cmd
+ jc .fail
+ mov al,0x60
+ call ps2_cmd
+ jc .fail
+ mov al,[ps2_config]
+ and al,0xcf
+ or al,3
+ call ps2_data
+ jc .fail
+ in al,0xa1
+ and al,0xef
+ out 0xa1,al
+ in al,0x21
+ and al,0xf9
+ out 0x21,al
+ popad
+ popfd
+ clc
+ ret
+.fail:
+ ; PIC remains masked for input. Timer unchanged.
+ popad
+ popfd
+ stc
+ ret
+ps2_config db 0
+; IRQ1/12 share controller. Route by AUX status, not IRQ number.
+ps2_irq:
+ in al,0x64
+ test al,1
+ jz .done
+ mov ah,al
+ in al,0x60
+ test ah,0xc0
+ jnz .done
+ test ah,0x20
+ jnz .mouse
+ call input_key
+ ret
+.mouse:
+ call input_mouse
+.done: ret

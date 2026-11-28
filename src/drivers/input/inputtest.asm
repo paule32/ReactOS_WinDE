@@ -1,0 +1,97 @@
+input_selftest:
+ pushfd
+ cli
+ mov al,0x15 ; German Z
+ call input_key
+ mov edi,input_test_event
+ call input_pop
+ jc .bad
+ cmp dword [edi],1
+ jne .bad
+ cmp dword [edi+8],'z'
+ jne .bad
+ mov al,0x2a
+ call input_key
+ mov al,0x15
+ call input_key
+ mov al,0xaa
+ call input_key
+ mov edi,input_test_event
+ call input_pop
+ jc .bad
+ call input_pop
+ jc .bad
+ cmp dword [edi+8],'Z'
+ jne .bad
+ call input_pop
+ jc .bad
+ mov al,0x29 ; Y sign, left button, sync
+ call input_mouse
+ mov al,5
+ call input_mouse
+ mov al,0xfd
+ call input_mouse
+ call input_pop
+ jc .bad
+ cmp dword [edi],2
+ jne .bad
+ cmp dword [edi+4],5
+ jne .bad
+ cmp dword [edi+8],3
+ jne .bad
+ cmp dword [edi+12],1
+ jne .bad
+ call input_pop
+ jnc .bad
+ mov esi,input_ok
+ call debug_string
+ popfd
+ clc
+ ret
+.bad:
+ mov esi,input_error
+ call debug_string
+ popfd
+ stc
+ ret
+input_test_event times 16 db 0
+input_ok db 'INPUT SELFTEST OK',10,0
+input_error db 'INPUT SELFTEST ERROR',10,0
+ps2_ok db 'PS2 INIT OK',10,0
+ps2_error db 'PS2 INIT ERROR',10,0
+; Drain queue in idle, show printable key presses in debug log.
+input_idle:
+ pushad
+.loop:
+ mov edi,input_test_event
+ call input_pop
+ jc .done
+ cmp dword [edi],1
+ jne .mouse
+ mov eax,[edi+8]
+ test eax,eax
+ jz .loop
+ out 0xe9,al
+ cmp al,'z'
+ jne .loop
+ mov esi,input_key_marker
+ call debug_string
+ jmp .loop
+.mouse:
+%if STAGE >= 25
+ cmp dword [edi],2
+ jne .loop
+ call gfx_mouse_event
+%endif
+ inc dword [input_mouse_events]
+ cmp dword [input_mouse_events],1
+ jne .loop
+ mov esi,input_mouse_marker
+ call debug_string
+ jmp .loop
+.done:
+ popad
+ ret
+input_mouse_events dd 0
+input_key_marker db 'INPUT KEY Z OK',10,0
+input_mouse_marker db 'INPUT MOUSE OK',10,0

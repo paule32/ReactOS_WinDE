@@ -5,6 +5,8 @@ Experimentelles IA-32-Betriebssystem in NASM mit langfristigem Ziel der Windows-
 ## Dokumentation
 
 - [GitHub Pages – veröffentlichte Website öffnen](../../deployments/github-pages) (im Deployment auf **View deployment** klicken)
+- [Stage 25 - Grafik und GDI-Grundlagen](docs/Stage-25-Readme.md)
+- [Stage 24 - PS/2 Eingabegeräte](docs/Stage-24-Readme.md)
 - [Stage 23 - RAM FAT12 Schreibzugriff](docs/Stage-23-Readme.md)
 - [Stage 22 - Erweiterte Kernel-ABI und WDM](docs/Stage-22-Readme.md)
 - [Stage 21 - Registry und Konfigurationsverwaltung](docs/Stage-21-Readme.md)

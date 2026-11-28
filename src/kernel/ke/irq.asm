@@ -31,9 +31,21 @@ irq_common:
  jz .master_eoi
 .dispatch:
  inc dword [irq_counts+ebx*4]
+%if STAGE >= 24
+ cmp ebx,1
+ je .input
+ cmp ebx,12
+ je .input
+%endif
  cmp ebx,0
  jne .ack
  call timer_tick
+%if STAGE >= 24
+ jmp .ack
+.input:
+ call ps2_irq
+ mov ebx,[esp+32]
+%endif
 .ack:
  cmp ebx,8
  jb .master_eoi
