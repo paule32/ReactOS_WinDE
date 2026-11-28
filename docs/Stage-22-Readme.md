@@ -6,7 +6,7 @@ title: Stage 22 - Kernel ABI and WDM bridge
 
 Basis: Stage 21. Alle bisherigen Buildziele bleiben erhalten. Stage 22 ist Standard. Diese Stage ist eine weitere Vorstufe der Windows-XP-Kompatibilität, keine vollständige NT-Treiber-ABI.
 
-![PE32 System Treiber](images/driver.svg)
+![Neue physische Speicheraufteilung](images/fatram.svg)
 
 ## Kernel-Export-Registry
 
