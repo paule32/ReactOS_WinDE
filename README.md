@@ -5,6 +5,7 @@ Experimentelles IA-32-Betriebssystem in NASM mit langfristigem Ziel der Windows-
 ## Dokumentation
 
 - [GitHub Pages – veröffentlichte Website öffnen](../../deployments/github-pages) (im Deployment auf **View deployment** klicken)
+- [Stage 19 - NT-artige Systemdienste](docs/Stage-19-Readme.md)
 - [Stage 18 - Prozessadressraeume](docs/Stage-18-Readme.md)
 - [Stage 17 - Regressionstests](docs/Stage-17-Readme.md)
 - [Stage 16 - Ring 3 und Win32-Vorstufe](docs/Stage-16-Readme.md)
