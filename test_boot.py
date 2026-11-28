@@ -8,17 +8,27 @@ import time
 parser = argparse.ArgumentParser()
 parser.add_argument('iso', type=Path)
 parser.add_argument('--qemu', default='qemu-system-i386')
-parser.add_argument('--stage', type=int, choices=(2, 3), default=3)
+parser.add_argument('--stage', type=int, choices=(2, 3, 4, 5, 6, 7, 8, 9), default=9)
+parser.add_argument('--disk', type=Path)
+parser.add_argument('--fat-kind', type=int, choices=(12,16,32))
 parser.add_argument('--expect-fault', action='store_true')
+parser.add_argument('--expect-pagefault', action='store_true')
 args = parser.parse_args()
-if args.expect_fault and args.stage != 3:
-    parser.error('--expect-fault requires Stage 3')
+if bool(args.disk) != bool(args.fat_kind):
+    parser.error("--disk and --fat-kind must be used together")
+if args.expect_pagefault and (args.stage < 5 or args.expect_fault):
+    parser.error('--expect-pagefault requires Stage 5 or later and excludes --expect-fault')
+expect_stop = args.expect_fault or args.expect_pagefault
+if args.expect_fault and args.stage not in (3, 4, 5, 6, 7, 8, 9):
+    parser.error('--expect-fault requires Stage 3 or later')
 for key in ('1', '2'):
     with tempfile.TemporaryDirectory() as tmp:
         log = Path(tmp) / 'debug.log'
         cmd = [args.qemu, '-m', '64', '-vga', 'std', '-display', 'none',
                '-cdrom', str(args.iso.resolve()), '-boot', 'd', '-monitor', 'stdio',
                '-debugcon', f'file:{log}', '-no-reboot', '-no-shutdown']
+        if args.disk:
+            cmd += ['-drive', f'file={args.disk.resolve()},format=raw,if=ide,index=0,snapshot=on']
         with subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL) as proc:
             try:
                 deadline = time.monotonic() + 30
@@ -29,14 +39,30 @@ for key in ('1', '2'):
                     proc.stdin.flush()
                     time.sleep(1)
                     data = log.read_text(errors='replace') if log.exists() else ''
-                    if 'PMM ERROR' in data:
+                    if 'PMM ERROR' in data or 'IRQ0 SELFTEST ERROR' in data or 'VMM SELFTEST ERROR' in data or 'HEAP SELFTEST ERROR' in data or 'SCHED SELFTEST ERROR' in data or 'FS SELFTEST ERROR' in data or 'PE SELFTEST ERROR' in data:
                         raise RuntimeError(data)
-                    if 'STOP:' in data and not args.expect_fault:
+                    if 'STOP:' in data and not expect_stop:
                         raise RuntimeError(data)
-                    marker = 'STOP: VECTOR=0x0000000D ERROR=0x00000018' if args.expect_fault else 'PMM SELFTEST OK'
-                    if marker in data and (not args.expect_fault or 'CR2=0x' in data and data.endswith('\n')):
-                        if args.stage == 3 and 'IDT SELFTEST OK' not in data:
+                    marker = ('STOP: VECTOR=0x0000000E ERROR=0x00000000' if args.expect_pagefault else 'STOP: VECTOR=0x0000000D ERROR=0x00000018' if args.expect_fault else f'ReactOS DE Stage {args.stage}: PMM SELFTEST OK')
+                    if marker in data and (not expect_stop or 'CR2=0x' in data and data.endswith('\n')):
+                        if args.stage >= 3 and 'IDT SELFTEST OK' not in data:
                             raise RuntimeError(f'Missing IDT selftest: {data}')
+                        if args.stage >= 4 and not expect_stop and 'IRQ0 SELFTEST OK' not in data:
+                            raise RuntimeError(f'Missing IRQ0 selftest: {data}')
+                        if args.stage >= 5 and 'VMM SELFTEST OK' not in data:
+                            raise RuntimeError(f'Missing VMM selftest: {data}')
+                        if args.stage >= 6 and 'HEAP SELFTEST OK' not in data:
+                            raise RuntimeError(f'Missing heap selftest: {data}')
+                        if args.stage >= 7 and not expect_stop and 'SCHED SELFTEST OK' not in data:
+                            raise RuntimeError(f'Missing scheduler selftest: {data}')
+                        if args.stage >= 8 and not expect_stop:
+                            for required in ['RAM FAT12 OK', 'FS SELFTEST OK'] + ([f'ATA FAT{args.fat_kind} OK'] if args.disk else []):
+                                if required not in data:
+                                    raise RuntimeError(f'Missing {required}: {data}')
+                        if args.stage >= 9 and not expect_stop and 'PE SELFTEST OK' not in data:
+                            raise RuntimeError(f'Missing PE selftest: {data}')
+                        if args.expect_pagefault and 'CR2=0x40000000' not in data:
+                            raise RuntimeError(f'Unexpected CR2: {data}')
                         expected = 'VIDEO=TEXT' if key == '1' else 'VIDEO=GRAPHICS'
                         if expected not in data:
                             raise RuntimeError(f'Unexpected video mode: {data}')

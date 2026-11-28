@@ -5,6 +5,12 @@ Experimentelles IA-32-Betriebssystem in NASM mit langfristigem Ziel der Windows-
 ## Dokumentation
 
 - [GitHub Pages – veröffentlichte Website öffnen](../../deployments/github-pages) (im Deployment auf **View deployment** klicken)
+- [Stage 9 - PE32-Loader](docs/Stage-9-Readme.md)
+- [Stage 8 - Datentraeger und FAT](docs/Stage-8-Readme.md)
+- [Stage 7 - Praeemptives Multitasking](docs/Stage-7-Readme.md)
+- [Stage 6 - Kernel-Heap und Speicherpools](docs/Stage-6-Readme.md)
+- [Stage 5 - Virtuelle Speicherverwaltung](docs/Stage-5-Readme.md)
+- [Stage 4 - Hardware-Interrupts](docs/Stage-4-Readme.md)
 - [Stage 3 - IDT und CPU-Ausnahmen](docs/Stage-3-Readme.md)
 - [Stage 2 - Kernel und PMM](docs/Stage-2-Readme.md)
 - [Stage 1 – Dokumentation im Repository](docs/Stage-1-Readme.md)
@@ -34,11 +40,19 @@ python build_iso.py
 Das ISO verwendet El-Torito-Diskettenemulation (1,44 MB), damit der bestehende CHS-Bootsektor unverändert funktioniert. Kein UEFI- oder USB-Hybrid-ISO.
 
 ```sh
-qemu-system-i386 -m 64 -vga std -cdrom dist/reactos-de-stage3.iso -boot d
+qemu-system-i386 -m 64 -vga std -cdrom dist/reactos-de-stage9.iso -boot d
 ```
 
 ## Buildnummern
 
 Der Release-Workflow verwendet `github.run_number` (beginnend bei 1 für diesen Workflow). Tags: `#build_1`, `#build_2`, … . Fehlgeschlagene Läufe können Nummernlücken erzeugen. Wiederholungen desselben Laufs behalten ihre Nummer; vorhandene Releases werden nicht überschrieben.
 
-Stage 1 bleibt mit `python build.py --stage 1` und `python build_iso.py --stage 1` baubar. Stage 2 bleibt mit `--stage 2` baubar. Stage 3 ist Standard. CI testet Stage 2 und 3 in QEMU; echte Hardware bleibt gesondert zu prüfen.
+Stage 1 bleibt mit `python build.py --stage 1` und `python build_iso.py --stage 1` baubar. Stage 2 bleibt mit `--stage 2` baubar. Stage 3 bleibt mit `--stage 3` baubar. Stage 4 bleibt mit `--stage 4` baubar. Stage 5 bleibt mit `--stage 5` baubar. Stage 6 bleibt mit `--stage 6` baubar. Stage 7 bleibt mit `--stage 7` baubar. Stage 8 bleibt mit `--stage 8` baubar. Stage 9 ist Standard. CI testet Stage 2 bis 9 in QEMU; echte Hardware bleibt gesondert zu prüfen.
+
+Stage 6: 64-KiB-Kernel-Heap, 16-Byte-Ausrichtung, `kmalloc`, `kfree`, `krealloc`, `kcalloc`, Heap-Pruefung und vorlaeufige NT-Pool-Adapter.
+
+Stage 7: Round-Robin-Scheduler, Kernel-Threads, IRQ0-Kontextwechsel, Sleep und Stack-Reaping.
+
+Stage 8: eingebettetes FAT12-Testvolume, ATA-PIO-Lesezugriff, FAT12/16/32 und VFS. Nur lesend, siehe Stage-8-Dokumentation.
+
+Stage 9: experimenteller PE32-Loader für eigene vertrauenswürdige IA-32-Testmodule, Section-Mapping, HIGHLOW-Basisrelokationen, eingeschränkte Import-/Exportauflösung und PE-Selbsttest. Keine Windows-Treiberkompatibilität oder User-Mode-Ausführung. Siehe [Stage 9](docs/Stage-9-Readme.md).

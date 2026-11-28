@@ -10,11 +10,18 @@ ROOT = Path(__file__).resolve().parent
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--stage', type=int, choices=(1, 2), default=2)
+    parser.add_argument('--stage', type=int, choices=(1, 2, 3, 4, 5, 6, 7, 8, 9), default=9)
+    parser.add_argument('--test-fault', action='store_true')
+    parser.add_argument('--test-pagefault', action='store_true')
     parser.add_argument('--output', type=Path)
     args = parser.parse_args()
-    output = (args.output or ROOT / f'dist/reactos-de-stage{args.stage}.iso').resolve()
-    image = ROOT / f'reactos-de-stage{args.stage}.img'
+    if args.test_pagefault and (args.stage < 5 or args.test_fault):
+        parser.error('--test-pagefault requires Stage 5 or later and excludes --test-fault')
+    if args.test_fault and args.stage not in (3, 4, 5, 6, 7, 8, 9):
+        parser.error('--test-fault requires Stage 3 or later')
+    suffix = '-pagefault' if args.test_pagefault else '-fault' if args.test_fault else ''
+    output = (args.output or ROOT / f'dist/reactos-de-stage{args.stage}{suffix}.iso').resolve()
+    image = ROOT / f'reactos-de-stage{args.stage}{suffix}.img'
     data = image.read_bytes()
     if len(data) != 1474560 or data[510:512] != b'\x55\xaa':
         raise SystemExit('Invalid 1.44 MB boot floppy image')

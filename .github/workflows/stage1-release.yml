@@ -25,6 +25,18 @@ jobs:
           python3 build_iso.py --stage 2 --output "dist/reactos-de-stage2-build_${BUILD_NUMBER}.iso"
           python3 build.py --stage 3
           python3 build_iso.py --stage 3 --output "dist/reactos-de-stage3-build_${BUILD_NUMBER}.iso"
+          python3 build.py --stage 4
+          python3 build_iso.py --stage 4 --output "dist/reactos-de-stage4-build_${BUILD_NUMBER}.iso"
+          python3 build.py --stage 5
+          python3 build_iso.py --stage 5 --output "dist/reactos-de-stage5-build_${BUILD_NUMBER}.iso"
+          python3 build.py --stage 6
+          python3 build_iso.py --stage 6 --output "dist/reactos-de-stage6-build_${BUILD_NUMBER}.iso"
+          python3 build.py --stage 7
+          python3 build_iso.py --stage 7 --output "dist/reactos-de-stage7-build_${BUILD_NUMBER}.iso"
+          python3 build.py --stage 8
+          python3 build_iso.py --stage 8 --output "dist/reactos-de-stage8-build_${BUILD_NUMBER}.iso"
+          python3 build.py --stage 9
+          python3 build_iso.py --stage 9 --output "dist/reactos-de-stage9-build_${BUILD_NUMBER}.iso"
           cd dist
           sha256sum *.iso > SHA256SUMS.txt
       - name: Stage 2 QEMU smoke tests
@@ -35,6 +47,63 @@ jobs:
           python3 build.py --stage 3 --test-fault
           python3 build_iso.py --stage 3 --test-fault
           python3 test_boot.py --stage 3 --expect-fault dist/reactos-de-stage3-fault.iso
+      - name: Stage 4 IRQ and exception tests
+        run: |
+          python3 test_boot.py --stage 4 "dist/reactos-de-stage4-build_${BUILD_NUMBER}.iso"
+          python3 build.py --stage 4 --test-fault
+          python3 build_iso.py --stage 4 --test-fault
+          python3 test_boot.py --stage 4 --expect-fault dist/reactos-de-stage4-fault.iso
+      - name: Stage 5 paging and exception tests
+        run: |
+          python3 test_boot.py --stage 5 "dist/reactos-de-stage5-build_${BUILD_NUMBER}.iso"
+          python3 build.py --stage 5 --test-fault
+          python3 build_iso.py --stage 5 --test-fault
+          python3 test_boot.py --stage 5 --expect-fault dist/reactos-de-stage5-fault.iso
+          python3 build.py --stage 5 --test-pagefault
+          python3 build_iso.py --stage 5 --test-pagefault
+          python3 test_boot.py --stage 5 --expect-pagefault dist/reactos-de-stage5-pagefault.iso
+      - name: Stage 6 heap and exception tests
+        run: |
+          python3 test_boot.py --stage 6 "dist/reactos-de-stage6-build_${BUILD_NUMBER}.iso"
+          python3 build.py --stage 6 --test-fault
+          python3 build_iso.py --stage 6 --test-fault
+          python3 test_boot.py --stage 6 --expect-fault dist/reactos-de-stage6-fault.iso
+          python3 build.py --stage 6 --test-pagefault
+          python3 build_iso.py --stage 6 --test-pagefault
+          python3 test_boot.py --stage 6 --expect-pagefault dist/reactos-de-stage6-pagefault.iso
+      - name: Stage 7 scheduler and exception tests
+        run: |
+          python3 test_boot.py --stage 7 "dist/reactos-de-stage7-build_${BUILD_NUMBER}.iso"
+          python3 build.py --stage 7 --test-fault
+          python3 build_iso.py --stage 7 --test-fault
+          python3 test_boot.py --stage 7 --expect-fault dist/reactos-de-stage7-fault.iso
+          python3 build.py --stage 7 --test-pagefault
+          python3 build_iso.py --stage 7 --test-pagefault
+          python3 test_boot.py --stage 7 --expect-pagefault dist/reactos-de-stage7-pagefault.iso
+      - name: Stage 8 FAT and exception tests
+        run: |
+          python3 test_fat.py
+          python3 make_fat.py
+          python3 test_boot.py --stage 8 "dist/reactos-de-stage8-build_${BUILD_NUMBER}.iso"
+          for kind in 12 16 32; do
+            python3 test_boot.py --stage 8 "dist/reactos-de-stage8-build_${BUILD_NUMBER}.iso" --disk "dist/fat${kind}.img" --fat-kind "$kind"
+          done
+          python3 build.py --stage 8 --test-fault
+          python3 build_iso.py --stage 8 --test-fault
+          python3 test_boot.py --stage 8 --expect-fault dist/reactos-de-stage8-fault.iso
+          python3 build.py --stage 8 --test-pagefault
+          python3 build_iso.py --stage 8 --test-pagefault
+          python3 test_boot.py --stage 8 --expect-pagefault dist/reactos-de-stage8-pagefault.iso
+      - name: Stage 9 PE32 and exception tests
+        run: |
+          python3 test_pe.py
+          python3 test_boot.py --stage 9 "dist/reactos-de-stage9-build_${BUILD_NUMBER}.iso"
+          python3 build.py --stage 9 --test-fault
+          python3 build_iso.py --stage 9 --test-fault
+          python3 test_boot.py --stage 9 --expect-fault dist/reactos-de-stage9-fault.iso
+          python3 build.py --stage 9 --test-pagefault
+          python3 build_iso.py --stage 9 --test-pagefault
+          python3 test_boot.py --stage 9 --expect-pagefault dist/reactos-de-stage9-pagefault.iso
       - name: Publish release
         shell: bash
         run: |
@@ -49,6 +118,6 @@ jobs:
             exit 1
           fi
           gh release create "$tag" \
-            "dist/reactos-de-stage1-build_${BUILD_NUMBER}.iso" "dist/reactos-de-stage2-build_${BUILD_NUMBER}.iso" "dist/reactos-de-stage3-build_${BUILD_NUMBER}.iso" dist/SHA256SUMS.txt \
-            --target "$GITHUB_SHA" --title "Stage 3 - $tag" \
-            --notes "BIOS El Torito floppy-emulation ISO. Build ${BUILD_NUMBER}, commit ${GITHUB_SHA}. Stage 2 and 3 QEMU text and graphics tests passed, including Stage 3 deliberate #GP."
+            "dist/reactos-de-stage1-build_${BUILD_NUMBER}.iso" "dist/reactos-de-stage2-build_${BUILD_NUMBER}.iso" "dist/reactos-de-stage3-build_${BUILD_NUMBER}.iso" "dist/reactos-de-stage4-build_${BUILD_NUMBER}.iso" "dist/reactos-de-stage5-build_${BUILD_NUMBER}.iso" "dist/reactos-de-stage6-build_${BUILD_NUMBER}.iso" "dist/reactos-de-stage7-build_${BUILD_NUMBER}.iso" "dist/reactos-de-stage8-build_${BUILD_NUMBER}.iso" "dist/reactos-de-stage9-build_${BUILD_NUMBER}.iso" dist/SHA256SUMS.txt \
+            --target "$GITHUB_SHA" --title "Stage 9 - $tag" \
+            --notes "BIOS El Torito floppy-emulation ISO. Build ${BUILD_NUMBER}, commit ${GITHUB_SHA}. Stage 2 and 3 QEMU text and graphics tests passed, including deliberate #GP; Stage 4 IRQ0 and exception tests passed; Stage 5 paging, IRQ0, GP and PF tests passed; Stage 6 heap and exception tests passed; Stage 7 scheduler and exception tests passed; Stage 8 RAM FAT12 and ATA FAT12/16/32 tests passed; Stage 9 PE32 fixture tests passed."

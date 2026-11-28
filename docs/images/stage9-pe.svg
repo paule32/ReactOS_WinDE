@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="470" viewBox="0 0 880 470" role="img" aria-labelledby="title desc">
+<title id="title">Stage 9 – PE32-Ladepfad</title><desc id="desc">FAT12-Datei wird validiert, im Heap abgebildet, relokiert, mit einem Testimport verbunden, ausgeführt und freigegeben.</desc>
+<defs><marker id="a" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#64748b"/></marker></defs>
+<rect width="880" height="470" rx="12" fill="#f8fafc"/>
+<g font-family="Arial,sans-serif" fill="#172033" text-anchor="middle">
+<text x="440" y="36" font-size="22" font-weight="bold">PE32-Ladepfad · IA-32</text>
+<g stroke="#2563eb" fill="#dbeafe"><rect x="30" y="65" width="230" height="66" rx="8"/><rect x="325" y="65" width="230" height="66" rx="8"/><rect x="620" y="65" width="230" height="66" rx="8"/></g>
+<g font-size="17" font-weight="bold"><text x="145" y="91">FAT12 / VFS</text><text x="440" y="91">PE-Validierung</text><text x="735" y="91">Section-Mapping</text></g>
+<g font-size="13"><text x="145" y="112">DEMO.DLL · 1.536 Bytes</text><text x="440" y="112">MZ · PE · Header · Grenzen</text><text x="735" y="112">Heap · 12 KiB Image</text></g>
+<g stroke="#64748b" stroke-width="2" fill="none" marker-end="url(#a)"><path d="M260 98H318"/><path d="M555 98H613"/><path d="M735 131V172"/><path d="M620 212H562"/><path d="M325 212H267"/><path d="M145 245V295"/><path d="M260 335H318"/><path d="M555 335H613"/></g>
+<g stroke="#0d9488" fill="#ccfbf1"><rect x="620" y="179" width="230" height="66" rx="8"/><rect x="325" y="179" width="230" height="66" rx="8"/><rect x="30" y="179" width="230" height="66" rx="8"/></g>
+<g font-size="17" font-weight="bold"><text x="735" y="205">Relokationen</text><text x="440" y="205">Importauflösung</text><text x="145" y="205">Exportsuche</text></g>
+<g font-size="13"><text x="735" y="226">HIGHLOW · ABSOLUTE</text><text x="440" y="226">DemoAddOne → IAT</text><text x="145" y="226">TestEntry → RVA 0x1000</text></g>
+<g stroke="#7c3aed" fill="#ede9fe"><rect x="30" y="302" width="230" height="66" rx="8"/><rect x="325" y="302" width="230" height="66" rx="8"/><rect x="620" y="302" width="230" height="66" rx="8"/></g>
+<g font-size="17" font-weight="bold"><text x="145" y="328">TestEntry aufrufen</text><text x="440" y="328">Image freigeben</text><text x="735" y="328">Selbsttestmeldung</text></g>
+<g font-size="13"><text x="145" y="349">Privater Ring-0-Test · EAX=42</text><text x="440" y="349">Heap-Statistik vergleichen</text><text x="735" y="349">PE SELFTEST OK</text></g>
+<text x="440" y="416" font-size="15">Nur eigene vertrauenswürdige Testmodule; noch kein Windows-DLL- oder Treiber-Lifecycle.</text>
+<text x="440" y="440" font-size="13" fill="#475569">Schematische Darstellung, kein Laufzeitnachweis.</text>
+</g></svg>

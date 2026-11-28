@@ -54,12 +54,22 @@ idt_common:
  cli
  cld
  pushad
+%if STAGE >= 5
+ cmp dword [esp+32],14
+ jne .breakpoint
+ mov ebp,esp
+ call pagefault_probe_handler
+ jc .fatal
+ jmp .resume
+.breakpoint:
+%endif
  ; pushad adds 32 bytes. Only our deliberate INT3 may return.
  cmp dword [esp+32],3
  jne .fatal
  cmp dword [esp+40],idt_selftest.return
  jne .fatal
  mov byte [idt_seen],1
+.resume:
  popad
  add esp,8
  iretd
@@ -158,7 +168,16 @@ idt_stubs:
  dd isr_%+n
  %assign n n+1
 %endrep
+ %if STAGE >= 4
+%assign n 0
+%rep 16
+ dd irq_%+n
+ %assign n n+1
+%endrep
+ times 208 dd isr_unexpected
+%else
  times 224 dd isr_unexpected
+%endif
 idtr: dw 256*8-1
  dd idt_table
 align 8

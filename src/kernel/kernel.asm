@@ -1,7 +1,7 @@
 bits 32
 org 0x10000
 %ifndef STAGE
-%define STAGE 3
+%define STAGE 9
 %endif
 %include "bootinfo.inc"
 start:
@@ -58,10 +58,41 @@ start:
  mov esi,video_graphics
 .report:
  call debug_string
+%if STAGE >= 5
+ call vmm_init
+ jc vmm_failure
+ call vmm_selftest
+ jc vmm_failure
+%endif
+%if STAGE >= 6
+ call heap_init
+ jc heap_failure
+ call heap_selftest
+ jc heap_failure
+%endif
+%ifdef TEST_PAGEFAULT
+ mov eax,[VMM_ALIAS]
+%endif
 %ifdef TEST_FAULT
  ; Genuine #GP: invalid selector outside the GDT.
  mov ax,0x18
  mov ds,ax
+%endif
+%if STAGE >= 4
+ call irq_selftest
+ jc fatal
+%endif
+%if STAGE >= 7
+ call scheduler_selftest
+ jc fatal
+%endif
+%if STAGE >= 8
+ call fs_selftest
+ jc fatal
+%endif
+%if STAGE >= 9
+ call pe_selftest
+ jc fatal
 %endif
  mov esi,ready
  call debug_string
@@ -75,12 +106,32 @@ start:
  call text_string
  mov eax,[pmm_free]
  call hex32
+%if STAGE >= 4
+ jmp idle
+%else
  jmp halt
+%endif
 .gfx:
  mov ax,0x07e0
  call fill_screen
+%if STAGE >= 4
+ jmp idle
+%else
  jmp halt
+%endif
+%if STAGE >= 6
+heap_failure:
+ mov esi,heap_error
+ call debug_string
+ jmp fatal
+%endif
+%if STAGE >= 5
+vmm_failure:
+ mov esi,vmm_error
+ call debug_string
+%endif
 fatal:
+ cli
  mov esi,failed
  call debug_string
  cmp dword [BI+BI_VIDEO],1
@@ -92,6 +143,28 @@ fatal:
 .red:
  mov ax,0xf800
  call fill_screen
+ jmp halt
+%if STAGE >= 4
+idle:
+ sti
+.loop:
+ hlt
+ cmp dword [BI+BI_VIDEO],1
+ je .loop
+ mov edi,0xb8000+4*160
+ mov esi,ticks_msg
+ call text_string
+ call timer_now
+ call hex32
+%if STAGE >= 7
+ mov edi,0xb8000+5*160
+ mov esi,switch_msg
+ call text_string
+ mov eax,[scheduler_switches]
+ call hex32
+%endif
+ jmp .loop
+%endif
 halt:
  cli
  hlt
@@ -140,7 +213,30 @@ debug_string:
 .done: ret
 video_text db 'VIDEO=TEXT ',0
 video_graphics db 'VIDEO=GRAPHICS ',0
-%if STAGE >= 3
+%if STAGE >= 9
+ready db 'ReactOS DE Stage 9: PMM SELFTEST OK',0
+failed db 'ReactOS DE Stage 9: PMM ERROR',0
+vmm_error db 'VMM SELFTEST ERROR',10,0
+%elif STAGE >= 8
+ready db 'ReactOS DE Stage 8: PMM SELFTEST OK',0
+failed db 'ReactOS DE Stage 8: PMM ERROR',0
+vmm_error db 'VMM SELFTEST ERROR',10,0
+%elif STAGE >= 7
+ready db 'ReactOS DE Stage 7: PMM SELFTEST OK',0
+failed db 'ReactOS DE Stage 7: PMM ERROR',0
+vmm_error db 'VMM SELFTEST ERROR',10,0
+%elif STAGE >= 6
+ready db 'ReactOS DE Stage 6: PMM SELFTEST OK',0
+failed db 'ReactOS DE Stage 6: PMM ERROR',0
+vmm_error db 'VMM SELFTEST ERROR',10,0
+%elif STAGE >= 5
+ready db 'ReactOS DE Stage 5: PMM SELFTEST OK',0
+failed db 'ReactOS DE Stage 5: PMM ERROR',0
+vmm_error db 'VMM SELFTEST ERROR',10,0
+%elif STAGE >= 4
+ready db 'ReactOS DE Stage 4: PMM SELFTEST OK',0
+failed db 'ReactOS DE Stage 4: PMM ERROR',0
+%elif STAGE >= 3
 ready db 'ReactOS DE Stage 3: PMM SELFTEST OK',0
 failed db 'ReactOS DE Stage 3: PMM ERROR',0
 %else
@@ -155,4 +251,44 @@ page_b dd 0
 %if STAGE >= 3
 %include "idt.asm"
 %endif
+%if STAGE >= 4
+%include "irq.asm"
+%include "timer.asm"
+%include "pic8259.asm"
+%include "pit8254.asm"
+%endif
+%if STAGE >= 5
+%include "paging.asm"
+%include "vmm.asm"
+%include "pagefault.asm"
+%endif
+%if STAGE >= 6
+%include "heap.asm"
+%include "pool.asm"
+%include "heaptest.asm"
+%if STAGE >= 7
+%include "scheduler.asm"
+%include "thread.asm"
+%include "schedtest.asm"
+%endif
+%if STAGE >= 8
+%include "ata.asm"
+%include "blockdevice.asm"
+%include "fat.asm"
+%include "vfs.asm"
+%include "fstest.asm"
+%endif
+%if STAGE >= 9
+%include "pe32.asm"
+%include "sections.asm"
+%include "reloc.asm"
+%include "imports.asm"
+%include "exports.asm"
+%include "petest.asm"
+times 24576-($-$$) db 0
+%else
+times 16384-($-$$) db 0
+%endif
+%else
 times 8192-($-$$) db 0
+%endif

@@ -1,8 +1,13 @@
 ; Physical page allocator, flat protected mode, interrupts disabled.
 LIMIT equ 0x10000000
 PAGES equ LIMIT/4096
+%if STAGE >= 6
+BITMAP equ 0x16000
+OWNED equ 0x18000
+%else
 BITMAP equ 0x12000
 OWNED equ 0x14000
+%endif
 pmm_init:
  cmp dword [BI+BI_MAP],MAP
  jne .fail
