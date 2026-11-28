@@ -8,6 +8,8 @@ Basis: Stage 22. Alle bisherigen Buildziele bleiben erhalten. Stage 23 ist Stand
 
 ![FAT12 write path](images/stage23-fatwrite.svg)
 
+![Neue physische Speicheraufteilung](images/fatram.svg)
+
 Der erste Schreibpfad ist auf das eigene 64-Sektoren-RAM-Volume mit 512 Byte je Sektor, einem Sektor je Cluster, zwei einsektorigen FATs und 16 Root-Einträgen beschränkt. Keine Schreibzugriffe auf ATA oder reale Datenträger. Nur vertrauenswürdige Kernelpuffer. Keine parallelen Operationen oder offenen Dateien während einer Mutation.
 
 | Routine | ABI | Verhalten |
