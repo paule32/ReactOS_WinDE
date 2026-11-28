@@ -5,7 +5,6 @@ Experimentelles IA-32-Betriebssystem in NASM mit langfristigem Ziel der Windows-
 ## Dokumentation
 
 - [GitHub Pages – veröffentlichte Website öffnen](../../deployments/github-pages) (im Deployment auf **View deployment** klicken)
-
 - [Stage 20 – KERNEL32.DLL und NTDLL.DLL](docs/Stage-20-Readme.md)
 - [Stage 19 - NT-artige Systemdienste](docs/Stage-19-Readme.md)
 - [Stage 18 - Prozessadressraeume](docs/Stage-18-Readme.md)
