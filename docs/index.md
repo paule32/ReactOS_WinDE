@@ -14,6 +14,9 @@ Ein experimentelles BIOS-basiertes IA-32-Betriebssystem in NASM mit langfristige
 | Stage | Inhalt | Dokumentation |
 | --- | --- | --- |
 | 1 | BIOS-Bootsektor, Bootloader, VGA/VESA, physischer Speichermanager | [Stage 1 öffnen](Stage-1-Readme.html) |
+| 2 | Separater Kernel, BootInfo, abgesicherter PMM | [Stage 2 öffnen](Stage-2-Readme.html) |
+
+| 3 | IDT, CPU-Ausnahmen und STOP-Anzeige | [Stage 3 öffnen](Stage-3-Readme.html) |
 
 Weitere Stages werden hier ergänzt, sobald sie implementiert sind.
 

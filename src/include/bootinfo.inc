@@ -1,0 +1,13 @@
+%define BI 0x4000
+%define BI_MAGIC 0x32454452
+%define BI_SIZE 40
+%define BI_COUNT 8
+%define BI_MAP 12
+%define BI_VIDEO 16
+%define BI_FB 20
+%define BI_PITCH 24
+%define BI_WIDTH 28
+%define BI_HEIGHT 32
+%define BI_DRIVE 36
+%define MAP 0x5000
+%define KERNEL 0x10000

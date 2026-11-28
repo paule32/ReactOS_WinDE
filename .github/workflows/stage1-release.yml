@@ -1,4 +1,4 @@
-name: Stage 1 ISO Release
+name: Stage 1 and 2 ISO Release
 on:
   push:
   workflow_dispatch:
@@ -14,14 +14,27 @@ jobs:
     steps:
       - uses: actions/checkout@v6
       - name: Install build tools
-        run: sudo apt-get update && sudo apt-get install -y nasm xorriso
-      - name: Assemble Stage 1
-        run: python3 build.py
+        run: sudo apt-get update && sudo apt-get install -y nasm xorriso qemu-system-x86
+      - name: Assemble stages 1 and 2
+        run: |
+          python3 build.py --stage 1
+          python3 build_iso.py --stage 1 --output "dist/reactos-de-stage1-build_${BUILD_NUMBER}.iso"
+          python3 build.py --stage 2
       - name: Create BIOS bootable ISO
         run: |
-          python3 build_iso.py --output "dist/reactos-de-stage1-build_${BUILD_NUMBER}.iso"
+          python3 build_iso.py --stage 2 --output "dist/reactos-de-stage2-build_${BUILD_NUMBER}.iso"
+          python3 build.py --stage 3
+          python3 build_iso.py --stage 3 --output "dist/reactos-de-stage3-build_${BUILD_NUMBER}.iso"
           cd dist
-          sha256sum "reactos-de-stage1-build_${BUILD_NUMBER}.iso" > SHA256SUMS.txt
+          sha256sum *.iso > SHA256SUMS.txt
+      - name: Stage 2 QEMU smoke tests
+        run: python3 test_boot.py --stage 2 "dist/reactos-de-stage2-build_${BUILD_NUMBER}.iso"
+      - name: Stage 3 QEMU normal and exception tests
+        run: |
+          python3 test_boot.py --stage 3 "dist/reactos-de-stage3-build_${BUILD_NUMBER}.iso"
+          python3 build.py --stage 3 --test-fault
+          python3 build_iso.py --stage 3 --test-fault
+          python3 test_boot.py --stage 3 --expect-fault dist/reactos-de-stage3-fault.iso
       - name: Publish release
         shell: bash
         run: |
@@ -36,6 +49,6 @@ jobs:
             exit 1
           fi
           gh release create "$tag" \
-            "dist/reactos-de-stage1-build_${BUILD_NUMBER}.iso" dist/SHA256SUMS.txt \
-            --target "$GITHUB_SHA" --title "Stage 1 - $tag" \
-            --notes "BIOS El Torito floppy-emulation ISO. Build ${BUILD_NUMBER}, commit ${GITHUB_SHA}. Assembly and ISO packaging only; no runtime test."
+            "dist/reactos-de-stage1-build_${BUILD_NUMBER}.iso" "dist/reactos-de-stage2-build_${BUILD_NUMBER}.iso" "dist/reactos-de-stage3-build_${BUILD_NUMBER}.iso" dist/SHA256SUMS.txt \
+            --target "$GITHUB_SHA" --title "Stage 3 - $tag" \
+            --notes "BIOS El Torito floppy-emulation ISO. Build ${BUILD_NUMBER}, commit ${GITHUB_SHA}. Stage 2 and 3 QEMU text and graphics tests passed, including Stage 3 deliberate #GP."

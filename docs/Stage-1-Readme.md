@@ -187,14 +187,14 @@ Unter Windows mit MSYS2 (UCRT64):
 ```bash
 pacman -S mingw-w64-ucrt-x86_64-nasm
 pacman -S mingw-w64-ucrt-x86_64-qemu
-python build.py
+python build.py --stage 1
 ```
 
 Alternativ manuell assemblieren:
 
 ```bash
 nasm -f bin src/boot.asm -o boot.bin
-nasm -f bin src/loader.asm -o loader.bin
+nasm -f bin src/stage1/loader.asm -o loader.bin
 ```
 
 `build.py` prüft die Größen und die Bootsignatur und erstellt das Rohabbild. Erwartete Dateien:
@@ -203,7 +203,7 @@ nasm -f bin src/loader.asm -o loader.bin
 |---|---:|
 | boot.bin | 512 |
 | loader.bin | 8.192 |
-| reactos-de.img | 1.474.560 |
+| reactos-de-stage1.img | 1.474.560 |
 
 | Sektor (nullbasiert) | Inhalt |
 |---|---|
@@ -216,13 +216,13 @@ Das Abbild enthält noch kein FAT-Dateisystem und keine Partitionstabelle.
 ## 9. Starten mit QEMU
 
 ```bash
-qemu-system-i386 -machine pc -cpu pentium -m 64 -vga std -drive file=reactos-de.img,format=raw,if=floppy -boot a
+qemu-system-i386 -machine pc -cpu pentium -m 64 -vga std -drive file=reactos-de-stage1.img,format=raw,if=floppy -boot a
 ```
 
 Test mit 16 MiB:
 
 ```bash
-qemu-system-i386 -m 16 -drive file=reactos-de.img,format=raw,if=floppy -boot a
+qemu-system-i386 -m 16 -drive file=reactos-de-stage1.img,format=raw,if=floppy -boot a
 ```
 
 Erwartete Tests: Startmenü, Textmeldung nach Taste 1, grüner Bildschirm nach Taste 2, Rückfall bei fehlendem VESA-Modus. Diese Erwartungen sind keine bestätigten Laufzeitergebnisse.

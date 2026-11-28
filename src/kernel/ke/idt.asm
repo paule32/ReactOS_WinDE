@@ -1,0 +1,165 @@
+; IA-32 interrupt gates, ring 0, flat GDT. IRQs remain disabled.
+; Stack at common entry: vector, error, EIP, CS, EFLAGS.
+idt_init:
+ pushad
+ mov esi,idt_stubs
+ mov edi,idt_table
+ mov ecx,256
+.next:
+ lodsd
+ mov [edi],ax
+ mov word [edi+2],0x08
+ mov word [edi+4],0x8e00
+ shr eax,16
+ mov [edi+6],ax
+ add edi,8
+ loop .next
+ lidt [idtr]
+ popad
+ ret
+
+idt_selftest:
+ mov byte [idt_seen],0
+ int3
+.return:
+ cmp byte [idt_seen],1
+ jne .bad
+ mov esi,idt_ok
+ call debug_string
+ clc
+ ret
+.bad: stc
+ ret
+
+%macro ISR 1
+isr_%1:
+ ; Only architectural error-code exceptions supported by this IA-32 kernel.
+ %if %1 != 8 && %1 != 10 && %1 != 11 && %1 != 12 && %1 != 13 && %1 != 14 && %1 != 17 && %1 != 21 && %1 != 29 && %1 != 30
+ push dword 0
+ %endif
+ push dword %1
+ jmp idt_common
+%endmacro
+%assign n 0
+%rep 32
+ ISR n
+ %assign n n+1
+%endrep
+isr_unexpected:
+ push dword 0
+ push dword 255
+ jmp idt_common
+
+idt_common:
+ cli
+ cld
+ pushad
+ ; pushad adds 32 bytes. Only our deliberate INT3 may return.
+ cmp dword [esp+32],3
+ jne .fatal
+ cmp dword [esp+40],idt_selftest.return
+ jne .fatal
+ mov byte [idt_seen],1
+ popad
+ add esp,8
+ iretd
+.fatal:
+ mov ebp,esp
+ mov esi,stop_msg
+ call debug_string
+ mov eax,[ebp+32]
+ call debug_hex32
+ mov esi,error_msg
+ call debug_string
+ mov eax,[ebp+36]
+ call debug_hex32
+ mov esi,eip_msg
+ call debug_string
+ mov eax,[ebp+40]
+ call debug_hex32
+ mov esi,cr2_msg
+ call debug_string
+ mov eax,cr2
+ call debug_hex32
+ mov esi,newline
+ call debug_string
+ cmp dword [BI+BI_VIDEO],1
+ je .blue
+ mov edi,0xb8000
+ mov ax,0x1f20
+ mov ecx,2000
+ rep stosw
+ mov edi,0xb8000
+ mov esi,stop_msg
+ call stop_text
+ mov eax,[ebp+32]
+ call stop_hex
+ mov edi,0xb80a0
+ mov esi,error_msg
+ call stop_text
+ mov eax,[ebp+36]
+ call stop_hex
+ mov edi,0xb8140
+ mov esi,eip_msg
+ call stop_text
+ mov eax,[ebp+40]
+ call stop_hex
+ mov edi,0xb81e0
+ mov esi,cr2_msg
+ call stop_text
+ mov eax,cr2
+ call stop_hex
+ jmp halt
+.blue:
+ mov ax,0x001f
+ call fill_screen
+ ; Graphics mode currently uses blue stop color; full diagnostics on port E9.
+ jmp halt
+stop_text:
+ mov ah,0x1f
+.next: lodsb
+ test al,al
+ jz .done
+ stosw
+ jmp .next
+.done: ret
+stop_hex:
+ mov edx,eax
+ mov ecx,8
+.next: rol edx,4
+ mov eax,edx
+ and eax,15
+ mov al,[digits+eax]
+ mov ah,0x1f
+ stosw
+ loop .next
+ ret
+debug_hex32:
+ mov edx,eax
+ mov ecx,8
+.next: rol edx,4
+ mov eax,edx
+ and eax,15
+ mov al,[digits+eax]
+ out 0xe9,al
+ loop .next
+ ret
+idt_seen db 0
+idt_ok db 'IDT SELFTEST OK',10,0
+stop_msg db 'STOP: VECTOR=0x',0
+error_msg db ' ERROR=0x',0
+eip_msg db ' EIP=0x',0
+cr2_msg db ' CR2=0x',0
+newline db 10,0
+align 4
+idt_stubs:
+%assign n 0
+%rep 32
+ dd isr_%+n
+ %assign n n+1
+%endrep
+ times 224 dd isr_unexpected
+idtr: dw 256*8-1
+ dd idt_table
+align 8
+idt_table: times 256 dq 0

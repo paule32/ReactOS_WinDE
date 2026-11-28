@@ -1,14 +1,17 @@
 bits 16
 org 0x8000
-MAP equ 0x5000
-BITMAP equ 0x100000
-LIMIT equ 0x10000000 ; manage first 256 MiB
-PAGES equ LIMIT/4096
+%ifndef STAGE
+%define STAGE 3
+%endif
+%include "bootinfo.inc"
 start:
  xor ax,ax
  mov ds,ax
  mov es,ax
  cld
+ mov [bootdrive],dl
+ call load_kernel
+ jc fatal
  mov ax,3
  int 0x10
  mov si,menu
@@ -40,6 +43,18 @@ start:
  jne fallback
  cmp dword [modeinfo+40],0
  je fallback
+ cmp byte [modeinfo+31],5
+ jne fallback
+ cmp byte [modeinfo+32],11
+ jne fallback
+ cmp byte [modeinfo+33],6
+ jne fallback
+ cmp byte [modeinfo+34],5
+ jne fallback
+ cmp byte [modeinfo+35],5
+ jne fallback
+ cmp byte [modeinfo+36],0
+ jne fallback
  cmp word [modeinfo+16],1600
  jb fallback
  mov ax,0x4f02
@@ -69,7 +84,11 @@ memory:
  mov edx,0x534d4150
  mov ecx,24
  int 0x15
- jc fatal
+ jnc .valid
+ cmp word [map_count],0
+ jne .done
+ jmp fatal
+.valid:
  cmp eax,0x534d4150
  jne fatal
  cmp ecx,20
@@ -154,13 +173,66 @@ align 8
 gdt: dq 0,0x00cf9a000000ffff,0x00cf92000000ffff
 gdtr: dw $-gdt-1
  dd gdt
-menu db 'ReactOS DE',13,10,'1 - Text 80x25',13,10,'2 - VESA 800x600x16',13,10,0
+%if STAGE >= 3
+menu db 'ReactOS DE Stage 3',13,10
+%else
+menu db 'ReactOS DE Stage 2',13,10
+%endif
+ db '1 - Text 80x25',13,10,'2 - VESA 800x600x16',13,10,0
 vesa_error db 'VESA unavailable; text fallback.',13,10,0
-mem_error db 'E820 or A20 failed.',0
+mem_error db 'Kernel read, E820 or A20 failed.',0
+bootdrive db 0
+lba dw 17
+load_off dw 0
 map_count dw 0
 graphics db 0
 align 4
 modeinfo times 256 db 0
+
+; Read 16 kernel sectors from LBA 17..32, one sector per BIOS call.
+; Fixed 1.44 MiB floppy geometry (also El Torito emulation).
+bits 16
+load_kernel:
+.next:
+ mov si,3
+.retry:
+ mov ax,[lba]
+ xor dx,dx
+ mov bx,18
+ div bx
+ mov cl,dl
+ inc cl
+ mov dh,al
+ and dh,1
+ shr ax,1
+ mov ch,al
+ mov dl,[bootdrive]
+ mov ax,0x1000
+ mov es,ax
+ mov bx,[load_off]
+ mov ax,0x0201
+ push si
+ int 0x13
+ pop si
+ jnc .ok
+ xor ax,ax
+ mov dl,[bootdrive]
+ push si
+ int 0x13
+ pop si
+ dec si
+ jnz .retry
+ stc
+ ret
+.ok:
+ inc word [lba]
+ add word [load_off],512
+ cmp word [lba],33
+ jb .next
+ xor ax,ax
+ mov es,ax
+ clc
+ ret
 bits 32
 protected:
  mov ax,0x10
@@ -171,179 +243,33 @@ protected:
  mov gs,ax
  mov esp,0x7c00
  cld
- ; ensure bitmap storage lies entirely in usable RAM and no reserved overlap
- movzx ecx,word [map_count]
- mov esi,MAP
- xor ebp,ebp
-.check:
- cmp dword [esi+4],0
- jne .skip
- mov eax,[esi]
- cmp eax,BITMAP+PAGES/8
- jae .skip
- mov edx,[esi+8]
- or edx,[esi+12]
- jz .skip
- mov edx,[esi]
- add edx,[esi+8]
- jc .high
- cmp dword [esi+12],0
- je .end
-.high: mov edx,0xffffffff
-.end:
- cmp edx,BITMAP
- jbe .skip
- test dword [esi+20],1
- jz .skip
- cmp dword [esi+16],1
- jne pm_fail
- cmp eax,BITMAP
- ja .skip
- cmp edx,BITMAP+PAGES/8
- jb .skip
- mov ebp,1
-.skip:
- add esi,24
- dec ecx
- jnz .check
- test ebp,ebp
- jz pm_fail
- mov edi,BITMAP
- mov ecx,PAGES/32
- mov eax,-1
+ mov edi,BI
+ xor eax,eax
+ mov ecx,BI_SIZE/4
  rep stosd
- ; pass 1: free usable full pages; pass 2: reserve all overlapping nonusable pages
- mov ebp,1
- call map_pass
- xor ebp,ebp
- call map_pass
- ; reserve low memory and bitmap (first 2 MiB)
- mov edi,BITMAP
- mov ecx,16
- mov eax,-1
- rep stosd
- call alloc_page
- jc pm_fail
- mov [test_page],eax
- call free_page
- jc pm_fail
+ mov dword [BI],BI_MAGIC
+ mov dword [BI+4],BI_SIZE
+ movzx eax,word [map_count]
+ mov [BI+BI_COUNT],eax
+ mov dword [BI+BI_MAP],MAP
+ movzx eax,byte [bootdrive]
+ mov [BI+BI_DRIVE],eax
  cmp byte [graphics],0
- jne draw
- mov esi,ready
- mov edi,0xb8000
- mov ah,0x0f
-.print: lodsb
- test al,al
- jz halt
- stosw
- jmp .print
-draw:
- ; green screen indicates successful initialization; honor pitch
- mov edi,[modeinfo+40]
- movzx edx,word [modeinfo+16]
- mov ebx,600
-.row:
- push edi
- mov ecx,800
- mov ax,0x07e0
- rep stosw
- pop edi
- add edi,edx
- dec ebx
- jnz .row
- jmp halt
-pm_fail:
- cmp byte [graphics],0
- jne halt
- mov dword [0xb8000],0x4f524f45
-halt: cli
- hlt
- jmp halt
-map_pass:
- movzx ecx,word [map_count]
- mov esi,MAP
-.entry:
- push ecx
- test dword [esi+20],1
- jz .next
- cmp dword [esi+4],0
- jne .next
- mov eax,[esi]
- cmp eax,LIMIT
- jae .next
- mov edx,[esi+8]
- or edx,[esi+12]
- jz .next
- mov edx,eax
- add edx,[esi+8]
- jc .cap
- cmp dword [esi+12],0
- jne .cap
- cmp edx,LIMIT
- jbe .range
-.cap: mov edx,LIMIT
-.range:
- cmp dword [esi+16],1
- jne .reserved
- test ebp,ebp
- jz .next
- add eax,4095
- shr eax,12
- shr edx,12
- jmp .pages
-.reserved:
- test ebp,ebp
- jnz .next
- shr eax,12
- add edx,4095
- shr edx,12
-.pages:
- cmp eax,edx
- jae .next
- test ebp,ebp
- jz .set
- btr dword [BITMAP],eax
- jmp .advance
-.set: bts dword [BITMAP],eax
-.advance: inc eax
- jmp .pages
-.next:
- add esi,24
- pop ecx
- dec ecx
- jnz .entry
- ret
-; EAX = physical page address, CF on failure. Single-threaded only.
-alloc_page:
- mov eax,512
-.scan:
- cmp eax,PAGES
- jae .fail
- bts dword [BITMAP],eax
- jnc .found
- inc eax
- jmp .scan
-.found: shl eax,12
- clc
- ret
-.fail: xor eax,eax
- stc
- ret
-; Only pass addresses returned by alloc_page, exactly once.
-free_page:
- test eax,4095
- jnz .fail
- cmp eax,0x200000
- jb .fail
- cmp eax,LIMIT
- jae .fail
- shr eax,12
- btr dword [BITMAP],eax
- jnc .fail
- clc
- ret
-.fail: stc
- ret
-ready db 'ReactOS DE: physical memory manager ready.',0
-test_page dd 0
+ jne .gfx
+ mov dword [BI+BI_FB],0xb8000
+ mov dword [BI+BI_PITCH],160
+ mov dword [BI+BI_WIDTH],80
+ mov dword [BI+BI_HEIGHT],25
+ jmp .enter
+.gfx:
+ mov dword [BI+BI_VIDEO],1
+ mov eax,[modeinfo+40]
+ mov [BI+BI_FB],eax
+ movzx eax,word [modeinfo+16]
+ mov [BI+BI_PITCH],eax
+ mov dword [BI+BI_WIDTH],800
+ mov dword [BI+BI_HEIGHT],600
+.enter:
+ mov esi,BI
+ jmp 0x08:KERNEL
 times 8192-($-$$) db 0
