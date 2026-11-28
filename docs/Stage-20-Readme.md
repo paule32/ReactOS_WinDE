@@ -28,7 +28,7 @@ Die drei PE32-Images besitzen je zwei private 4-KiB-Seiten (Header und Code mit 
 
 Die DLLs besitzen feste Basen, keine Relokationen, kein DllMain und keine allgemeine Modulverwaltung. Der Loader ist auf genau diese drei eigenen, vertrauenswürdigen Images beschränkt. Keine fremden Windows-DLLs, keine originalen NT-Systemdienstnummern, keine vollständige Win32-Kompatibilität. Die Codebytes sind nicht gegen bösartige Änderungen abgesichert.
 
-![virtueller Prozess-Adress-Raum](images/virtual.svg)
+![virtueller Prozess-Adress-Raum](images/virtualaddr.svg)
 
 ## Build und Test
 
