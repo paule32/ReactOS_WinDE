@@ -5,7 +5,7 @@ from pathlib import Path
 
 PAYLOAD = bytes((i % 251 for i in range(700)))
 
-def volume(kind, pe=None):
+def volume(kind, pe=None, sys=None, exe=None):
     total, reserved, fatsz, roots = {12:(64,1,1,16),16:(8192,1,32,32),32:(70000,32,550,0)}[kind]
     rootsecs = (roots*32+511)//512
     first = reserved+2*fatsz+rootsecs
@@ -36,6 +36,12 @@ def volume(kind, pe=None):
     if pe is not None:
         assert kind == 12 and len(pe) == 1536
         entry(6,7); entry(7,8); entry(8,end)
+    if sys is not None:
+        assert kind == 12 and pe is not None and len(sys) == 1536
+        entry(9,10); entry(10,11); entry(11,end)
+    if exe is not None:
+        assert kind == 12 and sys is not None and len(exe) == 1024
+        entry(12,13); entry(13,end)
     for i in range(2): data[(reserved+i*fatsz)*512:(reserved+(i+1)*fatsz)*512]=fat
     root=(first if kind==32 else reserved+2*fatsz)*512
     data[root:root+11]=b'HELLO   TXT'; data[root+11]=0x20; w(root+26,'H',3); w(root+28,'I',len(PAYLOAD))
@@ -46,6 +52,16 @@ def volume(kind, pe=None):
         data[p:p+11]=b'DEMO    DLL'; data[p+11]=0x20
         w(p+26,'H',6); w(p+28,'I',len(pe))
         data[(first+4)*512:(first+7)*512]=pe
+    if sys is not None:
+        p=root+64
+        data[p:p+11]=b"DEMO    SYS"; data[p+11]=0x20
+        w(p+26,"H",9); w(p+28,"I",len(sys))
+        data[(first+7)*512:(first+10)*512]=sys
+    if exe is not None:
+        p=root+96
+        data[p:p+11]=b"HELLO   EXE"; data[p+11]=0x20
+        w(p+26,"H",12); w(p+28,"I",len(exe))
+        data[(first+10)*512:(first+12)*512]=exe
     return bytes(data)
 
 if __name__=='__main__':

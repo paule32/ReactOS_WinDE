@@ -8,7 +8,7 @@ import time
 parser = argparse.ArgumentParser()
 parser.add_argument('iso', type=Path)
 parser.add_argument('--qemu', default='qemu-system-i386')
-parser.add_argument('--stage', type=int, choices=(2, 3, 4, 5, 6, 7, 8, 9, 10, 11), default=11)
+parser.add_argument('--stage', type=int, choices=(2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 18), default=18)
 parser.add_argument('--disk', type=Path)
 parser.add_argument('--fat-kind', type=int, choices=(12,16,32))
 parser.add_argument('--expect-fault', action='store_true')
@@ -19,7 +19,7 @@ if bool(args.disk) != bool(args.fat_kind):
 if args.expect_pagefault and (args.stage < 5 or args.expect_fault):
     parser.error('--expect-pagefault requires Stage 5 or later and excludes --expect-fault')
 expect_stop = args.expect_fault or args.expect_pagefault
-if args.expect_fault and args.stage not in (3, 4, 5, 6, 7, 8, 9, 10, 11):
+if args.expect_fault and args.stage not in (3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 18):
     parser.error('--expect-fault requires Stage 3 or later')
 for key in ('1', '2'):
     with tempfile.TemporaryDirectory() as tmp:
@@ -39,7 +39,7 @@ for key in ('1', '2'):
                     proc.stdin.flush()
                     time.sleep(1)
                     data = log.read_text(errors='replace') if log.exists() else ''
-                    if 'PMM ERROR' in data or 'IRQ0 SELFTEST ERROR' in data or 'VMM SELFTEST ERROR' in data or 'HEAP SELFTEST ERROR' in data or 'SCHED SELFTEST ERROR' in data or 'FS SELFTEST ERROR' in data or 'PE SELFTEST ERROR' in data or 'HAL SELFTEST ERROR' in data or 'OB SELFTEST ERROR' in data:
+                    if 'PMM ERROR' in data or 'IRQ0 SELFTEST ERROR' in data or 'VMM SELFTEST ERROR' in data or 'HEAP SELFTEST ERROR' in data or 'SCHED SELFTEST ERROR' in data or 'FS SELFTEST ERROR' in data or 'PE SELFTEST ERROR' in data or 'HAL SELFTEST ERROR' in data or 'OB SELFTEST ERROR' in data or 'IO SELFTEST ERROR' in data or 'NT SELFTEST ERROR' in data or 'WDM SELFTEST ERROR' in data or 'PNP SELFTEST ERROR' in data or 'USER SELFTEST ERROR' in data or 'PS SELFTEST ERROR' in data:
                         raise RuntimeError(data)
                     if 'STOP:' in data and not expect_stop:
                         raise RuntimeError(data)
@@ -67,6 +67,21 @@ for key in ('1', '2'):
                                     raise RuntimeError(f'Missing {required}: {data}')
                         if args.stage >= 11 and not expect_stop and 'OB SELFTEST OK' not in data:
                             raise RuntimeError(f'Missing object manager selftest: {data}')
+                        if args.stage >= 12 and not expect_stop and 'IO SELFTEST OK' not in data:
+                            raise RuntimeError(f'Missing I/O manager selftest: {data}')
+                        if args.stage >= 13 and not expect_stop and 'NT SELFTEST OK' not in data:
+                            raise RuntimeError(f'Missing NT API selftest: {data}')
+                        if args.stage >= 14 and not expect_stop and 'WDM SELFTEST OK' not in data:
+                            raise RuntimeError(f'Missing WDM selftest: {data}')
+                        if args.stage >= 15 and not expect_stop and 'PNP SELFTEST OK' not in data:
+                            raise RuntimeError(f'Missing PnP selftest: {data}')
+                        if args.stage >= 16 and not expect_stop:
+                            for required in ('Hello from Ring 3!', 'USER SELFTEST OK'):
+                                if required not in data:
+                                    raise RuntimeError(f'Missing {required}: {data}')
+                        if args.stage >= 18 and not expect_stop:
+                            if 'PS SELFTEST OK' not in data or data.count('USER SELFTEST OK') != 2:
+                                raise RuntimeError(f'Missing process isolation or two user runs: {data}')
                         if args.expect_pagefault and 'CR2=0x40000000' not in data:
                             raise RuntimeError(f'Unexpected CR2: {data}')
                         expected = 'VIDEO=TEXT' if key == '1' else 'VIDEO=GRAPHICS'

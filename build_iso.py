@@ -4,20 +4,21 @@ import shutil
 import subprocess
 import tempfile
 import argparse
+from export_fixtures import export_fixtures
 
 ROOT = Path(__file__).resolve().parent
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--stage', type=int, choices=(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11), default=11)
+    parser.add_argument('--stage', type=int, choices=(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 18), default=18)
     parser.add_argument('--test-fault', action='store_true')
     parser.add_argument('--test-pagefault', action='store_true')
     parser.add_argument('--output', type=Path)
     args = parser.parse_args()
     if args.test_pagefault and (args.stage < 5 or args.test_fault):
         parser.error('--test-pagefault requires Stage 5 or later and excludes --test-fault')
-    if args.test_fault and args.stage not in (3, 4, 5, 6, 7, 8, 9, 10, 11):
+    if args.test_fault and args.stage not in (3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 18):
         parser.error('--test-fault requires Stage 3 or later')
     suffix = '-pagefault' if args.test_pagefault else '-fault' if args.test_fault else ''
     output = (args.output or ROOT / f'dist/reactos-de-stage{args.stage}{suffix}.iso').resolve()
@@ -29,6 +30,8 @@ def main():
     with tempfile.TemporaryDirectory(prefix="iso-tree-", dir=output.parent) as temp:
         tree = Path(temp)
         shutil.copyfile(image, tree / 'boot.img')
+        if args.stage >= 8:
+            export_fixtures(data, args.stage, tree)
         subprocess.run(['xorriso', '-as', 'mkisofs', '-V', f'REACTOS_DE_STAGE{args.stage}',
                         '-b', 'boot.img', '-c', 'boot.cat', '-o', output.name, tree.name],
                        cwd=output.parent, check=True)

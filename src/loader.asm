@@ -1,7 +1,7 @@
 bits 16
 org 0x8000
 %ifndef STAGE
-%define STAGE 11
+%define STAGE 18
 %endif
 %include "bootinfo.inc"
 start:
@@ -177,7 +177,19 @@ align 8
 gdt: dq 0,0x00cf9a000000ffff,0x00cf92000000ffff
 gdtr: dw $-gdt-1
  dd gdt
-%if STAGE >= 11
+%if STAGE >= 18
+menu db 'ReactOS DE Stage 18',13,10
+%elif STAGE >= 16
+menu db 'ReactOS DE Stage 16',13,10
+%elif STAGE >= 15
+menu db 'ReactOS DE Stage 15',13,10
+%elif STAGE >= 14
+menu db 'ReactOS DE Stage 14',13,10
+%elif STAGE >= 13
+menu db 'ReactOS DE Stage 13',13,10
+%elif STAGE >= 12
+menu db 'ReactOS DE Stage 12',13,10
+%elif STAGE >= 11
 menu db 'ReactOS DE Stage 11',13,10
 %elif STAGE >= 10
 menu db 'ReactOS DE Stage 10',13,10
@@ -209,7 +221,7 @@ graphics db 0
 align 4
 modeinfo times 256 db 0
 
-; Kernel LBA 17..32 (Stages 2-5), 17..48 (6-8), 17..64 (9).
+; Kernel LBA 17..32 (Stages 2-5), 17..48 (6-8), 17..64 (9-15), 17..80 (16).
 ; Fixed 1.44 MiB floppy geometry (also El Torito emulation).
 bits 16
 load_kernel:
@@ -247,7 +259,9 @@ load_kernel:
 .ok:
  inc word [lba]
  add word [load_off],512
-%if STAGE >= 9
+%if STAGE >= 16
+ cmp word [lba],81
+%elif STAGE >= 9
  cmp word [lba],65
 %elif STAGE >= 6
  cmp word [lba],49
@@ -260,7 +274,7 @@ load_kernel:
  clc
  ret
 %if STAGE >= 8
-; Cache LBA 49..112 (Stage 8) or 65..128 (Stage 9), at 0x20000.
+; Cache LBA 49..112 (Stage 8) or 65..128 (Stages 9-15), or 81..144 (Stage 16), at 0x20000.
 load_ramdisk:
  mov word [load_off],0
 .next:
@@ -297,7 +311,9 @@ load_ramdisk:
 .ok:
  inc word [lba]
  add word [load_off],512
-%if STAGE >= 9
+%if STAGE >= 16
+ cmp word [lba],145
+%elif STAGE >= 9
  cmp word [lba],129
 %else
  cmp word [lba],113

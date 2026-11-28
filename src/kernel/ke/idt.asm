@@ -58,6 +58,14 @@ idt_common:
  cmp dword [esp+32],14
  jne .breakpoint
  mov ebp,esp
+%if STAGE >= 16
+ cmp byte [user_active],1
+ jne .kernel_pf
+ call user_pf_probe
+ jc .fatal
+ jmp .resume
+.kernel_pf:
+%endif
  call pagefault_probe_handler
  jc .fatal
  jmp .resume

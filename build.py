@@ -3,24 +3,27 @@ import argparse
 import subprocess
 from make_fat import volume
 from make_pe import make_pe
+from make_sys import make_sys
+from make_exe import make_exe
+from export_fixtures import export_fixtures
 
 root = Path(__file__).resolve().parent
 parser = argparse.ArgumentParser()
-parser.add_argument('--stage', type=int, choices=(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11), default=11)
+parser.add_argument('--stage', type=int, choices=(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 18), default=18)
 parser.add_argument('--test-fault', action='store_true')
 parser.add_argument('--test-pagefault', action='store_true')
 args = parser.parse_args()
 if args.test_pagefault and (args.stage < 5 or args.test_fault):
     parser.error('--test-pagefault requires Stage 5 or later and excludes --test-fault')
-if args.test_fault and args.stage not in (3, 4, 5, 6, 7, 8, 9, 10, 11):
+if args.test_fault and args.stage not in (3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 18):
     parser.error('--test-fault requires Stage 3 or later')
 modules = [('boot', 'src/boot.asm', 512), ('loader', 'src/stage1/loader.asm' if args.stage == 1 else 'src/loader.asm', 8192)]
 if args.stage >= 2:
-    modules.append(('kernel', 'src/kernel/kernel.asm', 24576 if args.stage >= 9 else 16384 if args.stage >= 6 else 8192))
+    modules.append(('kernel', 'src/kernel/kernel.asm', 32768 if args.stage >= 16 else 24576 if args.stage >= 9 else 16384 if args.stage >= 6 else 8192))
 parts = []
 for name, source, size in modules:
     output = root / f'{name}.bin'
-    subprocess.run(['nasm', '-f', 'bin', f'-DSTAGE={args.stage}', *(['-DTEST_FAULT=1'] if args.test_fault else []), *(['-DTEST_PAGEFAULT=1'] if args.test_pagefault else []), '-I', str(root / 'src/hal') + '/', '-I', str(root / 'src/kernel/ke') + '/', '-I', str(root / 'src/include') + '/', '-I', str(root / 'src/kernel/mm') + '/', '-I', str(root / 'src/drivers/storage') + '/', '-I', str(root / 'src/kernel/io') + '/', '-I', str(root / 'src/filesystem') + '/', '-I', str(root / 'src/kernel/ldr') + '/', '-I', str(root / 'src/kernel/ob') + '/', str(root / source), '-o', str(output)], check=True)
+    subprocess.run(['nasm', '-f', 'bin', f'-DSTAGE={args.stage}', *(['-DTEST_FAULT=1'] if args.test_fault else []), *(['-DTEST_PAGEFAULT=1'] if args.test_pagefault else []), '-I', str(root / 'src/hal') + '/', '-I', str(root / 'src/kernel/ke') + '/', '-I', str(root / 'src/include') + '/', '-I', str(root / 'src/kernel/mm') + '/', '-I', str(root / 'src/drivers/storage') + '/', '-I', str(root / 'src/kernel/io') + '/', '-I', str(root / 'src/filesystem') + '/', '-I', str(root / 'src/kernel/ldr') + '/', '-I', str(root / 'src/kernel/ob') + '/', '-I', str(root / 'src/kernel/nt') + '/', '-I', str(root / 'src/kernel/pnp') + '/', '-I', str(root / 'src/kernel/ps') + '/', '-I', str(root / 'src/kernel/po') + '/', str(root / source), '-o', str(output)], check=True)
     data = output.read_bytes()
     if len(data) != size or (name == 'boot' and data[-2:] != b'\x55\xaa'):
         raise SystemExit(f'Invalid {name} binary')
@@ -28,12 +31,26 @@ for name, source, size in modules:
 image = root / f'reactos-de-stage{args.stage}{"-pagefault" if args.test_pagefault else "-fault" if args.test_fault else ""}.img'
 payload = b''.join(parts)
 if args.stage >= 8:
-    assert len(payload) == (65 if args.stage >= 9 else 49) * 512
+    assert len(payload) == (81 if args.stage >= 16 else 65 if args.stage >= 9 else 49) * 512
     pe = None
     if args.stage >= 9:
         demo = root / 'pe_demo.bin'
         subprocess.run(['nasm', '-f', 'bin', str(root / 'src/tests/pe_demo.asm'), '-o', str(demo)], check=True)
         pe = make_pe(demo.read_bytes())
-    payload += volume(12, pe=pe)
+    sys = None
+    if args.stage >= 14:
+        demo_sys = root / "wdm_demo.bin"
+        subprocess.run(["nasm", "-f", "bin", str(root / "src/tests/wdm_demo.asm"), "-o", str(demo_sys)], check=True)
+        sys = make_sys(demo_sys.read_bytes())
+    exe = None
+    if args.stage >= 16:
+        demo_exe = root / "win32_demo.bin"
+        subprocess.run(["nasm", "-f", "bin", "-I", str(root / "src/subsystem/win32") + "/", str(root / "src/tests/win32_demo.asm"), "-o", str(demo_exe)], check=True)
+        exe = make_exe(demo_exe.read_bytes())
+    payload += volume(12, pe=pe, sys=sys, exe=exe)
 image.write_bytes(payload.ljust(1474560, b'\0'))
 print(image)
+if args.stage >= 8:
+    output = root / "dist" / image.stem
+    for filename in export_fixtures(image.read_bytes(), args.stage, output):
+        print(output / filename)

@@ -1,7 +1,7 @@
 bits 32
 org 0x10000
 %ifndef STAGE
-%define STAGE 11
+%define STAGE 18
 %endif
 %include "bootinfo.inc"
 start:
@@ -102,6 +102,28 @@ start:
  call ob_selftest
  jc fatal
 %endif
+%if STAGE >= 12
+ call io_selftest
+ jc fatal
+%endif
+%if STAGE >= 13
+ call nt_selftest
+ jc fatal
+%endif
+%if STAGE >= 15
+ call pnp_selftest
+ jc fatal
+%elif STAGE >= 14
+ call wdm_selftest
+ jc fatal
+%endif
+%if STAGE >= 18
+ call ps_selftest
+ jc fatal
+%elif STAGE >= 16
+ call user_selftest
+ jc fatal
+%endif
  mov esi,ready
  call debug_string
  cmp dword [BI+BI_VIDEO],1
@@ -178,6 +200,13 @@ idle:
  mov eax,[pci_count]
  call hex32
 %endif
+%if STAGE >= 15
+ mov edi,0xb8000+7*160
+ mov esi,pnp_count_msg
+ call text_string
+ mov eax,[pnp_count]
+ call hex32
+%endif
  jmp .loop
 %endif
 halt:
@@ -228,34 +257,45 @@ debug_string:
 .done: ret
 video_text db 'VIDEO=TEXT ',0
 video_graphics db 'VIDEO=GRAPHICS ',0
-%if STAGE >= 11
+%if STAGE >= 18
+ready db 'ReactOS DE Stage 18: PMM SELFTEST OK',0
+failed db 'ReactOS DE Stage 18: PMM ERROR',0
+%elif STAGE >= 16
+ready db 'ReactOS DE Stage 16: PMM SELFTEST OK',0
+failed db 'ReactOS DE Stage 16: PMM ERROR',0
+%elif STAGE >= 15
+ready db 'ReactOS DE Stage 15: PMM SELFTEST OK',0
+failed db 'ReactOS DE Stage 15: PMM ERROR',0
+%elif STAGE >= 14
+ready db 'ReactOS DE Stage 14: PMM SELFTEST OK',0
+failed db 'ReactOS DE Stage 14: PMM ERROR',0
+%elif STAGE >= 13
+ready db 'ReactOS DE Stage 13: PMM SELFTEST OK',0
+failed db 'ReactOS DE Stage 13: PMM ERROR',0
+%elif STAGE >= 12
+ready db 'ReactOS DE Stage 12: PMM SELFTEST OK',0
+failed db 'ReactOS DE Stage 12: PMM ERROR',0
+%elif STAGE >= 11
 ready db 'ReactOS DE Stage 11: PMM SELFTEST OK',0
 failed db 'ReactOS DE Stage 11: PMM ERROR',0
-vmm_error db 'VMM SELFTEST ERROR',10,0
 %elif STAGE >= 10
 ready db 'ReactOS DE Stage 10: PMM SELFTEST OK',0
 failed db 'ReactOS DE Stage 10: PMM ERROR',0
-vmm_error db 'VMM SELFTEST ERROR',10,0
 %elif STAGE >= 9
 ready db 'ReactOS DE Stage 9: PMM SELFTEST OK',0
 failed db 'ReactOS DE Stage 9: PMM ERROR',0
-vmm_error db 'VMM SELFTEST ERROR',10,0
 %elif STAGE >= 8
 ready db 'ReactOS DE Stage 8: PMM SELFTEST OK',0
 failed db 'ReactOS DE Stage 8: PMM ERROR',0
-vmm_error db 'VMM SELFTEST ERROR',10,0
 %elif STAGE >= 7
 ready db 'ReactOS DE Stage 7: PMM SELFTEST OK',0
 failed db 'ReactOS DE Stage 7: PMM ERROR',0
-vmm_error db 'VMM SELFTEST ERROR',10,0
 %elif STAGE >= 6
 ready db 'ReactOS DE Stage 6: PMM SELFTEST OK',0
 failed db 'ReactOS DE Stage 6: PMM ERROR',0
-vmm_error db 'VMM SELFTEST ERROR',10,0
 %elif STAGE >= 5
 ready db 'ReactOS DE Stage 5: PMM SELFTEST OK',0
 failed db 'ReactOS DE Stage 5: PMM ERROR',0
-vmm_error db 'VMM SELFTEST ERROR',10,0
 %elif STAGE >= 4
 ready db 'ReactOS DE Stage 4: PMM SELFTEST OK',0
 failed db 'ReactOS DE Stage 4: PMM ERROR',0
@@ -265,6 +305,9 @@ failed db 'ReactOS DE Stage 3: PMM ERROR',0
 %else
 ready db 'ReactOS DE Stage 2: PMM SELFTEST OK',0
 failed db 'ReactOS DE Stage 2: PMM ERROR',0
+%endif
+%if STAGE >= 5
+vmm_error db 'VMM SELFTEST ERROR',10,0
 %endif
 pages_msg db 'Free pages (hex): ',0
 digits db '0123456789ABCDEF'
@@ -324,7 +367,42 @@ page_b dd 0
 %include "namespace.asm"
 %include "obtest.asm"
 %endif
+%if STAGE >= 12
+%include "io.inc"
+%include "iomgr.asm"
+%include "driver.asm"
+%include "device.asm"
+%include "irp.asm"
+%include "dispatch.asm"
+%include "iotest.asm"
+%endif
+%if STAGE >= 13
+%include "ntapi.asm"
+%include "ntexports.asm"
+%include "nttest.asm"
+%endif
+%if STAGE >= 14
+%include "imports14.asm"
+%include "driverloader.asm"
+%endif
+%if STAGE >= 15
+%include "pnp.asm"
+%include "devnode.asm"
+%include "drivermatch.asm"
+%include "power.asm"
+%include "pnptest.asm"
+%endif
+%if STAGE >= 16
+%include "usermode.asm"
+%include "exeloader.asm"
+%if STAGE >= 18
+%include "process.asm"
+%include "userthread.asm"
+%endif
+times 32768-($-$$) db 0
+%else
 times 24576-($-$$) db 0
+%endif
 %else
 times 16384-($-$$) db 0
 %endif

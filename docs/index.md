@@ -23,8 +23,15 @@ Ein experimentelles BIOS-basiertes IA-32-Betriebssystem in NASM mit langfristige
 | 8 | Blockgeraete, ATA und FAT12/16/32 | [Stage 8 öffnen](Stage-8-Readme.html) |
 | 9 | PE32-Loader, Relokationen, Imports und Exports | [Stage 9 öffnen](Stage-9-Readme.html) |
 | 10 | Hardware Abstraction Layer, PCI, RTC und Port-I/O | [Stage 10 öffnen](Stage-10-Readme.html) |
-
 | 11 | Object Manager, Handles und Namensraum | [Stage 11 öffnen](Stage-11-Readme.html) |
+| 12 | I/O Manager und IRPs | [Stage 12 öffnen](Stage-12-Readme.html) |
+| 13 | NT Kernel API und Import-Registry | [Stage 13 öffnen](Stage-13-Readme.html) |
+| 14 | SYS-Testtreiber und mehrere Imports | [Stage 14 öffnen](Stage-14-Readme.html) |
+| 15 | Plug & Play und logische Power-Zustaende | [Stage 15 öffnen](Stage-15-Readme.html) |
+| 16 | Ring 3, Systemaufrufe und Win32-Vorstufe | [Stage 16 öffnen](Stage-16-Readme.html) |
+
+| 17 | Build-Stabilisierung (offen) | Kein separates Buildziel |
+| 18 | Prozessadressraeume und User-Threads | [Stage 18 öffnen](Stage-18-Readme.html) |
 
 Weitere Stages werden hier ergänzt, sobald sie implementiert sind.
 

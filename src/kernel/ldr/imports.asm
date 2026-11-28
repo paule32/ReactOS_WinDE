@@ -1,6 +1,9 @@
 ; Bootstrap import resolver: one descriptor, one named import, no ordinals.
 ; Only our private synthetic ntoskrnl.exe!DemoAddOne is permitted.
 pe_resolve_imports:
+%if STAGE >= 14
+ jmp pe_resolve_imports14
+%endif
  mov ebx,[pe_opt]
  mov eax,[ebx+104]
  mov ecx,[ebx+108]
@@ -23,10 +26,12 @@ pe_resolve_imports:
  jne pe_bad
  cmp dword [ebx+8],0
  jne pe_bad
+%if STAGE < 13
  mov eax,[ebx+12]
  mov esi,pe_dll_name
  call pe_name
  jc pe_bad
+%endif
  mov eax,[ebx]
  test eax,eax
  jnz .lookup
@@ -42,9 +47,16 @@ pe_resolve_imports:
  jnz pe_bad
  add eax,2
  jc pe_bad
+%if STAGE >= 13
+ mov edx,[ebx+12]
+ call nt_resolve_import
+ jc pe_bad
+ mov [nt_import_target],eax
+%else
  mov esi,pe_import_name
  call pe_name
  jc pe_bad
+%endif
  mov eax,[ebx+16]
  cmp eax,4096
  jb pe_bad
@@ -61,7 +73,12 @@ pe_resolve_imports:
  jc pe_bad
  cmp dword [eax+4],0
  jne pe_bad
+%if STAGE >= 13
+ mov edx,[nt_import_target]
+ mov [eax],edx
+%else
  mov dword [eax],pe_demo_add_one
+%endif
 .ok:
  clc
  ret

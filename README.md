@@ -5,6 +5,12 @@ Experimentelles IA-32-Betriebssystem in NASM mit langfristigem Ziel der Windows-
 ## Dokumentation
 
 - [GitHub Pages – veröffentlichte Website öffnen](../../deployments/github-pages) (im Deployment auf **View deployment** klicken)
+- [Stage 16 - Ring 3 und Win32-Vorstufe](docs/Stage-16-Readme.md)
+- [Stage 18 - Prozessadressraeume](docs/Stage-18-Readme.md)
+- [Stage 15 - Plug & Play](docs/Stage-15-Readme.md)
+- [Stage 14 - SYS-Treiber](docs/Stage-14-Readme.md)
+- [Stage 13 - NT Kernel API](docs/Stage-13-Readme.md)
+- [Stage 12 - I/O Manager](docs/Stage-12-Readme.md)
 - [Stage 11 – Object Manager](docs/Stage-11-Readme.md)
 - [Stage 10 – Hardware Abstraction Layer](docs/Stage-10-Readme.md)
 - [Stage 9 - PE32-Loader](docs/Stage-9-Readme.md)
@@ -42,14 +48,14 @@ python build_iso.py
 Das ISO verwendet El-Torito-Diskettenemulation (1,44 MB), damit der bestehende CHS-Bootsektor unverändert funktioniert. Kein UEFI- oder USB-Hybrid-ISO.
 
 ```sh
-qemu-system-i386 -m 64 -vga std -cdrom dist/reactos-de-stage11.iso -boot d
+qemu-system-i386 -m 64 -vga std -cdrom dist/reactos-de-stage18.iso -boot d
 ```
 
 ## Buildnummern
 
 Der Release-Workflow verwendet `github.run_number` (beginnend bei 1 für diesen Workflow). Tags: `#build_1`, `#build_2`, … . Fehlgeschlagene Läufe können Nummernlücken erzeugen. Wiederholungen desselben Laufs behalten ihre Nummer; vorhandene Releases werden nicht überschrieben.
 
-Stage 1 bleibt mit `python build.py --stage 1` und `python build_iso.py --stage 1` baubar. Stage 2 bleibt mit `--stage 2` baubar. Stage 3 bleibt mit `--stage 3` baubar. Stage 4 bleibt mit `--stage 4` baubar. Stage 5 bleibt mit `--stage 5` baubar. Stage 6 bleibt mit `--stage 6` baubar. Stage 7 bleibt mit `--stage 7` baubar. Stage 8 bleibt mit `--stage 8` baubar. Stage 9 bleibt mit `--stage 9` baubar. Stage 10 bleibt mit `--stage 10` baubar. Stage 11 ist Standard. CI testet Stage 2 bis 11 in QEMU; echte Hardware bleibt gesondert zu prüfen.
+Stage 1 bleibt mit `python build.py --stage 1` und `python build_iso.py --stage 1` baubar. Stage 2 bleibt mit `--stage 2` baubar. Stage 3 bleibt mit `--stage 3` baubar. Stage 4 bleibt mit `--stage 4` baubar. Stage 5 bleibt mit `--stage 5` baubar. Stage 6 bleibt mit `--stage 6` baubar. Stage 7 bleibt mit `--stage 7` baubar. Stage 8 bleibt mit `--stage 8` baubar. Stage 9 bleibt mit `--stage 9` baubar. Stage 10 bleibt mit `--stage 10` baubar. Stage 11 bleibt mit `--stage 11` baubar. Stage 12 bleibt mit `--stage 12` baubar. Stage 13 bleibt mit `--stage 13` baubar. Stage 14 bleibt mit `--stage 14` baubar. Stage 15 bleibt mit `--stage 15` baubar. Stage 16 bleibt als Buildziel erhalten. Stage 18 ist Standard; Stage 17 ist nicht als separates Buildziel vorhanden. CI testet Stage 2 bis 16 und 18 in QEMU; echte Hardware bleibt gesondert zu prüfen.
 
 Stage 6: 64-KiB-Kernel-Heap, 16-Byte-Ausrichtung, `kmalloc`, `kfree`, `krealloc`, `kcalloc`, Heap-Pruefung und vorlaeufige NT-Pool-Adapter.
 
@@ -62,3 +68,29 @@ Stage 9: experimenteller PE32-Loader für eigene vertrauenswürdige IA-32-Testmo
 Stage 10: PCI-Inventar, BAR-Rohwerte, CMOS/RTC, Port-I/O und vorläufiges `HalGetBusData`. Siehe [Stage 10](docs/Stage-10-Readme.md).
 
 Stage 11: typisierte Kernelobjekte, Referenzen, generationengeschützte Handles und ASCII-Namensraum. Siehe [Stage 11](docs/Stage-11-Readme.md).
+
+Stage 12: synchroner I/O Manager, Treiber-/Geraeteobjekte und IRPs. Siehe [Stage 12](docs/Stage-12-Readme.md).
+
+Stage 13: NT/HAL Import-Registry und x86 ABI. Siehe [Stage 13](docs/Stage-13-Readme.md).
+
+Stage 14: separates PE32-SYS-Testmodul mit privater DriverEntry-/Dispatch-/Unload-ABI, mehreren Imports und synchronem IRP. Siehe [Stage 14](docs/Stage-14-Readme.md).
+
+Stage 15: PCI-Geraetebaum, Hardware-IDs, Treiberkandidaten und virtueller PnP-/Power-Lebenszyklus. Siehe [Stage 15](docs/Stage-15-Readme.md).
+
+Stage 16: Ring-3-PE32-Testanwendung, TSS, getrennte User-Seiten, private Systemaufrufe und statische Win32-artige Konsolenfunktionen. Siehe [Stage 16](docs/Stage-16-Readme.md). Noch kein allgemeines Win32-Subsystem.
+
+### Stage 16 Fix 1: visible test files
+
+`build.py --stage 16` also extracts the embedded FAT12 fixtures into
+`dist/reactos-de-stage16/`. `pe_demo.bin` is raw 13-byte machine code,
+not an executable; `demo.dll` is the complete PE32 fixture. `hello.txt`
+contains the original 700-byte binary test pattern, not plain text.
+`build_iso.py` also copies the fixtures into the visible ISO root,
+without changing the embedded boot image. To extract an existing image:
+
+```sh
+python export_fixtures.py reactos-de-stage16.img --stage 16
+```
+
+### Stage 18
+Zwei getrennte CR3-Verzeichnisse, private User-Seiten und je ein sequenziell ausgefuehrter User-Thread. Stage 17 (Stabilisierung) bleibt offen. Siehe [Stage 18](docs/Stage-18-Readme.md).

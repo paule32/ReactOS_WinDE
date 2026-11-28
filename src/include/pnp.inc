@@ -1,0 +1,25 @@
+; Private devnode ABI. Index zero is virtual root; PCI functions are leaves.
+PN_MAX equ PCI_MAX+2
+PN_TABLE equ 0x2a000
+PN_BDF equ 0
+PN_IDS equ 4
+PN_CLASS equ 8
+PN_PARENT equ 12
+PN_STATE equ 16
+PN_POWER equ 20
+PN_MATCH equ 24
+PN_NAME equ 28
+PN_SIZE equ 64
+PN_ROOT equ 1
+PN_PRESENT equ 2
+PN_STARTED equ 3
+PN_STOPPED equ 4
+PN_REMOVED equ 5
+PN_NONE equ 0
+PN_DEMO equ 1
+PN_STORAGE equ 2
+PN_DISPLAY equ 3
+PN_NETWORK equ 4
+PN_BRIDGE equ 5
+PN_D0 equ 0
+PN_D3 equ 3

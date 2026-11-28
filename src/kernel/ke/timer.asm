@@ -1,6 +1,11 @@
 ; Single CPU, aligned 32-bit tick count, wraps after about 497 days.
 timer_tick:
  inc dword [timer_ticks]
+%if STAGE >= 13
+ jnz .done
+ inc dword [nt_tick_high]
+.done:
+%endif
  ret
 ; Return tick count in EAX, no other registers changed.
 timer_now:
