@@ -62,12 +62,23 @@ ps2_error db 'PS2 INIT ERROR',10,0
 ; Drain queue in idle, show printable key presses in debug log.
 input_idle:
  pushad
+%if STAGE >= 28
+ mov ebp,32
+%endif
 .loop:
+%if STAGE >= 28
+ test ebp,ebp
+ jz .done
+ dec ebp
+%endif
  mov edi,input_test_event
  call input_pop
  jc .done
  cmp dword [edi],1
  jne .mouse
+%ifdef NATIVE28
+ call native_key
+%endif
 %if STAGE >= 26
  call wm_input
 %endif
@@ -96,6 +107,22 @@ input_idle:
  call debug_string
  jmp .loop
 .done:
+%if STAGE >= 28
+ cmp byte [comp_ready],1
+ jne .finish
+ cmp byte [comp_dirty],0
+ je .cursor
+ mov byte [comp_dirty],0
+ call wm_paint
+ mov byte [comp_cursor_dirty],0
+ jmp .finish
+.cursor:
+ cmp byte [comp_cursor_dirty],0
+ je .finish
+ mov byte [comp_cursor_dirty],0
+ call comp_present_cursor
+.finish:
+%endif
  popad
  ret
 input_mouse_events dd 0

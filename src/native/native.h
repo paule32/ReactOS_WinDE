@@ -1,0 +1,49 @@
+#ifndef REDE_NATIVE_H
+#define REDE_NATIVE_H
+#include <stdint.h>
+#include <stddef.h>
+typedef uint32_t u32; typedef uint16_t u16; typedef uint8_t u8;
+typedef int (*sector_io)(void *,u32,void *);
+typedef struct {void *ctx; sector_io read,write; u32 total,fat,data,clusters,root,spf; u8 spc,nf; } fat32;
+typedef struct {fat32 *fs; u32 first,size,pos,dir_lba,dir_off,cursor_cluster,cursor_index;} fatfile;
+int fat_mount(fat32*,void*,sector_io,sector_io,u32);
+int fat_open(fat32*,const char*,fatfile*);
+int fat_enum(fat32*,const char*,u32*,char[12],u8*);
+int fat_read(fatfile*,void*,u32,u32*);
+int fat_write(fatfile*,const void*,u32,u32*);
+int fat_seek(fatfile*,u32);
+int fat_alloc_cluster(fat32*,u32*);
+int fat_create(fat32*,const char*,fatfile*);
+int fat_grow(fatfile*,u32);
+int fat_mkdir(fat32*,const char*);
+int fat_delete(fat32*,const char*);
+int fat_rmdir(fat32*,const char*);
+int fat_truncate(fatfile*,u32);
+int fat_write_extend(fatfile*,const void*,u32,u32*);
+typedef int (*read_at)(void*,u32,void*,u32);
+typedef struct {void *ctx; read_at read; u32 size,head,cmap,loca,glyf,hhea,hmtx,maxp,clength,glength,llength,mlength,units,count,metrics,format;} ttf;
+int ttf_open(ttf*,void*,read_at,u32);
+int ttf_glyph(ttf*,u32,u32*);
+int ttf_outline(ttf*,u32,u32*,u32*);
+int ttf_advance(ttf*,u32,u16*);
+int hive_save(fatfile*,fatfile*,const void*,u32,u32);
+int hive_load(fatfile*,fatfile*,void*,u32,u32*);
+int hive_load_checked(fatfile*,fatfile*,void*,u32,u32*,int (*)(const u8*));
+int native_attach(void*,sector_io,sector_io,u32,void*,u32*);
+int native_sync(const void*,u32);
+int native_font_open(void);
+int native_font_install(void);
+int native_font_draw(u16*,u32,u32);
+typedef struct {u16 io,ctrl; u8 slave,writable; u32 sectors;} ata_disk;
+int ata_pio_identify(ata_disk*);
+int ata_pio_flush(ata_disk*);
+int ata_pio_read(void*,u32,void*);
+int ata_pio_write(void*,u32,void*);
+#define RASTER_POINTS 512
+#define RASTER_CONTOURS 64
+#define RASTER_EDGES 4096
+typedef struct {int x,y,xx,yy;} raster_edge;
+typedef struct {int x[RASTER_POINTS],y[RASTER_POINTS];u8 flags[RASTER_POINTS];u16 ends[RASTER_CONTOURS];u32 edges;int lastx,lasty;raster_edge edge[RASTER_EDGES];} raster_work;
+int ttf_raster_simple(ttf*,u32,u32,u8*,u32,u32,raster_work*);
+int font_render_line(ttf*,const char*,u16*,u32,u32,u32,u32,u32,raster_work*,u8*);
+#endif

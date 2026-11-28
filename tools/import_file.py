@@ -1,0 +1,64 @@
+"""Import a host file into a stopped REDE FAT32 image, without replacing files.
+Short uppercase root names only. Do not use while QEMU has the image open.
+"""
+import argparse, os, struct
+from pathlib import Path
+
+def short_name(name):
+    p=name.upper().split('.')
+    if len(p)>2 or not 1<=len(p[0])<=8 or (len(p)==2 and not 1<=len(p[1])<=3):
+        raise ValueError('8.3 name required')
+    if any(c not in 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-' for s in p for c in s):
+        raise ValueError('unsupported short name character')
+    return (p[0].ljust(8)+(p[1] if len(p)==2 else '').ljust(3)).encode('ascii')
+
+def import_root(image, source, name):
+    name=short_name(name); source=Path(source); size=source.stat().st_size
+    if size>0xffffffff: raise ValueError('FAT32 file too large')
+    with open(image,'r+b') as f, source.open('rb') as src:
+        boot=f.read(512)
+        if len(boot)!=512 or boot[3:11]!=b'REDE2026' or boot[67:71]!=b'EDER' or boot[510:]!=b'\x55\xaa':
+            raise ValueError('not a dedicated REDE image')
+        spc=boot[13]; res=struct.unpack_from('<H',boot,14)[0]; nf=boot[16]; total=struct.unpack_from('<I',boot,32)[0]; spf=struct.unpack_from('<I',boot,36)[0]; root=struct.unpack_from('<I',boot,44)[0]
+        if spc!=8 or nf!=2 or res!=32 or root!=2 or not spf or total*512!=os.fstat(f.fileno()).st_size: raise ValueError('unsupported geometry')
+        data=res+nf*spf; count=(total-data)//spc; cb=spc*512
+        if count<65525 or count+2>spf*128: raise ValueError('invalid FAT capacity')
+        f.seek(res*512); fat=bytearray(f.read(spf*512)); mirror=f.read(spf*512)
+        if fat!=mirror: raise ValueError('FAT mirrors differ')
+        def nxt(c): return struct.unpack_from('<I',fat,c*4)[0]&0xfffffff
+        def offset(c): return (data+(c-2)*spc)*512
+        slot=None; c=root; seen=set(); end=False
+        while 2<=c<count+2 and c not in seen:
+            seen.add(c); f.seek(offset(c)); block=f.read(cb)
+            for i in range(0,cb,32):
+                e=block[i:i+32]
+                if not e[0]:
+                    if slot is None: slot=(offset(c)+i, True)
+                    end=True; break
+                if e[0]==229:
+                    if slot is None: slot=(offset(c)+i,False)
+                elif e[:11]==name and e[11]!=15: raise FileExistsError(name)
+            if end: break
+            c=nxt(c)
+            if c>=0xffffff8: break
+        if slot is None: raise ValueError('root directory full; use guest FAT allocation')
+        need=(size+cb-1)//cb; free=[]
+        for c in range(2,count+2):
+            if len(free)==need: break
+            if not nxt(c): free.append(c)
+        if len(free)!=need: raise OSError('disk full')
+        for i,c in enumerate(free):
+            b=src.read(cb); expected=min(cb,size-i*cb)
+            if len(b)!=expected: raise OSError('source changed')
+            f.seek(offset(c)); f.write(b.ljust(cb,b'\0'))
+            old=struct.unpack_from('<I',fat,c*4)[0]
+            struct.pack_into('<I',fat,c*4,(old&0xf0000000)|(free[i+1] if i+1<len(free) else 0xfffffff))
+        f.flush(); os.fsync(f.fileno())
+        for k in range(nf): f.seek((res+k*spf)*512); f.write(fat)
+        f.flush(); os.fsync(f.fileno())
+        e=bytearray(32); e[:11]=name; e[11]=32; first=free[0] if free else 0
+        struct.pack_into('<H',e,20,first>>16);struct.pack_into('<H',e,26,first&65535);struct.pack_into('<I',e,28,size)
+        f.seek(slot[0]);f.write(e);f.flush();os.fsync(f.fileno())
+
+if __name__=='__main__':
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument('image',type=Path);p.add_argument('source',type=Path);p.add_argument('--name',default='FONT.TTF');a=p.parse_args();import_root(a.image,a.source,a.name)

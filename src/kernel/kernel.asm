@@ -164,12 +164,23 @@ start:
 %endif
 %endif
 %endif
+%ifdef NATIVE28
+ call native_boot
+%endif
  cmp dword [BI+BI_VIDEO],1
  jne .gfx_checked
  call gfx_init
  jc fatal
+%if STAGE >= 28
+ call comp_init
+ jc fatal
+%endif
 %if STAGE >= 26
  call wm_paint
+%if STAGE >= 28
+ call comp_selftest
+ jc fatal
+%endif
  mov esi,wm_ready
  call debug_string
 %if STAGE >= 28
@@ -238,6 +249,9 @@ idle:
  hlt
 %if STAGE >= 24
  call input_idle
+%endif
+%ifdef NATIVE28
+ call native_idle
 %endif
  cmp dword [BI+BI_VIDEO],1
  je .loop
@@ -530,6 +544,10 @@ page_b dd 0
 %if STAGE >= 28
 %include "shell28.asm"
 %include "shelltest.asm"
+%include "compositor.asm"
+%ifdef NATIVE28
+%include "nativebridge.asm"
+%endif
 %endif
 %endif
 %endif

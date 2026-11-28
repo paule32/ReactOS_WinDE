@@ -28,6 +28,23 @@ wm_selftest:
  xor ecx,ecx
  call wm_move
  jnc .bad
+%if STAGE >= 28
+ mov eax,2
+ mov ebx,779
+ mov ecx,545
+ call wm_move
+ jc .bad
+ mov eax,2
+ mov ebx,780
+ mov ecx,545
+ call wm_move
+ jnc .bad
+ mov eax,2
+ mov ebx,779
+ mov ecx,546
+ call wm_move
+ jnc .bad
+%endif
  mov eax,2
  mov ebx,260
  mov ecx,190

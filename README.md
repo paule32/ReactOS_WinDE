@@ -5,6 +5,9 @@ Experimentelles IA-32-Betriebssystem in NASM mit langfristigem Ziel der Windows-
 ## Dokumentation
 
 - [GitHub Pages – veröffentlichte Website öffnen](../../deployments/github-pages) (im Deployment auf **View deployment** klicken)
+- [Stage 28 Fix 3 - Fenstergrenzen, Cursor, Hover und Host-Fontvorschau](docs/Stage-28-Fix3-Readme.md)
+- [Stage 28 Fix 2 - Cursor-Compositing und Startmenue](docs/Stage-28-Fix2-Readme.md)
+- [Stage 28 Fix 1 - Windows-95-Stil und Compositor](docs/Stage-28-Fix1-Readme.md)
 - [Stage 28 - Desktop und Taskleiste](docs/Stage-28-Readme.md)
 - [Stage 27 - Dialoge und Controls](docs/Stage-27-Readme.md)
 - [Stage 26 - Window Manager](docs/Stage-26-Readme.md)

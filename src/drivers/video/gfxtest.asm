@@ -68,6 +68,24 @@ gfx_selftest:
  call gfx_textout
  cmp word [gfx_test_surface+2],0xffff
  jne .bad
+%if STAGE >= 28
+ ; Coverage 0/128/255 over a black row, white ink.
+ xor eax,eax
+ mov ebx,7
+ mov ecx,3
+ mov esi,1
+ xor edx,edx
+ call gfx_fillrect
+ mov dx,0xffff
+ mov ebp,gfx_test_alpha
+ call gfx_alpha_mask
+ cmp word [gfx_test_surface+7*20],0
+ jne .bad
+ cmp word [gfx_test_surface+7*20+2],0x7bef
+ jne .bad
+ cmp word [gfx_test_surface+7*20+4],0xffff
+ jne .bad
+%endif
  mov esi,gfx_ok
  call debug_string
  popad
@@ -161,8 +179,20 @@ gfx_init:
  mov eax,400
  call gfx_getpixel
  jc .bad
+%if STAGE >= 28
+ cmp eax,0
+ jne .bad
+ mov eax,401
+ mov ebx,301
+ call gfx_getpixel
+ jc .bad
+ cmp eax,CUR_COLOR
+ jne .bad
+ mov ebx,300
+%else
  cmp eax,0xffff
  jne .bad
+%endif
  call gfx_cursor_hide
  mov eax,400
  call gfx_getpixel
@@ -183,6 +213,9 @@ gfx_init:
  stc
  ret
 gfx_test_surface times 80 dw 0
+%if STAGE >= 28
+gfx_test_alpha db 0,128,255
+%endif
 gfx_test_bitmap dw 1,2,3,4
 gfx_test_letter db "A",0
 gfx_title db 'REACTOS DE GDI TEST',0

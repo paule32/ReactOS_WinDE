@@ -94,18 +94,98 @@ dlg_draw:
  mov ebp,edi
  mov edi,dlg_template
 .next:
+%if STAGE >= 28
+ ; Dedicated surface for each current control (16 KiB slot).
+ push dword [gfx_base]
+ push dword [gfx_pitch]
+ push dword [gfx_width]
+ push dword [gfx_height]
+ mov eax,[edi]
+ dec eax
+ shl eax,14
+ add eax,COMP_CTL
+ mov [gfx_base],eax
+ mov ecx,[edi+16]
+ mov [gfx_width],ecx
+ add ecx,ecx
+ mov [gfx_pitch],ecx
+ mov esi,[edi+20]
+ mov [gfx_height],esi
+ xor eax,eax
+ xor ebx,ebx
+ mov ecx,[gfx_width]
+ mov dx,0xc618
+ call gfx_fillrect
+ call dlg_draw_control
+ pop dword [gfx_height]
+ pop dword [gfx_width]
+ pop dword [gfx_pitch]
+ pop dword [gfx_base]
+ push ebp
+ mov eax,[edi]
+ dec eax
+ shl eax,14
+ add eax,COMP_CTL
+ mov ecx,[edi+16]
+ mov esi,[edi+20]
+ mov ebx,[ebp+WM_Y]
+ add ebx,[edi+12]
+ push eax
+ mov eax,[ebp+WM_X]
+ add eax,[edi+8]
+ pop ebp
+ call gfx_bitblt
+ pop ebp
+%else
  mov eax,[ebp+WM_X]
  add eax,[edi+8]
  mov ebx,[ebp+WM_Y]
  add ebx,[edi+12]
+ call dlg_draw_control
+%endif
+ add edi,DL_SIZE
+ cmp edi,dlg_template_end
+ jb .next
+ cmp dword [dlg_clicks],0
+ je .done
+ mov eax,[ebp+WM_X]
+ add eax,16
+ mov ebx,[ebp+WM_Y]
+ add ebx,150
+%if STAGE >= 28
+ push ebp
+ mov ebp,COMP_CTL+0xc000
+ mov ecx,120
+ mov esi,9
+ mov edi,dlg_clicked
+ mov dx,0xc618
+ call comp_label
+ pop ebp
+%else
+ mov esi,dlg_clicked
+ xor edx,edx
+ call gfx_textout
+%endif
+.done: popad
+ ret
+dlg_draw_control:
+ pushad
  cmp dword [edi+4],1
  je .text
+%if STAGE >= 28
+ cmp dword [edi+4],3
+ je .checkbox
+%endif
  mov ecx,[edi+16]
  mov esi,[edi+20]
  mov dx,0xc618
  call gfx_fillrect
+%if STAGE >= 28
+ call wm_bevel
+%else
  mov dx,0x4208
  call gfx_rectangle
+%endif
  add eax,6
  add ebx,6
  cmp dword [edi+4],3
@@ -117,22 +197,42 @@ dlg_draw:
 .label: xor edx,edx
  call gfx_textout
  add eax,18
+%if STAGE >= 28
+ jmp .text
+.checkbox:
+ ; White recessed checkbox square with a real raster checkmark.
+ add eax,4
+ add ebx,5
+ mov ecx,13
+ mov esi,13
+ mov dx,0xffff
+ call gfx_fillrect
+ call wm_sunken
+ cmp byte [dlg_checked],0
+ je .checkbox_label
+ push eax
+ push ebx
+ add eax,3
+ add ebx,6
+ lea ecx,[eax+2]
+ lea esi,[ebx+2]
+ xor edx,edx
+ call gfx_line
+ mov eax,ecx
+ mov ebx,esi
+ add ecx,5
+ sub esi,5
+ call gfx_line
+ pop ebx
+ pop eax
+.checkbox_label:
+ add eax,18
+ add ebx,2
+%endif
 .text: mov esi,[edi+24]
  xor edx,edx
  call gfx_textout
- add edi,DL_SIZE
- cmp edi,dlg_template_end
- jb .next
- cmp dword [dlg_clicks],0
- je .done
- mov eax,[ebp+WM_X]
- add eax,16
- mov ebx,[ebp+WM_Y]
- add ebx,150
- mov esi,dlg_clicked
- xor edx,edx
- call gfx_textout
-.done: popad
+ popad
  ret
 align 4
 dlg_template:

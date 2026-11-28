@@ -269,11 +269,97 @@ gfx_textout:
  popad
  ret
 
+%if STAGE >= 28
+; Alpha mask text primitive: EAX=x EBX=y ECX=width ESI=height,
+; DX=RGB565 ink, EBP=packed 8-bit coverage (trusted kernel source).
+; Clip right/bottom, preserve original mask stride. 32 alpha levels.
+gfx_alpha_mask:
+ pushad
+ cmp eax,[gfx_width]
+ jae .done
+ cmp ebx,[gfx_height]
+ jae .done
+ test ecx,ecx
+ jz .done
+ test esi,esi
+ jz .done
+ sub esp,28
+ mov [esp],ecx
+ movzx edi,dx
+ mov [esp+12],edi
+ mov [esp+16],ebp
+ mov edi,[gfx_width]
+ sub edi,eax
+ cmp ecx,edi
+ jbe .width
+ mov ecx,edi
+.width:
+ mov [esp+4],ecx
+ mov edi,[gfx_height]
+ sub edi,ebx
+ cmp esi,edi
+ jbe .height
+ mov esi,edi
+.height:
+ mov [esp+8],esi
+ call gfx_address
+ mov [esp+20],edi
+.row:
+ mov esi,[esp+16]
+ mov edi,[esp+20]
+ mov ecx,[esp+4]
+.pixel:
+ movzx eax,byte [esi]
+ add eax,4
+ shr eax,3
+ mov ebp,32
+ sub ebp,eax
+ mov ebx,[esp+12]
+ and ebx,0xf81f
+ imul ebx,eax
+ movzx edx,word [edi]
+ and edx,0xf81f
+ imul edx,ebp
+ add ebx,edx
+ shr ebx,5
+ and ebx,0xf81f
+ mov [esp+24],ebx
+ mov ebx,[esp+12]
+ and ebx,0x07e0
+ imul ebx,eax
+ movzx edx,word [edi]
+ and edx,0x07e0
+ imul edx,ebp
+ add ebx,edx
+ shr ebx,5
+ and ebx,0x07e0
+ or ebx,[esp+24]
+ mov [edi],bx
+ inc esi
+ add edi,2
+ dec ecx
+ jnz .pixel
+ mov eax,[esp]
+ add [esp+16],eax
+ mov eax,[gfx_pitch]
+ add [esp+20],eax
+ dec dword [esp+8]
+ jnz .row
+ add esp,28
+.done:
+ popad
+ ret
+%endif
+
 gfx_base dd 0
 gfx_pitch dd 0
 gfx_width dd 0
 gfx_height dd 0
-gfx_font_chars db 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!',0
+gfx_font_chars db 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!'
+%if STAGE >= 28
+ db 'eact'
+%endif
+ db 0
 gfx_font_rows:
  db 14,17,17,31,17,17,17 ; A
  db 30,17,17,30,17,17,30
@@ -312,3 +398,10 @@ gfx_font_rows:
  db 14,17,17,14,17,17,14
  db 14,17,17,15,1,1,14
  db 4,4,4,4,4,0,4
+
+%if STAGE >= 28
+ db 0,0,14,17,31,16,14 ; e
+ db 0,0,14,1,15,17,15 ; a
+ db 0,0,14,16,16,16,14 ; c
+ db 4,4,31,4,4,4,3 ; t
+%endif

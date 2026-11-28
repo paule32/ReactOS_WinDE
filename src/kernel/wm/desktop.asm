@@ -12,6 +12,20 @@ wm_draw_one:
  mov ebx,[edi+WM_Y]
  mov ecx,[edi+WM_W]
  mov esi,[edi+WM_H]
+%if STAGE >= 28
+ mov dx,0xc618
+ call gfx_fillrect
+ call wm_bevel
+ call comp_decor
+%ifdef NATIVE28
+ cmp ebp,1
+ jne .native_done
+ cmp byte [native_view],0
+ je .native_done
+ call native_draw
+.native_done:
+%endif
+%else
  mov dx,0xffff
  call gfx_fillrect
  mov dx,0x4208
@@ -47,6 +61,7 @@ wm_draw_one:
  add ebx,36
  mov esi,wm_body
  call gfx_textout
+%endif
 %if STAGE >= 27
  cmp ebp,2
  jne .done
@@ -58,7 +73,11 @@ wm_paint:
  pushad
  cmp byte [gfx_active],1
  jne .done
+%if STAGE >= 28
+ call comp_target
+%else
  call gfx_cursor_hide
+%endif
 %if STAGE >= 28
  call sh_background
 %else
@@ -73,14 +92,22 @@ wm_paint:
  test eax,eax
  jz .cursor
  xor eax,3
+%if STAGE >= 28
+ call comp_window
+ mov eax,[wm_focus]
+ call comp_window
+%else
  call wm_draw_one
  mov eax,[wm_focus]
  call wm_draw_one
+%endif
 .cursor:
 %if STAGE >= 28
  call sh_paint
-%endif
+ call comp_present
+%else
  call gfx_cursor_show
+%endif
 .done: popad
  ret
 ; EDI input event; mouse already moved by gfx_mouse_event.
@@ -90,6 +117,9 @@ wm_input:
  jne .done
  cmp dword [edi],2
  jne .key
+%if STAGE >= 28
+ call sh_update_hover
+%endif
  mov eax,[edi+12]
  and eax,1
  mov edx,[wm_button]
@@ -114,6 +144,53 @@ wm_input:
  cmp ebx,22
 %if STAGE >= 27
  jb .title
+%ifdef NATIVE28
+ cmp eax,1
+ jne .native_menu_done
+ cmp byte [native_view],1
+ jne .native_menu_done
+ ; Viewer menu row, window-local coordinates.
+ cmp ebx,29
+ jb .redraw
+ cmp ebx,42
+ jae .native_rows
+ mov eax,[gfx_cursor_x]
+ sub eax,[edi+WM_X]
+ cmp eax,10
+ jb .redraw
+ cmp eax,94
+ jb .native_open
+ cmp eax,178
+ jb .native_install
+ cmp eax,244
+ jb .native_fonts
+ cmp eax,290
+ jae .redraw
+ mov eax,27
+ jmp .native_action
+.native_rows:
+ cmp byte [native_picker],1
+ jne .redraw
+ cmp ebx,65
+ jb .redraw
+ sub ebx,65
+ mov eax,ebx
+ xor edx,edx
+ mov ecx,18
+ div ecx
+ cmp eax,[native_count]
+ jae .redraw
+ add eax,'0'
+ jmp .native_action
+.native_fonts: mov eax,'l'
+ jmp .native_action
+.native_open: mov eax,'f'
+ jmp .native_action
+.native_install: mov eax,'i'
+.native_action: call native_action
+ jmp .redraw
+.native_menu_done:
+%endif
  cmp eax,2
  jne .redraw
  mov eax,[gfx_cursor_x]
@@ -155,17 +232,34 @@ wm_input:
  xor ecx,ecx
 .y: call wm_get
  jc .release
+%if STAGE >= 28
+ mov edx,779
+%else
  mov edx,800
  sub edx,[edi+WM_W]
+%endif
  cmp ebx,edx
  jbe .xok
  mov ebx,edx
-.xok: mov edx,600
+.xok:
+%if STAGE >= 28
+ mov edx,545
+%else
+ mov edx,600
  sub edx,[edi+WM_H]
+%endif
  cmp ecx,edx
  jbe .yok
  mov ecx,edx
-.yok: call wm_move
+.yok:
+%if STAGE >= 28
+ cmp ebx,[edi+WM_X]
+ jne .move
+ cmp ecx,[edi+WM_Y]
+ je .done
+.move:
+%endif
+ call wm_move
  jmp .redraw
 .release: mov dword [wm_drag],0
  jmp .done
@@ -185,7 +279,12 @@ wm_input:
 %endif
  jc .done
  mov [wm_focus],eax
-.redraw: call wm_paint
+.redraw:
+%if STAGE >= 28
+ mov byte [comp_dirty],1
+%else
+ call wm_paint
+%endif
 .done: popad
  ret
 wm_button dd 0

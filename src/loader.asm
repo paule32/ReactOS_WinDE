@@ -16,6 +16,13 @@ start:
  call load_ramdisk
  jc fatal
 %endif
+%ifdef NATIVE28
+ int 0x12
+ cmp ax,480
+ jb fatal
+ call load_native
+ jc fatal
+%endif
  mov ax,3
  int 0x10
  mov si,menu
@@ -348,6 +355,51 @@ load_ramdisk:
 %else
  cmp word [lba],113
 %endif
+ jb .next
+ xor ax,ax
+ mov es,ax
+ clc
+ ret
+%endif
+%ifdef NATIVE28
+; 128 sectors at LBA 177..304, physical 0x40000..0x4ffff.
+load_native:
+ mov word [load_off],0
+.next:
+ mov si,3
+.retry:
+ mov ax,[lba]
+ xor dx,dx
+ mov bx,18
+ div bx
+ mov cl,dl
+ inc cl
+ mov dh,al
+ and dh,1
+ shr ax,1
+ mov ch,al
+ mov dl,[bootdrive]
+ mov ax,0x4000
+ mov es,ax
+ mov bx,[load_off]
+ mov ax,0x0201
+ push si
+ int 0x13
+ pop si
+ jnc .ok
+ xor ax,ax
+ mov dl,[bootdrive]
+ push si
+ int 0x13
+ pop si
+ dec si
+ jnz .retry
+ stc
+ ret
+.ok:
+ inc word [lba]
+ add word [load_off],512
+ cmp word [lba],305
  jb .next
  xor ax,ax
  mov es,ax

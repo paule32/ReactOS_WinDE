@@ -23,8 +23,22 @@ sh_selftest:
  jnc .bad
  cmp byte [sh_menu],1
  jne .bad
- mov eax,10
- mov ebx,500
+ mov dword [gfx_cursor_x],40
+ mov dword [gfx_cursor_y],470
+ call sh_update_hover
+ cmp byte [sh_hover],1
+ jne .bad
+ mov dword [gfx_cursor_y],510
+ call sh_update_hover
+ cmp byte [sh_hover],2
+ jne .bad
+ mov dword [gfx_cursor_x],200
+ call sh_update_hover
+ cmp byte [sh_hover],0
+ jne .bad
+ mov byte [comp_dirty],0
+ mov eax,40
+ mov ebx,470
  call sh_click
  jnc .bad
  cmp dword [wm_focus],1

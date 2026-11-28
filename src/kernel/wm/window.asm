@@ -40,6 +40,13 @@ wm_create:
  sub edi,ebx
  cmp edx,edi
  ja .bad
+%if STAGE >= 28
+ ; Window surface capacity: 512 KiB (262144 RGB565 pixels).
+ mov edi,ecx
+ imul edi,edx
+ cmp edi,0x40000
+ ja .bad
+%endif
  mov ebp,[wm_next]
  cmp ebp,2
  jae .bad
@@ -63,11 +70,17 @@ wm_create:
  popad
  stc
  ret
-; EAX handle, EBX=x ECX=y; move only if fully inside desktop.
+; EAX handle, EBX=x ECX=y. Stage 28 keeps a 21-pixel visible grip.
 wm_move:
  pushad
  call wm_get
  jc .bad
+%if STAGE >= 28
+ cmp ebx,779
+ ja .bad
+ cmp ecx,545
+ ja .bad
+%else
  cmp ebx,800
  jae .bad
  cmp ecx,600
@@ -80,6 +93,7 @@ wm_move:
  sub edx,ecx
  cmp [edi+WM_H],edx
  ja .bad
+%endif
  mov [edi+WM_X],ebx
  mov [edi+WM_Y],ecx
  popad

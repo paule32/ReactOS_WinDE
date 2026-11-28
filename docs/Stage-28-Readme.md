@@ -21,3 +21,6 @@ Ab Stage 28: Kernel 48 KiB bei 0x10000–0x1BFFF, PMM-Bitmaps bei 0x1C000 und 0x
 `python regression.py --stages 28`
 
 SHELL SELFTEST OK prüft Minimierung, Hit-Testing, Wiederherstellung und Menüaktionen. SHELL DESKTOP OK markiert den abgeschlossenen Zeichenvorgang im Grafikmodus. Kein Screenshot-Nachweis. NASM/QEMU/xorriso fehlen in der Entwicklungsumgebung; der gemeldete grüne Bildschirm aus Stage 25 bleibt unbestätigt behoben.
+
+## Aktualisierung: Fix 1
+Der Anwender hat den erfolgreichen Build und den sichtbaren Desktop der vorherigen Fassung bestaetigt. Siehe [Stage 28 Fix 1](Stage-28-Fix1-Readme.md) fuer die Ueberarbeitung von Cursor, Windows-95-Stil und gepufferter Ausgabe.
