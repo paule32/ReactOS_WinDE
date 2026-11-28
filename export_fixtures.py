@@ -5,8 +5,8 @@ import argparse
 
 
 def extract_fixtures(image, stage):
-    if stage not in tuple(range(8,20)):
-        raise ValueError('Stage must be 8 through 19')
+    if stage not in tuple(range(8,21)):
+        raise ValueError('Stage must be 8 through 20')
     lba = 81 if stage >= 16 else 65 if stage >= 9 else 49
     b = image[lba*512:(lba+64)*512]
     if len(b) != 32768 or b[3:11] != b'REACTOSD' or b[510:512] != b'\x55\xaa':
@@ -17,7 +17,8 @@ def extract_fixtures(image, stage):
     expected = [(b'HELLO   TXT', 'hello.txt', 700)]
     if stage >= 9: expected.append((b'DEMO    DLL', 'demo.dll', 1536))
     if stage >= 14: expected.append((b'DEMO    SYS', 'demo.sys', 1536))
-    if stage >= 16: expected.append((b'HELLO   EXE', 'hello.exe', 1024))
+    if stage >= 16: expected.append((b'HELLO   EXE', 'hello.exe', 1536 if stage >= 20 else 1024))
+    if stage >= 20: expected += [(b'NTDLL   DLL', 'ntdll.dll', 1536), (b'KERNEL32DLL', 'kernel32.dll', 1536)]
     result = {}
     for i, (short, name, size) in enumerate(expected):
         p = 1536+i*32
@@ -51,7 +52,7 @@ def export_fixtures(image, stage, output):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('image', type=Path)
-    parser.add_argument('--stage', type=int, default=19, choices=tuple(range(8,20)))
+    parser.add_argument('--stage', type=int, default=20, choices=tuple(range(8,21)))
     parser.add_argument('--output', type=Path, default=Path('dist/fixtures'))
     args = parser.parse_args()
     for name in export_fixtures(args.image.read_bytes(), args.stage, args.output):

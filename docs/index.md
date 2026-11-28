@@ -33,6 +33,7 @@ Ein experimentelles BIOS-basiertes IA-32-Betriebssystem in NASM mit langfristige
 | 18 | Prozessadressraeume und User-Threads | [Stage 18 öffnen](Stage-18-Readme.html) |
 
 | 19 | SSDT und NTDLL-Stubs | [Stage 19 öffnen](Stage-19-Readme.html) |
+| 20 | KERNEL32.DLL und NTDLL.DLL | [Stage 20 öffnen](Stage-20-Readme.html) |
 
 Weitere Stages werden hier ergänzt, sobald sie implementiert sind.
 

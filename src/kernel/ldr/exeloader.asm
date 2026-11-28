@@ -17,6 +17,10 @@ user_selftest:
 %endif
  mov eax,[pmm_free]
  mov [user_before],eax
+%if STAGE >= 20
+ call u20_load_all
+ jc .bad
+%else
  mov esi,user_filename
  call vfs_open
  jc .bad
@@ -67,6 +71,7 @@ user_selftest:
  mov edi,[user_pages+8]
  mov ecx,[ebx+16]
  rep movsb
+%endif
  call user_setup
  jc .bad
  call user_enter
@@ -97,6 +102,10 @@ user_selftest:
  mov eax,[pmm_free]
  cmp eax,[user_before]
  jne .bad
+%if STAGE >= 20
+ mov esi,u20_ok
+ call debug_string
+%endif
  mov esi,user_ok
  call debug_string
  clc

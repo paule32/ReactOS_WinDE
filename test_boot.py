@@ -11,7 +11,7 @@ def main():
     parser.add_argument('--timeout', type=float, default=30)
     parser.add_argument('--log-dir', type=Path)
     parser.add_argument('--qemu', default='qemu-system-i386')
-    parser.add_argument('--stage', type=int, choices=(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19), default=19)
+    parser.add_argument('--stage', type=int, choices=(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20), default=20)
     parser.add_argument('--disk', type=Path)
     parser.add_argument('--fat-kind', type=int, choices=(12,16,32))
     parser.add_argument('--expect-fault', action='store_true')
@@ -22,7 +22,7 @@ def main():
     if args.expect_pagefault and (args.stage < 5 or args.expect_fault):
         parser.error('--expect-pagefault requires Stage 5 or later and excludes --expect-fault')
     expect_stop = args.expect_fault or args.expect_pagefault
-    if args.expect_fault and args.stage not in (3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19):
+    if args.expect_fault and args.stage not in (3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20):
         parser.error('--expect-fault requires Stage 3 or later')
     if args.timeout <= 0:
         parser.error('--timeout must be positive')
@@ -95,6 +95,8 @@ def main():
                                     raise RuntimeError(f'Missing process isolation or two user runs: {data}')
                             if args.stage >= 19 and not expect_stop and data.count("SSDT SELFTEST OK") != 2:
                                 raise RuntimeError(f"Missing two SSDT tests: {data}")
+                            if args.stage >= 20 and not expect_stop and data.count("USER DLL SELFTEST OK") != 2:
+                                raise RuntimeError(f"Missing two user DLL tests: {data}")
                             if args.expect_pagefault and 'CR2=0x40000000' not in data:
                                 raise RuntimeError(f'Unexpected CR2: {data}')
                             expected = 'VIDEO=TEXT' if key == '1' else 'VIDEO=GRAPHICS'

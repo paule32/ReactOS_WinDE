@@ -5,18 +5,21 @@ from make_fat import volume
 from make_pe import make_pe
 from make_sys import make_sys
 from make_exe import make_exe
+from make_user20 import make_module, profile_text
 from export_fixtures import export_fixtures
 
 root = Path(__file__).resolve().parent
 parser = argparse.ArgumentParser()
-parser.add_argument('--stage', type=int, choices=(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19), default=19)
+parser.add_argument('--stage', type=int, choices=(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20), default=20)
 parser.add_argument('--test-fault', action='store_true')
 parser.add_argument('--test-pagefault', action='store_true')
 args = parser.parse_args()
 if args.test_pagefault and (args.stage < 5 or args.test_fault):
     parser.error('--test-pagefault requires Stage 5 or later and excludes --test-fault')
-if args.test_fault and args.stage not in (3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19):
+if args.test_fault and args.stage not in (3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20):
     parser.error('--test-fault requires Stage 3 or later')
+if args.stage >= 20 and (root/'src/include/user20_profile.inc').read_text() != profile_text():
+    raise SystemExit('Stage 20 metadata profile is stale; regenerate with make_user20.py --profile src/include/user20_profile.inc')
 modules = [('boot', 'src/boot.asm', 512), ('loader', 'src/stage1/loader.asm' if args.stage == 1 else 'src/loader.asm', 8192)]
 if args.stage >= 2:
     modules.append(('kernel', 'src/kernel/kernel.asm', 32768 if args.stage >= 16 else 24576 if args.stage >= 9 else 16384 if args.stage >= 6 else 8192))
@@ -43,11 +46,20 @@ if args.stage >= 8:
         subprocess.run(["nasm", "-f", "bin", str(root / "src/tests/wdm_demo.asm"), "-o", str(demo_sys)], check=True)
         sys = make_sys(demo_sys.read_bytes())
     exe = None
-    if args.stage >= 16:
+    dlls = None
+    if args.stage >= 20:
+        dlls = {}
+        for name, source in [('ntdll','src/subsystem/win32/ntdll20.asm'),('kernel32','src/subsystem/win32/kernel32_20.asm'),('hello','src/tests/dll_demo.asm')]:
+            raw = root / (name+'20.bin')
+            subprocess.run(['nasm','-f','bin',str(root/source),'-o',str(raw)],check=True)
+            module = make_module(name,raw.read_bytes())
+            if name == 'hello': exe = module
+            else: dlls[name+'.dll'] = module
+    elif args.stage >= 16:
         demo_exe = root / "win32_demo.bin"
         subprocess.run(["nasm", "-f", "bin", "-I", str(root / "src/subsystem/win32") + "/", str(root / ("src/tests/ntdll_demo.asm" if args.stage >= 19 else "src/tests/win32_demo.asm")), "-o", str(demo_exe)], check=True)
         exe = make_exe(demo_exe.read_bytes())
-    payload += volume(12, pe=pe, sys=sys, exe=exe)
+    payload += volume(12, pe=pe, sys=sys, exe=exe, dlls=dlls)
 image.write_bytes(payload.ljust(1474560, b'\0'))
 print(image)
 if args.stage >= 8:

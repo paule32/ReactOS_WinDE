@@ -94,6 +94,10 @@ user_unmap:
  mov byte [user_mapped],0
  call paging_flush
 .free:
+%if STAGE >= 20
+ call u20_free_pages
+ jc .bad
+%endif
  mov esi,user_pages
  mov ecx,4
 .loop:
