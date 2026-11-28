@@ -6,15 +6,13 @@ title: Stage 22 - Kernel ABI and WDM bridge
 
 Basis: Stage 21. Alle bisherigen Buildziele bleiben erhalten. Stage 22 ist Standard. Diese Stage ist eine weitere Vorstufe der Windows-XP-Kompatibilität, keine vollständige NT-Treiber-ABI.
 
-![Stage 22 ABI](images/stage22-abi.svg)
+![PE32 System Treiber](images/driver.svg)
 
 ## Kernel-Export-Registry
 
 14 zusätzliche logische `ntoskrnl.exe`-Exporte (insgesamt 32 einschließlich HAL und privater Testfunktionen). `RtlCopyMemory`, `RtlMoveMemory`, `RtlZeroMemory`, `RtlFillMemory` sind stdcall-Routinen für vertrauenswürdige Kernelpuffer. Copy verlangt nicht überlappende Bereiche; Move unterstützt Überlappung. Die tatsächliche Exportverfügbarkeit und Aufrufkonvention von WDK-Makros ist nicht garantiert. `RedeDebugString` gibt einen nullterminierten Literalstring von maximal 255 Bytes aus, ohne printf-Formatierung.
 
 ## Private Treiberschnittstelle
-
-![PE32 System Treiber](images/driver.svg)
 
 Alle Funktionen verwenden x86 stdcall; Device/Driver/IRP sind undurchsichtige Zeiger der bisherigen internen Verwaltung, keine XP-Strukturen. Nur vertrauenswürdiger Ring-0-Code. Keine asynchronen Anforderungen, keine verschachtelte Dispatch-Verarbeitung. Der Callback wird mit deaktivierten maskierbaren Interrupts ausgeführt und darf nicht blockieren. Private Treiber ausschließlich über die entsprechenden RedeIo-Routinen löschen, nicht über die internen Registerfunktionen. Die Verwaltung ist auf acht Treiber, acht Geräte, acht IRPs beschränkt; Zeiger besitzen keinen Generationenschutz. Die Registrierung und Entfernung des Callback-Sidecars sind IRQ-geschützt.
 

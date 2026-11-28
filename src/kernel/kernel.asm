@@ -1,7 +1,7 @@
 bits 32
 org 0x10000
 %ifndef STAGE
-%define STAGE 22
+%define STAGE 23
 %endif
 %include "bootinfo.inc"
 start:
@@ -130,6 +130,10 @@ start:
 %endif
 %if STAGE >= 22
  call abi22_selftest
+ jc fatal
+%endif
+%if STAGE >= 23
+ call fatw_selftest
  jc fatal
 %endif
  mov esi,ready
@@ -265,7 +269,10 @@ debug_string:
 .done: ret
 video_text db 'VIDEO=TEXT ',0
 video_graphics db 'VIDEO=GRAPHICS ',0
-%if STAGE >= 22
+%if STAGE >= 23
+ready db 'ReactOS DE Stage 23: PMM SELFTEST OK',0
+failed db 'ReactOS DE Stage 23: PMM ERROR',0
+%elif STAGE >= 22
 ready db 'ReactOS DE Stage 22: PMM SELFTEST OK',0
 failed db 'ReactOS DE Stage 22: PMM ERROR',0
 %elif STAGE >= 21
@@ -365,6 +372,10 @@ page_b dd 0
 %include "blockdevice.asm"
 %include "fat.asm"
 %include "vfs.asm"
+%if STAGE >= 23
+%include "fatwrite.asm"
+%include "fatwtest.asm"
+%endif
 %include "fstest.asm"
 %endif
 %if STAGE >= 9
@@ -437,7 +448,11 @@ page_b dd 0
 %endif
 %endif
 %endif
+%if STAGE >= 23
+times 40960-($-$$) db 0
+%else
 times 32768-($-$$) db 0
+%endif
 %else
 times 24576-($-$$) db 0
 %endif

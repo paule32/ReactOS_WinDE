@@ -8,7 +8,7 @@ from make_user20 import make_module
 
 class ExportTest(unittest.TestCase):
     def test_all_stages(self):
-        for stage in tuple(range(8,23)):
+        for stage in tuple(range(8,24)):
             with self.subTest(stage=stage):
                 pe = make_pe() if stage >= 9 else None
                 sys = make_sys() if stage >= 14 else None
@@ -17,7 +17,7 @@ class ExportTest(unittest.TestCase):
                 if stage >= 20:
                     exe = make_module("hello")
                     dlls = {name+".dll":make_module(name) for name in ("ntdll","kernel32")}
-                lba = 81 if stage >= 16 else 65 if stage >= 9 else 49
+                lba = 97 if stage >= 23 else 81 if stage >= 16 else 65 if stage >= 9 else 49
                 image = bytes(lba*512)+volume(12,pe=pe,sys=sys,exe=exe,dlls=dlls)
                 expected = {'hello.txt':PAYLOAD}
                 for name, data in [('demo.dll',pe),('demo.sys',sys),('hello.exe',exe)]:
