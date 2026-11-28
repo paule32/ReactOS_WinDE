@@ -1,7 +1,7 @@
 bits 32
 org 0x10000
 %ifndef STAGE
-%define STAGE 20
+%define STAGE 22
 %endif
 %include "bootinfo.inc"
 start:
@@ -122,6 +122,14 @@ start:
  jc fatal
 %elif STAGE >= 16
  call user_selftest
+ jc fatal
+%endif
+%if STAGE >= 21
+ call cm_selftest
+ jc fatal
+%endif
+%if STAGE >= 22
+ call abi22_selftest
  jc fatal
 %endif
  mov esi,ready
@@ -257,7 +265,13 @@ debug_string:
 .done: ret
 video_text db 'VIDEO=TEXT ',0
 video_graphics db 'VIDEO=GRAPHICS ',0
-%if STAGE >= 20
+%if STAGE >= 22
+ready db 'ReactOS DE Stage 22: PMM SELFTEST OK',0
+failed db 'ReactOS DE Stage 22: PMM ERROR',0
+%elif STAGE >= 21
+ready db 'ReactOS DE Stage 21: PMM SELFTEST OK',0
+failed db 'ReactOS DE Stage 21: PMM ERROR',0
+%elif STAGE >= 20
 ready db 'ReactOS DE Stage 20: PMM SELFTEST OK',0
 failed db 'ReactOS DE Stage 20: PMM ERROR',0
 %elif STAGE >= 19
@@ -411,6 +425,15 @@ page_b dd 0
 %include "ssdt.asm"
 %if STAGE >= 20
 %include "userdll.asm"
+%if STAGE >= 21
+%include "registry.asm"
+%include "cmtest.asm"
+%if STAGE >= 22
+%include "rtl22.asm"
+%include "ntio22.asm"
+%include "abi22test.asm"
+%endif
+%endif
 %endif
 %endif
 %endif

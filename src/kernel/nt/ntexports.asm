@@ -55,6 +55,22 @@ nt_name_WRITE_PORT_ULONG db 'WRITE_PORT_ULONG',0
 %if STAGE >= 14
 nt_name_RedeCompleteIrp db 'RedeCompleteIrp',0
 %endif
+%if STAGE >= 22
+nt_name_RtlCopyMemory db 'RtlCopyMemory',0
+nt_name_RtlMoveMemory db 'RtlMoveMemory',0
+nt_name_RtlZeroMemory db 'RtlZeroMemory',0
+nt_name_RtlFillMemory db 'RtlFillMemory',0
+nt_name_RedeDebugString db 'RedeDebugString',0
+nt_name_RedeIoCreateDriver db 'RedeIoCreateDriver',0
+nt_name_RedeIoDeleteDriver db 'RedeIoDeleteDriver',0
+nt_name_RedeIoCreateDevice db 'RedeIoCreateDevice',0
+nt_name_RedeIoDeleteDevice db 'RedeIoDeleteDevice',0
+nt_name_RedeIoAllocateIrp db 'RedeIoAllocateIrp',0
+nt_name_RedeIoFreeIrp db 'RedeIoFreeIrp',0
+nt_name_RedeIoCallDriver db 'RedeIoCallDriver',0
+nt_name_RedeIoGetRequest db 'RedeIoGetRequest',0
+nt_name_RedeIoCompleteRequest db 'RedeIoCompleteRequest',0
+%endif
 align 4
 nt_export_table:
  dd pe_dll_name,pe_import_name,pe_demo_add_one
@@ -76,5 +92,21 @@ nt_export_table:
  NT_ENTRY nt_hal_name,WRITE_PORT_ULONG
 %if STAGE >= 14
  NT_ENTRY pe_dll_name,RedeCompleteIrp
+%endif
+%if STAGE >= 22
+ NT_ENTRY pe_dll_name,RtlCopyMemory
+ NT_ENTRY pe_dll_name,RtlMoveMemory
+ NT_ENTRY pe_dll_name,RtlZeroMemory
+ NT_ENTRY pe_dll_name,RtlFillMemory
+ NT_ENTRY pe_dll_name,RedeDebugString
+ NT_ENTRY pe_dll_name,RedeIoCreateDriver
+ NT_ENTRY pe_dll_name,RedeIoDeleteDriver
+ NT_ENTRY pe_dll_name,RedeIoCreateDevice
+ NT_ENTRY pe_dll_name,RedeIoDeleteDevice
+ NT_ENTRY pe_dll_name,RedeIoAllocateIrp
+ NT_ENTRY pe_dll_name,RedeIoFreeIrp
+ NT_ENTRY pe_dll_name,RedeIoCallDriver
+ NT_ENTRY pe_dll_name,RedeIoGetRequest
+ NT_ENTRY pe_dll_name,RedeIoCompleteRequest
 %endif
  dd 0,0,0

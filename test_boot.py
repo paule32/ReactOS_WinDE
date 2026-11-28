@@ -11,7 +11,7 @@ def main():
     parser.add_argument('--timeout', type=float, default=30)
     parser.add_argument('--log-dir', type=Path)
     parser.add_argument('--qemu', default='qemu-system-i386')
-    parser.add_argument('--stage', type=int, choices=(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20), default=20)
+    parser.add_argument('--stage', type=int, choices=(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22), default=22)
     parser.add_argument('--disk', type=Path)
     parser.add_argument('--fat-kind', type=int, choices=(12,16,32))
     parser.add_argument('--expect-fault', action='store_true')
@@ -22,7 +22,7 @@ def main():
     if args.expect_pagefault and (args.stage < 5 or args.expect_fault):
         parser.error('--expect-pagefault requires Stage 5 or later and excludes --expect-fault')
     expect_stop = args.expect_fault or args.expect_pagefault
-    if args.expect_fault and args.stage not in (3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20):
+    if args.expect_fault and args.stage not in (3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22):
         parser.error('--expect-fault requires Stage 3 or later')
     if args.timeout <= 0:
         parser.error('--timeout must be positive')
@@ -50,7 +50,7 @@ def main():
                         proc.stdin.flush()
                         time.sleep(1)
                         data = log.read_text(errors='replace') if log.exists() else ''
-                        if 'PMM ERROR' in data or 'IRQ0 SELFTEST ERROR' in data or 'VMM SELFTEST ERROR' in data or 'HEAP SELFTEST ERROR' in data or 'SCHED SELFTEST ERROR' in data or 'FS SELFTEST ERROR' in data or 'PE SELFTEST ERROR' in data or 'HAL SELFTEST ERROR' in data or 'OB SELFTEST ERROR' in data or 'IO SELFTEST ERROR' in data or 'NT SELFTEST ERROR' in data or 'WDM SELFTEST ERROR' in data or 'PNP SELFTEST ERROR' in data or 'USER SELFTEST ERROR' in data or 'PS SELFTEST ERROR' in data:
+                        if 'PMM ERROR' in data or 'IRQ0 SELFTEST ERROR' in data or 'VMM SELFTEST ERROR' in data or 'HEAP SELFTEST ERROR' in data or 'SCHED SELFTEST ERROR' in data or 'FS SELFTEST ERROR' in data or 'PE SELFTEST ERROR' in data or 'HAL SELFTEST ERROR' in data or 'OB SELFTEST ERROR' in data or 'IO SELFTEST ERROR' in data or 'NT SELFTEST ERROR' in data or 'WDM SELFTEST ERROR' in data or 'PNP SELFTEST ERROR' in data or 'USER SELFTEST ERROR' in data or 'PS SELFTEST ERROR' in data or 'CM SELFTEST ERROR' in data:
                             raise RuntimeError(data)
                         if 'STOP:' in data and not expect_stop:
                             raise RuntimeError(data)
@@ -97,6 +97,10 @@ def main():
                                 raise RuntimeError(f"Missing two SSDT tests: {data}")
                             if args.stage >= 20 and not expect_stop and data.count("USER DLL SELFTEST OK") != 2:
                                 raise RuntimeError(f"Missing two user DLL tests: {data}")
+                            if args.stage >= 21 and not expect_stop and "CM SELFTEST OK" not in data:
+                                raise RuntimeError(f"Missing registry selftest: {data}")
+                            if args.stage >= 22 and not expect_stop and "ABI22 SELFTEST OK" not in data:
+                                raise RuntimeError(f"Missing ABI22 selftest: {data}")
                             if args.expect_pagefault and 'CR2=0x40000000' not in data:
                                 raise RuntimeError(f'Unexpected CR2: {data}')
                             expected = 'VIDEO=TEXT' if key == '1' else 'VIDEO=GRAPHICS'

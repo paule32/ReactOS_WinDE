@@ -24,7 +24,7 @@ def matrix(stages):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument('--stages', nargs='+', type=int, choices=range(1,21), default=list(range(1,21)))
+    p.add_argument('--stages', nargs='+', type=int, choices=range(1,23), default=list(range(1,23)))
     p.add_argument('--host-only', action='store_true')
     p.add_argument('--qemu', default='qemu-system-i386')
     p.add_argument('--timeout', type=float, default=45)
