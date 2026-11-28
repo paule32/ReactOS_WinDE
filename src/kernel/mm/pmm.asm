@@ -1,7 +1,10 @@
 ; Physical page allocator, flat protected mode, interrupts disabled.
 LIMIT equ 0x10000000
 PAGES equ LIMIT/4096
-%if STAGE >= 23
+%if STAGE >= 28
+BITMAP equ 0x1c000
+OWNED equ 0x1e000
+%elif STAGE >= 23
 BITMAP equ 0x1a000
 OWNED equ 0x1c000
 %elif STAGE >= 16

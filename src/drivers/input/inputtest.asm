@@ -68,6 +68,9 @@ input_idle:
  jc .done
  cmp dword [edi],1
  jne .mouse
+%if STAGE >= 26
+ call wm_input
+%endif
  mov eax,[edi+8]
  test eax,eax
  jz .loop
@@ -82,6 +85,9 @@ input_idle:
  cmp dword [edi],2
  jne .loop
  call gfx_mouse_event
+%if STAGE >= 26
+ call wm_input
+%endif
 %endif
  inc dword [input_mouse_events]
  cmp dword [input_mouse_events],1

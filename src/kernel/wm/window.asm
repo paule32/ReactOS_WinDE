@@ -1,0 +1,167 @@
+; Stage 26: private kernel window manager, two fixed slots, no user ABI.
+; All calls from boot or idle, never from IRQ. Handles 1 and 2, no reuse.
+WM_X equ 0
+WM_Y equ 4
+WM_W equ 8
+WM_H equ 12
+WM_TITLE equ 16
+WM_LIVE equ 20
+WM_SIZE equ 24
+; EAX handle -> EDI record, CF invalid.
+wm_get:
+ cmp eax,1
+ jb .bad
+ cmp eax,2
+ ja .bad
+ imul edi,eax,WM_SIZE
+ add edi,wm_windows-WM_SIZE
+ cmp dword [edi+WM_LIVE],1
+ jne .bad
+ clc
+ ret
+.bad: stc
+ ret
+; EAX=x EBX=y ECX=w EDX=h ESI=trusted title; returns handle or zero/CF.
+wm_create:
+ pushad
+ cmp eax,800
+ jae .bad
+ cmp ebx,600
+ jae .bad
+ cmp ecx,64
+ jb .bad
+ cmp edx,48
+ jb .bad
+ mov edi,800
+ sub edi,eax
+ cmp ecx,edi
+ ja .bad
+ mov edi,600
+ sub edi,ebx
+ cmp edx,edi
+ ja .bad
+ mov ebp,[wm_next]
+ cmp ebp,2
+ jae .bad
+ imul edi,ebp,WM_SIZE
+ add edi,wm_windows
+ mov [edi+WM_X],eax
+ mov [edi+WM_Y],ebx
+ mov [edi+WM_W],ecx
+ mov [edi+WM_H],edx
+ mov [edi+WM_TITLE],esi
+ mov dword [edi+WM_LIVE],1
+ inc ebp
+ mov [wm_next],ebp
+ mov [wm_focus],ebp
+ mov [esp+28],ebp
+ popad
+ clc
+ ret
+.bad:
+ mov dword [esp+28],0
+ popad
+ stc
+ ret
+; EAX handle, EBX=x ECX=y; move only if fully inside desktop.
+wm_move:
+ pushad
+ call wm_get
+ jc .bad
+ cmp ebx,800
+ jae .bad
+ cmp ecx,600
+ jae .bad
+ mov edx,800
+ sub edx,ebx
+ cmp [edi+WM_W],edx
+ ja .bad
+ mov edx,600
+ sub edx,ecx
+ cmp [edi+WM_H],edx
+ ja .bad
+ mov [edi+WM_X],ebx
+ mov [edi+WM_Y],ecx
+ popad
+ clc
+ ret
+.bad: popad
+ stc
+ ret
+; EAX handle. No reuse this boot.
+wm_destroy:
+ pushad
+ call wm_get
+ jc .bad
+ mov dword [edi+WM_LIVE],0
+ cmp [wm_focus],eax
+ jne .ok
+ xor eax,3
+ %if STAGE >= 28
+ call sh_visible
+%else
+ call wm_get
+%endif
+ jnc .focus
+ xor eax,eax
+.focus: mov [wm_focus],eax
+.ok: popad
+ clc
+ ret
+.bad: popad
+ stc
+ ret
+; EAX=x EBX=y -> EAX topmost handle or zero. Focus is topmost.
+wm_hit:
+ push ebx
+ push ecx
+ push edx
+ push edi
+ mov ecx,eax
+ mov edx,[wm_focus]
+ test edx,edx
+ jz .none
+ mov eax,edx
+ call .one
+ jnc .done
+ mov eax,edx
+ xor eax,3
+ call .one
+ jnc .done
+.none: xor eax,eax
+.done:
+ pop edi
+ pop edx
+ pop ecx
+ pop ebx
+ ret
+.one:
+%if STAGE >= 28
+ call sh_visible
+%else
+ call wm_get
+%endif
+ jc .miss
+ cmp ecx,[edi+WM_X]
+ jb .miss
+ cmp ebx,[edi+WM_Y]
+ jb .miss
+ push eax
+ mov eax,ecx
+ sub eax,[edi+WM_X]
+ cmp eax,[edi+WM_W]
+ pop eax
+ jae .miss
+ push eax
+ mov eax,ebx
+ sub eax,[edi+WM_Y]
+ cmp eax,[edi+WM_H]
+ pop eax
+ jae .miss
+ clc
+ ret
+.miss: stc
+ ret
+wm_windows times 2*WM_SIZE db 0
+wm_next dd 0
+wm_focus dd 0

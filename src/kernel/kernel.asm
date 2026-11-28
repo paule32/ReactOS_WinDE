@@ -1,7 +1,7 @@
 bits 32
 org 0x10000
 %ifndef STAGE
-%define STAGE 25
+%define STAGE 28
 %endif
 %include "bootinfo.inc"
 start:
@@ -152,10 +152,31 @@ start:
 %if STAGE >= 25
  call gfx_selftest
  jc fatal
+%if STAGE >= 26
+ call wm_selftest
+ jc fatal
+%if STAGE >= 27
+ call dlg_selftest
+ jc fatal
+%if STAGE >= 28
+ call sh_selftest
+ jc fatal
+%endif
+%endif
+%endif
  cmp dword [BI+BI_VIDEO],1
  jne .gfx_checked
  call gfx_init
  jc fatal
+%if STAGE >= 26
+ call wm_paint
+ mov esi,wm_ready
+ call debug_string
+%if STAGE >= 28
+ mov esi,sh_ready
+ call debug_string
+%endif
+%endif
 .gfx_checked:
 %endif
  mov esi,ready
@@ -296,7 +317,16 @@ debug_string:
 .done: ret
 video_text db 'VIDEO=TEXT ',0
 video_graphics db 'VIDEO=GRAPHICS ',0
-%if STAGE >= 25
+%if STAGE >= 28
+ready db 'ReactOS DE Stage 28: PMM SELFTEST OK',0
+failed db 'ReactOS DE Stage 28: PMM ERROR',0
+%elif STAGE >= 27
+ready db 'ReactOS DE Stage 27: PMM SELFTEST OK',0
+failed db 'ReactOS DE Stage 27: PMM ERROR',0
+%elif STAGE >= 26
+ready db 'ReactOS DE Stage 26: PMM SELFTEST OK',0
+failed db 'ReactOS DE Stage 26: PMM ERROR',0
+%elif STAGE >= 25
 ready db 'ReactOS DE Stage 25: PMM SELFTEST OK',0
 failed db 'ReactOS DE Stage 25: PMM ERROR',0
 %elif STAGE >= 24
@@ -490,8 +520,23 @@ page_b dd 0
 %include "gfx.asm"
 %include "cursor.asm"
 %include "gfxtest.asm"
+%if STAGE >= 26
+%include "window.asm"
+%include "desktop.asm"
+%include "wmtest.asm"
+%if STAGE >= 27
+%include "dialog.asm"
+%include "dlgtest.asm"
+%if STAGE >= 28
+%include "shell28.asm"
+%include "shelltest.asm"
 %endif
-%if STAGE >= 23
+%endif
+%endif
+%endif
+%if STAGE >= 28
+times 49152-($-$$) db 0
+%elif STAGE >= 23
 times 40960-($-$$) db 0
 %else
 times 32768-($-$$) db 0
