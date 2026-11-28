@@ -166,7 +166,7 @@ wm_input:
  jb .native_fonts
  cmp eax,290
  jae .redraw
- mov eax,27
+ mov eax,0x100 ; explicit Close, unlike Escape in the file picker
  jmp .native_action
 .native_rows:
  cmp byte [native_picker],1

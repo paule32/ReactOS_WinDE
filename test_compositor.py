@@ -54,7 +54,7 @@ class CompositorLayout(unittest.TestCase):
                  ('COMP_TASK1', 0x2000), ('COMP_TASK2', 0x2000),
                  ('COMP_STATUS', 0x1000), ('COMP_BRAND', 0x1000),
                  ('COMP_MENU_LABEL1', 0x1000), ('COMP_MENU_LABEL2', 0x1000),
-                 ('COMP_MENU_LABEL3', 0x1000), ('COMP_CURSOR_ROW', 0x1000), ('COMP_MENU_STRIP', 0x2000), ('COMP_MENU_TEXT', 0x1000), ('COMP_MENU_BUTTON1', 0x3000), ('COMP_MENU_BUTTON2', 0x3000), ('COMP_MENU_BUTTON3', 0x3000)]
+                 ('COMP_MENU_LABEL3', 0x1000), ('COMP_CURSOR_ROW', 0x1000), ('COMP_MENU_STRIP', 0x2000), ('COMP_MENU_TEXT', 0x1000), ('COMP_MENU_BUTTON1', 0x3000), ('COMP_MENU_BUTTON2', 0x3000), ('COMP_MENU_BUTTON3', 0x3000), ('COMP_FONT_PREVIEW', 0x40000), ('COMP_FONT_STAGING', 0x40000)]
         ranges = sorted((c[name], c[name] + size, name) for name, size in slots)
         for start, end, name in ranges:
             self.assertGreaterEqual(start, c['COMP_BASE'], name)

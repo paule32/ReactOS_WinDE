@@ -45,7 +45,7 @@ class KernelNativeTests(unittest.TestCase):
     def test_linked_module(self):
         subprocess.run(['python',str(ROOT/'tools/build_native.py')],check=True,cwd=ROOT)
         b=(ROOT/'dist/native/rede-native.bin').read_bytes();self.assertEqual(len(b),65536);self.assertEqual(b[:8],b'RDN4\x01\0\0\0')
-        for p in struct.unpack_from('<5I',b,8):self.assertTrue(0x40000<=p<0x50000)
+        for p in struct.unpack_from('<10I',b,8):self.assertTrue(0x40000<=p<0x50000)
 
     def test_native_registry_and_font(self):
         paths=sorted(pathlib.Path('/usr/share/fonts').rglob('*.ttf'))
@@ -135,3 +135,107 @@ class KernelNativeTests(unittest.TestCase):
                 self.assertEqual(self.lib.native_font_draw(surface,380,260),0)
                 self.assertTrue(any(x<65535 for x in surface))
                 self.assertEqual(self.lib.native_list(1,1),0)
+
+    def test_font_switch_and_failed_selection_keeps_preview(self):
+        paths=sorted(pathlib.Path('/usr/share/fonts').rglob('*.ttf'))
+        if len(paths)<2:self.skipTest('two system fonts required')
+        with tempfile.TemporaryDirectory() as d:
+            image=pathlib.Path(d)/'disk.img';create(image)
+            bad=pathlib.Path(d)/'bad.ttf';bad.write_bytes(b'Not a TrueType file')
+            # Keep the header and tables valid, but make every nonempty
+            # glyph a non-renderable composite. No font files are shipped.
+            invalid_outline=bytearray(paths[0].read_bytes())
+            table_count=struct.unpack_from('>H',invalid_outline,4)[0]
+            tables={}
+            for i in range(table_count):
+                tag,_,off,length=struct.unpack_from('>4sIII',invalid_outline,12+i*16)
+                tables[tag]=(off,length)
+            head=tables[b'head'][0];loca=tables[b'loca'][0];glyf=tables[b'glyf'][0]
+            count=struct.unpack_from('>H',invalid_outline,tables[b'maxp'][0]+4)[0]
+            long_loca=struct.unpack_from('>H',invalid_outline,head+50)[0]
+            offsets=struct.unpack_from('>'+('I' if long_loca else 'H')*(count+1),invalid_outline,loca)
+            if not long_loca:offsets=tuple(x*2 for x in offsets)
+            for start,end in zip(offsets,offsets[1:]):
+                if end-start>=10:struct.pack_into('>h',invalid_outline,glyf+start,-1)
+            unrasterizable=pathlib.Path(d)/'outline.ttf';unrasterizable.write_bytes(invalid_outline)
+            import_root(image,paths[0],'FIRST.TTF')
+            import_root(image,paths[1],'SECOND.TTF')
+            import_root(image,bad,'BROKEN.TTF')
+            import_root(image,unrasterizable,'OUTLINE.TTF')
+            with image.open('r+b') as fp:
+                @IO
+                def rd(_,l,p):
+                    fp.seek(l*512);C.memmove(p,fp.read(512),512);return 0
+                @IO
+                def wr(_,l,p):
+                    fp.seek(l*512);fp.write(C.string_at(p,512));return 0
+                reg=C.create_string_buffer(4736);n=C.c_uint32(2)
+                self.assertEqual(self.lib.native_attach(None,rd,wr,1048576,reg,C.byref(n)),0)
+                self.lib.native_select_preview.argtypes=[C.c_uint32,C.c_void_p,C.c_uint32,C.c_uint32]
+                def names():
+                    self.assertEqual(self.lib.native_list(0,0),4)
+                    name=C.create_string_buffer(13)
+                    result=[]
+                    for i in range(4):
+                        self.assertEqual(self.lib.native_list_name(i,name),0)
+                        result.append(name.value)
+                    return result
+                def surface():
+                    return (C.c_uint16*(380*260))(*([65535]*(380*260)))
+                def draw():
+                    surf=surface()
+                    self.assertEqual(self.lib.native_font_draw(surf,380,260),0)
+                    self.assertTrue(any(x<65535 for x in surf))
+                    return bytes(surf)
+                def select(i,status=0):
+                    surf=surface()
+                    self.assertEqual(self.lib.native_select_preview(i,surf,380,260),status)
+                    if status==0:self.assertTrue(any(x<65535 for x in surf))
+                    return bytes(surf)
+                expected=[b'FIRST.TTF',b'SECOND.TTF',b'BROKEN.TTF',b'OUTLINE.TTF']
+                self.assertEqual(names(),expected)
+                a=select(0);self.assertEqual(draw(),a)
+                self.assertEqual(names(),expected)
+                b=select(1);self.assertEqual(draw(),b)
+                self.assertNotEqual(a,b)
+                self.assertEqual(names(),expected)
+                select(2,-1);self.assertEqual(draw(),b)
+                self.assertEqual(names(),expected)
+                select(3,-3);self.assertEqual(draw(),b)
+                self.assertEqual(names(),expected)
+                self.assertEqual(select(0),a)
+                select(99,-1);self.assertEqual(draw(),a)
+                self.assertEqual(names(),expected)
+
+    def test_scanline_matches_reference(self):
+        paths=sorted(pathlib.Path('/usr/share/fonts').rglob('*.ttf'))
+        if not paths:self.skipTest('no system font')
+        data=paths[0].read_bytes()
+        @READ
+        def rd(_,pos,out,n):
+            if pos+n>len(data):return -1
+            C.memmove(out,data[pos:pos+n],n);return 0
+        class Edge(C.Structure):
+            _fields_=[(n,C.c_int) for n in ('x','y','xx','yy')]
+        class Work(C.Structure):
+            _fields_=[('x',C.c_int*512),('y',C.c_int*512),('flags',C.c_uint8*512),('ends',C.c_uint16*64),('edges',C.c_uint32),('lastx',C.c_int),('lasty',C.c_int),('edge',Edge*4096)]
+        font=C.create_string_buffer(256);self.assertEqual(self.lib.ttf_open(font,None,rd,len(data)),0)
+        for char in 'AOg':
+            g=C.c_uint32();self.assertEqual(self.lib.ttf_glyph(font,ord(char),C.byref(g)),0)
+            work=Work();alpha=(C.c_uint8*(24*24))()
+            self.assertEqual(self.lib.ttf_raster_simple(font,g,20,alpha,24,24,C.byref(work)),0)
+            edges=[(e.x*2,e.y*2,e.xx*2,e.yy*2) for e in work.edge[:work.edges]]
+            expected=[]
+            for y in range(24):
+                for x in range(24):
+                    cover=0
+                    for sy in range(4):
+                        for sx in range(4):
+                            xx=x*8+sx*2+1;yy=y*8+sy*2+1;wind=0
+                            for ax,ay,bx,by in edges:
+                                cross=(bx-ax)*(yy-ay)-(xx-ax)*(by-ay)
+                                if ay<=yy<by and cross>0:wind+=1
+                                if by<=yy<ay and cross<0:wind-=1
+                            cover+=bool(wind)
+                    expected.append((cover*255+8)//16)
+            self.assertEqual(list(alpha),expected,char)

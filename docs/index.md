@@ -31,10 +31,34 @@ Ein experimentelles BIOS-basiertes IA-32-Betriebssystem in NASM mit langfristige
 | 16 | Ring 3, Systemaufrufe und Win32-Vorstufe | [Stage 16 öffnen](Stage-16-Readme.html) |
 | 17 | Build-Stabilisierung und Regressionstests | [Stage 17 öffnen](Stage-17-Readme.html) |
 | 18 | Prozessadressraeume und User-Threads | [Stage 18 öffnen](Stage-18-Readme.html) |
-
 | 19 | SSDT und NTDLL-Stubs | [Stage 19 öffnen](Stage-19-Readme.html) |
 | 20 | KERNEL32.DLL und NTDLL.DLL | [Stage 20 öffnen](Stage-20-Readme.html) |
+| 21 | Registry und Konfigurationsverwaltung | [Stage 21 öffnen](Stage-21-Readme.html) |
+| 22 | Erweiterte Kernel-ABI und WDM-Brücke | [Stage 22 öffnen](Stage-22-Readme.html) |
+| 23 | RAM FAT12 Schreibzugriff | [Stage 23 öffnen](Stage-23-Readme.html) |
+| 24 | PS/2 Tastatur und Maus | [Stage 24 öffnen](Stage-24-Readme.html) |
 
 Weitere Stages werden hier ergänzt, sobald sie implementiert sind.
 
 [ISO-Downloads und Releases]({{ site.github.repository_url }}/releases)
+
+| 25 | VESA-Grafik und GDI-Grundlagen | [Stage 25 öffnen](Stage-25-Readme.html) |
+| 26 | Window Manager | [Stage 26 öffnen](Stage-26-Readme.html) |
+| 27 | Dialoge und Controls | [Stage 27 öffnen](Stage-27-Readme.html) |
+| 28 | Desktop und Taskleiste | [Stage 28 öffnen](Stage-28-Readme.html) |
+
+[Stage 28 Fix 1 - Windows-95-Stil und Compositor](Stage-28-Fix1-Readme.html)
+
+[Stage 28 Fix 2 - Cursor-Compositing und Startmenue](Stage-28-Fix2-Readme.html)
+
+[Stage 28 Fix 3 - Fenstergrenzen, Cursor, Hover und Host-Fontvorschau](Stage-28-Fix3-Readme.html)
+
+[Stage 28 Fix 4 – native Kernel-Integration (Gasttest offen)](Stage-28-Fix4-Kernel-Readme.html)
+
+- [Stage 28 Fix 5](Stage-28-Fix5-Readme.md)
+
+- [Stage 28 Fix 6 – Font Viewer startup](Stage-28-Fix6-Readme.md)
+
+- [Stage 28 Fix 7 - Font Viewer diagnostics](Stage-28-Fix7-Readme.md)
+
+- [Stage 28 Fix 8 - Font switching and preview performance](Stage-28-Fix8-Readme.md)

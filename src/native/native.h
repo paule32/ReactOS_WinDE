@@ -34,6 +34,7 @@ int native_sync(const void*,u32);
 int native_font_open(void);
 int native_font_install(void);
 int native_font_draw(u16*,u32,u32);
+int native_select_preview(u32,u16*,u32,u32);
 typedef struct {u16 io,ctrl; u8 slave,writable; u32 sectors;} ata_disk;
 int ata_pio_identify(ata_disk*);
 int ata_pio_flush(ata_disk*);

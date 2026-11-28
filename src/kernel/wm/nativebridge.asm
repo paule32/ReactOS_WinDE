@@ -14,6 +14,8 @@ NATIVE_STACK equ 0x78000
 %endmacro
 native_boot:
  pushad
+ mov esi,native_enabled_msg
+ call debug_string
  cmp dword [NATIVE_BASE],0x344e4452
  jne .bad
  cmp dword [NATIVE_BASE+4],1
@@ -74,12 +76,10 @@ native_idle:
  call native_save
 .done: popad
  ret
-; F opens/reloads FONT.TTF (or SYSTEM.TTF), I installs, Esc exits viewer.
+; F opens the root file picker, I installs, Esc returns to preview or exits.
 ; All drawing stays in window 1's cached compositor surface.
 native_key:
  pushad
- cmp byte [native_ready],1
- jne .done
  cmp byte [gfx_active],1
  jne .done
  mov eax,[edi+8]
@@ -96,17 +96,27 @@ native_action:
  cmp byte [native_view],0
  je .done
  cmp eax,27
+ je .escape
+ cmp eax,0x100
  je .close
  cmp eax,'I'
  je .install
  cmp eax,'i'
  je .install
+ cmp eax,'L'
+ je .installed
  cmp eax,'l'
  je .installed
+ cmp eax,'N'
+ je .next
  cmp eax,'n'
  je .next
+ cmp eax,'P'
+ je .prev
  cmp eax,'p'
  je .prev
+ cmp byte [native_ready],1
+ jne .done
  cmp byte [native_picker],1
  jne .done
  cmp eax,'0'
@@ -114,17 +124,60 @@ native_action:
  cmp eax,'9'
  ja .done
  sub eax,'0'
+.select:
+ cmp eax,[native_count]
+ jae .done
+ ; Build the new preview in a second RAM surface; preserve the old one
+ ; until the candidate font and its rasterized preview are both valid.
+ cmp byte [comp_ready],1
+ jne .done
+ mov ebx,eax
+ mov esi,native_select_begin_msg
+ call debug_string
+ mov edi,COMP_FONT_STAGING
+ mov eax,0xffffffff
+ mov ecx,380*260/2
+ cld
+ rep stosd
  NC_ENTER
- push eax
- call [NATIVE_BASE+36]
+ push dword 260
+ push dword 380
+ push dword COMP_FONT_STAGING
+ push ebx
+ call [NATIVE_BASE+44]
  NC_EXIT
- mov byte [native_status],0
+ mov byte [native_status],4
+ mov esi,native_select_error_msg
  test eax,eax
- jnz .dirty
- mov byte [native_status],1
+ jz .selected
+ cmp eax,-2
+ jne .check_raster
+ mov byte [native_status],5
+ mov esi,native_read_error_msg
+ jmp .select_log
+.check_raster:
+ cmp eax,-3
+ jne .select_log
+ mov byte [native_status],6
+ mov esi,native_raster_error_msg
+ jmp .select_log
+.selected:
+ mov esi,COMP_FONT_STAGING
+ mov edi,COMP_FONT_PREVIEW
+ mov ecx,380*260/2
+ cld
+ rep movsd
  mov byte [native_picker],0
+ mov byte [native_has_font],1
+ mov byte [native_preview_valid],1
+ mov byte [native_status],1
+ mov esi,native_select_ok_msg
+.select_log:
+ call debug_string
  jmp .dirty
 .install:
+ cmp byte [native_ready],1
+ jne .done
  cmp byte [native_picker],1
  je .done
  NC_ENTER
@@ -138,8 +191,13 @@ native_action:
 .open:
  mov eax,1
  call wm_get
- jc .done
+ jnc .live
+ ; Restore only the reserved first slot, never allocate a new handle.
+ mov dword [wm_windows+WM_LIVE],1
+.live:
  mov byte [native_view],1
+ mov esi,native_view_msg
+ call debug_string
  mov dword [wm_windows+WM_TITLE],native_title
  mov eax,1
  call sh_activate
@@ -164,17 +222,59 @@ native_action:
  je .done
  dec dword [native_page]
 .list:
+ cmp byte [native_ready],1
+ jne .offline
  mov byte [native_picker],1
+ mov byte [native_status],0
  NC_ENTER
  push dword [native_page]
  push dword [native_mode]
  call [NATIVE_BASE+28]
  NC_EXIT
  test eax,eax
- jns .count
+ js .list_error
+ jnz .count
+ ; If the last page contained exactly ten entries, Next must not
+ ; leave the picker on an empty page.
+ cmp dword [native_page],0
+ je .count
+ dec dword [native_page]
+ jmp .list
+.list_error:
+ mov byte [native_status],5
+ mov esi,native_list_error_msg
+ call debug_string
  xor eax,eax
 .count:
  mov [native_count],eax
+ push eax
+ mov esi,native_list_count_msg
+ call debug_string
+ pop eax
+ cmp eax,10
+ jne .single_digit
+ mov al,'1'
+ out 0xe9,al
+ xor eax,eax
+.single_digit:
+ add al,'0'
+ out 0xe9,al
+ mov al,10
+ out 0xe9,al
+ ; Keep the list visible, even for one font. Selection is explicit.
+ jmp .dirty
+.offline:
+ mov byte [native_picker],0
+ mov byte [native_status],0
+ mov dword [native_count],0
+ jmp .dirty
+.escape:
+ cmp byte [native_picker],1
+ jne .close
+ cmp byte [native_has_font],1
+ jne .close
+ mov byte [native_picker],0
+ mov byte [native_status],1
  jmp .dirty
 .close:
  mov byte [native_view],0
@@ -201,6 +301,19 @@ native_draw:
  mov esi,native_menu
  xor edx,edx
  call gfx_textout
+ cmp byte [native_ready],1
+ je .online
+ mov eax,10
+ mov ebx,48
+ mov esi,native_disk_error
+ xor edx,edx
+ call gfx_textout
+ mov eax,10
+ mov ebx,65
+ mov esi,native_disk_hint
+ call gfx_textout
+ jmp .done
+.online:
  cmp byte [native_picker],1
  je .picker
  mov esi,native_no_font
@@ -213,29 +326,109 @@ native_draw:
  cmp byte [native_status],2
  je .status
  mov esi,native_error
+ cmp byte [native_status],3
+ je .status
+ mov esi,native_parse_error
+ cmp byte [native_status],4
+ je .status
+ mov esi,native_read_error
 .status:
  mov eax,10
  mov ebx,43
  call gfx_textout
  cmp byte [native_status],0
  je .done
+ cmp byte [native_status],4
+ jae .done
+ ; Cache the fully rasterized preview in an unused compositor region.
+ ; The current window slot is fixed at 380 x 260; reject unexpected sizes.
+ cmp dword [gfx_width],380
+ jne .direct
+ cmp dword [gfx_height],260
+ jne .direct
+ cmp byte [native_preview_valid],1
+ je .preview_copy
+ mov edi,COMP_FONT_PREVIEW
+ mov eax,0xffffffff
+ mov ecx,380*260/2
+ cld
+ rep stosd
+ NC_ENTER
+ push dword 260
+ push dword 380
+ push dword COMP_FONT_PREVIEW
+ call [NATIVE_BASE+20]
+ NC_EXIT
+ test eax,eax
+ jnz .raster_failed
+ mov byte [native_preview_valid],1
+.preview_copy:
+ ; Only copy the inner client area, below the menu/status row.
+ mov esi,COMP_FONT_PREVIEW+54*760+12
+ mov edi,[gfx_base]
+ add edi,54*760+12
+ mov ebx,200 ; rows 54..253, preserving the bottom frame
+ cld
+.preview_row:
+ mov ecx,184 ; 368 RGB565 pixels
+ rep movsd
+ add esi,24
+ add edi,24
+ dec ebx
+ jnz .preview_row
+ jmp .done
+.direct:
  NC_ENTER
  push dword [gfx_height]
  push dword [gfx_width]
  push dword [gfx_base]
  call [NATIVE_BASE+20]
  NC_EXIT
+ test eax,eax
+ jz .done
+.raster_failed:
+ mov eax,10
+ mov ebx,75
+ mov esi,native_raster_error
+ xor edx,edx
+ call gfx_textout
+ mov esi,native_raster_error_msg
+ call debug_string
  jmp .done
 .picker:
  mov eax,10
  mov ebx,48
  mov esi,native_pick_hint
+ cmp dword [native_mode],0
+ je .picker_hint
+ mov esi,native_installed_hint
+.picker_hint:
  xor edx,edx
  call gfx_textout
+ cmp dword [native_count],0
+ jne .has_rows
+ mov eax,12
+ mov ebx,65
+ mov esi,native_empty
+ cmp dword [native_mode],0
+ je .empty_mode
+ mov esi,native_no_installed
+.empty_mode:
+ cmp byte [native_status],5
+ jne .empty_msg
+ mov esi,native_list_error_text
+ cmp dword [native_mode],0
+ je .empty_msg
+ mov esi,native_installed_error_text
+.empty_msg:
+ xor edx,edx
+ call gfx_textout
+ jmp .done
+.has_rows:
  xor ebx,ebx
 .row:
  cmp ebx,[native_count]
- jae .done
+ jae .picker_status
  NC_ENTER
  push dword native_namebuf+2
  push ebx
@@ -256,6 +449,21 @@ native_draw:
  pop ebx
  inc ebx
  jmp .row
+.picker_status:
+ cmp byte [native_status],4
+ jb .done
+ mov esi,native_parse_error
+ cmp byte [native_status],4
+ je .picker_error
+ mov esi,native_read_error
+ cmp byte [native_status],5
+ je .picker_error
+ mov esi,native_raster_error
+.picker_error:
+ mov eax,12
+ mov ebx,244
+ xor edx,edx
+ call gfx_textout
 .done: popad
  ret
 native_picker db 0
@@ -263,7 +471,12 @@ native_mode dd 0
 native_page dd 0
 native_count dd 0
 native_namebuf db '0 ',0,0,0,0,0,0,0,0,0,0,0,0,0
-native_pick_hint db 'SELECT 0-9  P PREV  N NEXT',0
+native_pick_hint db 'ROOT TTF  0-9  P PREV  N NEXT',0
+native_installed_hint db 'INSTALLED TTF  0-9  P PREV  N NEXT',0
+native_list_error_text db 'DIRECTORY READ ERROR',0
+native_installed_error_text db 'FONTS MISSING OR READ ERROR',0
+native_has_font db 0
+native_preview_valid db 0
 native_ready db 0
 native_view db 0
 native_status db 0
@@ -285,3 +498,21 @@ native_mount_msg db 'NATIVE FAT32 MOUNT OK',10,0
 native_fail_msg db 'NATIVE FAT32 NOT AVAILABLE',10,0
 native_save_msg db 'NATIVE REGISTRY SAVED',10,0
 native_save_error db 'NATIVE REGISTRY SAVE ERROR',10,0
+
+native_view_msg db "NATIVE FONT VIEWER OPEN",10,0
+native_disk_error db "FAT32 DISK NOT AVAILABLE",0
+native_disk_hint db "ATTACH REDE PRIMARY SLAVE",0
+native_empty db "NO TTF FILES FOUND",0
+native_no_installed db "NO INSTALLED TTF - OPEN FONT",0
+native_enabled_msg db "NATIVE FONT MODULE ENABLED",10,0
+
+native_list_error_msg db "NATIVE FONT LIST ERROR",10,0
+native_list_count_msg db "NATIVE FONT LIST COUNT=",0
+native_parse_error db "TTF FORMAT ERROR - OPEN FONT",0
+native_read_error db "FILE READ ERROR - OPEN FONT",0
+native_raster_error db "GLYPH RASTER ERROR",0
+native_select_error_msg db "NATIVE FONT SELECT ERROR",10,0
+native_read_error_msg db "NATIVE FONT FILE ERROR",10,0
+native_select_begin_msg db "NATIVE FONT SELECT BEGIN",10,0
+native_select_ok_msg db "NATIVE FONT LOAD OK",10,0
+native_raster_error_msg db "NATIVE FONT RASTER ERROR",10,0
