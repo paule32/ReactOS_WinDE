@@ -37,6 +37,10 @@ jobs:
           python3 build_iso.py --stage 8 --output "dist/reactos-de-stage8-build_${BUILD_NUMBER}.iso"
           python3 build.py --stage 9
           python3 build_iso.py --stage 9 --output "dist/reactos-de-stage9-build_${BUILD_NUMBER}.iso"
+          python3 build.py --stage 10
+          python3 build_iso.py --stage 10 --output "dist/reactos-de-stage10-build_${BUILD_NUMBER}.iso"
+          python3 build.py --stage 11
+          python3 build_iso.py --stage 11 --output "dist/reactos-de-stage11-build_${BUILD_NUMBER}.iso"
           cd dist
           sha256sum *.iso > SHA256SUMS.txt
       - name: Stage 2 QEMU smoke tests
@@ -104,6 +108,24 @@ jobs:
           python3 build.py --stage 9 --test-pagefault
           python3 build_iso.py --stage 9 --test-pagefault
           python3 test_boot.py --stage 9 --expect-pagefault dist/reactos-de-stage9-pagefault.iso
+      - name: Stage 10 HAL and exception tests
+        run: |
+          python3 test_boot.py --stage 10 "dist/reactos-de-stage10-build_${BUILD_NUMBER}.iso"
+          python3 build.py --stage 10 --test-fault
+          python3 build_iso.py --stage 10 --test-fault
+          python3 test_boot.py --stage 10 --expect-fault dist/reactos-de-stage10-fault.iso
+          python3 build.py --stage 10 --test-pagefault
+          python3 build_iso.py --stage 10 --test-pagefault
+          python3 test_boot.py --stage 10 --expect-pagefault dist/reactos-de-stage10-pagefault.iso
+      - name: Stage 11 Object Manager and exception tests
+        run: |
+          python3 test_boot.py --stage 11 "dist/reactos-de-stage11-build_${BUILD_NUMBER}.iso"
+          python3 build.py --stage 11 --test-fault
+          python3 build_iso.py --stage 11 --test-fault
+          python3 test_boot.py --stage 11 --expect-fault dist/reactos-de-stage11-fault.iso
+          python3 build.py --stage 11 --test-pagefault
+          python3 build_iso.py --stage 11 --test-pagefault
+          python3 test_boot.py --stage 11 --expect-pagefault dist/reactos-de-stage11-pagefault.iso
       - name: Publish release
         shell: bash
         run: |
@@ -118,6 +140,6 @@ jobs:
             exit 1
           fi
           gh release create "$tag" \
-            "dist/reactos-de-stage1-build_${BUILD_NUMBER}.iso" "dist/reactos-de-stage2-build_${BUILD_NUMBER}.iso" "dist/reactos-de-stage3-build_${BUILD_NUMBER}.iso" "dist/reactos-de-stage4-build_${BUILD_NUMBER}.iso" "dist/reactos-de-stage5-build_${BUILD_NUMBER}.iso" "dist/reactos-de-stage6-build_${BUILD_NUMBER}.iso" "dist/reactos-de-stage7-build_${BUILD_NUMBER}.iso" "dist/reactos-de-stage8-build_${BUILD_NUMBER}.iso" "dist/reactos-de-stage9-build_${BUILD_NUMBER}.iso" dist/SHA256SUMS.txt \
-            --target "$GITHUB_SHA" --title "Stage 9 - $tag" \
-            --notes "BIOS El Torito floppy-emulation ISO. Build ${BUILD_NUMBER}, commit ${GITHUB_SHA}. Stage 2 and 3 QEMU text and graphics tests passed, including deliberate #GP; Stage 4 IRQ0 and exception tests passed; Stage 5 paging, IRQ0, GP and PF tests passed; Stage 6 heap and exception tests passed; Stage 7 scheduler and exception tests passed; Stage 8 RAM FAT12 and ATA FAT12/16/32 tests passed; Stage 9 PE32 fixture tests passed."
+            "dist/reactos-de-stage1-build_${BUILD_NUMBER}.iso" "dist/reactos-de-stage2-build_${BUILD_NUMBER}.iso" "dist/reactos-de-stage3-build_${BUILD_NUMBER}.iso" "dist/reactos-de-stage4-build_${BUILD_NUMBER}.iso" "dist/reactos-de-stage5-build_${BUILD_NUMBER}.iso" "dist/reactos-de-stage6-build_${BUILD_NUMBER}.iso" "dist/reactos-de-stage7-build_${BUILD_NUMBER}.iso" "dist/reactos-de-stage8-build_${BUILD_NUMBER}.iso" "dist/reactos-de-stage9-build_${BUILD_NUMBER}.iso" "dist/reactos-de-stage10-build_${BUILD_NUMBER}.iso" "dist/reactos-de-stage11-build_${BUILD_NUMBER}.iso" dist/SHA256SUMS.txt \
+            --target "$GITHUB_SHA" --title "Stage 11 - $tag" \
+            --notes "BIOS El Torito floppy-emulation ISO. Build ${BUILD_NUMBER}, commit ${GITHUB_SHA}. Stage 2 and 3 QEMU text and graphics tests passed, including deliberate #GP; Stage 4 IRQ0 and exception tests passed; Stage 5 paging, IRQ0, GP and PF tests passed; Stage 6 heap and exception tests passed; Stage 7 scheduler and exception tests passed; Stage 8 RAM FAT12 and ATA FAT12/16/32 tests passed; Stage 9 PE32 fixture tests passed; Stage 10 PCI and RTC tests passed; Stage 11 object manager tests passed."

@@ -1,0 +1,17 @@
+; Private Stage 11 ABI, not Windows OBJECT_HEADER.
+OB_MAX equ 32
+OH_MAX equ 64
+OB_TYPE equ 0
+OB_REF equ 4
+OB_HANDLES equ 8
+OB_PARENT equ 12
+OB_NAME equ 16
+OB_NAME_MAX equ 31
+OB_SIZE equ 48
+OB_DIRECTORY equ 1
+OB_EVENT equ 2
+OB_DEVICE equ 3
+OB_DRIVER equ 4
+OH_PTR equ 0
+OH_GEN equ 4
+OH_SIZE equ 8

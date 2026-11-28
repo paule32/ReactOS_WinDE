@@ -8,7 +8,7 @@ import time
 parser = argparse.ArgumentParser()
 parser.add_argument('iso', type=Path)
 parser.add_argument('--qemu', default='qemu-system-i386')
-parser.add_argument('--stage', type=int, choices=(2, 3, 4, 5, 6, 7, 8, 9), default=9)
+parser.add_argument('--stage', type=int, choices=(2, 3, 4, 5, 6, 7, 8, 9, 10, 11), default=11)
 parser.add_argument('--disk', type=Path)
 parser.add_argument('--fat-kind', type=int, choices=(12,16,32))
 parser.add_argument('--expect-fault', action='store_true')
@@ -19,7 +19,7 @@ if bool(args.disk) != bool(args.fat_kind):
 if args.expect_pagefault and (args.stage < 5 or args.expect_fault):
     parser.error('--expect-pagefault requires Stage 5 or later and excludes --expect-fault')
 expect_stop = args.expect_fault or args.expect_pagefault
-if args.expect_fault and args.stage not in (3, 4, 5, 6, 7, 8, 9):
+if args.expect_fault and args.stage not in (3, 4, 5, 6, 7, 8, 9, 10, 11):
     parser.error('--expect-fault requires Stage 3 or later')
 for key in ('1', '2'):
     with tempfile.TemporaryDirectory() as tmp:
@@ -39,7 +39,7 @@ for key in ('1', '2'):
                     proc.stdin.flush()
                     time.sleep(1)
                     data = log.read_text(errors='replace') if log.exists() else ''
-                    if 'PMM ERROR' in data or 'IRQ0 SELFTEST ERROR' in data or 'VMM SELFTEST ERROR' in data or 'HEAP SELFTEST ERROR' in data or 'SCHED SELFTEST ERROR' in data or 'FS SELFTEST ERROR' in data or 'PE SELFTEST ERROR' in data:
+                    if 'PMM ERROR' in data or 'IRQ0 SELFTEST ERROR' in data or 'VMM SELFTEST ERROR' in data or 'HEAP SELFTEST ERROR' in data or 'SCHED SELFTEST ERROR' in data or 'FS SELFTEST ERROR' in data or 'PE SELFTEST ERROR' in data or 'HAL SELFTEST ERROR' in data or 'OB SELFTEST ERROR' in data:
                         raise RuntimeError(data)
                     if 'STOP:' in data and not expect_stop:
                         raise RuntimeError(data)
@@ -61,6 +61,12 @@ for key in ('1', '2'):
                                     raise RuntimeError(f'Missing {required}: {data}')
                         if args.stage >= 9 and not expect_stop and 'PE SELFTEST OK' not in data:
                             raise RuntimeError(f'Missing PE selftest: {data}')
+                        if args.stage >= 10 and not expect_stop:
+                            for required in ('HAL SELFTEST OK', 'HAL PCI OK', 'HAL RTC OK'):
+                                if required not in data:
+                                    raise RuntimeError(f'Missing {required}: {data}')
+                        if args.stage >= 11 and not expect_stop and 'OB SELFTEST OK' not in data:
+                            raise RuntimeError(f'Missing object manager selftest: {data}')
                         if args.expect_pagefault and 'CR2=0x40000000' not in data:
                             raise RuntimeError(f'Unexpected CR2: {data}')
                         expected = 'VIDEO=TEXT' if key == '1' else 'VIDEO=GRAPHICS'

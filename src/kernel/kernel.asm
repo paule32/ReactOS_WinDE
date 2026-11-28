@@ -1,7 +1,7 @@
 bits 32
 org 0x10000
 %ifndef STAGE
-%define STAGE 9
+%define STAGE 11
 %endif
 %include "bootinfo.inc"
 start:
@@ -94,6 +94,14 @@ start:
  call pe_selftest
  jc fatal
 %endif
+%if STAGE >= 10
+ call hal_selftest
+ jc fatal
+%endif
+%if STAGE >= 11
+ call ob_selftest
+ jc fatal
+%endif
  mov esi,ready
  call debug_string
  cmp dword [BI+BI_VIDEO],1
@@ -163,6 +171,13 @@ idle:
  mov eax,[scheduler_switches]
  call hex32
 %endif
+%if STAGE >= 10
+ mov edi,0xb8000+6*160
+ mov esi,hal_pci_msg
+ call text_string
+ mov eax,[pci_count]
+ call hex32
+%endif
  jmp .loop
 %endif
 halt:
@@ -213,7 +228,15 @@ debug_string:
 .done: ret
 video_text db 'VIDEO=TEXT ',0
 video_graphics db 'VIDEO=GRAPHICS ',0
-%if STAGE >= 9
+%if STAGE >= 11
+ready db 'ReactOS DE Stage 11: PMM SELFTEST OK',0
+failed db 'ReactOS DE Stage 11: PMM ERROR',0
+vmm_error db 'VMM SELFTEST ERROR',10,0
+%elif STAGE >= 10
+ready db 'ReactOS DE Stage 10: PMM SELFTEST OK',0
+failed db 'ReactOS DE Stage 10: PMM ERROR',0
+vmm_error db 'VMM SELFTEST ERROR',10,0
+%elif STAGE >= 9
 ready db 'ReactOS DE Stage 9: PMM SELFTEST OK',0
 failed db 'ReactOS DE Stage 9: PMM ERROR',0
 vmm_error db 'VMM SELFTEST ERROR',10,0
@@ -285,6 +308,22 @@ page_b dd 0
 %include "imports.asm"
 %include "exports.asm"
 %include "petest.asm"
+%if STAGE >= 10
+%include "pci.asm"
+%include "portio.asm"
+%include "resources.asm"
+%include "cmos.asm"
+%include "rtc.asm"
+%include "hal.asm"
+%endif
+%if STAGE >= 11
+%include "object.inc"
+%include "object.asm"
+%include "handle.asm"
+%include "directory.asm"
+%include "namespace.asm"
+%include "obtest.asm"
+%endif
 times 24576-($-$$) db 0
 %else
 times 16384-($-$$) db 0

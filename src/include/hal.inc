@@ -1,0 +1,11 @@
+%ifndef REACTOS_DE_HAL_INC
+%define REACTOS_DE_HAL_INC
+RTC_SECOND equ 0
+RTC_MINUTE equ 1
+RTC_HOUR equ 2
+RTC_DAY equ 3
+RTC_MONTH equ 4
+RTC_YEAR equ 5
+RTC_STATUS_B equ 6
+RTC_SIZE equ 7
+%endif

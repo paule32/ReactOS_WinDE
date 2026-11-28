@@ -22,6 +22,9 @@ Ein experimentelles BIOS-basiertes IA-32-Betriebssystem in NASM mit langfristige
 | 7 | Praeemptives Multitasking | [Stage 7 öffnen](Stage-7-Readme.html) |
 | 8 | Blockgeraete, ATA und FAT12/16/32 | [Stage 8 öffnen](Stage-8-Readme.html) |
 | 9 | PE32-Loader, Relokationen, Imports und Exports | [Stage 9 öffnen](Stage-9-Readme.html) |
+| 10 | Hardware Abstraction Layer, PCI, RTC und Port-I/O | [Stage 10 öffnen](Stage-10-Readme.html) |
+
+| 11 | Object Manager, Handles und Namensraum | [Stage 11 öffnen](Stage-11-Readme.html) |
 
 Weitere Stages werden hier ergänzt, sobald sie implementiert sind.
 
