@@ -2,8 +2,11 @@
 
 Experimentelles IA-32-Betriebssystem in NASM mit langfristigem Ziel der Windows-XP-Treiberkompatibilität.
 
-Preview
+Preview ReactOS DE 1.0
 ![December 2026-12-01](img/screen0001.png)
+
+Preview AMIGA 500
+![December 2026-12-01](img/screen0002.png)
 
 ## Dokumentation
 
