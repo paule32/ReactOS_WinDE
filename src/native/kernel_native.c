@@ -52,6 +52,44 @@ static int select_impl(u32 i,u16*surface,u32 width,u32 height){if(!mounted||i>=c
 int native_select(u32 i){return select_impl(i,0,0,0);}
 int native_select_preview(u32 i,u16*surface,u32 width,u32 height){if(!surface)return -1;return select_impl(i,surface,width,height);}
 int native_install_selected(void){if(!font_ready||!selected_path[0])return -1;char path[24];copy(path,font_dir,11);path[11]='/';const char*n=selected_path; if(n[11]=='/')return 0;copy(path+12,n,12);fatfile dst;u8 b[512];u32 d;fat_mkdir(&volume,font_dir);if(!fat_open(&volume,path,&dst))return -1;if(fat_create(&volume,path,&dst))return -1;if(fat_grow(&dst,source.size)){fat_delete(&volume,path);return -1;}for(u32 pos=0;pos<source.size;){u32 len=source.size-pos;if(len>512)len=512;if(font_read(&source,pos,b,len)||fat_write(&dst,b,len,&d)||d!=len){fat_delete(&volume,path);return -1;}pos+=len;}return 0;}
+/* Explorer state is independent of the font chooser. Read-only browsing. */
+static char exp_path[193], exp_names[10][12];
+static u8 exp_attrs[10];
+static u32 exp_sizes[10], exp_count, exp_page, exp_depth;
+static fatfile exp_file;
+static int exp_selected;
+static char exp_selected_name[12];
+static void exp_join(char *out,const char *name){u32 n=exp_depth?exp_depth*12-1:0;copy(out,exp_path,n);if(n)out[n++]='/';copy(out+n,name,12);}
+int native_exp_list(int action){
+ if(!mounted)return -1;
+ if(action==0){exp_depth=0;exp_path[0]=0;exp_page=0;}
+ else if(action==1){if(exp_count==10)exp_page++;}
+ else if(action==2){if(exp_page)exp_page--;}
+ else if(action==3){if(exp_depth){exp_depth--;exp_path[exp_depth?exp_depth*12-1:0]=0;}exp_page=0;}
+ else if(action!=4)return -1;
+ exp_selected=0;
+ for(;;){u32 cursor=0,skip=exp_page*10;char n[12],path[205];u8 attr;int r;exp_count=0;
+ while((r=fat_enum(&volume,exp_path,&cursor,n,&attr))>0){if(skip){skip--;continue;}copy(exp_names[exp_count],n,12);exp_attrs[exp_count]=attr;exp_sizes[exp_count]=0;if(!(attr&16)){fatfile f;exp_join(path,n);if(fat_open(&volume,path,&f))return -1;exp_sizes[exp_count]=f.size;}if(++exp_count==10)break;}
+ if(r<0)return -1;
+ if(exp_count||!exp_page)return (int)exp_count;
+ exp_page--;}
+}
+static void exp_short(char*out,const char*n){u32 j=0;for(u32 k=0;k<8&&n[k]!=' ';k++)out[j++]=n[k];if(n[8]!=' '){out[j++]='.';for(u32 k=8;k<11&&n[k]!=' ';k++)out[j++]=n[k];}out[j]=0;}
+static void exp_decimal(char*out,u32 n){char b[10];u32 i=0;do{b[i++]=(char)('0'+n%10);n/=10;}while(n);while(i)*out++=b[--i];*out=0;}
+int native_exp_row(u32 i,char*out){if(i>=exp_count||!out)return -1;char n[13];exp_short(n,exp_names[i]);u32 j=0;out[j++]=(char)('0'+i);out[j++]=' ';for(u32 k=0;n[k];k++)out[j++]=n[k];while(j<17)out[j++]=' ';if(exp_attrs[i]&16)copy(out+j,"DIR",4);else exp_decimal(out+j,exp_sizes[i]);return 0;}
+int native_exp_select(u32 i){if(i>=exp_count)return -1;char path[205];exp_join(path,exp_names[i]);if(exp_attrs[i]&16){if(exp_depth>=16)return -1;exp_depth++;copy(exp_path,path,exp_depth*12);exp_page=0;return native_exp_list(4);}if(fat_open(&volume,path,&exp_file))return -1;copy(exp_selected_name,exp_names[i],12);exp_selected=1;return 10+1;}
+int native_exp_preview(u32 row,char*out){if(!exp_selected||!out||row>9)return -1;if(!row){exp_short(out,exp_selected_name);return 0;}if(row==1){copy(out,"BYTES ",6);exp_decimal(out+6,exp_file.size);return 0;}u8 b[12];u32 got=0,pos=(row-2)*12;static const char hex[]="0123456789ABCDEF";if(pos>=exp_file.size){out[0]=0;return 0;}if(fat_seek(&exp_file,pos)||fat_read(&exp_file,b,12,&got))return -1;u32 j=0;for(u32 k=0;k<got;k++){out[j++]=hex[b[k]>>4];out[j++]=hex[b[k]&15];out[j++]=' ';}out[j++]=' ';for(u32 k=0;k<got;k++)out[j++]=(b[k]>=32&&b[k]<=126)?(char)b[k]:'.';out[j]=0;return 0;}
+#ifdef REDE_NETWORK30
+#include "network/network.h"
+#endif
 /* Fixed 32-bit module dispatch table, linker places it at 0x40000. */
-struct native_exports {u32 magic,version;int (*start)(void*,u32*);int (*sync)(const void*,u32);int (*open)(void);int (*draw)(u16*,u32,u32);int (*install)(void);int (*list)(int,int);int (*name)(u32,char*);int (*select)(u32);int (*install_selected)(void);int (*select_preview)(u32,u16*,u32,u32);};
-__attribute__((used,section(".native_api"))) const struct native_exports rede_native_api={0x344e4452,1,native_start,native_sync,native_font_open,native_font_draw,native_font_install,native_list,native_list_name,native_select,native_install_selected,native_select_preview};
+struct native_exports {u32 magic,version;int (*start)(void*,u32*);int (*sync)(const void*,u32);int (*open)(void);int (*draw)(u16*,u32,u32);int (*install)(void);int (*list)(int,int);int (*name)(u32,char*);int (*select)(u32);int (*install_selected)(void);int (*select_preview)(u32,u16*,u32,u32);int (*exp_list)(int);int (*exp_row)(u32,char*);int (*exp_select)(u32);int (*exp_preview)(u32,char*);
+#ifdef REDE_NETWORK30
+int (*net_start)(u32);int (*net_poll)(u32);u32 net_magic;
+#endif
+};
+__attribute__((used,section(".native_api"))) const struct native_exports rede_native_api={0x344e4452,1,native_start,native_sync,native_font_open,native_font_draw,native_font_install,native_list,native_list_name,native_select,native_install_selected,native_select_preview,native_exp_list,native_exp_row,native_exp_select,native_exp_preview
+#ifdef REDE_NETWORK30
+,native_net_start,native_net_poll,0x3033544eu
+#endif
+};

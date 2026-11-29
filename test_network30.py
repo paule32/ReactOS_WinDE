@@ -1,0 +1,115 @@
+"""Exercise the actual freestanding protocol C code with an in-memory Ethernet link.
+No host network access, emulator or root privileges needed."""
+import ctypes as C
+import pathlib
+import struct as S
+import subprocess
+import tempfile
+import unittest
+import os
+
+ROOT=pathlib.Path(__file__).resolve().parent
+MAC=bytes.fromhex('525400123456')
+GATE=bytes.fromhex('52550a000202')
+BCAST=b'\xff'*6
+IP=0x0a00020f
+GW=0x0a000202
+DNS=0x0a000203
+MASK=0xffffff00
+TX=C.CFUNCTYPE(C.c_int,C.c_void_p,C.c_void_p,C.c_uint32)
+EV=C.CFUNCTYPE(None,C.c_void_p,C.c_int,C.c_uint32)
+def csum(b):
+    if len(b)%2: b+=b'\0'
+    n=sum(S.unpack('!%dH'%(len(b)//2),b))
+    while n>>16: n=(n&65535)+(n>>16)
+    return (~n)&65535
+
+def ethernet(payload,type=0x800,dst=MAC,src=GATE):
+    return (dst+src+S.pack('!H',type)+payload).ljust(60,b'\0')
+def ipv4(payload,proto,src=GW,dst=IP,frag=0x4000):
+    h=S.pack('!BBHHHBBHII',0x45,0,len(payload)+20,1,frag,64,proto,0,src,dst)
+    return ethernet(h[:10]+S.pack('!H',csum(h))+h[12:]+payload)
+def udp(payload,sp,dp,src=GW,dst=IP):
+    p=S.pack('!HHHH',sp,dp,len(payload)+8,0)+payload
+    check=csum(S.pack('!IIBBH',src,dst,0,17,len(p))+p) or 65535
+    return ipv4(p[:6]+S.pack('!H',check)+p[8:],17,src,dst)
+def tcp(sp,dp,seq,ack,flags,data=b'',window=512,src=GW,dst=IP):
+    p=S.pack('!HHIIBBHHH',sp,dp,seq,ack,0x50,flags,window,0,0)+data
+    check=csum(S.pack('!IIBBH',src,dst,0,6,len(p))+p)
+    return ipv4(p[:16]+S.pack('!H',check)+p[18:],6,src,dst)
+def arp(op,src=GW,dst=IP,smac=GATE,tmac=MAC):
+    return ethernet(S.pack('!HHBBH6sI6sI',1,0x800,6,4,op,smac,src,tmac,dst),0x806)
+
+class Network30(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp=tempfile.TemporaryDirectory()
+        p=pathlib.Path(cls.tmp.name)
+        # Do not assume C structure alignment/size in ctypes.
+        (p/'shim.c').write_text('#include "network.h"\n'
+          'static net_state s;\nnet_state* state(void){return &s;}\n'
+          'u32 info(int n){switch(n){case 0:return s.state;case 1:return s.ip;case 2:return s.gateway;case 3:return s.dns;case 4:return s.dropped;case 5:return s.mask;default:return s.xid;}}\n')
+        so=p/('net.dll' if os.name=='nt' else 'net.so')
+        src=ROOT/'src/native/network'
+        subprocess.run(['gcc','-shared','-fPIC','-O2','-Wall','-Wextra','-Werror','-I',str(src),str(p/'shim.c'),str(src/'network.c'),str(src/'dns.c'),'-o',str(so)],check=True)
+        cls.lib=C.CDLL(str(so));L=cls.lib;P=C.c_void_p;U=C.c_uint32;H=C.c_uint16;I=C.c_int
+        specs={'state':(P,[]),'info':(U,[I]),'net_init':(None,[P,P,TX,EV,P,U]),'net_tick':(None,[P,U]),'net_input':(I,[P,P,U]),'net_udp_bind':(I,[P,H]),'net_udp_close':(I,[P,I]),'net_udp_send':(I,[P,I,U,H,P,U]),'net_udp_recv':(I,[P,I,P,P,P,U]),'net_ping':(I,[P,U]),'net_checksum':(H,[P,U]),'net_dns_query':(I,[P,U,H,C.c_char_p]),'net_dns_answer':(I,[P,U,H,P]),'net_tcp_connect':(I,[P,H,U,H]),'net_tcp_status':(I,[P]),'net_tcp_send':(I,[P,P,U]),'net_tcp_recv':(I,[P,P,U]),'net_tcp_close':(I,[P])}
+        for name,(result,args) in specs.items():
+            f=getattr(L,name);f.restype=result;f.argtypes=args
+    @classmethod
+    def tearDownClass(cls): cls.tmp.cleanup()
+    def setUp(self):
+        self.frames=[];self.events=[];self.L=self.lib;self.s=self.L.state()
+        self.tx=TX(lambda _,p,n:self.frames.append(C.string_at(p,n)) or 0)
+        self.ev=EV(lambda _,e,n:self.events.append((e,n)))
+        self.L.net_init(self.s,MAC,self.tx,self.ev,None,100)
+    def tick(self,n):self.L.net_tick(self.s,n)
+    def inject(self,f):return self.L.net_input(self.s,f,len(f))
+    def dhcp(self,typ,xid=None,options=None):
+        p=bytearray(240);p[:3]=b'\x02\x01\x06';S.pack_into('!I',p,4,self.L.info(6) if xid is None else xid);S.pack_into('!I',p,16,IP);p[28:34]=MAC;p[236:240]=b'\x63\x82\x53\x63'
+        p+=bytes([53,1,typ,54,4])+S.pack('!I',GW)
+        for tag,v in [(1,MASK),(3,GW),(6,DNS),(51,3600),(58,1800)]:p+=bytes([tag,4])+S.pack('!I',v)
+        p+=b'\xff' if options is None else options
+        return udp(p,67,68,dst=0xffffffff)
+    def bound(self):
+        self.tick(100);f=self.frames[-1];self.assertEqual(f[:6],BCAST);self.assertEqual(f[42:45],b'\x01\x01\x06');self.assertEqual(f[282:285],b'\x35\x01\x01');self.assertEqual(csum(f[14:34]),0)
+        self.assertEqual(self.inject(self.dhcp(2)),0);self.assertEqual(self.L.info(0),2);self.assertEqual(self.frames[-1][282:285],b'\x35\x01\x03')
+        self.assertEqual(self.inject(self.dhcp(5)),0);self.assertEqual(self.L.info(0),3);self.assertEqual(self.L.info(1),IP);self.assertEqual(self.L.info(2),GW);self.assertEqual(self.L.info(3),DNS);self.assertEqual(self.L.info(5),MASK)
+        self.tick(101);self.assertEqual(self.frames[-1][12:14],b'\x08\x06');self.assertEqual(self.inject(arp(2)),0)
+        self.tick(102);self.assertEqual(self.frames[-1][34],8);self.assertIn((2,GW),self.events)
+    def test_dhcp_arp_icmp(self):
+        self.bound();p=bytearray(self.frames[-1][34:50]);p[0]=0;p[2:4]=b'\0\0';p[2:4]=S.pack('!H',csum(p));self.assertEqual(self.inject(ipv4(p,1)),0);self.assertIn((3,GW),self.events)
+        request=bytearray(b'\x08\x00\0\0\x01\x02\x03\x04ping');request[2:4]=S.pack('!H',csum(request));self.assertEqual(self.inject(ipv4(request,1)),0);self.assertEqual(self.frames[-1][34],0);self.assertEqual(csum(self.frames[-1][34:34+len(request)]),0)
+        self.assertEqual(self.inject(arp(1)),0);self.assertEqual(self.frames[-1][20:22],b'\0\x02')
+        self.tick(180100);self.assertEqual(self.L.info(0),1);self.assertIn((4,IP),self.events)
+    def test_dhcp_reject_and_retry(self):
+        self.tick(100);self.assertEqual(self.inject(self.dhcp(2,xid=1)),-1);self.assertEqual(self.inject(self.dhcp(2,options=b'\x01\x10\x02')),-1);self.assertEqual(self.L.info(0),1)
+        self.tick(400);self.assertEqual(len(self.frames),2);self.assertEqual(self.inject(self.dhcp(2)),0);self.tick(700);self.assertEqual(self.L.info(0),1);self.assertEqual(self.inject(self.dhcp(5)),-1)
+    def test_udp_sockets_and_bounds(self):
+        self.bound();h=self.L.net_udp_bind(self.s,7000);self.assertGreater(h,0);self.assertEqual(self.L.net_udp_bind(self.s,7000),-1);self.assertEqual(self.L.net_udp_bind(self.s,68),-1)
+        body=b'abcde';self.assertEqual(self.inject(udp(body,9000,7000)),0);self.assertEqual(self.inject(udp(b'overwrite',9000,7000)),-1)
+        peer=C.c_uint32();port=C.c_uint16();buf=C.create_string_buffer(512);self.assertEqual(self.L.net_udp_recv(self.s,h,C.byref(peer),C.byref(port),buf,2),-1)
+        self.assertEqual(self.L.net_udp_recv(self.s,h,C.byref(peer),C.byref(port),buf,512),5);self.assertEqual(buf.raw[:5],body);self.assertEqual((peer.value,port.value),(GW,9000));self.assertEqual(self.L.net_udp_recv(self.s,h,None,None,buf,512),-2)
+        self.assertEqual(self.L.net_udp_send(self.s,h,GW,9000,body,len(body)),0);f=self.frames[-1];self.assertEqual(f[42:47],body);p=f[34:47];self.assertEqual(csum(S.pack('!IIBBH',IP,GW,0,17,len(p))+p),0)
+        self.assertEqual(self.L.net_udp_send(self.s,h,0x0a000244,9000,body,5),-2);self.assertEqual(self.frames[-1][12:14],b'\x08\x06');self.assertEqual(self.inject(udp(b'x'*513,9000,7000)),-1)
+        bad=bytearray(udp(body,9000,7000));bad[42]^=1;self.assertEqual(self.inject(bytes(bad)),-1);self.assertEqual(self.inject(ipv4(b'\0'*8,17,frag=0x2000)),-1);self.assertEqual(self.inject(b'\0'*13),-1)
+        self.assertEqual(self.L.net_udp_close(self.s,h),0);self.assertEqual(self.L.net_udp_close(self.s,h),-1)
+    def test_tcp_handshake_data_and_close(self):
+        self.bound();L=self.L;s=self.s;self.assertEqual(L.net_tcp_connect(s,12345,GW,80),0);syn=self.frames[-1];self.assertEqual(syn[47],2);iss=S.unpack_from('!I',syn,38)[0];ack=(iss+1)&0xffffffff
+        self.assertEqual(self.inject(tcp(80,12345,500,ack+1,0x12)),-1);self.assertEqual(L.net_tcp_status(s),1)
+        self.assertEqual(self.inject(tcp(80,12345,500,ack,0x12)),0);self.assertEqual(L.net_tcp_status(s),2);self.assertEqual(self.frames[-1][47],16)
+        self.assertEqual(L.net_tcp_send(s,b'hello',5),5);self.assertEqual(L.net_tcp_send(s,b'x',1),-2);self.assertEqual(self.frames[-1][54:59],b'hello')
+        self.tick(302);self.assertEqual(self.frames[-1][54:59],b'hello');end=(ack+5)&0xffffffff
+        self.assertEqual(self.inject(tcp(80,12345,501,end,0x18,b'world')),0);self.assertEqual(S.unpack_from('!H',self.frames[-1],48)[0],0);buf=C.create_string_buffer(512);self.assertEqual(L.net_tcp_recv(s,buf,512),5);self.assertEqual(buf.raw[:5],b'world');self.assertEqual(S.unpack_from('!H',self.frames[-1],48)[0],512)
+        self.assertEqual(L.net_tcp_close(s),0);self.assertEqual(L.net_tcp_status(s),3);self.assertEqual(self.inject(tcp(80,12345,506,(end+1)&0xffffffff,0x11)),0);self.assertEqual(L.net_tcp_status(s),8);self.tick(6302);self.assertEqual(L.net_tcp_status(s),0)
+    def test_tcp_timeout(self):
+        self.bound();self.assertEqual(self.L.net_tcp_connect(self.s,12345,GW,80),0)
+        for i in range(1,14):self.tick(102+i*200)
+        self.assertEqual(self.L.net_tcp_status(self.s),9)
+    def test_dns_helpers(self):
+        b=C.create_string_buffer(512);n=self.L.net_dns_query(b,512,0x1234,b'example.test');self.assertGreater(n,12);query=b.raw[:n];self.assertEqual(query[12:],b'\x07example\x04test\x00\x00\x01\x00\x01')
+        resp=S.pack('!HHHHHH',0x1234,0x8180,1,1,0,0)+query[12:]+b'\xc0\x0c'+S.pack('!HHIH',1,1,60,4)+S.pack('!I',IP);ip=C.c_uint32()
+        self.assertEqual(self.L.net_dns_answer(resp,len(resp),0x1234,C.byref(ip)),0);self.assertEqual(ip.value,IP);self.assertEqual(self.L.net_dns_answer(resp,len(resp)-1,0x1234,C.byref(ip)),-1)
+        loop=resp[:12]+b'\xc0\x0c'+resp[14:];self.assertEqual(self.L.net_dns_answer(loop,len(loop),0x1234,C.byref(ip)),-1);self.assertEqual(self.L.net_dns_query(b,512,1,b'a..b'),-1)
+
+if __name__=='__main__':unittest.main()

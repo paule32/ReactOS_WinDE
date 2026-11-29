@@ -1,0 +1,73 @@
+#include "network.h"
+/* Small bounded IPv4 host stack; no packet allocation in the receive path. */
+static void zero(void *p,u32 n){u8 *d=p;while(n--)*d++=0;}
+static void cp(void *p,const void *q,u32 n){u8*d=p;const u8*s=q;while(n--)*d++=*s++;}
+static int eq(const void *p,const void *q,u32 n){const u8*a=p,*b=q;while(n--)if(*a++!=*b++)return 0;return 1;}
+static u16 r16(const u8*p){return (u16)((u16)p[0]*256+p[1]);}
+static u32 r32(const u8*p){return ((u32)r16(p)<<16)|r16(p+2);}
+static void w16(u8*p,u16 v){p[0]=(u8)(v>>8);p[1]=(u8)v;}
+static void w32(u8*p,u32 v){w16(p,(u16)(v>>16));w16(p+2,(u16)v);}
+static u32 sum(u32 s,const u8*p,u32 n){while(n>=2){s+=r16(p);p+=2;n-=2;}if(n)s+=(u32)*p<<8;return s;}
+static u16 finish(u32 s){while(s>>16)s=(s&65535)+(s>>16);return (u16)~s;}
+u16 net_checksum(const void*p,u32 n){return finish(sum(0,p,n));}
+static u16 transport(u32 src,u32 dst,u8 proto,const u8*p,u32 n){u32 s=(src>>16)+(src&65535)+(dst>>16)+(dst&65535)+proto+n;return finish(sum(s,p,n));}
+static int due(u32 now,u32 deadline){return (int32_t)(now-deadline)>=0;}
+static int unicast(u32 ip){return ip&&ip!=0xffffffffu&&(ip>>24)<224&&(ip>>24)!=127&&(ip>>24)!=0;}
+static int mac_ok(const u8*m){static const u8 z[6]={0};return !(m[0]&1)&&!eq(m,z,6);}
+static const u8 broadcast[6]={255,255,255,255,255,255};
+static void event(net_state*s,int e,u32 n){if(s->event)s->event(s->opaque,e,n);}
+static int emit(net_state*s,const u8*mac,u16 type,u32 bytes){u8*f=s->frame;if(bytes>NET_MTU)return -1;cp(f,mac,6);cp(f+6,s->mac,6);w16(f+12,type);u32 len=bytes+14;if(len<60){zero(f+len,60-len);len=60;}int r=s->tx(s->opaque,f,len);if(!r)s->tx_count++;return r? -1:0;}
+static net_neighbor* lookup(net_state*s,u32 ip){for(u32 i=0;i<NET_ARP_SLOTS;i++)if(s->arp[i].ip==ip&&!due(s->now,s->arp[i].expires))return &s->arp[i];return 0;}
+static void learn(net_state*s,u32 ip,const u8*mac){if(!unicast(ip)||!mac_ok(mac)||ip==s->ip)return;net_neighbor*n=lookup(s,ip);if(!n){n=&s->arp[0];for(u32 i=0;i<NET_ARP_SLOTS;i++){net_neighbor*c=&s->arp[i];if(!c->ip||due(s->now,c->expires)){n=c;break;}if((int32_t)(c->expires-n->expires)<0)n=c;}}n->ip=ip;n->expires=s->now+6000;cp(n->mac,mac,6);}
+static int arp_send(net_state*s,u16 op,u32 target,const u8*mac){u8*p=s->frame+14;w16(p,1);w16(p+2,0x0800);p[4]=6;p[5]=4;w16(p+6,op);cp(p+8,s->mac,6);w32(p+14,s->ip);if(op==1)zero(p+18,6);else cp(p+18,mac,6);w32(p+24,target);return emit(s,mac,0x0806,28);}
+static int route(net_state*s,u32 ip,u8 mac[6]){if(s->state!=NET_BOUND||!unicast(ip)||ip==s->ip)return -1;u32 next=((ip^s->ip)&s->mask)?s->gateway:ip;if(!next||next==(s->ip|~s->mask)||next==(s->ip&s->mask))return -1;net_neighbor*n=lookup(s,next);if(n){cp(mac,n->mac,6);return 0;}if(s->arp_target!=next||due(s->now,s->arp_at)){if(!arp_send(s,1,next,broadcast)){s->arp_target=next;s->arp_at=s->now+100;}}return -2;}
+/* Payload already assembled at frame+34. Resolve before constructing it. */
+static int ip_emit(net_state*s,const u8*mac,u32 src,u32 dst,u8 proto,u32 n){u8*p=s->frame+14;if(n>1480)return -1;zero(p,20);p[0]=0x45;w16(p+2,(u16)(20+n));w16(p+4,++s->ident);w16(p+6,0x4000);p[8]=64;p[9]=proto;w32(p+12,src);w32(p+16,dst);w16(p+10,net_checksum(p,20));return emit(s,mac,0x0800,20+n);}
+static int udp_emit(net_state*s,const u8*mac,u32 src,u32 dst,u16 sport,u16 dport,u32 n){u8*p=s->frame+34;w16(p,sport);w16(p+2,dport);w16(p+4,(u16)(8+n));w16(p+6,0);u16 check=transport(src,dst,17,p,n+8);w16(p+6,check?check:0xffff);return ip_emit(s,mac,src,dst,17,n+8);}
+/* DHCP initial DORA; renewal uses a fresh DORA at T1, dropping the old
+ * address until ACK. Deliberately no guessed/static fallback address. */
+static void opt32(u8*p,u8 tag,u32 v){p[0]=tag;p[1]=4;w32(p+2,v);}
+static int dhcp_send(net_state*s){u8*p=s->frame+42;zero(p,300);p[0]=1;p[1]=1;p[2]=6;w32(p+4,s->xid);w16(p+10,0x8000);cp(p+28,s->mac,6);w32(p+236,0x63825363);u32 n=240;p[n++]=53;p[n++]=1;p[n++]=s->state==NET_DISCOVER?1:3;p[n++]=61;p[n++]=7;p[n++]=1;cp(p+n,s->mac,6);n+=6;if(s->state==NET_REQUEST){opt32(p+n,50,s->offer);n+=6;opt32(p+n,54,s->server);n+=6;}p[n++]=55;p[n++]=5;p[n++]=1;p[n++]=3;p[n++]=6;p[n++]=51;p[n++]=58;p[n]=255;return udp_emit(s,broadcast,0,0xffffffffu,68,67,300);}
+static void discover(net_state*s){if(s->tcp.state!=TCP_CLOSED)s->tcp.state=TCP_ERROR;s->state=NET_DISCOVER;s->ip=s->mask=s->gateway=s->dns=s->server=s->offer=0;s->probe=0;s->arp_target=0;zero(s->arp,sizeof s->arp);for(u32 i=0;i<NET_SOCKETS;i++)s->sockets[i].pending=0;s->xid=(s->xid*1664525u+1013904223u)^s->now;s->deadline=s->now;}
+void net_init(net_state*s,const u8 mac[6],net_tx_fn tx,net_event_fn ev,void*opaque,u32 now){zero(s,sizeof *s);cp(s->mac,mac,6);s->tx=tx;s->event=ev;s->opaque=opaque;s->now=now;s->xid=r32(mac+2)^now^0x52454445;discover(s);}
+static int mask_ok(u32 m){u32 inv=~m;return m&&!(inv&(inv+1));}
+static int dhcp_input(net_state*s,const u8*p,u32 n,u32 dst){if((s->state!=NET_DISCOVER&&s->state!=NET_REQUEST)||n<241||p[0]!=2||p[1]!=1||p[2]!=6||r32(p+4)!=s->xid||!eq(p+28,s->mac,6)||r32(p+236)!=0x63825363)return -1;u32 ip=r32(p+16),server=0,mask=0,gw=0,dns=0,lease=0,t1=0;u8 type=0,end=0;for(u32 i=240;i<n;){u8 tag=p[i++];if(!tag)continue;if(tag==255){end=1;break;}if(i>=n)return -1;u32 len=p[i++];if(len>n-i)return -1;const u8*v=p+i;if(tag==53&&len==1)type=v[0];else if(tag==54&&len==4)server=r32(v);else if(tag==1&&len==4)mask=r32(v);else if(tag==3&&len>=4)gw=r32(v);else if(tag==6&&len>=4)dns=r32(v);else if(tag==51&&len==4)lease=r32(v);else if(tag==58&&len==4)t1=r32(v);i+=len;}if(!end||!unicast(server))return -1;if(dst!=0xffffffffu&&dst!=ip&&dst!=s->offer)return -1;if(type==2&&s->state==NET_DISCOVER&&unicast(ip)){s->offer=ip;s->server=server;s->state=NET_REQUEST;s->deadline=s->now+300;dhcp_send(s);return 0;}if(s->state!=NET_REQUEST||server!=s->server)return -1;if(type==6){discover(s);return 0;}if(type!=5||ip!=s->offer||!mask_ok(mask)||ip==(ip&mask)||ip==(ip|~mask))return -1;if(gw&&(!unicast(gw)||((gw^ip)&mask)||gw==ip||gw==(ip&mask)||gw==(ip|~mask)))return -1;if(!lease)return -1;if(lease>86400u)lease=86400;if(!t1||t1>=lease)t1=lease/2;if(!t1)t1=1;s->ip=ip;s->mask=mask;s->gateway=gw;s->dns=unicast(dns)?dns:0;s->lease_end=s->now+lease*100;s->renew_at=s->now+t1*100;s->state=NET_BOUND;s->probe=0;event(s,NET_EV_BOUND,ip);return 0;}
+int net_ping(net_state*s,u32 ip){u8 mac[6];int r=route(s,ip,mac);if(r)return r;u8*p=s->frame+34;zero(p,16);p[0]=8;w16(p+4,0x5245);w16(p+6,++s->ping_seq);w32(p+8,s->now);w32(p+12,0x52454445);w16(p+2,net_checksum(p,16));return ip_emit(s,mac,s->ip,ip,1,16);}
+static void tcp_tick(net_state*s);
+void net_tick(net_state*s,u32 now){s->now=now;if(s->state==NET_BOUND){if(due(now,s->renew_at)){event(s,NET_EV_LOST,s->ip);discover(s);}else if(s->gateway&&!s->probe){int r=net_ping(s,s->gateway);if(!r){s->probe=1;event(s,NET_EV_GATEWAY,s->gateway);}}}if(s->state!=NET_BOUND&&due(now,s->deadline)){if(s->state==NET_REQUEST)discover(s);dhcp_send(s);s->deadline=now+300;}tcp_tick(s);}
+static int arp_input(net_state*s,const u8*f,u32 n){const u8*p=f+14;if(n<42||s->state!=NET_BOUND||r16(p)!=1||r16(p+2)!=0x0800||p[4]!=6||p[5]!=4||!eq(p+8,f+6,6))return -1;u16 op=r16(p+6);u32 ip=r32(p+14);if((op!=1&&op!=2)||r32(p+24)!=s->ip||!mac_ok(p+8))return -1;if(op==2&&!eq(p+18,s->mac,6))return -1;if(ip&&((ip^s->ip)&s->mask)==0)learn(s,ip,p+8);if(op==1)return arp_send(s,2,ip,p+8);return 0;}
+static int udp_input(net_state*s,const u8*p,u32 n,u32 src,u32 dst){if(n<8)return -1;u16 sp=r16(p),dp=r16(p+2),len=r16(p+4);if(len<8||len!=n||!dp||(r16(p+6)&&transport(src,dst,17,p,len)))return -1;if(sp==67&&dp==68)return dhcp_input(s,p+8,len-8,dst);if(s->state!=NET_BOUND||dst!=s->ip||!unicast(src)||!sp||(u32)(len-8)>NET_UDP_MAX)return -1;for(u32 i=0;i<NET_SOCKETS;i++){net_socket*q=&s->sockets[i];if(q->port==dp){if(q->pending)return -1;q->peer=src;q->peer_port=sp;q->len=(u16)(len-8);cp(q->data,p+8,q->len);q->pending=1;event(s,NET_EV_UDP,dp);return 0;}}return -1;}
+static int icmp_input(net_state*s,const u8*f,const u8*p,u32 n,u32 src){if(n<8||net_checksum(p,n)||p[1]||!unicast(src))return -1;if(p[0]==0&&src==s->gateway&&r16(p+4)==0x5245&&r16(p+6)==s->ping_seq&&n==16&&r32(p+12)==0x52454445){event(s,NET_EV_PING,src);return 0;}if(p[0]!=8)return -1;u8*q=s->frame+34;cp(q,p,n);q[0]=0;w16(q+2,0);w16(q+2,net_checksum(q,n));return ip_emit(s,f+6,s->ip,src,1,n);}
+static int tcp_input(net_state*s,const u8*p,u32 n,u32 src);
+int net_input(net_state*s,const u8*f,u32 n){int r=-1;s->rx++;if(!f||n<14||n>NET_FRAME||(!eq(f,s->mac,6)&&!eq(f,broadcast,6))||!mac_ok(f+6))goto end;u16 type=r16(f+12);if(type==0x0806){r=arp_input(s,f,n);goto end;}if(type!=0x0800||n<34)goto end;const u8*p=f+14;u32 h=(p[0]&15)*4,total=r16(p+2);if((p[0]>>4)!=4||h<20||h>total||total>n-14||net_checksum(p,h)||!p[8]||(r16(p+6)&0xbfff))goto end;u32 src=r32(p+12),dst=r32(p+16);if(s->state==NET_BOUND&&dst!=s->ip&&dst!=0xffffffffu)goto end;if(p[9]==17)r=udp_input(s,p+h,total-h,src,dst);else if(p[9]==1&&s->state==NET_BOUND&&dst==s->ip)r=icmp_input(s,f,p+h,total-h,src);else if(p[9]==6&&s->state==NET_BOUND&&dst==s->ip)r=tcp_input(s,p+h,total-h,src);end:if(r)s->dropped++;return r;}
+static net_socket* sock(net_state*s,int h){return h>=1&&(u32)h<=NET_SOCKETS&&s->sockets[h-1].port?&s->sockets[h-1]:0;}
+int net_udp_bind(net_state*s,u16 port){if(!port||port==67||port==68)return -1;int slot=-1;for(u32 i=0;i<NET_SOCKETS;i++){if(s->sockets[i].port==port)return -1;if(!s->sockets[i].port&&slot<0)slot=(int)i;}if(slot<0)return -1;zero(&s->sockets[slot],sizeof(net_socket));s->sockets[slot].port=port;return slot+1;}
+int net_udp_close(net_state*s,int h){net_socket*q=sock(s,h);if(!q)return -1;zero(q,sizeof *q);return 0;}
+int net_udp_send(net_state*s,int h,u32 ip,u16 port,const void*p,u32 n){net_socket*q=sock(s,h);if(!q||!port||n>1472||(!p&&n))return -1;u8 mac[6];int r=route(s,ip,mac);if(r)return r;cp(s->frame+42,p,n);return udp_emit(s,mac,s->ip,ip,q->port,port,n);}
+int net_udp_recv(net_state*s,int h,u32*ip,u16*port,void*p,u32 cap){net_socket*q=sock(s,h);if(!q)return -1;if(!q->pending)return -2;if(cap<q->len||(!p&&q->len))return -1;if(ip)*ip=q->peer;if(port)*port=q->peer_port;cp(p,q->data,q->len);q->pending=0;return q->len;}
+
+/* TCP stop-and-wait prototype. One connection, one outstanding segment,
+ * one receive segment. TCP checksums and sequence/window accounting are
+ * enforced; this is not a general RFC 9293 implementation. */
+#define TF_FIN 1u
+#define TF_SYN 2u
+#define TF_RST 4u
+#define TF_PSH 8u
+#define TF_ACK 16u
+static int tcp_packet(net_state*s,u8 flags,u32 seq,const u8*data,u32 len){net_tcp*t=&s->tcp;u8 mac[6];int r=route(s,t->peer,mac);if(r)return r;u8*p=s->frame+34;u32 h=(flags&TF_SYN)?24:20;zero(p,h);w16(p,t->local);w16(p+2,t->remote);w32(p+4,seq);if(flags&TF_ACK)w32(p+8,t->rcv);p[12]=(u8)((h/4)<<4);p[13]=flags;w16(p+14,t->rx_pending?0:NET_UDP_MAX);if(h==24){p[20]=2;p[21]=4;w16(p+22,NET_UDP_MAX);}cp(p+h,data,len);w16(p+16,transport(s->ip,t->peer,6,p,h+len));return ip_emit(s,mac,s->ip,t->peer,6,h+len);}
+static void tcp_pending(net_state*s,u8 flags,u32 len){net_tcp*t=&s->tcp;t->flags=flags;t->tx_len=(u16)len;t->next+=len+((flags&(TF_SYN|TF_FIN))?1u:0u);t->deadline=s->now;t->retries=0;}
+static void tcp_tick(net_state*s){net_tcp*t=&s->tcp;if(t->state==TCP_CLOSED||t->state==TCP_ERROR||s->state!=NET_BOUND)return;if((t->state==TCP_TIME_WAIT||t->state==TCP_FIN_WAIT2)&&due(s->now,t->linger)){t->state=t->state==TCP_TIME_WAIT?TCP_CLOSED:TCP_ERROR;return;}if(t->flags&&due(s->now,t->deadline)){if(t->retries++>=12){t->state=TCP_ERROR;return;}u32 seq=t->next-t->tx_len-((t->flags&(TF_SYN|TF_FIN))?1u:0u);int r=tcp_packet(s,t->flags,seq,t->tx_data,t->tx_len);t->deadline=s->now+(r?100:200);if(!r&&(t->flags&TF_ACK))t->ack_needed=0;}if(t->ack_needed&&!tcp_packet(s,TF_ACK,t->next,0,0))t->ack_needed=0;}
+int net_tcp_connect(net_state*s,u16 local,u32 peer,u16 remote){net_tcp*t=&s->tcp;if(s->state!=NET_BOUND||!local||!remote||!unicast(peer)||peer==s->ip||(t->state!=TCP_CLOSED&&t->state!=TCP_ERROR))return -1;zero(t,sizeof *t);t->local=local;t->remote=remote;t->peer=peer;t->una=t->next=s->xid^s->now^((u32)local<<16)^peer;t->state=TCP_SYN_SENT;tcp_pending(s,TF_SYN,0);tcp_tick(s);return 0;}
+int net_tcp_status(const net_state*s){return s->tcp.state;}
+int net_tcp_send(net_state*s,const void*p,u32 n){net_tcp*t=&s->tcp;if((t->state!=TCP_ESTABLISHED&&t->state!=TCP_CLOSE_WAIT)||!p||!n||n>NET_UDP_MAX)return -1;if(t->flags||n>t->window)return -2;cp(t->tx_data,p,n);tcp_pending(s,TF_ACK|TF_PSH,n);tcp_tick(s);return (int)n;}
+int net_tcp_recv(net_state*s,void*p,u32 n){net_tcp*t=&s->tcp;if(!t->rx_pending)return (t->state==TCP_CLOSE_WAIT||t->state==TCP_TIME_WAIT||t->state==TCP_CLOSED)?0:-2;if(!p||n<t->rx_len)return -1;cp(p,t->rx_data,t->rx_len);t->rx_pending=0;t->ack_needed=1;tcp_tick(s);return t->rx_len;}
+int net_tcp_close(net_state*s){net_tcp*t=&s->tcp;if(t->state!=TCP_ESTABLISHED&&t->state!=TCP_CLOSE_WAIT)return -1;if(t->flags)return -2;t->state=t->state==TCP_CLOSE_WAIT?TCP_LAST_ACK:TCP_FIN_WAIT1;tcp_pending(s,TF_FIN|TF_ACK,0);tcp_tick(s);return 0;}
+static void timewait(net_state*s){s->tcp.state=TCP_TIME_WAIT;s->tcp.linger=s->now+6000;}
+static int tcp_input(net_state*s,const u8*p,u32 n,u32 src){net_tcp*t=&s->tcp;if(t->state==TCP_CLOSED||t->state==TCP_ERROR||src!=t->peer||n<20||r16(p)!=t->remote||r16(p+2)!=t->local||transport(src,s->ip,6,p,n))return -1;u32 h=(p[12]>>4)*4;if(h<20||h>n)return -1;u32 seq=r32(p+4),ack=r32(p+8),len=n-h;u8 flags=p[13];if(t->state==TCP_SYN_SENT){if((flags&TF_ACK)&&ack==t->next&&(flags&TF_RST)){t->state=TCP_ERROR;return 0;}if((flags&(TF_SYN|TF_ACK|TF_RST|TF_FIN))!=(TF_SYN|TF_ACK)||ack!=t->next||len)return -1;t->una=ack;t->flags=0;t->rcv=seq+1;t->window=r16(p+14);t->state=TCP_ESTABLISHED;t->ack_needed=1;tcp_tick(s);return 0;}
+ if(seq!=t->rcv){t->ack_needed=1;tcp_tick(s);return -1;}
+ if(flags&TF_RST){t->state=TCP_ERROR;return 0;}if((flags&TF_SYN)||!(flags&TF_ACK)||(ack!=t->una&&ack!=t->next))return -1;
+ t->window=r16(p+14);if(t->flags&&ack==t->next){u8 was=t->flags;t->una=ack;t->flags=0;t->tx_len=0;if(was&TF_FIN){if(t->state==TCP_LAST_ACK){t->state=TCP_CLOSED;return 0;}if(t->state==TCP_CLOSING)timewait(s);else if(t->state==TCP_FIN_WAIT1){t->state=TCP_FIN_WAIT2;t->linger=s->now+6000;}}}
+ if(len){if(t->rx_pending||len>NET_UDP_MAX||(t->state!=TCP_ESTABLISHED&&t->state!=TCP_FIN_WAIT1&&t->state!=TCP_FIN_WAIT2)){t->ack_needed=1;tcp_tick(s);return -1;}cp(t->rx_data,p+h,len);t->rx_len=(u16)len;t->rx_pending=1;t->rcv+=len;t->ack_needed=1;}
+ if(flags&TF_FIN){t->rcv++;t->ack_needed=1;if(t->state==TCP_ESTABLISHED)t->state=TCP_CLOSE_WAIT;else if(t->state==TCP_FIN_WAIT1)t->state=TCP_CLOSING;else if(t->state==TCP_FIN_WAIT2)timewait(s);else if(t->state==TCP_TIME_WAIT)t->linger=s->now+6000;}
+ tcp_tick(s);return 0;
+}

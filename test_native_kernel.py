@@ -13,6 +13,36 @@ class KernelNativeTests(unittest.TestCase):
         cls.lib=C.CDLL(str(p));cls.lib.ttf_open.argtypes=[C.c_void_p,C.c_void_p,READ,C.c_uint32];cls.lib.fat_mount.argtypes=[C.POINTER(FS),C.c_void_p,IO,IO,C.c_uint32];cls.lib.native_attach.argtypes=[C.c_void_p,IO,IO,C.c_uint32,C.c_void_p,C.POINTER(C.c_uint32)]
     @classmethod
     def tearDownClass(cls): cls.tmp.cleanup()
+    def test_explorer_navigation(self):
+        with tempfile.TemporaryDirectory() as d:
+            image=pathlib.Path(d)/'disk.img';create(image)
+            with image.open('r+b') as fp:
+                @IO
+                def rd(_,l,p):
+                    fp.seek(l*512);C.memmove(p,fp.read(512),512);return 0
+                @IO
+                def wr(_,l,p):
+                    fp.seek(l*512);fp.write(C.string_at(p,512));return 0
+                fs=FS();self.assertEqual(self.lib.fat_mount(C.byref(fs),None,rd,wr,1048576),0)
+                self.assertEqual(self.lib.fat_mkdir(C.byref(fs),b'DOCS       '),0)
+                f=File();self.assertEqual(self.lib.fat_create(C.byref(fs),b'DOCS       /HELLO   TXT',C.byref(f)),0)
+                data=b'Hello World!'+bytes(70000);n=C.c_uint32()
+                self.assertEqual(self.lib.fat_write_extend(C.byref(f),data,len(data),C.byref(n)),0)
+                registry=C.create_string_buffer(4736);next_id=C.c_uint32(2)
+                self.assertEqual(self.lib.native_attach(None,rd,wr,1048576,registry,C.byref(next_id)),0)
+                count=self.lib.native_exp_list(0);self.assertGreaterEqual(count,3)
+                out=C.create_string_buffer(64);idx=None
+                for i in range(count):
+                    self.assertEqual(self.lib.native_exp_row(i,out),0)
+                    if b'DOCS' in out.value:idx=i
+                self.assertIsNotNone(idx);self.assertEqual(self.lib.native_exp_select(idx),1)
+                self.assertEqual(self.lib.native_exp_row(0,out),0);self.assertIn(b'70012',out.value)
+                self.assertEqual(self.lib.native_exp_select(0),11)
+                self.assertEqual(self.lib.native_exp_preview(2,out),0);self.assertIn(b'48 65 6C',out.value);self.assertIn(b'Hello World!',out.value)
+                self.assertGreaterEqual(self.lib.native_exp_list(3),3)
+                self.assertEqual(self.lib.native_exp_row(10,out),-1)
+                self.assertEqual(self.lib.native_exp_select(99),-1)
+
     def test_raster_real_glyph(self):
         paths=sorted(pathlib.Path('/usr/share/fonts').rglob('*.ttf'))
         if not paths:self.skipTest('no system font')
@@ -45,7 +75,7 @@ class KernelNativeTests(unittest.TestCase):
     def test_linked_module(self):
         subprocess.run(['python',str(ROOT/'tools/build_native.py')],check=True,cwd=ROOT)
         b=(ROOT/'dist/native/rede-native.bin').read_bytes();self.assertEqual(len(b),65536);self.assertEqual(b[:8],b'RDN4\x01\0\0\0')
-        for p in struct.unpack_from('<10I',b,8):self.assertTrue(0x40000<=p<0x50000)
+        for p in struct.unpack_from('<14I',b,8):self.assertTrue(0x40000<=p<0x50000)
 
     def test_native_registry_and_font(self):
         paths=sorted(pathlib.Path('/usr/share/fonts').rglob('*.ttf'))

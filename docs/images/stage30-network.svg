@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="488" viewBox="0 0 720 488">
+ <rect width="720" height="488" fill="#fff"/>
+ <style>text{font-family:Arial,sans-serif;fill:#15243a}.title{font-size:21px;font-weight:bold}.label{font-size:17px;font-weight:bold}.small{font-size:14px}.line{stroke:#46576e;stroke-width:2;fill:none}</style>
+ <text x="360" y="34" class="title" text-anchor="middle">ReactOS DE Stage 30 - Network stack</text>
+ <g fill="#f0f5ff" stroke="#2c529a" stroke-width="1.5"><rect x="80" y="51" width="560" height="60" rx="8"/><rect x="80" y="133" width="560" height="60" rx="8"/></g>
+ <text x="360" y="75" text-anchor="middle" class="label">Kernel C API (Winsock precursor)</text><text x="360" y="95" text-anchor="middle" class="small">UDP sockets / experimental TCP client / DNS helpers</text>
+ <text x="360" y="157" text-anchor="middle" class="label">IPv4 / ICMP / DHCP</text><text x="360" y="177" text-anchor="middle" class="small">Packet validation, routing, lease state, echo requests</text>
+ <rect x="80" y="215" width="560" height="60" rx="8" fill="#e9f8f2" stroke="#237052" stroke-width="1.5"/><text x="360" y="239" text-anchor="middle" class="label">Ethernet II / ARP</text><text x="360" y="259" text-anchor="middle" class="small">Bounded ARP cache, TX and RX frames</text>
+ <rect x="80" y="297" width="560" height="60" rx="8" fill="#fff4e5" stroke="#9b551b" stroke-width="1.5"/><text x="360" y="321" text-anchor="middle" class="label">RTL8139 PCI / DMA</text><text x="360" y="341" text-anchor="middle" class="small">8 KiB RX ring, 4 TX slots, polling at idle</text>
+ <rect x="80" y="379" width="560" height="60" rx="8" fill="#e9f8f2" stroke="#237052" stroke-width="1.5"/><text x="360" y="403" text-anchor="middle" class="label">QEMU user-mode network</text><text x="360" y="423" text-anchor="middle" class="small">DHCP / gateway / local UDP echo test</text>
+ <g class="line"><path d="M360 111v22m-5-7 5 7 5-7M360 193v22m-5-7 5 7 5-7M360 275v22m-5-7 5 7 5-7M360 357v22m-5-7 5 7 5-7"/></g>
+ <text x="360" y="468" text-anchor="middle" class="small">Architecture diagram - hardware and guest testing pending</text>
+</svg>

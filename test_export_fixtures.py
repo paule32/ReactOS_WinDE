@@ -8,7 +8,7 @@ from make_user20 import make_module
 
 class ExportTest(unittest.TestCase):
     def test_all_stages(self):
-        for stage in tuple(range(8,29)):
+        for stage in tuple(range(8,31)):
             with self.subTest(stage=stage):
                 pe = make_pe() if stage >= 9 else None
                 sys = make_sys() if stage >= 14 else None

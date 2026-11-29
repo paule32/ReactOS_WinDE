@@ -88,6 +88,14 @@ native_key:
  ret
 ; EAX ASCII command. Called by keyboard and viewer menu.
 native_action:
+%if STAGE >= 29
+ cmp eax,'e'
+ je exp_action
+ cmp eax,'E'
+ je exp_action
+ cmp byte [exp_active],1
+ je exp_action
+%endif
  pushad
  cmp eax,'F'
  je .open
@@ -286,6 +294,10 @@ native_action:
 .done: popad
  ret
 native_draw:
+%if STAGE >= 29
+ cmp byte [exp_active],1
+ je exp_draw
+%endif
  pushad
  ; Clear default label, preserve caption and border.
  mov eax,6
@@ -516,3 +528,7 @@ native_read_error_msg db "NATIVE FONT FILE ERROR",10,0
 native_select_begin_msg db "NATIVE FONT SELECT BEGIN",10,0
 native_select_ok_msg db "NATIVE FONT LOAD OK",10,0
 native_raster_error_msg db "NATIVE FONT RASTER ERROR",10,0
+
+%if STAGE >= 29
+%include "explorer29.asm"
+%endif

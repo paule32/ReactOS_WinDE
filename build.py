@@ -11,18 +11,20 @@ from export_fixtures import export_fixtures
 
 root = Path(__file__).resolve().parent
 parser = argparse.ArgumentParser()
-parser.add_argument('--stage', type=int, choices=(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28), default=28)
+parser.add_argument('--stage', type=int, choices=(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30), default=30)
 parser.add_argument('--test-fault', action='store_true')
 parser.add_argument('--test-pagefault', action='store_true')
 parser.add_argument('--native', action='store_true', help='Stage 28: include native FAT32/registry/font module')
 args = parser.parse_args()
-if args.native and args.stage != 28:
-    parser.error('--native requires Stage 28')
+if args.stage >= 29:
+    args.native = True
+if args.native and args.stage < 28:
+    parser.error('--native requires Stage 28 or later')
 if args.native:
-    subprocess.run([sys.executable, str(root/'tools/build_native.py')], check=True)
+    subprocess.run([sys.executable, str(root/'tools/build_native.py'),'--stage',str(args.stage)], check=True)
 if args.test_pagefault and (args.stage < 5 or args.test_fault):
     parser.error('--test-pagefault requires Stage 5 or later and excludes --test-fault')
-if args.test_fault and args.stage not in (3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28):
+if args.test_fault and args.stage not in (3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30):
     parser.error('--test-fault requires Stage 3 or later')
 if args.stage >= 20 and (root/'src/include/user20_profile.inc').read_text() != profile_text():
     raise SystemExit('Stage 20 metadata profile is stale; regenerate with make_user20.py --profile src/include/user20_profile.inc')

@@ -1,7 +1,7 @@
 bits 16
 org 0x8000
 %ifndef STAGE
-%define STAGE 28
+%define STAGE 30
 %endif
 %include "bootinfo.inc"
 start:
@@ -184,7 +184,11 @@ align 8
 gdt: dq 0,0x00cf9a000000ffff,0x00cf92000000ffff
 gdtr: dw $-gdt-1
  dd gdt
-%if STAGE >= 28
+%if STAGE >= 30
+menu db 'ReactOS DE Stage 30',13,10
+%elif STAGE >= 29
+menu db 'ReactOS DE Stage 29',13,10
+%elif STAGE >= 28
 menu db 'ReactOS DE Stage 28',13,10
 %elif STAGE >= 27
 menu db 'ReactOS DE Stage 27',13,10

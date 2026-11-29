@@ -3,8 +3,8 @@ from regression import matrix
 
 class RegressionTests(unittest.TestCase):
     def test_matrix(self):
-        rows = list(matrix(range(1,29)))
-        self.assertEqual(len(rows),81)
+        rows = list(matrix(range(1,31)))
+        self.assertEqual(len(rows),87)
         self.assertEqual(len(set(rows)),len(rows))
         self.assertIn((17,'pagefault',None),rows)
         self.assertIn((18,'fault',None),rows)

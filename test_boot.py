@@ -4,6 +4,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 import time
+import socket
 
 def main():
     parser = argparse.ArgumentParser()
@@ -11,9 +12,10 @@ def main():
     parser.add_argument('--timeout', type=float, default=30)
     parser.add_argument('--log-dir', type=Path)
     parser.add_argument('--qemu', default='qemu-system-i386')
-    parser.add_argument('--stage', type=int, choices=(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28), default=28)
+    parser.add_argument('--stage', type=int, choices=(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30), default=30)
     parser.add_argument('--disk', type=Path)
     parser.add_argument('--fat-kind', type=int, choices=(12,16,32))
+    parser.add_argument('--no-network', action='store_true', help='Stage 30: test graceful startup without a NIC')
     parser.add_argument('--expect-fault', action='store_true')
     parser.add_argument('--expect-pagefault', action='store_true')
     args = parser.parse_args()
@@ -22,7 +24,7 @@ def main():
     if args.expect_pagefault and (args.stage < 5 or args.expect_fault):
         parser.error('--expect-pagefault requires Stage 5 or later and excludes --expect-fault')
     expect_stop = args.expect_fault or args.expect_pagefault
-    if args.expect_fault and args.stage not in (3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28):
+    if args.expect_fault and args.stage not in (3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30):
         parser.error('--expect-fault requires Stage 3 or later')
     if args.timeout <= 0:
         parser.error('--timeout must be positive')
@@ -38,6 +40,17 @@ def main():
             cmd = [args.qemu, '-machine', 'pc', '-cpu', 'pentium', '-m', '64', '-vga', 'std', '-display', 'none',
                    '-cdrom', str(args.iso.resolve()), '-boot', 'd', '-monitor', 'stdio',
                    '-debugcon', f'file:{log}', '-no-reboot', '-no-shutdown']
+            net_port = None
+            if args.stage >= 30:
+                if args.no_network or expect_stop:
+                    cmd += ['-nic', 'none']
+                else:
+                    # Local-only forwarding, no LAN or Internet dependency.
+                    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
+                        probe.bind(('127.0.0.1', 0))
+                        net_port = probe.getsockname()[1]
+                    cmd += ['-netdev', f'user,id=rede,restrict=on,hostfwd=udp:127.0.0.1:{net_port}-:7000',
+                            '-device','rtl8139,netdev=rede']
             if args.disk:
                 cmd += ['-drive', f'file={args.disk.resolve()},format=raw,if=ide,index=0,snapshot=on']
             with stderr.open('wb') as err, subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=err) as proc:
@@ -132,6 +145,38 @@ def main():
                                         break
                                 else:
                                     raise RuntimeError(f'Missing live PS/2 input: {data}')
+                            if args.stage >= 29 and not expect_stop and key == '2':
+                                proc.stdin.write(b'sendkey e\n');proc.stdin.flush()
+                                deadline = time.monotonic() + 5
+                                while time.monotonic() < deadline:
+                                    time.sleep(0.1);data=log.read_text(errors='replace')
+                                    if 'EXPLORER OPEN' in data: break
+                                else: raise RuntimeError(f'Missing Explorer startup: {data}')
+                            if args.stage >= 30 and not expect_stop:
+                                if args.no_network:
+                                    if 'NET30 RTL8139 NOT FOUND' not in data:
+                                        raise RuntimeError(f'Missing no-NIC fallback: {data}')
+                                else:
+                                    deadline = time.monotonic() + 20
+                                    markers = ('NET30 RTL8139 READY','NET30 DHCP BOUND ','NET30 ARP GATEWAY OK')
+                                    while time.monotonic() < deadline:
+                                        data = log.read_text(errors='replace')
+                                        if 'STOP:' in data or 'NET30 DEVICE ERROR' in data:
+                                            raise RuntimeError(data)
+                                        if all(m in data for m in markers): break
+                                        time.sleep(.1)
+                                    else: raise RuntimeError(f'Network startup timeout: {data}')
+                                    with socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as sock:
+                                        sock.settimeout(.5)
+                                        token=b'REDE stage30 UDP loopback test'
+                                        for _ in range(20):
+                                            sock.sendto(token,('127.0.0.1',net_port))
+                                            try:
+                                                received,_=sock.recvfrom(1024)
+                                                if received==token: break
+                                            except socket.timeout: pass
+                                        else: raise RuntimeError('Stage 30 UDP echo round trip failed')
+                                    data=log.read_text(errors='replace')
                             print(f'Mode {key}: {data}')
                             break
                     else:

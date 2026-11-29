@@ -149,6 +149,53 @@ wm_input:
  jne .native_menu_done
  cmp byte [native_view],1
  jne .native_menu_done
+%if STAGE >= 29
+ cmp byte [exp_active],1
+ jne .font_menu
+ cmp ebx,29
+ jb .redraw
+ cmp ebx,42
+ jae .exp_rows
+ mov eax,[gfx_cursor_x]
+ sub eax,[edi+WM_X]
+ cmp eax,10
+ jb .redraw
+ cmp eax,52
+ jb .exp_up
+ cmp eax,106
+ jb .exp_prev
+ cmp eax,160
+ jb .exp_next
+ cmp eax,232
+ jb .exp_refresh
+ cmp eax,280
+ jae .redraw
+ mov eax,0x100
+ jmp .native_action
+.exp_up: mov eax,'u'
+ jmp .native_action
+.exp_prev: mov eax,'p'
+ jmp .native_action
+.exp_next: mov eax,'n'
+ jmp .native_action
+.exp_refresh: mov eax,'r'
+ jmp .native_action
+.exp_rows:
+ cmp byte [exp_preview],0
+ jne .redraw
+ cmp ebx,65
+ jb .redraw
+ sub ebx,65
+ mov eax,ebx
+ xor edx,edx
+ mov ecx,18
+ div ecx
+ cmp eax,10
+ jae .redraw
+ add eax,'0'
+ jmp .native_action
+.font_menu:
+%endif
  ; Viewer menu row, window-local coordinates.
  cmp ebx,29
  jb .redraw

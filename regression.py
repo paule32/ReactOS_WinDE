@@ -24,7 +24,7 @@ def matrix(stages):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument('--stages', nargs='+', type=int, choices=range(1,29), default=list(range(1,29)))
+    p.add_argument('--stages', nargs='+', type=int, choices=range(1,31), default=list(range(1,31)))
     p.add_argument('--host-only', action='store_true')
     p.add_argument('--qemu', default='qemu-system-i386')
     p.add_argument('--timeout', type=float, default=45)
@@ -74,7 +74,9 @@ def main():
                 ok=False; continue
             opts = ['--expect-'+variant] if variant else []
             if kind: opts += ['--disk',str(ROOT/'dist'/f'fat{kind}.img'),'--fat-kind',str(kind)]
-            ok = run(name+('-fat'+str(kind) if kind else '')+'-boot',[py,'test_boot.py',str(iso),'--stage',str(stage),'--qemu',a.qemu,'--timeout',str(a.timeout),'--log-dir',str(out/'guest'),*opts],timeout=2*a.timeout+30) and ok
+            ok = run(name+('-fat'+str(kind) if kind else '')+'-boot',[py,'test_boot.py',str(iso),'--stage',str(stage),'--qemu',a.qemu,'--timeout',str(a.timeout),'--log-dir',str(out/'guest'),*opts],timeout=2*a.timeout+100) and ok
+        if 30 in a.stages and 'stage30' in built:
+            ok = run('stage30-no-nic',[py,'test_boot.py',str(ROOT/'dist/reactos-de-stage30.iso'),'--stage','30','--no-network','--qemu',a.qemu,'--timeout',str(a.timeout),'--log-dir',str(out/'guest-no-nic')],timeout=2*a.timeout+30) and ok
     report['passed'] = ok
     save()
     return 0 if ok else 1

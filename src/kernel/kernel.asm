@@ -1,7 +1,7 @@
 bits 32
 org 0x10000
 %ifndef STAGE
-%define STAGE 28
+%define STAGE 30
 %endif
 %include "bootinfo.inc"
 start:
@@ -166,6 +166,9 @@ start:
 %endif
 %ifdef NATIVE28
  call native_boot
+%if STAGE >= 30
+ call net30_boot
+%endif
 %endif
  cmp dword [BI+BI_VIDEO],1
  jne .gfx_checked
@@ -252,6 +255,9 @@ idle:
 %endif
 %ifdef NATIVE28
  call native_idle
+%if STAGE >= 30
+ call net30_idle
+%endif
 %endif
  cmp dword [BI+BI_VIDEO],1
  je .loop
@@ -331,7 +337,13 @@ debug_string:
 .done: ret
 video_text db 'VIDEO=TEXT ',0
 video_graphics db 'VIDEO=GRAPHICS ',0
-%if STAGE >= 28
+%if STAGE >= 30
+ready db 'ReactOS DE Stage 30: PMM SELFTEST OK',0
+failed db 'ReactOS DE Stage 30: PMM ERROR',0
+%elif STAGE >= 29
+ready db 'ReactOS DE Stage 29: PMM SELFTEST OK',0
+failed db 'ReactOS DE Stage 29: PMM ERROR',0
+%elif STAGE >= 28
 ready db 'ReactOS DE Stage 28: PMM SELFTEST OK',0
 failed db 'ReactOS DE Stage 28: PMM ERROR',0
 %elif STAGE >= 27
@@ -547,6 +559,9 @@ page_b dd 0
 %include "compositor.asm"
 %ifdef NATIVE28
 %include "nativebridge.asm"
+%if STAGE >= 30
+%include "network30.asm"
+%endif
 %endif
 %endif
 %endif
