@@ -1,6 +1,7 @@
 #include "hid_keyboard.h"
 #include "../../include/bootinfo.h"
-/* Single root-attached boot keyboard. UHCI DMA storage is identity-mapped
+/* Single root-attached HID boot keyboard or mouse, selected by boot target.
+ * UHCI DMA storage is identity-mapped
  * and reserved by PMM; never use virtual heap addresses for DMA. */
 #define DMA_BASE 0x190000u
 #define DMA_END  0x194000u
@@ -25,7 +26,7 @@ extern void *usb_mock_phys(u32);
 #define PID_SETUP 0x2du
 #define MAX_TDS 64u
 static u16 io,port;
-static u8 low_speed,packet,address,toggle,armed;
+static u8 low_speed,packet,address,toggle,armed,want_mouse,mouse_buttons;
 static u32 deadline;
 static hid_interface iface;
 static hid_keyboard keys;
@@ -83,24 +84,38 @@ static int enumerate(u16 p){
  address=1;if(delay(3))return -1;
  if(control(0x80,6,0x100,0,18)||d[1]!=1||!d[17])return -1;
  if(control(0x80,6,0x200,0,9)||d[1]!=2)return -1;
- u32 total=d[2]|((u32)d[3]<<8);if(total<9||total>256)return -1;if(control(0x80,6,0x200,0,(u16)total))return -1;u8 b[256];for(u32 i=0;i<total;i++)b[i]=d[i];if(hid_find_boot(b,total,&iface))return -1;if(low_speed&&iface.maxpacket!=8)return -1;
+ u32 total=d[2]|((u32)d[3]<<8);if(total<9||total>256)return -1;if(control(0x80,6,0x200,0,(u16)total))return -1;u8 b[256];for(u32 i=0;i<total;i++)b[i]=d[i];if(want_mouse?hid_find_boot_mouse(b,total,&iface):hid_find_boot(b,total,&iface))return -1;if(low_speed&&iface.maxpacket>8)return -1;
  if(control(0,9,iface.config,0,0)||control(0x21,11,0,iface.iface,0))return -1;/* SET_IDLE optional: boot protocol is mandatory. */
  if(control(0x21,10,0,iface.iface,0)&&!io)return -1;
  toggle=0;return 0;
 }
 int native_usb_start(u32 now){
- io=0;armed=0;keys=(hid_keyboard){0};if(!dma_ok()){usb_log("USB UHCI DMA RAM UNAVAILABLE\n");return -1;}
+ io=0;armed=0;mouse_buttons=0;keys=(hid_keyboard){0};if(!dma_ok()){usb_log("USB UHCI DMA RAM UNAVAILABLE\n");return -1;}
+ const u32*bi=(const u32*)PHYS(0x4000);want_mouse=(bi[1]==REDE_BI_TARGET_SIZE&&bi[10]==4);
  for(u32 slot=0;slot<32;slot++){
  for(u32 fn=0;fn<8;fn++){u32 a=(slot<<11)|(fn<<8);if(pci_read(a)==0xffffffffu||(pci_read(a+8)>>8)!=0x0c0300u)continue;u32 bar=pci_read(a+0x20);if(!(bar&1)||bar<0x101||bar>0xffe1)continue;io=(u16)(bar&0xffe0);u16 old=(u16)pci_read(a+4);pci_write16(a+4,old|5);pci_write16(a+0xc0,0x8f00);out16(io+4,0);out16(io,2);u32 i;for(i=0;i<100000u;i++)if(!(in16(io)&2))break;if(i==100000u){stop();pci_write16(a+4,old);continue;}
  volatile u32*ram=FRAME;for(i=0;i<(DMA_END-DMA_BASE)/4;i++)ram[i]=0;QH[0]=QH[1]=TERM;for(i=0;i<1024;i++)FRAME[i]=(DMA_BASE+0x1000)|2;out16(io+2,0x3f);out16(io+6,0);out32(io+8,DMA_BASE);out8(io+12,0x40);out16(io,0xc1);if(delay(20)){stop();pci_write16(a+4,old);continue;}usb_log("USB UHCI READY\n");
- for(i=0;i<2&&io;i++){u16 p=io+0x10+2*i;if(!(in16(p)&1))continue;if(!enumerate(p)){usb_log("USB HID KEYBOARD READY\n");deadline=now;return 0;}if(io)out16(p,0x0a);}
- stop();pci_write16(a+4,old);usb_log("USB HID BOOT KEYBOARD NOT FOUND\n");return -1;
+ for(i=0;i<2&&io;i++){u16 p=io+0x10+2*i;if(!(in16(p)&1))continue;if(!enumerate(p)){usb_log(want_mouse?"USB HID MOUSE READY\n":"USB HID KEYBOARD READY\n");deadline=now;return 0;}if(io)out16(p,0x0a);}
+ stop();pci_write16(a+4,old);usb_log(want_mouse?"USB HID BOOT MOUSE NOT FOUND\n":"USB HID BOOT KEYBOARD NOT FOUND\n");return -1;
  }
  }
  usb_log("USB UHCI NOT FOUND\n");return -1;
 }
-int native_usb_poll(u32 now,hid_event*event){if(!io)return -1;if((in16(port)&5)!=5||(in16(io+2)&0x38)){stop();usb_log("USB HID KEYBOARD DISCONNECTED OR ERROR\n");return -1;}
- if(armed){u32 st=td(KEY_TD)[1];if(!(st&ACTIVE)){armed=0;QH[1]=TERM;if(st&ERRORS){stop();usb_log("USB HID TRANSFER ERROR\n");return -1;}toggle^=1;u32 actual=((st&0x7ff)+1)&0x7ff;if(actual==8){u8 r[8];const volatile u8*d=(const volatile u8*)PHYS(KEY_DATA);for(u32 i=0;i<8;i++)r[i]=d[i];hid_report(&keys,r,now);}deadline=now+((iface.interval+9u)/10u);}}
- if(!armed&&(int32_t)(now-deadline)>=0){make_td(KEY_TD,TERM,PID_IN,iface.endpoint,toggle,8,KEY_DATA);__asm__ volatile("":::"memory");QH[1]=KEY_TD;armed=1;}
- return hid_next(&keys,now,event);
+int native_usb_poll(u32 now,hid_event*event){
+ if(!io)return -1;
+ if((in16(port)&5)!=5||(in16(io+2)&0x38)){
+  stop();usb_log(want_mouse?"USB HID MOUSE DISCONNECTED OR ERROR\n":"USB HID KEYBOARD DISCONNECTED OR ERROR\n");
+  if(want_mouse&&mouse_buttons){mouse_buttons=0;*event=(hid_event){2,0,0,0};return 1;}return -1;
+ }
+ int ready=0;
+ if(armed){u32 st=td(KEY_TD)[1];if(!(st&ACTIVE)){
+  armed=0;QH[1]=TERM;if(st&ERRORS){stop();usb_log("USB HID TRANSFER ERROR\n");if(want_mouse&&mouse_buttons){mouse_buttons=0;*event=(hid_event){2,0,0,0};return 1;}return -1;}
+  toggle^=1;u32 actual=((st&0x7ff)+1)&0x7ff;
+  const volatile u8*d=(const volatile u8*)PHYS(KEY_DATA);
+  if(want_mouse&&actual>=3&&actual<=iface.maxpacket){u8 r[3];for(u32 i=0;i<3;i++)r[i]=d[i];ready=hid_mouse_report(r,3,&mouse_buttons,event);}
+  else if(!want_mouse&&actual==8){u8 r[8];for(u32 i=0;i<8;i++)r[i]=d[i];hid_report(&keys,r,now);}
+  deadline=now+((iface.interval+9u)/10u);
+ }}
+ if(!armed&&(int32_t)(now-deadline)>=0){make_td(KEY_TD,TERM,PID_IN,iface.endpoint,toggle,want_mouse?iface.maxpacket:8,KEY_DATA);__asm__ volatile("":::"memory");QH[1]=KEY_TD;armed=1;}
+ return want_mouse?ready:hid_next(&keys,now,event);
 }

@@ -7,7 +7,10 @@
 %define RAMDISK_SECTORS 64
 %define NATIVE_SECTORS 128
 %if STAGE >= 30
- %define KERNEL_SECTORS 128
+ %define KERNEL_SECTORS 384
+ %define KERNEL_BASE 0x100000
+ %define KERNEL_STAGE_BASE 0x10000
+ %define RAMDISK_STAGE_BASE 0x50000
  %define PMM_BITMAP_BASE 0x32000
  %define PMM_OWNED_BASE 0x34000
 %elif STAGE >= 28
@@ -35,7 +38,17 @@
  %define PMM_BITMAP_BASE 0x12000
  %define PMM_OWNED_BASE 0x14000
 %endif
+%if STAGE < 30
+ %define KERNEL_BASE 0x10000
+ %define KERNEL_STAGE_BASE KERNEL_BASE
+ %define RAMDISK_STAGE_BASE 0x20000
+%endif
+%define RAMDISK_BASE 0x20000
+%define NATIVE_LOAD_BASE 0x40000
 %define KERNEL_BYTES (KERNEL_SECTORS * DISK_SECTOR_BYTES)
+%define KERNEL_END (KERNEL_BASE + KERNEL_BYTES)
+%define KERNEL_STAGE_END (KERNEL_STAGE_BASE + KERNEL_BYTES)
+%define RAMDISK_STAGE_END (RAMDISK_STAGE_BASE + RAMDISK_SECTORS * DISK_SECTOR_BYTES)
 %define FAT_LBA (KERNEL_LBA + KERNEL_SECTORS)
 %define NATIVE_LBA (FAT_LBA + RAMDISK_SECTORS)
 %define NATIVE_END_LBA (NATIVE_LBA + NATIVE_SECTORS)
@@ -45,13 +58,32 @@
 %define AMIGA_PNG_END 0x98000
 %define AMIGA_PNG_MAX (AMIGA_PNG_END-AMIGA_PNG_BASE-8)
 %define AMIGA_PNG_MAGIC 0x474e5041
-%if KERNEL_BYTES > 65536
- %error Kernel exceeds the single 64 KiB BIOS load window
-%endif
+%define C64_ROM_BASE AMIGA_PNG_BASE
+%define C64_ROM_LBA (AMIGA_PNG_LBA+(AMIGA_PNG_END-AMIGA_PNG_BASE)/512)
+%define C64_ROM_BYTES 4096
+%define C64_ROM_SECTORS 9
+%define C64_ROM_MAGIC 0x52343643
 %if STAGE >= 30
+ ; Stage 30 uses separate BIOS staging and protected-mode execution ranges.
+ %if KERNEL_STAGE_BASE < 0x10000 || KERNEL_STAGE_END > NATIVE_LOAD_BASE || KERNEL_STAGE_END > RAMDISK_STAGE_BASE
+  %error Kernel staging overlaps bootloader or other BIOS payloads
+ %endif
+ %if RAMDISK_STAGE_BASE < NATIVE_LOAD_BASE + NATIVE_SECTORS * DISK_SECTOR_BYTES || RAMDISK_STAGE_END > 0x70000
+  %error FAT12 staging overlaps native code or stack
+ %endif
+ %if KERNEL_BASE < 0x100000 || KERNEL_END > 0x180000
+  %error Kernel execution range overlaps low memory or DMA reservation
+ %endif
  ; Registry ends at 0x31280; native C load starts at 0x40000.
  %if PMM_BITMAP_BASE < 0x32000 || PMM_OWNED_BASE < PMM_BITMAP_BASE + 0x2000 || PMM_OWNED_BASE + 0x2000 > 0x40000
   %error Stage 30 PMM layout overlaps reserved physical memory
  %endif
+%else
+ %if KERNEL_BYTES > 65536
+  %error Legacy kernel exceeds the single 64 KiB BIOS load window
+ %endif
+%endif
+%if C64_ROM_LBA+C64_ROM_SECTORS > 2880
+ %error Boot payload exceeds floppy geometry
 %endif
 %endif

@@ -308,11 +308,13 @@ native_draw:
  sub esi,35
  mov dx,0xffff
  call gfx_fillrect
+%if STAGE < 30
  mov eax,10
  mov ebx,32
  mov esi,native_menu
  xor edx,edx
  call gfx_textout
+%endif
  cmp byte [native_ready],1
  je .online
  mov eax,10

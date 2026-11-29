@@ -61,7 +61,7 @@ class AmigaAsset(unittest.TestCase):
         self.assertEqual(p[8:8+len(source)], source)
         self.assertEqual(len(p)%512, 0)
         self.assertLessEqual(len(p), AMIGA_PNG_END-AMIGA_PNG_BASE)
-        self.assertEqual(amiga_png_lba(30), 337)
+        self.assertEqual(amiga_png_lba(30), 593)
         with tempfile.TemporaryDirectory() as d:
             folder = Path(d)/'src/apps/amiga';folder.mkdir(parents=True)
             (folder/'boot-fallback.png').write_bytes(source)

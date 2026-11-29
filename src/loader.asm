@@ -12,6 +12,14 @@ start:
  mov es,ax
  cld
  mov [bootdrive],dl
+%if STAGE >= 30
+ ; Check the complete conventional-memory staging window before writing.
+ push ds
+ int 0x12
+ pop ds
+ cmp ax,RAMDISK_STAGE_END/1024
+ jb fatal
+%endif
  call load_kernel
  jc fatal
 %if STAGE >= 8
@@ -41,6 +49,10 @@ desktop_mode:
 
 c64_mode:
  mov byte [boottarget],BOOT_TARGET_C64
+%ifdef NATIVE28
+ call load_c64_rom
+ jc menu_c64_error
+%endif
  jmp try_graphics
 
 amiga_mode:
@@ -88,7 +100,7 @@ try_graphics:
  cmp word [modeinfo+16],1600
  jb menu_vesa_error
 %if STAGE >= 30
- cmp dword [modeinfo+40],4096
+ cmp dword [modeinfo+40],0x200000
  jb menu_vesa_error
  movzx eax,word [modeinfo+16]
  imul eax,600
@@ -104,6 +116,9 @@ try_graphics:
  mov byte [graphics],1
  jmp memory
 
+menu_c64_error:
+ mov si,c64_asset_error
+ jmp menu_error_common
 menu_asset_error:
  mov si,amiga_asset_error
  jmp menu_error_common
@@ -238,6 +253,12 @@ memory:
  jb .next
  jmp fatal
 .done:
+%if STAGE >= 30
+ ; E820 must cover the entire high destination and contain no conflicting
+ ; reserved entry. Validate before the first write above 1 MiB.
+ call kernel_range_usable
+ jc fatal
+%endif
  ; fast A20 gate, then verify aliasing
  in al,0x92
  or al,2
@@ -256,6 +277,62 @@ memory:
  or eax,1
  mov cr0,eax
  jmp 0x08:protected
+
+%if STAGE >= 30
+; Check a single covering usable E820 record, reject any overlapping
+; reserved record. Zero-length and disabled records do not describe RAM.
+; 32-bit arithmetic with saturation for lengths extending above 4 GiB.
+kernel_range_usable:
+ pushad
+ movzx ecx,word [map_count]
+ test ecx,ecx
+ jz .bad
+ cmp ecx,128
+ ja .bad
+ mov esi,MAP
+ xor ebp,ebp
+.next:
+ test dword [esi+20],1
+ jz .skip
+ cmp dword [esi+4],0
+ jne .skip
+ mov eax,[esi]
+ cmp eax,KERNEL_END
+ jae .skip
+ mov edx,[esi+8]
+ or edx,[esi+12]
+ jz .skip
+ mov edx,eax
+ add edx,[esi+8]
+ jc .high
+ cmp dword [esi+12],0
+ je .end
+.high:
+ mov edx,0xffffffff
+.end:
+ cmp edx,KERNEL_BASE
+ jbe .skip
+ cmp dword [esi+16],1
+ jne .bad
+ cmp eax,KERNEL_BASE
+ ja .skip
+ cmp edx,KERNEL_END
+ jb .skip
+ mov ebp,1
+.skip:
+ add esi,24
+ dec ecx
+ jnz .next
+ test ebp,ebp
+ jz .bad
+ popad
+ clc
+ ret
+.bad:
+ popad
+ stc
+ ret
+%endif
 
 fatal:
  mov ax,3
@@ -317,6 +394,7 @@ gdtr: dw $-gdt-1
 
 %if STAGE >= 30
 vesa_error db 'VESA 800x600x16 unavailable. Press any key.',0
+c64_asset_error db 'C64 ROM read/memory error. Press any key.',0
 amiga_asset_error db 'Amiga PNG read/memory error. Press any key.',0
 mem_error db 'Kernel read, E820 or A20 failed.',0
 %else
@@ -394,7 +472,8 @@ boottarget db BOOT_TARGET_TEXTUI
 align 4
 modeinfo times 256 db 0
 
-; Kernel LBA 17..32 (Stages 2-5), 17..48 (6-8), 17..64 (9-15), 17..80 (16-22), 17..96 (23-27), 17..112 (28-29), 17..144 (30+).
+; Kernel disk range: KERNEL_LBA .. FAT_LBA-1.
+; Stage 30: stage in conventional RAM, then relocate after A20/PM entry.
 ; Fixed 1.44 MiB floppy geometry (also El Torito emulation).
 bits 16
 load_kernel:
@@ -412,9 +491,20 @@ load_kernel:
  shr ax,1
  mov ch,al
  mov dl,[bootdrive]
- mov ax,0x1000
+%if STAGE >= 30
+ ; One 512-byte sector per paragraph window. BX stays zero, and ES
+ ; advances by 32 paragraphs per sector, including the 64 KiB crossings.
+ mov ax,[lba]
+ sub ax,KERNEL_LBA
+ shl ax,5
+ add ax,KERNEL_STAGE_BASE/16
+ mov es,ax
+ xor bx,bx
+%else
+ mov ax,KERNEL_STAGE_BASE/16
  mov es,ax
  mov bx,[load_off]
+%endif
  mov ax,0x0201
  push si
  int 0x13
@@ -431,7 +521,9 @@ load_kernel:
  ret
 .ok:
  inc word [lba]
+%if STAGE < 30
  add word [load_off],512
+%endif
  cmp word [lba],FAT_LBA
  jb .next
  xor ax,ax
@@ -439,7 +531,7 @@ load_kernel:
  clc
  ret
 %if STAGE >= 8
-; Cache 64 FAT12 sectors starting at FAT_LBA, physical 0x20000.
+; Cache 64 FAT12 sectors; Stage 30 stages them outside the kernel image.
 load_ramdisk:
  mov word [load_off],0
 .next:
@@ -456,7 +548,7 @@ load_ramdisk:
  shr ax,1
  mov ch,al
  mov dl,[bootdrive]
- mov ax,0x2000
+ mov ax,RAMDISK_STAGE_BASE/16
  mov es,ax
  mov bx,[load_off]
  mov ax,0x0201
@@ -484,7 +576,7 @@ load_ramdisk:
  ret
 %endif
 %ifdef NATIVE28
-; 128 sectors at NATIVE_LBA (177 for Stages 28-29, 209 for 30+), physical 0x40000..0x4ffff.
+; 128 sectors at NATIVE_LBA, physical 0x40000..0x4ffff.
 load_native:
  mov word [load_off],0
 .next:
@@ -501,7 +593,7 @@ load_native:
  shr ax,1
  mov ch,al
  mov dl,[bootdrive]
- mov ax,0x4000
+ mov ax,NATIVE_LOAD_BASE/16
  mov es,ax
  mov bx,[load_off]
  mov ax,0x0201
@@ -532,6 +624,42 @@ load_native:
 %ifdef NATIVE28
 ; Only target 4 loads the original compressed PNG. Conventional memory is
 ; checked first; each CHS sector has its own paragraph-aligned DMA window.
+; Load the C64 ROM from its own fixed disk slot into the same RAM used
+; by the mutually exclusive Amiga splash. Nine sectors include the header.
+load_c64_rom:
+ pusha
+ push es
+ push ds
+ int 0x12
+ pop ds
+ cmp ax,(C64_ROM_BASE+C64_ROM_SECTORS*512+1023)/1024
+ jb .bad
+ mov word [amiga_lba],C64_ROM_LBA
+ mov word [amiga_seg],C64_ROM_BASE/16
+ mov word [amiga_left],C64_ROM_SECTORS
+.next:
+ call amiga_read_sector
+ jc .bad
+ inc word [amiga_lba]
+ add word [amiga_seg],32
+ dec word [amiga_left]
+ jnz .next
+ mov ax,C64_ROM_BASE/16
+ mov es,ax
+ cmp dword [es:0],C64_ROM_MAGIC
+ jne .bad
+ cmp dword [es:4],C64_ROM_BYTES
+ jne .bad
+ pop es
+ popa
+ clc
+ ret
+.bad:
+ pop es
+ popa
+ stc
+ ret
+
 load_amiga_png:
  pusha
  push es
@@ -663,9 +791,38 @@ protected:
  call boot_clear_graphics
 %endif
 .enter:
+%if STAGE >= 30
+ ; Both disk payloads are staged in disjoint low-memory windows.
+ ; Copy the kernel FIRST, then restore FAT12 over the old staging area.
+ call boot_relocate_payloads
+%endif
  mov esi,BI
  jmp 0x08:KERNEL
 %if STAGE >= 30
+; 32-bit flat segments, A20 verified, paging not yet enabled.
+boot_relocate_payloads:
+ pushad
+ cld
+ mov esi,KERNEL_STAGE_BASE
+ mov edi,KERNEL_BASE
+ mov ecx,KERNEL_BYTES/4
+ rep movsd
+ ; The old low window also covers scratch, registry and PMM memory.
+ ; Clear it before restoring FAT12 so none of those users see kernel bytes.
+ xor eax,eax
+ mov edi,KERNEL_STAGE_BASE
+ mov ecx,KERNEL_BYTES/4
+ rep stosd
+ mov esi,RAMDISK_STAGE_BASE
+ mov edi,RAMDISK_BASE
+ mov ecx,RAMDISK_SECTORS*DISK_SECTOR_BYTES/4
+ rep movsd
+ mov edi,RAMDISK_STAGE_BASE
+ mov ecx,RAMDISK_SECTORS*DISK_SECTOR_BYTES/4
+ rep stosd
+ popad
+ ret
+
 ; Physical VESA LFB is accessible here (paging is not enabled yet).
 ; Honor BIOS pitch; never write into the row padding.
 boot_clear_graphics:

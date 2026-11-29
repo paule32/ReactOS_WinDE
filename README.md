@@ -2,9 +2,19 @@
 
 Experimentelles IA-32-Betriebssystem in NASM mit langfristigem Ziel der Windows-XP-Treiberkompatibilität.
 
+Preview
+![December 2026-12-01](img/screen0001.png)
+
 ## Dokumentation
 
 - [GitHub Pages – veröffentlichte Website öffnen](../../deployments/github-pages) (im Deployment auf **View deployment** klicken)
+- [Stage 30 Fix 17 - Protected Mode fuer C64 und Amiga](docs/Stage-30-Fix17-Readme.md)
+- [Stage 30 Fix 16 - Kernel-Relokation und 192 KiB Ladebudget](docs/Stage-30-Fix16-Readme.md)
+- [Stage 30 Fix 15 - C64-Zeichen-ROM, Amiga-Workbench](docs/Stage-30-Fix15-Readme.md)
+- [Stage 30 Fix 14 - Referenznahe Amiga-Workbench](docs/Stage-30-Fix14-Readme.md)
+- [Stage 30 Fix 13 - Amiga Workbench und Windows-Menüleisten](docs/Stage-30-Fix13-Readme.md)
+- [Stage 30 Fix 12 - Nativer PNG-Reader und Amiga-Startbild](docs/Stage-30-Fix12-Readme.md)
+- [Stage 30 Fix 11 - Originales Boot2-Menue als verbindliche Grundlage](docs/Stage-30-Fix11-Readme.md)
 - [Stage 30 Fix 10 - Bootmenue-Buildkorrektur](docs/Stage-30-Fix10-Readme.md):
 - [Stage 30 Fix  9 - Bootloader-Menue mit Cursor-Tasten und Zielauswahl](docs/Stage-30-Fix9-Readme.md)
 - [Stage 30 Fix  8 - Schwarzer Bildschirm bis zur fertigen Desktop-Komposition](docs/Stage-30-Fix8-Readme.md)

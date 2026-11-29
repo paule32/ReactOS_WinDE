@@ -1,10 +1,10 @@
 bits 32
-org 0x10000
 %ifndef STAGE
 %define STAGE 30
 %endif
 %include "bootinfo.inc"
 %include "bootlayout.inc"
+org KERNEL
 start:
  cld
  cmp esi,BI
@@ -54,7 +54,7 @@ start:
  mov eax,[page_a]
  call free_page
  jnc fatal
- mov eax,0x10000
+ mov eax,KERNEL
  call free_page
  jnc fatal
  call alloc_page
@@ -231,10 +231,20 @@ start:
 %if STAGE >= 30
  jmp .gfx_checked
 .gfx_c64:
+ call retro_pm32_start
+ jc fatal
+%ifdef NATIVE28
+ mov eax,BOOT_TARGET_C64
+ call retro_boot
+ jnc .c64_ready
+%endif
  call boot_draw_c64
+.c64_ready:
  mov byte [gfx_active],0
  jmp .gfx_checked
 .gfx_amiga:
+ call retro_pm32_start
+ jc fatal
 %ifdef NATIVE28
  call boot_png_amiga
  jnc .amiga_ready
@@ -242,6 +252,14 @@ start:
  ; Legacy drawing remains the safe fallback if the decoder rejects the PNG.
  call boot_draw_amiga
 .amiga_ready:
+ call wb_wait_splash
+%ifdef NATIVE28
+ mov eax,BOOT_TARGET_AMIGA
+ call retro_boot
+ jnc .gfx_checked
+%endif
+ ; Keep the prior Workbench as a static fallback on allocation/ABI failure.
+ call boot_workbench
  mov byte [gfx_active],0
 
 %endif
@@ -861,6 +879,7 @@ page_b dd 0
 %include "shelltest.asm"
 %include "compositor.asm"
 %if STAGE >= 30
+%include "retro_pm32.asm"
 %include "frame30.asm"
 %include "cursor30.asm"
 %include "cursortest30.asm"
@@ -874,6 +893,9 @@ page_b dd 0
 %include "shell30.asm"
 %include "usb30.asm"
 %include "amiga_png30.asm"
+%include "workbench30.asm"
+%include "retro30.asm"
+%include "menubar30.asm"
 %endif
 %endif
 %endif
@@ -883,5 +905,8 @@ page_b dd 0
 %endif ; STAGE >= 16
 %endif ; STAGE >= 9
 %endif ; STAGE >= 6
-; Keep the actual size guard; padding must match the bootloader layout.
+; Default/direct NASM builds retain the original fixed-size guard.
+; build.py Stage 30 requests the raw image, checks the exact size and pads it.
+%ifndef KERNEL_UNPADDED
 times KERNEL_BYTES-($-$$) db 0
+%endif

@@ -21,7 +21,7 @@ wm_draw_one:
  cmp ebp,3
  jne .not_console
  call console_draw
- jmp .done
+ jmp .menu
 .not_console:
 %endif
 %ifdef NATIVE28
@@ -71,8 +71,16 @@ wm_draw_one:
 %endif
 %if STAGE >= 27
  cmp ebp,2
+%if STAGE >= 30
+ jne .menu
+%else
  jne .done
+%endif
  call dlg_draw
+%endif
+%if STAGE >= 30
+.menu:
+ call wm_menu_bar
 %endif
 .done: popad
  ret
@@ -109,6 +117,7 @@ wm_paint:
  call comp_move_snapshot
  mov eax,[wm_focus]
  call comp_window
+ call wm_menu_overlay
  call wm_system_draw
  call console_context_draw
 %else
@@ -150,7 +159,14 @@ wm_input:
 %endif
  %if STAGE >= 30
  call console_right_event
- jc .redraw
+ jnc .no_context
+ call wm_menu_close
+ jmp .redraw
+.no_context:
+ test dword [edi+12],1
+ jnz .no_menu_hover
+ call wm_menu_hover
+.no_menu_hover:
 %endif
  mov eax,[edi+12]
  and eax,1
@@ -171,10 +187,13 @@ wm_input:
 %if STAGE >= 30
  jnc .shell_pass
  call wm_click_reset
+ call wm_menu_close
  mov dword [wm_system_menu],0
  jmp .redraw
 .shell_pass:
  call wm_system_click
+ jc .redraw
+ call wm_menu_click
  jc .redraw
 %else
  jc .redraw
@@ -203,6 +222,8 @@ wm_input:
  call wm_click_reset
  jmp .redraw
 .frame_pass:
+ call wm_menu_bar_press
+ jc .redraw
 %endif
  mov ebx,[gfx_cursor_y]
  sub ebx,[edi+WM_Y]

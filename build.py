@@ -8,7 +8,7 @@ from make_sys import make_sys
 from make_exe import make_exe
 from make_user20 import make_module, profile_text
 from export_fixtures import export_fixtures
-from boot_layout import kernel_bytes, fat_lba, native_lba, SECTOR_BYTES, RAMDISK_SECTORS, NATIVE_SECTORS, FLOPPY_BYTES
+from boot_layout import kernel_bytes, pad_kernel, fat_lba, native_lba, SECTOR_BYTES, RAMDISK_SECTORS, NATIVE_SECTORS, FLOPPY_BYTES
 
 root = Path(__file__).resolve().parent
 parser = argparse.ArgumentParser()
@@ -37,8 +37,17 @@ if args.stage >= 2:
 parts = []
 for name, source, size in modules:
     output = root / f'{name}.bin'
-    subprocess.run(['nasm', '-f', 'bin', f'-DSTAGE={args.stage}', *(['-DNATIVE28=1'] if args.native else []), *(['-DTEST_FAULT=1'] if args.test_fault else []), *(['-DTEST_PAGEFAULT=1'] if args.test_pagefault else []), '-I', str(root / 'src/kernel/wm') + '/', '-I', str(root / 'src/drivers/video') + '/', '-I', str(root / 'src/drivers/input') + '/', '-I', str(root / 'src/hal') + '/', '-I', str(root / 'src/kernel/ke') + '/', '-I', str(root / 'src/include') + '/', '-I', str(root / 'src/kernel/mm') + '/', '-I', str(root / 'src/drivers/storage') + '/', '-I', str(root / 'src/kernel/io') + '/', '-I', str(root / 'src/filesystem') + '/', '-I', str(root / 'src/kernel/ldr') + '/', '-I', str(root / 'src/kernel/ob') + '/', '-I', str(root / 'src/kernel/nt') + '/', '-I', str(root / 'src/kernel/pnp') + '/', '-I', str(root / 'src/kernel/ps') + '/', '-I', str(root / 'src/kernel/po') + '/', '-I', str(root / 'src/kernel/cm') + '/', str(root / source), '-o', str(output)], check=True)
+    measure_kernel = name == 'kernel' and args.stage >= 30
+    subprocess.run(['nasm', '-f', 'bin', f'-DSTAGE={args.stage}', *(['-DKERNEL_UNPADDED=1'] if measure_kernel else []), *(['-DNATIVE28=1'] if args.native else []), *(['-DTEST_FAULT=1'] if args.test_fault else []), *(['-DTEST_PAGEFAULT=1'] if args.test_pagefault else []), '-I', str(root / 'src/kernel/wm') + '/', '-I', str(root / 'src/drivers/video') + '/', '-I', str(root / 'src/drivers/input') + '/', '-I', str(root / 'src/hal') + '/', '-I', str(root / 'src/kernel/ke') + '/', '-I', str(root / 'src/include') + '/', '-I', str(root / 'src/kernel/mm') + '/', '-I', str(root / 'src/drivers/storage') + '/', '-I', str(root / 'src/kernel/io') + '/', '-I', str(root / 'src/filesystem') + '/', '-I', str(root / 'src/kernel/ldr') + '/', '-I', str(root / 'src/kernel/ob') + '/', '-I', str(root / 'src/kernel/nt') + '/', '-I', str(root / 'src/kernel/pnp') + '/', '-I', str(root / 'src/kernel/ps') + '/', '-I', str(root / 'src/kernel/po') + '/', '-I', str(root / 'src/kernel/cm') + '/', str(root / source), '-o', str(output)], check=True)
     data = output.read_bytes()
+    if measure_kernel:
+        used = len(data)
+        try:
+            data = pad_kernel(data, args.stage)
+        except ValueError as exc:
+            raise SystemExit(str(exc)) from exc
+        output.write_bytes(data)
+        print(f'NASM kernel: {used} / {size} bytes, {size-used} bytes free')
     if len(data) != size or (name == 'boot' and data[-2:] != b'\x55\xaa'):
         raise SystemExit(f'Invalid {name} binary')
     parts.append(data)
@@ -92,6 +101,17 @@ if args.stage >= 30:
     except ValueError as exc:
         raise SystemExit(str(exc)) from exc
     payload += asset
+    from boot_layout import c64_rom_lba
+    from c64_asset import load_rom
+    try:
+        rom_path, rom = load_rom(root)
+    except ValueError as exc:
+        raise SystemExit(str(exc)) from exc
+    rom_offset = c64_rom_lba(args.stage)*SECTOR_BYTES
+    if len(payload) > rom_offset:
+        raise SystemExit('Amiga PNG overlaps C64 ROM slot')
+    payload = payload.ljust(rom_offset, b'\0') + rom
+    print(f'C64 character ROM: {rom_path} (4096 bytes)')
     print(f'Amiga boot PNG: {asset_path} ({len(asset)} bytes on boot image)')
 if len(payload) > FLOPPY_BYTES:
     raise SystemExit('Boot payload exceeds floppy capacity')

@@ -16,6 +16,10 @@ CON_MENU_W equ 100
 CON_MENU_H equ 40
 CON_ROW_H equ 10
 CON_SCROLL_W equ 14
+CON_CLIENT_TOP equ 43
+CON_TEXT_TOP equ CON_CLIENT_TOP+2
+CON_TRACK_TOP equ CON_CLIENT_TOP+14
+CON_CARET_TOP equ CON_TEXT_TOP+7
 ; Open (or unminimize) reserved slot 3. No FAT32 dependency for the shell.
 console_open:
  pushad
@@ -251,11 +255,11 @@ console_scroll:
 console_draw:
  pushad
  mov eax,4
- mov ebx,25
+ mov ebx,CON_CLIENT_TOP
  mov ecx,[gfx_width]
  sub ecx,8
  mov esi,[gfx_height]
- sub esi,29
+ sub esi,CON_CLIENT_TOP+4
  xor edx,edx
  call gfx_fillrect
  mov eax,[gfx_width]
@@ -268,7 +272,7 @@ console_draw:
  mov eax,127
 .cols: mov [console_cols],eax
  mov eax,[gfx_height]
- sub eax,32
+ sub eax,CON_TEXT_TOP+5
  xor edx,edx
  mov ecx,CON_ROW_H
  div ecx
@@ -301,7 +305,7 @@ console_draw:
  imul eax,6
  add eax,7
  imul ebx,ebp,CON_ROW_H
- add ebx,27
+ add ebx,CON_TEXT_TOP
  mov ecx,[console_range+4]
  imul ecx,6
  mov esi,CON_ROW_H
@@ -313,7 +317,7 @@ console_draw:
  add esi,COMP_CON_VIEW
  mov eax,7
  imul ebx,ebp,CON_ROW_H
- add ebx,27
+ add ebx,CON_TEXT_TOP
  mov dx,CON_COLOR
  call gfx_textout
  inc ebp
@@ -327,7 +331,7 @@ console_draw:
  cmp ebx,[console_rows]
  jae .scrollbar
  imul ebx,CON_ROW_H
- add ebx,34
+ add ebx,CON_CARET_TOP
  mov eax,[console_meta+8]
  imul eax,6
  add eax,7
@@ -336,13 +340,13 @@ console_draw:
  mov dx,CON_COLOR
  call gfx_fillrect
 .scrollbar:
- ; Track from y=39 to height-18, arrows at its two ends.
+ ; Track from CON_TRACK_TOP to height-18, arrows at its two ends.
  mov eax,[gfx_width]
  sub eax,18
- mov ebx,25
+ mov ebx,CON_CLIENT_TOP
  mov ecx,CON_SCROLL_W
  mov esi,[gfx_height]
- sub esi,29
+ sub esi,CON_CLIENT_TOP+4
  mov dx,WIN95_LIGHT
  call gfx_fillrect
  mov esi,14
@@ -369,7 +373,7 @@ console_draw:
  call gfx_textout
  ; Thumb: proportional to visible rows, minimum 14 pixels.
  mov ecx,[gfx_height]
- sub ecx,57
+ sub ecx,CON_TRACK_TOP+18
  mov [console_track],ecx
  mov eax,[console_rows]
  mul ecx
@@ -392,7 +396,7 @@ console_draw:
  mul ecx
  div dword [console_meta+4]
 .thumb_pos:
- add eax,39
+ add eax,CON_TRACK_TOP
  mov [console_thumb_y],eax
  mov ebx,eax
  mov eax,[gfx_width]
@@ -418,9 +422,9 @@ console_mouse_press:
  jae .done
  mov ebx,[gfx_cursor_y]
  sub ebx,[edi+WM_Y]
- cmp ebx,25
+ cmp ebx,CON_CLIENT_TOP
  jb .done
- cmp ebx,39
+ cmp ebx,CON_TRACK_TOP
  jb .up
  mov eax,[edi+WM_H]
  sub eax,18
@@ -451,7 +455,7 @@ console_mouse_press:
  jb .done
  mov ebx,[gfx_cursor_y]
  sub ebx,[edi+WM_Y]
- cmp ebx,25
+ cmp ebx,CON_CLIENT_TOP
  jb .done
  mov ecx,[edi+WM_H]
  sub ecx,4
@@ -477,7 +481,7 @@ console_select_at:
  mov ebx,eax
  mov eax,[gfx_cursor_y]
  sub eax,[edi+WM_Y]
- sub eax,27
+ sub eax,CON_TEXT_TOP
  jns .y
  xor eax,eax
 .y:
@@ -515,7 +519,7 @@ console_mouse_motion:
  mov eax,[gfx_cursor_y]
  sub eax,[edi+WM_Y]
  sub eax,[console_grab]
- sub eax,39
+ sub eax,CON_TRACK_TOP
  jns .positive
  xor eax,eax
 .positive:
@@ -600,7 +604,7 @@ console_right_event:
  jc .pass
  mov ecx,[gfx_cursor_y]
  sub ecx,[edi+WM_Y]
- cmp ecx,25
+ cmp ecx,CON_CLIENT_TOP
  jb .pass
  mov edx,[edi+WM_H]
  sub edx,4

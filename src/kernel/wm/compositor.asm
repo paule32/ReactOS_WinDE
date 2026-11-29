@@ -569,7 +569,11 @@ comp_decor:
  mov ecx,120
 .label_width:
  mov eax,12
+%if STAGE >= 30
+ mov ebx,48
+%else
  mov ebx,36
+%endif
  mov esi,9
  mov dx,WIN95_HIGHLIGHT
  cmp ebp,1

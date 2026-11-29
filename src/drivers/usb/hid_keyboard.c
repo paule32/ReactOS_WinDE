@@ -1,14 +1,23 @@
 #include "hid_keyboard.h"
 /* USB configuration descriptors are untrusted, including lengths and offsets. */
-int hid_find_boot(const u8*b,u32 n,hid_interface*out){
+static int find_boot(const u8*b,u32 n,hid_interface*out,u8 protocol){
  if(!b||!out||n<9||b[0]<9||b[1]!=2)return -1;
  u32 total=(u32)b[2]|((u32)b[3]<<8);if(total>n||total<b[0]||!b[5])return -1;
  int boot=0;u8 iface=0;
  for(u32 p=b[0];p<total;){if(total-p<2)return -1;u32 len=b[p];if(len<2||len>total-p)return -1;
-  if(b[p+1]==4){if(len<9)return -1;iface=b[p+2];boot=b[p+3]==0&&b[p+5]==3&&b[p+6]==1&&b[p+7]==1;}
-  else if(b[p+1]==5&&boot){if(len<7)return -1;u32 max=b[p+4]|((u32)b[p+5]<<8);if((b[p+2]&0xf0)==0x80&&(b[p+2]&15)&&(b[p+3]&3)==3&&max>=8&&max<=64&&b[p+6]){out->config=b[5];out->iface=iface;out->endpoint=b[p+2]&15;out->maxpacket=(u8)max;out->interval=b[p+6];return 0;}}
+  if(b[p+1]==4){if(len<9)return -1;iface=b[p+2];boot=b[p+3]==0&&b[p+5]==3&&b[p+6]==1&&b[p+7]==protocol;}
+  else if(b[p+1]==5&&boot){if(len<7)return -1;u32 max=b[p+4]|((u32)b[p+5]<<8);if((b[p+2]&0xf0)==0x80&&(b[p+2]&15)&&(b[p+3]&3)==3&&max>=(protocol==1?8u:3u)&&max<=64&&b[p+6]){out->config=b[5];out->iface=iface;out->endpoint=b[p+2]&15;out->maxpacket=(u8)max;out->interval=b[p+6];return 0;}}
   p+=len;
  }return -1;
+}
+int hid_find_boot(const u8*b,u32 n,hid_interface*out){return find_boot(b,n,out,1);}
+int hid_find_boot_mouse(const u8*b,u32 n,hid_interface*out){return find_boot(b,n,out,2);}
+/* Boot mouse: buttons, signed X and Y, optionally an ignored wheel byte. */
+int hid_mouse_report(const u8*r,u32 n,u8*previous,hid_event*e){
+ if(!r||n<3||!previous||!e)return 0;
+ u8 buttons=r[0]&7;int dx=(int)(int8_t)r[1],dy=(int)(int8_t)r[2];
+ if(!dx&&!dy&&buttons==*previous)return 0;
+ *previous=buttons;*e=(hid_event){2,(u32)dx,(u32)dy,buttons};return 1;
 }
 static int contains(const u8*r,u8 k){for(u32 i=2;i<8;i++)if(r[i]==k)return 1;return 0;}
 /* USB usage IDs -> Set-1 scans and German QWERTZ ASCII. Non-ASCII keys
@@ -18,6 +27,9 @@ static hid_event translate(u8 k,u8 mod,u8 caps){
  static const u8 scans[]={0x1e,0x30,0x2e,0x20,0x12,0x21,0x22,0x23,0x17,0x24,0x25,0x26,0x32,0x31,0x18,0x19,0x10,0x13,0x1f,0x14,0x16,0x2f,0x11,0x2d,0x15,0x2c};
  if(k>=4&&k<=29){e.scan=scans[k-4];u8 c=(u8)('a'+k-4);if(c=='y')c='z';else if(c=='z')c='y';e.ascii=shift^caps?(u8)(c-32):c;if(mod&0x11)e.ascii=(u8)((c-'a')+1);if((mod&0x40)&&k==20)e.ascii='@';return e;}
  if(k>=30&&k<=39){static const char low[]="1234567890",high[]="!\"#$%&/()=";e.scan=k-28;e.ascii=(u8)(shift?high[k-30]:low[k-30]);if(shift&&k==32)e.ascii=0;if(mod&0x40){if(k==36)e.ascii='{';else if(k==37)e.ascii='[';else if(k==38)e.ascii=']';else if(k==39)e.ascii='}';}return e;}
+ /* F1..F12: Set-1 function-key scans, used by the menu bar (F10). */
+ if(k>=58&&k<=67){e.scan=0x3b+k-58;return e;}
+ if(k==68||k==69){e.scan=0x57+k-68;return e;}
  switch(k){case 40:e.scan=0x1c;e.ascii=13;break;case 41:e.scan=1;e.ascii=27;break;case 42:e.scan=14;e.ascii=8;break;case 43:e.scan=15;e.ascii=9;break;case 44:e.scan=57;e.ascii=' ';break;
  case 45:e.scan=12;e.ascii=(mod&0x40)?'\\':shift?'?':0;break;case 46:e.scan=13;break;case 47:e.scan=26;break;case 48:e.scan=27;e.ascii=(mod&0x40)?'~':shift?'*':'+';break;case 49:case 50:e.scan=43;e.ascii=shift?'\'':'#';break;case 51:e.scan=39;break;case 52:e.scan=40;break;case 53:e.scan=41;e.ascii=shift?0:'^';break;case 54:e.scan=51;e.ascii=shift?';':',';break;case 55:e.scan=52;e.ascii=shift?':':'.';break;case 56:e.scan=53;e.ascii=shift?'_':'-';break;case 57:e.scan=58;break;case 100:e.scan=86;e.ascii=(mod&0x40)?'|':shift?'>':'<';break;
  case 73:e.scan=0x52;goto ext;case 74:e.scan=0x47;goto ext;case 75:e.scan=0x49;goto ext;case 76:e.scan=0x53;goto ext;case 77:e.scan=0x4f;goto ext;case 78:e.scan=0x51;goto ext;case 79:e.scan=0x4d;goto ext;case 80:e.scan=0x4b;goto ext;case 81:e.scan=0x50;goto ext;case 82:e.scan=0x48;goto ext;ext:e.flags=2;break;
@@ -25,5 +37,5 @@ static hid_event translate(u8 k,u8 mod,u8 caps){
  return e;
 }
 static void enqueue(hid_keyboard*s,hid_event e){if(!e.scan)return;u8 n=(s->head+1)&15;if(n==s->tail)return;s->queue[s->head]=e;s->head=n;}
-void hid_report(hid_keyboard*s,const u8*r,u32 now){if(!s||!r)return;for(u32 i=2;i<8;i++)if(r[i]>=1&&r[i]<=3){s->repeat=0;return;}for(u32 i=2;i<8;i++){u8 k=r[i];if(!k||contains(s->previous,k))continue;int duplicate=0;for(u32 j=2;j<i;j++)if(r[j]==k)duplicate=1;if(duplicate)continue;if(k==57)s->caps^=1;hid_event e=translate(k,r[0],s->caps);enqueue(s,e);if(e.scan&&k!=57){s->repeat=k;s->deadline=now+50;}}if(!contains(r,s->repeat))s->repeat=0;for(u32 i=0;i<8;i++)s->previous[i]=r[i];}
+void hid_report(hid_keyboard*s,const u8*r,u32 now){if(!s||!r)return;for(u32 i=2;i<8;i++)if(r[i]>=1&&r[i]<=3){s->repeat=0;return;}for(u32 i=2;i<8;i++){u8 k=r[i];if(!k||contains(s->previous,k))continue;int duplicate=0;for(u32 j=2;j<i;j++)if(r[j]==k)duplicate=1;if(duplicate)continue;if(k==57)s->caps^=1;hid_event e=translate(k,r[0],s->caps);enqueue(s,e);if(e.scan&&k!=57&&!(k>=58&&k<=69)){s->repeat=k;s->deadline=now+50;}}if(!contains(r,s->repeat))s->repeat=0;for(u32 i=0;i<8;i++)s->previous[i]=r[i];}
 int hid_next(hid_keyboard*s,u32 now,hid_event*e){if(!s||!e)return 0;if(s->tail==s->head&&s->repeat&&(int32_t)(now-s->deadline)>=0){enqueue(s,translate(s->repeat,s->previous[0],s->caps));s->deadline=now+5;}if(s->tail==s->head)return 0;*e=s->queue[s->tail];s->tail=(s->tail+1)&15;return 1;}

@@ -14,10 +14,10 @@ def active_lines(source, stage, native):
     enabled = True
     for number, raw in enumerate(source.splitlines(), 1):
         line = raw.split(';', 1)[0].strip()
-        match = re.fullmatch(r'%(if|elif) STAGE >= (\d+)', line)
+        match = re.fullmatch(r'%(if|elif) STAGE (>=|<) (\d+)', line)
         if match:
-            op, minimum = match.groups()
-            condition = stage >= int(minimum)
+            op, comparison, minimum = match.groups()
+            condition = stage >= int(minimum) if comparison == ">=" else stage < int(minimum)
             if op == 'if':
                 stack.append((enabled, condition))
                 enabled = enabled and condition

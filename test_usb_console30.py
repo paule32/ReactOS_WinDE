@@ -94,6 +94,13 @@ class USBConsole(unittest.TestCase):
         self.report(s,0,[1]*6,2103);self.assertEqual(self.events(s,3000),[])
         self.report(s,0,[],3001);self.report(s,0,[75,78,40],3002)
         self.assertEqual(self.events(s,3002),[(1,0x49,0,2),(1,0x51,0,2),(1,0x1c,13,0)])
+    def test_hid_function_keys_for_menu(self):
+        s=HID()
+        for usage,scan in zip(range(58,70),[*range(0x3b,0x45),0x57,0x58]):
+            self.report(s,0,[usage],100)
+            self.assertEqual(self.events(s,100),[(1,scan,0,0)])
+            self.assertEqual(self.events(s,200),[])
+            self.report(s,0,[],201)
     def command(self,s,cmd,fs=None,rtc=None):
         for k in cmd.encode():self.assertEqual(self.lib.con_key(C.byref(s),k,rtc,fs),0)
         return self.lib.con_key(C.byref(s),13,rtc,fs)

@@ -100,11 +100,13 @@ exp_draw:
  sub esi,35
  mov dx,0xffff
  call gfx_fillrect
+%if STAGE < 30
  mov eax,10
  mov ebx,32
  mov esi,exp_menu
  xor edx,edx
  call gfx_textout
+%endif
  mov esi,exp_header
  cmp byte [exp_preview],0
  je .header

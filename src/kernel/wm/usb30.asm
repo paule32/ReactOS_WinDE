@@ -40,6 +40,15 @@ usb30_idle:
  call input_push
  pop ebx
  popfd
+ cmp dword [usb30_event],2
+ jne .keyboard
+ cmp byte [usb30_mouse_seen],0
+ jne .next
+ mov byte [usb30_mouse_seen],1
+ mov esi,usb30_mouse_msg
+ call debug_string
+ jmp .next
+.keyboard:
  cmp dword [usb30_event+8],'z'
  jne .next
  mov esi,usb30_key_msg
@@ -51,6 +60,8 @@ usb30_idle:
 .failed: mov byte [usb30_enabled],0
 .done: popad
  ret
+usb30_mouse_msg db 'USB HID MOUSE EVENT OK',10,0
+usb30_mouse_seen db 0
 usb30_key_msg db 'USB HID KEY Z OK',10,0
 usb30_enabled db 0
 align 4

@@ -19,4 +19,4 @@
 %define BOOT_TARGET_C64 3
 %define BOOT_TARGET_AMIGA 4
 %define MAP 0x5000
-%define KERNEL 0x10000
+%define KERNEL KERNEL_BASE

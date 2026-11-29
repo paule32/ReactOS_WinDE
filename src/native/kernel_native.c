@@ -1,3 +1,6 @@
+#ifdef REDE_RETRO30
+#include "retro/retro30.h"
+#endif
 #include "native.h"
 #ifdef REDE_PNG30
 #include "image/png.h"
@@ -107,6 +110,9 @@ u32 usb_magic; int (*usb_start)(u32); int (*usb_poll)(u32,hid_event*);
 u32 con6_magic;int (*con_tick)(con_state*,u32);void (*con_select)(con_state*,u32,u32,u32);int (*con_selection)(const con_state*,u32,u32*);int (*con_copy)(const con_state*,const char*,con_clipboard*);int (*con_paste)(con_state*,const con_clipboard*);void (*con_cancel)(con_state*);
 #ifdef REDE_PNG30
 u32 png_magic; int (*png_render)(const u8*,u32,u16*,u32,u32,void*,u32);
+#ifdef REDE_RETRO30
+u32 retro_magic; void (*c64_draw)(const u8*,u16*); int (*wb_start)(u16*,volatile u16*,u32,const u8*,const u8*,u32); void (*wb_mouse)(int,int,u32,u32);
+#endif
 #endif
 #endif
 };
@@ -115,6 +121,9 @@ __attribute__((used,section(".native_api"))) const struct native_exports rede_na
 ,native_net_start,native_net_poll,0x3033544eu,con_init,native_con_key,con_scroll,con_view,0x31444948u,native_usb_start,native_usb_poll,0x364e4f43u,native_con_tick,con_select,con_selection,con_copy,con_paste,native_con_cancel
 #ifdef REDE_PNG30
 ,0x31474e50u,png_render_rgb565
+#ifdef REDE_RETRO30
+,0x31544552u,retro_c64_draw,retro_wb_start,retro_wb_mouse
+#endif
 #endif
 #endif
 };

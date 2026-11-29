@@ -5,7 +5,7 @@ import subprocess
 import tempfile
 import argparse
 from export_fixtures import export_fixtures
-from boot_layout import native_lba, amiga_png_lba, AMIGA_PNG_MAX, SECTOR_BYTES
+from boot_layout import native_lba, amiga_png_lba, AMIGA_PNG_MAX, SECTOR_BYTES, c64_rom_lba, C64_ROM_BYTES
 from amiga_asset import SIGNATURE
 import struct
 
@@ -37,6 +37,9 @@ def main():
         length = struct.unpack_from('<I', data, asset_offset+4)[0]
         if data[asset_offset:asset_offset+4] != b'APNG' or not 45 <= length <= AMIGA_PNG_MAX or data[asset_offset+8:asset_offset+16] != SIGNATURE:
             raise SystemExit('Stage 30 boot image lacks Amiga PNG; rebuild with build.py --stage 30')
+        rom_offset = c64_rom_lba(args.stage)*SECTOR_BYTES
+        if data[rom_offset:rom_offset+8] != b'C64R'+struct.pack('<I',C64_ROM_BYTES):
+            raise SystemExit('Stage 30 image lacks C64 ROM; rebuild with build.py --stage 30')
     output.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="iso-tree-", dir=output.parent) as temp:
         tree = Path(temp)
@@ -46,6 +49,8 @@ def main():
         if args.stage >= 30:
             (tree / "amiga").mkdir()
             (tree / "amiga/boot.png").write_bytes(data[asset_offset+8:asset_offset+8+length])
+            (tree / "c64").mkdir()
+            (tree / "c64/chargen-901225-01.bin").write_bytes(data[rom_offset+8:rom_offset+8+C64_ROM_BYTES])
         subprocess.run(['xorriso', '-as', 'mkisofs', '-V', f'REACTOS_DE_STAGE{args.stage}',
                         '-b', 'boot.img', '-c', 'boot.cat', '-o', output.name, tree.name],
                        cwd=output.parent, check=True)

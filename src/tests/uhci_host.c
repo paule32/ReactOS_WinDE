@@ -27,7 +27,7 @@ static void transaction(void){
  u32 token=t[2],pid=token&255,ep=(token>>15)&15,dt=(token>>19)&1,n=((token>>21)+1)&0x7ff;
  assert(((token>>8)&127)==(u32)addr);assert((t[1]&(1u<<26))!=0);assert(n<=8);assert(!n||(t[3]>=BASE&&t[3]+n<=END));
  u8*b=ram+t[3];
- if(ep==1){assert(configuration&&protocol&&pid==0x69&&dt==(u32)toggle&&n==8);if(!available){t[1]|=1u<<19;return;}memcpy(b,report,8);available=0;toggle^=1;}
+ if(ep==1){assert(configuration&&protocol&&pid==0x69&&dt==(u32)toggle&&n==(config[16]==2?4u:8u));if(!available){t[1]|=1u<<19;return;}if(config[16]==2)n=3;memcpy(b,report,n);available=0;toggle^=1;}
  else if(pid==0x2d){assert(dt==0&&n==8);memcpy(setup,b,8);direction=(setup[0]&128)!=0;pos=0;data_toggle=1;req_count++;}
  else if(n){assert(direction&&pid==0x69&&dt==(u32)data_toggle&&setup[1]==6);const u8*desc=setup[3]==1?device:config;u32 size=setup[3]==1?sizeof device:sizeof config;assert(pos+n<=size);memcpy(b,desc+pos,n);pos+=n;data_toggle^=1;}
  else {assert(dt==1&&pid==(direction?0xe1u:0x69u));if(setup[1]==5)addr=setup[2];else if(setup[1]==9)configuration=setup[2];else if(setup[1]==11&&setup[0]==0x21)protocol=1;}
@@ -38,7 +38,7 @@ u32 usb_mock_in32(u16 p){if(p==0xcf8)return pci_index;if(p!=0xcfc)return 0;u32 a
 void usb_mock_out8(u16 p,u8 v){(void)p;(void)v;}
 void usb_mock_out16(u16 p,u16 v){switch(p){case 0xcfc:if((pci_index&255)==4)pcicommand=v;break;case PORT:command=(v&2)?0:v;break;case PORT+6:frame=v;break;case PORT+0x10:port=v&4;if(v&0x200){addr=configuration=protocol=toggle=0;}break;default:break;}}
 void usb_mock_out32(u16 p,u32 v){if(p==0xcf8)pci_index=v;else if(p==PORT+8)frame_base=v;}
-static void reset(int has_controller,int has_keyboard,int usable){memset(ram,0,sizeof ram);pci_index=frame_base=0;command=frame=port=pcicommand=0;controller=has_controller;connected=has_keyboard;configuration=protocol=addr=toggle=available=req_count=0;config[16]=1;u32*b=(u32*)(ram+0x4000);b[0]=0x32454452;b[1]=40;b[2]=1;b[3]=0x5000;u32*m=(u32*)(ram+0x5000);m[0]=0x100000;m[2]=0x100000;m[4]=usable?1:2;m[5]=1;}
+static void reset(int has_controller,int has_keyboard,int usable){memset(ram,0,sizeof ram);pci_index=frame_base=0;command=frame=port=pcicommand=0;controller=has_controller;connected=has_keyboard;configuration=protocol=addr=toggle=available=req_count=0;config[16]=1;config[31]=8;u32*b=(u32*)(ram+0x4000);b[0]=0x32454452;b[1]=40;b[2]=1;b[3]=0x5000;u32*m=(u32*)(ram+0x5000);m[0]=0x100000;m[2]=0x100000;m[4]=usable?1:2;m[5]=1;}
 int main(void){
  hid_event e;reset(1,1,1);assert(native_usb_start(0)==0);assert(addr==1&&configuration==1&&protocol==1&&req_count==8);assert(pcicommand&5);
  assert(native_usb_poll(0,&e)==0);memset(report,0,8);report[2]=28;available=1;assert(native_usb_poll(1,&e)==1&&e.ascii=='z');assert(native_usb_poll(1,&e)==0);assert(native_usb_poll(2,&e)==0);assert(native_usb_poll(3,&e)==0);memset(report,0,8);available=1;assert(native_usb_poll(4,&e)==0);assert(native_usb_poll(100,&e)==0);connected=0;assert(native_usb_poll(101,&e)==-1&&!(command&1));
@@ -48,7 +48,16 @@ int main(void){
  connected=0;assert(native_usb_poll(0,&e)==-1&&!(command&1));
  reset(1,1,1);((u32*)(ram+0x4000))[1]=42;assert(native_usb_start(0)==-1&&!(command&1));
  reset(1,1,1);config[16]=2;assert(native_usb_start(0)==-1&&!(command&1));
+ /* Direct boot mouse on the Amiga target, with a short 3-byte IN report. */
+ reset(1,1,1);((u32*)(ram+0x4000))[1]=REDE_BI_TARGET_SIZE;((u32*)(ram+0x4000))[10]=4;config[16]=2;config[31]=4;
+ assert(native_usb_start(0)==0&&configuration&&protocol&&addr==1);
+ assert(native_usb_poll(0,&e)==0);report[0]=1;report[1]=0xfb;report[2]=9;available=1;
+ assert(native_usb_poll(1,&e)==1&&e.type==2&&(int32_t)e.scan==-5&&e.ascii==9&&e.flags==1);
+ assert(native_usb_poll(2,&e)==0);report[0]=3;report[1]=report[2]=0;available=1;
+ assert(native_usb_poll(3,&e)==1&&e.type==2&&e.scan==0&&e.ascii==0&&e.flags==3);
+ connected=0;assert(native_usb_poll(4,&e)==1&&e.type==2&&e.flags==0);
+ assert(native_usb_poll(5,&e)==-1&&!(command&1));
  reset(0,0,1);assert(native_usb_start(0)==-1);
  reset(1,1,0);assert(native_usb_start(0)==-1);
- puts("UHCI register/DMA model: enumeration, interrupt IN, NAK, disconnect, non-keyboard, no-controller, unusable DMA, bootinfo 40/44 and invalid size OK");return 0;
+ puts("UHCI register/DMA model: enumeration, interrupt IN, NAK, disconnect, non-keyboard, no-controller, unusable DMA, bootinfo 40/44 and invalid size, boot mouse short IN and button release OK");return 0;
 }

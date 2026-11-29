@@ -51,12 +51,12 @@ _start:
  call console_draw
  cmp DWORD PTR [caret_count],1
  jne fail
- cmp DWORD PTR [caret_y],84 /* row 5: y=34+5*10 */
+ cmp DWORD PTR [caret_y],102 /* row 5: y=52+5*10 */
  jne fail
  mov DWORD PTR [case_no],2
  mov edi,OFFSET FLAT:window3
  mov DWORD PTR [gfx_cursor_x],103
- mov DWORD PTR [gfx_cursor_y],177 /* row 4, local y=67 */
+ mov DWORD PTR [gfx_cursor_y],195 /* row 4, local y=85 */
  call console_mouse_press
  cmp BYTE PTR [console_select_capture],1
  jne fail

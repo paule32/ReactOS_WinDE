@@ -1,0 +1,8 @@
+#ifndef REDE_RETRO30_H
+#define REDE_RETRO30_H
+#include "../native.h"
+/* Packed 800x600 RGB565; the 4096-byte ROM contains 512 eight-byte glyphs. */
+void retro_c64_draw(const u8 *rom,u16 *surface);
+int retro_wb_start(u16 *surface,volatile u16 *fb,u32 pitch,const u8 *chars,const u8 *rows,u32 free_pages);
+void retro_wb_mouse(int dx,int dy,u32 buttons,u32 ticks);
+#endif

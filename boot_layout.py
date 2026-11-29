@@ -1,19 +1,25 @@
 """BIOS floppy layout, mirrored by src/include/bootlayout.inc.
 
-Stage 30 Fix 2 increases the flat kernel from 48 to 64 KiB. Older
-stages retain their original sector positions and physical addresses.
+Stage 30 Fix 16 stages a 192 KiB kernel in conventional RAM and copies
+it to extended RAM after A20/protected-mode entry. Stages 2-29 keep
+their original sector positions and physical addresses.
 """
 SECTOR_BYTES = 512
 FLOPPY_BYTES = 1474560
 KERNEL_LBA = 17
 RAMDISK_SECTORS = 64
 NATIVE_SECTORS = 128
+KERNEL_STAGE_BASE = 0x10000
+KERNEL_BASE_30 = 0x100000
+RAMDISK_BASE = 0x20000
+RAMDISK_STAGE_BASE_30 = 0x50000
+NATIVE_LOAD_BASE = 0x40000
 
 
 def kernel_sectors(stage):
     if not 2 <= stage <= 30:
         raise ValueError('kernel layout requires Stage 2 through 30')
-    return (128 if stage >= 30 else 96 if stage >= 28 else
+    return (384 if stage >= 30 else 96 if stage >= 28 else
             80 if stage >= 23 else 64 if stage >= 16 else
             48 if stage >= 9 else 32 if stage >= 6 else 16)
 
@@ -38,3 +44,25 @@ def amiga_png_lba(stage):
     if stage != 30:
         raise ValueError('Amiga PNG requires Stage 30')
     return native_lba(stage) + NATIVE_SECTORS
+
+# Fix 15: the original 4096-byte C64 character ROM occupies a fixed
+# slot after the maximum PNG window. These two boot targets share RAM.
+C64_ROM_BYTES = 4096
+C64_ROM_BASE = AMIGA_PNG_BASE
+C64_ROM_SECTORS = (8 + C64_ROM_BYTES + SECTOR_BYTES - 1) // SECTOR_BYTES
+
+def c64_rom_lba(stage):
+    return amiga_png_lba(stage) + (AMIGA_PNG_END-AMIGA_PNG_BASE)//SECTOR_BYTES
+
+
+def pad_kernel(data, stage):
+    """Check the real assembled size before padding a flat kernel image."""
+    budget = kernel_bytes(stage)
+    if not data:
+        raise ValueError('NASM kernel is empty')
+    if len(data) > budget:
+        raise ValueError(f'NASM kernel needs {len(data)} bytes; budget {budget} bytes; '
+                         f'overflow {len(data)-budget} bytes. '
+                         'Update boot_layout.py and bootlayout.inc together; '
+                         'do not increase TIMES alone.')
+    return data.ljust(budget, b'\0')

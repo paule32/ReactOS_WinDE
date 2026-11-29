@@ -1,4 +1,5 @@
 import unittest
+from boot_layout import fat_lba
 from export_fixtures import extract_fixtures
 from make_fat import volume, PAYLOAD
 from make_pe import make_pe
@@ -17,7 +18,7 @@ class ExportTest(unittest.TestCase):
                 if stage >= 20:
                     exe = make_module("hello")
                     dlls = {name+".dll":make_module(name) for name in ("ntdll","kernel32")}
-                lba = 145 if stage >= 30 else 113 if stage >= 28 else 97 if stage >= 23 else 81 if stage >= 16 else 65 if stage >= 9 else 49
+                lba = fat_lba(stage)
                 image = bytes(lba*512)+volume(12,pe=pe,sys=sys,exe=exe,dlls=dlls)
                 expected = {'hello.txt':PAYLOAD}
                 for name, data in [('demo.dll',pe),('demo.sys',sys),('hello.exe',exe)]:

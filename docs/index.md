@@ -94,3 +94,23 @@ Weitere Stages werden hier ergänzt, sobald sie implementiert sind.
 ### Stage 30 Fix 12
 
 [Nativer PNG-Reader und Amiga-Startbild](Stage-30-Fix12-Readme.html).
+
+### Stage 30 Fix 13
+
+[Amiga Workbench und Windows-Menüleisten](Stage-30-Fix13-Readme.html).
+
+### Stage 30 Fix 14
+
+[Referenznahe Amiga-Workbench](Stage-30-Fix14-Readme.html).
+
+### Stage 30 Fix 15
+
+[C64-Zeichen-ROM, interaktive Amiga-Workbench und native USB-Boot-Maus](Stage-30-Fix15-Readme.html).
+
+### Stage 30 Fix 16
+
+[Kernel-Relokation und 192 KiB Ladebudget](Stage-30-Fix16-Readme.html).
+
+### Stage 30 Fix 17
+
+[Protected Mode fuer C64 und Amiga Workbench](Stage-30-Fix17-Readme.html).

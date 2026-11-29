@@ -76,8 +76,17 @@ input_idle:
  jc .done
  cmp dword [edi],1
  jne .mouse
+%if STAGE >= 30
+ ; Retro screens must never invoke Windows application handlers.
+ cmp dword [BI+BI_TARGET],BOOT_TARGET_AMIGA
+ je .key_log
+ cmp dword [BI+BI_TARGET],BOOT_TARGET_C64
+ je .key_log
+%endif
 %ifdef NATIVE28
 %if STAGE >= 30
+ call wm_menu_key
+ jc .key_log
  call console_key
  jc .key_log
 %endif
@@ -100,9 +109,23 @@ input_idle:
 %if STAGE >= 25
  cmp dword [edi],2
  jne .loop
+%if STAGE >= 30
+ cmp dword [BI+BI_TARGET],BOOT_TARGET_AMIGA
+ je .amiga_mouse
+ cmp dword [BI+BI_TARGET],BOOT_TARGET_C64
+ je .loop
+%endif
  call gfx_mouse_event
 %if STAGE >= 26
  call wm_input
+%endif
+%if STAGE >= 30
+ jmp .mouse_done
+.amiga_mouse:
+%ifdef NATIVE28
+ call retro_wb_event
+%endif
+.mouse_done:
 %endif
 %endif
  inc dword [input_mouse_events]
@@ -113,6 +136,12 @@ input_idle:
  jmp .loop
 .done:
 %if STAGE >= 28
+%if STAGE >= 30
+ cmp dword [BI+BI_TARGET],BOOT_TARGET_AMIGA
+ jne .desktop_finish
+ jmp .finish
+.desktop_finish:
+%endif
  cmp byte [comp_ready],1
  jne .finish
 %if STAGE >= 30

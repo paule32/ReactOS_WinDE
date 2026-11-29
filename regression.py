@@ -78,6 +78,8 @@ def main():
         if 30 in a.stages and 'stage30' in built:
             ok = run('stage30-no-nic',[py,'test_boot.py',str(ROOT/'dist/reactos-de-stage30.iso'),'--stage','30','--no-network','--qemu',a.qemu,'--timeout',str(a.timeout),'--log-dir',str(out/'guest-no-nic')],timeout=2*a.timeout+30) and ok
             ok = run('stage30-amiga-png',[py,'test_boot.py',str(ROOT/'dist/reactos-de-stage30.iso'),'--stage','30','--amiga-png','--qemu',a.qemu,'--timeout',str(a.timeout),'--log-dir',str(out/'guest-amiga')],timeout=a.timeout+30) and ok
+            ok = run('stage30-c64-rom',[py,'test_boot.py',str(ROOT/'dist/reactos-de-stage30.iso'),'--stage','30','--c64-rom','--qemu',a.qemu,'--timeout',str(a.timeout),'--log-dir',str(out/'guest-c64')],timeout=a.timeout+30) and ok
+            ok = run('stage30-amiga-usb-mouse',[py,'test_boot.py',str(ROOT/'dist/reactos-de-stage30.iso'),'--stage','30','--amiga-usb-mouse','--qemu',a.qemu,'--timeout',str(a.timeout),'--log-dir',str(out/'guest-amiga-usb')],timeout=a.timeout+30) and ok
     report['passed'] = ok
     save()
     return 0 if ok else 1
