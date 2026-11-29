@@ -17,6 +17,13 @@ wm_draw_one:
  call gfx_fillrect
  call wm_bevel
  call comp_decor
+%if STAGE >= 30
+ cmp ebp,3
+ jne .not_console
+ call console_draw
+ jmp .done
+.not_console:
+%endif
 %ifdef NATIVE28
  cmp ebp,1
  jne .native_done
@@ -88,6 +95,23 @@ wm_paint:
  mov dx,0xc71f
  call gfx_fillrect
 %endif
+%if STAGE >= 30
+ xor esi,esi
+.zdraw:
+ movzx eax,byte [wm_zorder+esi]
+ cmp eax,[wm_focus]
+ je .znext
+ call comp_window
+.znext:
+ inc esi
+ cmp esi,3
+ jb .zdraw
+ call comp_move_snapshot
+ mov eax,[wm_focus]
+ call comp_window
+ call wm_system_draw
+ call console_context_draw
+%else
  mov eax,[wm_focus]
  test eax,eax
  jz .cursor
@@ -100,6 +124,7 @@ wm_paint:
  call wm_draw_one
  mov eax,[wm_focus]
  call wm_draw_one
+%endif
 %endif
 .cursor:
 %if STAGE >= 28
@@ -123,6 +148,10 @@ wm_input:
 %if STAGE >= 28
  call sh_update_hover
 %endif
+ %if STAGE >= 30
+ call console_right_event
+ jc .redraw
+%endif
  mov eax,[edi+12]
  and eax,1
  mov edx,[wm_button]
@@ -133,24 +162,61 @@ wm_input:
  jnz .drag
  mov eax,[gfx_cursor_x]
  mov ebx,[gfx_cursor_y]
+%if STAGE >= 30
+ call console_context_click
+ jc .redraw
+%endif
  %if STAGE >= 28
  call sh_click
+%if STAGE >= 30
+ jnc .shell_pass
+ call wm_click_reset
+ mov dword [wm_system_menu],0
+ jmp .redraw
+.shell_pass:
+ call wm_system_click
  jc .redraw
+%else
+ jc .redraw
+%endif
 %endif
  call wm_hit
  test eax,eax
+%if STAGE >= 30
+ jnz .window_hit
+ call desktop_icon_press
+ jc .redraw
+ call wm_click_reset
+ jmp .done
+.window_hit:
+ call wm_raise
+%else
  jz .done
  mov [wm_focus],eax
+%endif
  call wm_get
 %if STAGE >= 30
- call wm_frame_press
+ call wm_system_icon_press
  jc .redraw
+ call wm_frame_press
+ jnc .frame_pass
+ call wm_click_reset
+ jmp .redraw
+.frame_pass:
 %endif
  mov ebx,[gfx_cursor_y]
  sub ebx,[edi+WM_Y]
  cmp ebx,22
 %if STAGE >= 27
  jb .title
+%if STAGE >= 30
+ call wm_click_reset
+ cmp eax,3
+ jne .not_console_input
+ call console_mouse_press
+ jmp .redraw
+.not_console_input:
+%endif
 %ifdef NATIVE28
  cmp eax,1
  jne .native_menu_done
@@ -262,6 +328,11 @@ wm_input:
  mov ecx,[gfx_cursor_x]
  sub ecx,[edi+WM_X]
 %if STAGE >= 30
+ call wm_double_click
+ jnc .not_double
+ call wm_toggle_max
+ jmp .redraw
+.not_double:
  call wm_is_maximized
  jc .redraw
 %else
@@ -279,6 +350,11 @@ wm_input:
  jmp .redraw
 .drag:
 %if STAGE >= 30
+ call wm_click_motion
+ call desktop_icon_motion
+ jc .redraw
+ call console_mouse_motion
+ jc .redraw
  cmp dword [wm_resize_id],0
  je .move_drag
  call wm_resize_update
@@ -326,9 +402,23 @@ wm_input:
 .move:
 %endif
  call wm_move
+%if STAGE >= 30
+ ; Do not downgrade a full invalidation from another event in this batch.
+ cmp byte [comp_dirty],0
+ jne .done
+ mov byte [comp_dirty],2
+ jmp .done
+%else
  jmp .redraw
+%endif
 .release:
 %if STAGE >= 30
+ call wm_click_motion
+ call desktop_icon_motion
+ mov byte [desktop_icon_capture],0
+ call console_mouse_motion
+ mov byte [console_scroll_capture],0
+ mov byte [console_select_capture],0
  ; Apply final pointer delta even when release arrives with motion.
  cmp dword [wm_resize_id],0
  je .clear_capture
@@ -338,12 +428,19 @@ wm_input:
  mov dword [wm_resize_edges],0
 %endif
  mov dword [wm_drag],0
+%if STAGE >= 30
+ call console_drag_finish
+%endif
  jmp .done
 .key:
  cmp dword [edi],1
  jne .done
  cmp dword [edi+8],9
  jne .done
+%if STAGE >= 30
+ call wm_cycle
+ jmp .redraw
+%else
  mov eax,[wm_focus]
  test eax,eax
  jz .done
@@ -355,6 +452,7 @@ wm_input:
 %endif
  jc .done
  mov [wm_focus],eax
+%endif
 .redraw:
 %if STAGE >= 28
  mov byte [comp_dirty],1

@@ -39,6 +39,12 @@
 %define FAT_LBA (KERNEL_LBA + KERNEL_SECTORS)
 %define NATIVE_LBA (FAT_LBA + RAMDISK_SECTORS)
 %define NATIVE_END_LBA (NATIVE_LBA + NATIVE_SECTORS)
+; Optional Amiga PNG follows native code; separate conventional-memory window.
+%define AMIGA_PNG_LBA NATIVE_END_LBA
+%define AMIGA_PNG_BASE 0x78000
+%define AMIGA_PNG_END 0x98000
+%define AMIGA_PNG_MAX (AMIGA_PNG_END-AMIGA_PNG_BASE-8)
+%define AMIGA_PNG_MAGIC 0x474e5041
 %if KERNEL_BYTES > 65536
  %error Kernel exceeds the single 64 KiB BIOS load window
 %endif

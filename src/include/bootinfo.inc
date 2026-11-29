@@ -1,6 +1,10 @@
 %define BI 0x4000
 %define BI_MAGIC 0x32454452
+%if STAGE >= 30
+%define BI_SIZE 44
+%else
 %define BI_SIZE 40
+%endif
 %define BI_COUNT 8
 %define BI_MAP 12
 %define BI_VIDEO 16
@@ -9,5 +13,10 @@
 %define BI_WIDTH 28
 %define BI_HEIGHT 32
 %define BI_DRIVE 36
+%define BI_TARGET 40
+%define BOOT_TARGET_TEXTUI 1
+%define BOOT_TARGET_DESKTOP 2
+%define BOOT_TARGET_C64 3
+%define BOOT_TARGET_AMIGA 4
 %define MAP 0x5000
 %define KERNEL 0x10000

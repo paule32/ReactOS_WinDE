@@ -1,0 +1,15 @@
+/ucrt64/bin/qemu-system-i386.exe \
+    -machine pc \
+    -cpu pentium \
+    -m 128 \
+    -vga std \
+    -drive file=reactos-de-hdd.img,format=raw,if=ide,index=1 \
+    -cdrom dist/reactos-de-stage30.iso \
+    -boot d \
+    -netdev user,id=net0,restrict=on \
+    -device rtl8139,netdev=net0 \
+    -usb \
+    -device usb-kbd \
+    -no-reboot \
+    -no-shutdown \
+    -debugcon stdio

@@ -242,6 +242,9 @@ wm_resize_update:
  cmp dword [wm_resize_id],1
  je .min_w
  mov ecx,WM_MIN_W2
+ cmp dword [wm_resize_id],3
+ jne .min_w
+ mov ecx,280
 .min_w:
  test esi,WM_EDGE_L
  jz .right
@@ -297,6 +300,9 @@ wm_resize_update:
  cmp dword [wm_resize_id],1
  je .min_h
  mov ecx,WM_MIN_H2
+ cmp dword [wm_resize_id],3
+ jne .min_h
+ mov ecx,140
 .min_h:
  test esi,WM_EDGE_T
  jz .bottom
@@ -425,7 +431,7 @@ wm_extra_buttons:
  ret
 
 wm_maximized dd 0
-wm_restore_rects times 8 dd 0
+wm_restore_rects times 12 dd 0
 wm_resize_edges dd 0
 wm_resize_id dd 0
 wm_resize_mx dd 0

@@ -5,6 +5,7 @@ static net_state net;
 static rtl8139 nic;
 static u8 receive[NET_FRAME];
 static int enabled,echo_socket;
+net_state *native_net_state(void){return enabled?&net:0;}
 static u8 echo[NET_UDP_MAX];
 static void log(const char*s){while(*s){u8 c=(u8)*s++;__asm__ volatile("outb %0,$0xe9"::"a"(c));}}
 static void decimal(u32 n){char b[10];u32 i=0;do{b[i++]=(char)('0'+n%10);n/=10;}while(n);while(i){u8 c=(u8)b[--i];__asm__ volatile("outb %0,$0xe9"::"a"(c));}}

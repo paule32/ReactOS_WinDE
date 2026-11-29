@@ -23,6 +23,8 @@ if args.native and args.stage < 28:
     parser.error('--native requires Stage 28 or later')
 if args.native:
     subprocess.run([sys.executable, str(root/'tools/build_native.py'),'--stage',str(args.stage)], check=True)
+    if args.stage >= 30:
+        print(root/'dist/ping.exe')
 if args.test_pagefault and (args.stage < 5 or args.test_fault):
     parser.error('--test-pagefault requires Stage 5 or later and excludes --test-fault')
 if args.test_fault and args.stage not in (3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30):
@@ -80,6 +82,17 @@ if args.native:
     if len(native) != NATIVE_SECTORS * SECTOR_BYTES or native[:8] != b'RDN4\x01\0\0\0':
         raise SystemExit('Invalid native module size or signature')
     payload += native
+if args.stage >= 30:
+    from boot_layout import amiga_png_lba
+    from amiga_asset import load_asset
+    if len(payload) != amiga_png_lba(args.stage) * SECTOR_BYTES:
+        raise SystemExit('Amiga PNG LBA mismatch')
+    try:
+        asset_path, asset = load_asset(root)
+    except ValueError as exc:
+        raise SystemExit(str(exc)) from exc
+    payload += asset
+    print(f'Amiga boot PNG: {asset_path} ({len(asset)} bytes on boot image)')
 if len(payload) > FLOPPY_BYTES:
     raise SystemExit('Boot payload exceeds floppy capacity')
 image.write_bytes(payload.ljust(FLOPPY_BYTES, b'\0'))

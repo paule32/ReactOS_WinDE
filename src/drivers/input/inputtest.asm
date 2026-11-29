@@ -77,11 +77,16 @@ input_idle:
  cmp dword [edi],1
  jne .mouse
 %ifdef NATIVE28
+%if STAGE >= 30
+ call console_key
+ jc .key_log
+%endif
  call native_key
 %endif
 %if STAGE >= 26
  call wm_input
 %endif
+.key_log:
  mov eax,[edi+8]
  test eax,eax
  jz .loop
@@ -115,8 +120,19 @@ input_idle:
 %endif
  cmp byte [comp_dirty],0
  je .cursor
+%if STAGE >= 30
+ cmp byte [comp_dirty],2
+ jne .full_paint
+ mov byte [comp_dirty],0
+ call comp_move_paint
+ jmp .painted
+.full_paint:
+%endif
  mov byte [comp_dirty],0
  call wm_paint
+%if STAGE >= 30
+.painted:
+%endif
  mov byte [comp_cursor_dirty],0
  jmp .finish
 .cursor:

@@ -28,3 +28,13 @@ def fat_lba(stage):
 
 def native_lba(stage):
     return fat_lba(stage) + RAMDISK_SECTORS
+
+# Stage 30 Fix 12: optional raw PNG payload after native code.
+AMIGA_PNG_BASE = 0x78000
+AMIGA_PNG_END = 0x98000
+AMIGA_PNG_MAX = AMIGA_PNG_END - AMIGA_PNG_BASE - 8
+
+def amiga_png_lba(stage):
+    if stage != 30:
+        raise ValueError('Amiga PNG requires Stage 30')
+    return native_lba(stage) + NATIVE_SECTORS

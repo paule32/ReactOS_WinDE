@@ -76,6 +76,9 @@ class KernelNativeTests(unittest.TestCase):
         subprocess.run(['python',str(ROOT/'tools/build_native.py')],check=True,cwd=ROOT)
         b=(ROOT/'dist/native/rede-native.bin').read_bytes();self.assertEqual(len(b),65536);self.assertEqual(b[:8],b'RDN4\x01\0\0\0')
         for p in struct.unpack_from('<14I',b,8):self.assertTrue(0x40000<=p<0x50000)
+        self.assertEqual(struct.unpack_from('<I',b,0x5c)[0],0x31444948)
+        for off in (0x4c,0x50,0x54,0x58,0x60,0x64):
+            self.assertTrue(0x40000<=struct.unpack_from('<I',b,off)[0]<0x50000)
 
     def test_native_registry_and_font(self):
         paths=sorted(pathlib.Path('/usr/share/fonts').rglob('*.ttf'))

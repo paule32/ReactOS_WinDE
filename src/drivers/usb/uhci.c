@@ -1,0 +1,106 @@
+#include "hid_keyboard.h"
+#include "../../include/bootinfo.h"
+/* Single root-attached boot keyboard. UHCI DMA storage is identity-mapped
+ * and reserved by PMM; never use virtual heap addresses for DMA. */
+#define DMA_BASE 0x190000u
+#define DMA_END  0x194000u
+#ifdef REDE_USB_MOCK
+extern void *usb_mock_phys(u32);
+#define PHYS(a) usb_mock_phys(a)
+#else
+#define PHYS(a) ((void*)(uintptr_t)(a))
+#endif
+#define FRAME ((volatile u32*)PHYS(DMA_BASE))
+#define QH ((volatile u32*)PHYS(DMA_BASE+0x1000))
+#define TD_BASE (DMA_BASE+0x1100)
+#define SETUP (DMA_BASE+0x1800)
+#define DATA (DMA_BASE+0x1900)
+#define KEY_TD (DMA_BASE+0x1b00)
+#define KEY_DATA (DMA_BASE+0x1c00)
+#define TERM 1u
+#define ACTIVE (1u<<23)
+#define ERRORS 0x00760000u
+#define PID_IN 0x69u
+#define PID_OUT 0xe1u
+#define PID_SETUP 0x2du
+#define MAX_TDS 64u
+static u16 io,port;
+static u8 low_speed,packet,address,toggle,armed;
+static u32 deadline;
+static hid_interface iface;
+static hid_keyboard keys;
+#ifdef REDE_USB_MOCK
+extern u16 usb_mock_in16(u16);
+extern u32 usb_mock_in32(u16);
+extern void usb_mock_out8(u16,u8);
+extern void usb_mock_out16(u16,u16);
+extern void usb_mock_out32(u16,u32);
+#define in16 usb_mock_in16
+#define in32 usb_mock_in32
+#define out8 usb_mock_out8
+#define out16 usb_mock_out16
+#define out32 usb_mock_out32
+static u32 lock(void){return 0;}
+static void unlock(u32 f){(void)f;}
+#else
+static u16 in16(u16 p){u16 v;__asm__ volatile("inw %1,%0":"=a"(v):"dN"(p):"memory");return v;}
+static u32 in32(u16 p){u32 v;__asm__ volatile("inl %1,%0":"=a"(v):"dN"(p):"memory");return v;}
+static void out8(u16 p,u8 v){__asm__ volatile("outb %0,%1"::"a"(v),"dN"(p):"memory");}
+static void out16(u16 p,u16 v){__asm__ volatile("outw %0,%1"::"a"(v),"dN"(p):"memory");}
+static void out32(u16 p,u32 v){__asm__ volatile("outl %0,%1"::"a"(v),"dN"(p):"memory");}
+static u32 lock(void){u32 f;__asm__ volatile("pushfl; popl %0; cli":"=r"(f)::"memory","cc");return f;}
+static void unlock(u32 f){__asm__ volatile("pushl %0; popfl"::"r"(f):"memory","cc");}
+#endif
+static u32 pci_read(u32 a){u32 f=lock(),p=in32(0xcf8);out32(0xcf8,0x80000000u|a);u32 v=in32(0xcfc);out32(0xcf8,p);unlock(f);return v;}
+static void pci_write16(u32 a,u16 v){u32 f=lock(),p=in32(0xcf8);out32(0xcf8,0x80000000u|(a&~3u));out16(0xcfc+(a&2),v);out32(0xcf8,p);unlock(f);}
+static void usb_log(const char*s){while(*s)out8(0xe9,(u8)*s++);}
+static int dma_ok(void){const u32*b=(const u32*)PHYS(0x4000);if(!rede_bootinfo_header_valid(b)||!b[2]||b[2]>128||b[3]!=0x5000)return 0;const u32*m=(const u32*)PHYS(b[3]);int covered=0;for(u32 i=0;i<b[2];i++,m+=6){if(!(m[5]&1)||m[1]||(!m[2]&&!m[3]))continue;u32 a=m[0],z=a+m[2];if(z<a||m[3])z=0xffffffffu;if(a>=DMA_END||z<=DMA_BASE)continue;if(m[4]!=1)return 0;if(a<=DMA_BASE&&z>=DMA_END)covered=1;}if(b[4]==1){u32 z=b[5]+b[6]*b[8];if(z<b[5]||(b[5]<DMA_END&&z>DMA_BASE))return 0;}return covered;}
+static int delay(u32 ms){u16 last=in16(io+6)&2047;u32 done=0;for(u32 i=0;i<4000000u;i++){u16 f=in16(io+6)&2047;done+=(f-last)&2047;last=f;if(done>=ms)return 0;}return -1;}
+static volatile u32*td(u32 a){return (volatile u32*)PHYS(a);}
+static void make_td(u32 a,u32 link,u32 pid,u32 ep,u32 dt,u32 len,u32 buffer){volatile u32*t=td(a);t[0]=link;t[1]=ACTIVE|(3u<<27)|(low_speed?1u<<26:0)|0x7ffu;t[2]=pid|((u32)address<<8)|(ep<<15)|(dt<<19)|((len?len-1:0x7ffu)<<21);t[3]=buffer;}
+static void stop(void){if(io){out16(io+4,0);out16(io,0);QH[1]=TERM;io=0;}armed=0;}
+static int detach_qh(void){QH[1]=TERM;__asm__ volatile("":::"memory");if(delay(2)){stop();return -1;}return 0;}
+/* SETUP, zero or more data transactions, opposite-direction status. The
+ * caller requests exact descriptor lengths, not a short-packet stream. */
+static int control(u8 request_type,u8 request,u16 value,u16 index,u16 len){
+ if(!io||len>256||!packet||(len&&!(request_type&128)))return -1;
+ volatile u8*s=(volatile u8*)PHYS(SETUP);s[0]=request_type;s[1]=request;s[2]=(u8)value;s[3]=value>>8;s[4]=(u8)index;s[5]=index>>8;s[6]=(u8)len;s[7]=len>>8;
+ u32 count=1+(len+packet-1)/packet+1;if(count>MAX_TDS)return -1;
+ make_td(TD_BASE,(TD_BASE+16)|4,PID_SETUP,0,0,8,SETUP);
+ u32 pos=0,dt=1;for(u32 i=1;i<count-1;i++){u32 n=len-pos;if(n>packet)n=packet;make_td(TD_BASE+i*16,(TD_BASE+(i+1)*16)|4,PID_IN,0,dt,n,DATA+pos);pos+=n;dt^=1;}
+ make_td(TD_BASE+(count-1)*16,TERM,(request_type&128)?PID_OUT:PID_IN,0,1,0,0);
+ __asm__ volatile("":::"memory");QH[1]=TD_BASE;
+ u16 start=in16(io+6)&2047;int ok=0;for(u32 i=0;i<4000000u;i++){int bad=0;for(u32 j=0;j<count;j++){u32 st=td(TD_BASE+j*16)[1];if(!(st&ACTIVE)&&(st&ERRORS)){bad=1;break;}}if(bad)break;if(!(td(TD_BASE+(count-1)*16)[1]&ACTIVE)){ok=1;break;}if(((in16(io+6)-start)&2047)>=500)break;}
+ if(detach_qh())return -1;
+ if(!ok)return -1;
+ for(u32 j=0;j<count;j++){volatile u32*t=td(TD_BASE+j*16);u32 actual=((t[1]&0x7ff)+1)&0x7ff,expected=((t[2]>>21)+1)&0x7ff;if(t[1]&(ACTIVE|ERRORS)||actual!=expected)return -1;}return 0;
+}
+static int enumerate(u16 p){
+ port=p;out16(p,0x200);if(delay(50))return -1;out16(p,0);if(delay(10))return -1;out16(p,0x0e);if(delay(10))return -1;u16 v=in16(p);if((v&5)!=5)return -1;low_speed=(v&0x100)!=0;packet=8;address=0;
+ if(control(0x80,6,0x100,0,8))return -1;
+ const volatile u8*d=(const volatile u8*)PHYS(DATA);if(d[0]!=18||d[1]!=1)return -1;packet=d[7];if(packet!=8&&packet!=16&&packet!=32&&packet!=64)return -1;if(low_speed&&packet!=8)return -1;
+ if(control(0,5,1,0,0))return -1;
+ address=1;if(delay(3))return -1;
+ if(control(0x80,6,0x100,0,18)||d[1]!=1||!d[17])return -1;
+ if(control(0x80,6,0x200,0,9)||d[1]!=2)return -1;
+ u32 total=d[2]|((u32)d[3]<<8);if(total<9||total>256)return -1;if(control(0x80,6,0x200,0,(u16)total))return -1;u8 b[256];for(u32 i=0;i<total;i++)b[i]=d[i];if(hid_find_boot(b,total,&iface))return -1;if(low_speed&&iface.maxpacket!=8)return -1;
+ if(control(0,9,iface.config,0,0)||control(0x21,11,0,iface.iface,0))return -1;/* SET_IDLE optional: boot protocol is mandatory. */
+ if(control(0x21,10,0,iface.iface,0)&&!io)return -1;
+ toggle=0;return 0;
+}
+int native_usb_start(u32 now){
+ io=0;armed=0;keys=(hid_keyboard){0};if(!dma_ok()){usb_log("USB UHCI DMA RAM UNAVAILABLE\n");return -1;}
+ for(u32 slot=0;slot<32;slot++){
+ for(u32 fn=0;fn<8;fn++){u32 a=(slot<<11)|(fn<<8);if(pci_read(a)==0xffffffffu||(pci_read(a+8)>>8)!=0x0c0300u)continue;u32 bar=pci_read(a+0x20);if(!(bar&1)||bar<0x101||bar>0xffe1)continue;io=(u16)(bar&0xffe0);u16 old=(u16)pci_read(a+4);pci_write16(a+4,old|5);pci_write16(a+0xc0,0x8f00);out16(io+4,0);out16(io,2);u32 i;for(i=0;i<100000u;i++)if(!(in16(io)&2))break;if(i==100000u){stop();pci_write16(a+4,old);continue;}
+ volatile u32*ram=FRAME;for(i=0;i<(DMA_END-DMA_BASE)/4;i++)ram[i]=0;QH[0]=QH[1]=TERM;for(i=0;i<1024;i++)FRAME[i]=(DMA_BASE+0x1000)|2;out16(io+2,0x3f);out16(io+6,0);out32(io+8,DMA_BASE);out8(io+12,0x40);out16(io,0xc1);if(delay(20)){stop();pci_write16(a+4,old);continue;}usb_log("USB UHCI READY\n");
+ for(i=0;i<2&&io;i++){u16 p=io+0x10+2*i;if(!(in16(p)&1))continue;if(!enumerate(p)){usb_log("USB HID KEYBOARD READY\n");deadline=now;return 0;}if(io)out16(p,0x0a);}
+ stop();pci_write16(a+4,old);usb_log("USB HID BOOT KEYBOARD NOT FOUND\n");return -1;
+ }
+ }
+ usb_log("USB UHCI NOT FOUND\n");return -1;
+}
+int native_usb_poll(u32 now,hid_event*event){if(!io)return -1;if((in16(port)&5)!=5||(in16(io+2)&0x38)){stop();usb_log("USB HID KEYBOARD DISCONNECTED OR ERROR\n");return -1;}
+ if(armed){u32 st=td(KEY_TD)[1];if(!(st&ACTIVE)){armed=0;QH[1]=TERM;if(st&ERRORS){stop();usb_log("USB HID TRANSFER ERROR\n");return -1;}toggle^=1;u32 actual=((st&0x7ff)+1)&0x7ff;if(actual==8){u8 r[8];const volatile u8*d=(const volatile u8*)PHYS(KEY_DATA);for(u32 i=0;i<8;i++)r[i]=d[i];hid_report(&keys,r,now);}deadline=now+((iface.interval+9u)/10u);}}
+ if(!armed&&(int32_t)(now-deadline)>=0){make_td(KEY_TD,TERM,PID_IN,iface.endpoint,toggle,8,KEY_DATA);__asm__ volatile("":::"memory");QH[1]=KEY_TD;armed=1;}
+ return hid_next(&keys,now,event);
+}

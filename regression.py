@@ -77,6 +77,7 @@ def main():
             ok = run(name+('-fat'+str(kind) if kind else '')+'-boot',[py,'test_boot.py',str(iso),'--stage',str(stage),'--qemu',a.qemu,'--timeout',str(a.timeout),'--log-dir',str(out/'guest'),*opts],timeout=2*a.timeout+100) and ok
         if 30 in a.stages and 'stage30' in built:
             ok = run('stage30-no-nic',[py,'test_boot.py',str(ROOT/'dist/reactos-de-stage30.iso'),'--stage','30','--no-network','--qemu',a.qemu,'--timeout',str(a.timeout),'--log-dir',str(out/'guest-no-nic')],timeout=2*a.timeout+30) and ok
+            ok = run('stage30-amiga-png',[py,'test_boot.py',str(ROOT/'dist/reactos-de-stage30.iso'),'--stage','30','--amiga-png','--qemu',a.qemu,'--timeout',str(a.timeout),'--log-dir',str(out/'guest-amiga')],timeout=a.timeout+30) and ok
     report['passed'] = ok
     save()
     return 0 if ok else 1

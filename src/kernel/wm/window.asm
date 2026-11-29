@@ -1,5 +1,5 @@
-; Stage 26: private kernel window manager, two fixed slots, no user ABI.
-; All calls from boot or idle, never from IRQ. Handles 1 and 2, no reuse.
+; Private kernel window manager: two legacy slots, three from Stage 30 Fix 5.
+; All calls from boot or idle, never from IRQ. Slot 3 is the native console.
 WM_X equ 0
 WM_Y equ 4
 WM_W equ 8
@@ -11,7 +11,11 @@ WM_SIZE equ 24
 wm_get:
  cmp eax,1
  jb .bad
+%if STAGE >= 30
+ cmp eax,3
+%else
  cmp eax,2
+%endif
  ja .bad
  imul edi,eax,WM_SIZE
  add edi,wm_windows-WM_SIZE
@@ -54,7 +58,11 @@ wm_create:
  ja .bad
 %endif
  mov ebp,[wm_next]
+%if STAGE >= 30
+ cmp ebp,3
+%else
  cmp ebp,2
+%endif
  jae .bad
  imul edi,ebp,WM_SIZE
  add edi,wm_windows
@@ -66,7 +74,12 @@ wm_create:
  mov dword [edi+WM_LIVE],1
  inc ebp
  mov [wm_next],ebp
+%if STAGE >= 30
+ mov eax,ebp
+ call wm_raise
+%else
  mov [wm_focus],ebp
+%endif
  mov [esp+28],ebp
  popad
  clc
@@ -113,7 +126,22 @@ wm_destroy:
  pushad
  call wm_get
  jc .bad
+%if STAGE >= 30
+ cmp eax,3
+ jne .not_console
+ call console_close_state
+.not_console:
+%endif
  mov dword [edi+WM_LIVE],0
+%if STAGE >= 30
+ btr dword [wm_maximized],eax
+ btr dword [sh_hidden],eax
+ mov byte [comp_valid+eax-1],0
+ cmp [wm_focus],eax
+ jne .ok
+ call wm_pick_focus
+ jmp .ok
+%else
  cmp [wm_focus],eax
  jne .ok
  xor eax,3
@@ -125,6 +153,7 @@ wm_destroy:
  jnc .focus
  xor eax,eax
 .focus: mov [wm_focus],eax
+%endif
 .ok: popad
  clc
  ret
@@ -144,10 +173,25 @@ wm_hit:
  mov eax,edx
  call .one
  jnc .done
+%if STAGE >= 30
+ mov edi,2
+.more:
+ movzx eax,byte [wm_zorder+edi]
+ cmp eax,edx
+ je .next
+ push edi
+ call .one
+ pop edi
+ jnc .done
+.next:
+ dec edi
+ jns .more
+%else
  mov eax,edx
  xor eax,3
  call .one
  jnc .done
+%endif
 .none: xor eax,eax
 .done:
  pop edi
@@ -182,6 +226,10 @@ wm_hit:
  ret
 .miss: stc
  ret
+%if STAGE >= 30
+wm_windows times 3*WM_SIZE db 0
+%else
 wm_windows times 2*WM_SIZE db 0
+%endif
 wm_next dd 0
 wm_focus dd 0

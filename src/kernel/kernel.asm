@@ -13,6 +13,22 @@ start:
  jne fatal
  cmp dword [esi+4],BI_SIZE
  jne fatal
+%if STAGE >= 30
+ mov eax,[esi+BI_TARGET]
+ cmp eax,BOOT_TARGET_TEXTUI
+ jb .boot_target_default
+ cmp eax,BOOT_TARGET_AMIGA
+ jbe .boot_target_ok
+.boot_target_default:
+ cmp dword [BI+BI_VIDEO],1
+ jne .boot_target_text
+ mov dword [BI+BI_TARGET],BOOT_TARGET_DESKTOP
+ jmp .boot_target_ok
+.boot_target_text:
+ mov dword [BI+BI_TARGET],BOOT_TARGET_TEXTUI
+.boot_target_ok:
+
+%endif
 %if STAGE >= 3
  call idt_init
  call idt_selftest
@@ -169,12 +185,21 @@ start:
  call native_boot
 %if STAGE >= 30
  call net30_boot
+ call usb30_boot
 %endif
 %endif
  cmp dword [BI+BI_VIDEO],1
  jne .gfx_checked
  call gfx_init
  jc fatal
+%if STAGE >= 30
+ mov eax,[BI+BI_TARGET]
+ cmp eax,BOOT_TARGET_C64
+ je .gfx_c64
+ cmp eax,BOOT_TARGET_AMIGA
+ je .gfx_amiga
+
+%endif
 %if STAGE >= 28
  call comp_init
  jc fatal
@@ -189,6 +214,11 @@ start:
  jc fatal
  call wm_cursor_selftest
  jc fatal
+ ; All destructive GUI checks have used the RAM scanout. Compose the
+ ; restored desktop once more before the only real framebuffer publish.
+ call wm_paint
+ call comp_boot_finish
+ jc fatal
 %endif
 %endif
  mov esi,wm_ready
@@ -198,12 +228,37 @@ start:
  call debug_string
 %endif
 %endif
+%if STAGE >= 30
+ jmp .gfx_checked
+.gfx_c64:
+ call boot_draw_c64
+ mov byte [gfx_active],0
+ jmp .gfx_checked
+.gfx_amiga:
+%ifdef NATIVE28
+ call boot_png_amiga
+ jnc .amiga_ready
+%endif
+ ; Legacy drawing remains the safe fallback if the decoder rejects the PNG.
+ call boot_draw_amiga
+.amiga_ready:
+ mov byte [gfx_active],0
+
+%endif
 .gfx_checked:
 %endif
  mov esi,ready
  call debug_string
  cmp dword [BI+BI_VIDEO],1
  je .gfx
+%if STAGE >= 30
+ cmp dword [BI+BI_TARGET],BOOT_TARGET_TEXTUI
+ jne .legacy_text
+ call textui_draw
+ jmp idle
+.legacy_text:
+
+%endif
  mov edi,0xb8000
  mov esi,ready
  call text_string
@@ -258,16 +313,25 @@ idle:
 .loop:
  hlt
 %if STAGE >= 24
+%if STAGE >= 30
+ call usb30_idle
+%endif
  call input_idle
 %endif
 %ifdef NATIVE28
  call native_idle
 %if STAGE >= 30
  call net30_idle
+ call console_tick
 %endif
 %endif
  cmp dword [BI+BI_VIDEO],1
  je .loop
+%if STAGE >= 30
+ cmp dword [BI+BI_TARGET],BOOT_TARGET_TEXTUI
+ je .loop
+
+%endif
  mov edi,0xb8000+4*160
  mov esi,ticks_msg
  call text_string
@@ -334,6 +398,218 @@ fill_screen:
  dec ebx
  jnz .row
  ret
+
+%if STAGE >= 30
+text_string_attr:
+ push eax
+.next:
+ lodsb
+ test al,al
+ jz .done
+ stosw
+ jmp .next
+.done:
+ pop eax
+ ret
+
+textui_draw:
+ pushad
+ mov edi,0xb8000
+ mov ax,0x1e20
+ mov ecx,80*25
+ rep stosw
+ mov edi,0xb8000
+ mov ax,0x7020
+ mov ecx,80
+ rep stosw
+ mov edi,0xb8000+2
+ mov esi,tv_menu
+ mov ah,0x70
+ call text_string_attr
+ mov edi,0xb8000+24*160
+ mov ax,0x3020
+ mov ecx,80
+ rep stosw
+ mov edi,0xb8000+24*160+2
+ mov esi,tv_status
+ mov ah,0x30
+ call text_string_attr
+ mov edi,0xb8000+4*160+18*2
+ mov esi,tv_box1
+ mov ah,0x1f
+ call text_string_attr
+ mov edi,0xb8000+5*160+18*2
+ mov esi,tv_box2
+ mov ah,0x1e
+ call text_string_attr
+ mov edi,0xb8000+6*160+18*2
+ mov esi,tv_box3
+ mov ah,0x1e
+ call text_string_attr
+ mov edi,0xb8000+7*160+18*2
+ mov esi,tv_box4
+ mov ah,0x1e
+ call text_string_attr
+ mov edi,0xb8000+8*160+18*2
+ mov esi,tv_box5
+ mov ah,0x1e
+ call text_string_attr
+ mov edi,0xb8000+11*160+11*2
+ mov esi,tv_msg1
+ mov ah,0x1e
+ call text_string_attr
+ mov edi,0xb8000+13*160+11*2
+ mov esi,tv_msg2
+ mov ah,0x1e
+ call text_string_attr
+ mov edi,0xb8000+15*160+11*2
+ mov esi,tv_msg3
+ mov ah,0x1e
+ call text_string_attr
+ popad
+ ret
+
+boot_draw_c64:
+ pushad
+ xor eax,eax
+ xor ebx,ebx
+ mov ecx,800
+ mov esi,600
+ mov dx,0x51aa
+ call gfx_fillrect
+ mov eax,70
+ mov ebx,55
+ mov ecx,580
+ mov esi,430
+ mov dx,0x0017
+ call gfx_fillrect
+ mov dx,0xbdf7
+ call gfx_rectangle
+ mov eax,225
+ mov ebx,30
+ mov esi,c64_title
+ mov dx,0xffff
+ call gfx_textout
+ mov edi,0
+.c64_rows:
+ mov eax,92
+ mov ebx,92
+ mov ecx,edi
+ imul ecx,16
+ add ebx,ecx
+ mov esi,c64_row_a
+ mov dx,0x7fff
+ test edi,1
+ jz .c64_text
+ mov esi,c64_row_b
+ mov dx,0x07ff
+.c64_text:
+ call gfx_textout
+ inc edi
+ cmp edi,18
+ jb .c64_rows
+ mov eax,170
+ mov ebx,530
+ mov esi,c64_footer
+ mov dx,0xffff
+ call gfx_textout
+ popad
+ ret
+
+boot_draw_amiga:
+ pushad
+ xor eax,eax
+ xor ebx,ebx
+ mov ecx,800
+ mov esi,600
+ mov dx,0xdefb
+ call gfx_fillrect
+ mov eax,302
+ mov ebx,170
+ mov ecx,190
+ mov esi,180
+ mov dx,0x5a92
+ call gfx_fillrect
+ mov dx,0x0000
+ call gfx_rectangle
+ mov eax,371
+ mov ebx,176
+ mov ecx,72
+ mov esi,52
+ mov dx,0xbdf7
+ call gfx_fillrect
+ mov dx,0x0000
+ call gfx_rectangle
+ mov eax,392
+ mov ebx,188
+ mov ecx,24
+ mov esi,28
+ mov dx,0x0017
+ call gfx_fillrect
+ mov dx,0x0000
+ call gfx_rectangle
+ mov eax,347
+ mov ebx,266
+ mov ecx,98
+ mov esi,44
+ mov dx,0xc618
+ call gfx_fillrect
+ mov dx,0x0000
+ call gfx_rectangle
+ mov eax,340
+ mov ebx,285
+ mov esi,amiga_text1
+ mov dx,0x0000
+ call gfx_textout
+ mov eax,340
+ mov ebx,298
+ mov esi,amiga_text2
+ mov dx,0x0000
+ call gfx_textout
+ mov eax,324
+ mov ebx,344
+ mov esi,amiga_title
+ mov dx,0x0000
+ call gfx_textout
+ mov eax,250
+ mov ebx,360
+ mov ecx,84
+ mov esi,108
+ mov dx,0xe71c
+ call gfx_fillrect
+ mov dx,0x0000
+ call gfx_rectangle
+ mov eax,228
+ mov ebx,406
+ mov ecx,24
+ mov esi,54
+ mov dx,0xe71c
+ call gfx_fillrect
+ mov dx,0x0000
+ call gfx_rectangle
+ mov eax,236
+ mov ebx,440
+ mov ecx,72
+ mov esi,18
+ mov dx,0xe71c
+ call gfx_fillrect
+ mov dx,0x0000
+ call gfx_rectangle
+ mov eax,308
+ mov ebx,372
+ mov ecx,12
+ mov esi,72
+ mov dx,0x0000
+ call gfx_fillrect
+ mov eax,238
+ mov ebx,402
+ mov ecx,72
+ mov esi,12
+ mov dx,0x0000
+ call gfx_fillrect
+ popad
+ ret
+%endif
 debug_string:
 .next:
  lodsb
@@ -342,6 +618,26 @@ debug_string:
  out 0xe9,al
  jmp .next
 .done: ret
+%if STAGE >= 30
+tv_menu db ' dBASE 2026  File  Edit  Search  Run  Window  Help',0
+tv_status db ' F1 Help  F10 Menu  Alt-X Exit  Turbo Vision Style Preview',0
+tv_box1 db '+------------------------------------------+',0
+tv_box2 db '|          dBASE 2026 Text-Mode 80x25      |',0
+tv_box3 db '|------------------------------------------|',0
+tv_box4 db '|     Blue/Yellow text desktop preview     |',0
+tv_box5 db '+------------------------------------------+',0
+tv_msg1 db 'Boot target 1 selected from the new cursor-key loader menu.',0
+tv_msg2 db 'Use this text-mode shell as the Turbo Vision like environment.',0
+tv_msg3 db 'Stage 30 Fix 9 keeps the menu and status line permanently visible.',0
+c64_title db 'COMMODORE C64 SIMULATOR',0
+c64_row_a db 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 <>[]{}#$%&*-+=',0
+c64_row_b db '0123456789 ABCDEFGHIJKLMNOPQRSTUVWXYZ ()/\:;.,!?@',0
+c64_footer db 'READY.    PRESS RESET TO RETURN TO THE BOOT MENU.',0
+amiga_text1 db 'AMIGA',0
+amiga_text2 db 'WORKBENCH',0
+amiga_title db 'AMIGA 500 SIMULATOR PREVIEW',0
+
+%endif
 video_text db 'VIDEO=TEXT ',0
 video_graphics db 'VIDEO=GRAPHICS ',0
 %if STAGE >= 30
@@ -574,6 +870,10 @@ page_b dd 0
 %include "nativebridge.asm"
 %if STAGE >= 30
 %include "network30.asm"
+%include "console30.asm"
+%include "shell30.asm"
+%include "usb30.asm"
+%include "amiga_png30.asm"
 %endif
 %endif
 %endif

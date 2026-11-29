@@ -114,6 +114,25 @@ gfx_init:
  mov [gfx_base],eax
  mov dword [gfx_width],800
  mov dword [gfx_height],600
+%if STAGE >= 30
+ ; Do not display the old GDI demo during desktop startup. The loader
+ ; cleared the real LFB. Verify its black endpoints without colored writes.
+ xor eax,eax
+ xor ebx,ebx
+ call gfx_getpixel
+ jc .bad
+ test eax,eax
+ jnz .bad
+ mov eax,799
+ mov ebx,599
+ call gfx_getpixel
+ jc .bad
+ test eax,eax
+ jnz .bad
+ mov dword [gfx_cursor_x],400
+ mov dword [gfx_cursor_y],300
+ mov byte [gfx_cursor_visible],0
+%else
  xor eax,eax
  xor ebx,ebx
  mov dx,0x1234
@@ -200,6 +219,7 @@ gfx_init:
  cmp eax,ebp
  jne .bad
  call gfx_cursor_show
+%endif
  mov byte [gfx_active],1
  mov esi,gfx_vesa_ok
  call debug_string

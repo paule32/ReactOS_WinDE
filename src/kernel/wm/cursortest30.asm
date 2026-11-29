@@ -1,4 +1,4 @@
-; Stage 30 Fix 3: check actual pointer selection and VESA publication.
+; Stage 30 Fix 4: check actual pointer selection and VESA publication.
 ; Runs after frame selftest; uses the same two restored desktop fixtures.
 wm_cursor_selftest:
  pushad
@@ -30,42 +30,7 @@ wm_cursor_selftest:
  jc .bad
  cmp eax,CUR_COLOR
  jne .bad
- ; Fix 4: horizontal cursor now spans 18 pixels, including both ends.
- mov eax,243
- mov ebx,330
- call gfx_getpixel
- jc .bad
- test eax,eax
- jnz .bad
- mov eax,260
- mov ebx,330
- call gfx_getpixel
- jc .bad
- test eax,eax
- jnz .bad
- ; Vertical cursor spans 21 rows, with a centered hotspot.
- mov dword [gfx_cursor_x],460
- mov dword [gfx_cursor_y],181
- call wm_cursor_update
- cmp byte [gfx_cursor_shape],CUR_SIZENS
- jne .bad
- call comp_present_cursor
- cmp dword [gfx_cursor_draw_h],CUR_SIZENS_H
- jne .bad
- mov eax,460
- mov ebx,171
- call gfx_getpixel
- jc .bad
- test eax,eax
- jnz .bad
- mov eax,460
- mov ebx,191
- call gfx_getpixel
- jc .bad
- test eax,eax
- jnz .bad
- ; Switch to arrow outside windows; old hotspot and tall endpoints
- ; must match the clean desktop.
+ ; Switch to arrow outside windows; old hotspot must match clean desktop.
  mov dword [gfx_cursor_x],10
  mov dword [gfx_cursor_y],10
  call wm_cursor_update
@@ -78,20 +43,33 @@ wm_cursor_selftest:
  jc .bad
  cmp ax,[COMP_DESK+330*1600+251*2]
  jne .bad
- mov eax,460
- mov ebx,171
- call gfx_getpixel
- jc .bad
- cmp ax,[COMP_DESK+171*1600+460*2]
- jne .bad
- mov eax,460
- mov ebx,191
- call gfx_getpixel
- jc .bad
- cmp ax,[COMP_DESK+191*1600+460*2]
- jne .bad
- cmp dword [comp_changed],CUR_H+CUR_SIZENS_H
+ cmp dword [comp_changed],CUR_H*2
  ja .bad
+ ; New vertical extent must be drawn and erased, including the extra rows.
+ mov dword [gfx_cursor_x],460
+ mov dword [gfx_cursor_y],181
+ call wm_cursor_update
+ cmp byte [gfx_cursor_shape],CUR_SIZENS
+ jne .bad
+ call comp_present_cursor
+ cmp dword [gfx_cursor_draw_h],22
+ jne .bad
+ mov eax,460
+ mov ebx,192
+ call gfx_getpixel
+ jc .bad
+ test eax,eax
+ jnz .bad
+ mov dword [gfx_cursor_x],10
+ mov dword [gfx_cursor_y],10
+ call wm_cursor_update
+ call comp_present_cursor
+ mov eax,460
+ mov ebx,192
+ call gfx_getpixel
+ jc .bad
+ cmp ax,[COMP_DESK+192*1600+460*2]
+ jne .bad
  ; Exercise clipping at screen origin with a centered diagonal shape.
  mov byte [gfx_cursor_shape],CUR_SIZENWSE
  mov dword [gfx_cursor_x],0

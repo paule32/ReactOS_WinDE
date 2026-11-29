@@ -72,3 +72,25 @@ Weitere Stages werden hier ergänzt, sobald sie implementiert sind.
 [Stage 30 Fix 2 - Kernelbudget und Bootlayout](Stage-30-Fix2-Readme.html)
 
 [Stage 30 Fix 3 - Resize-Cursor an Fensterraendern](Stage-30-Fix3-Readme.html)
+
+[Stage 30 Fix 4 - Laengere Resize-Cursor](Stage-30-Fix4-Readme.html)
+
+[Stage 30 Fix 5 - USB-HID und Eingabeaufforderung](Stage-30-Fix5-Readme.html)
+
+[Stage 30 Fix 6 - Netzwerkkommandos, Clipboard und Eingabehistorie](Stage-30-Fix6-Readme.html)
+
+[Stage 30 Fix 7 - Move-Cache und PING.EXE](Stage-30-Fix7-Readme.html)
+
+[Stage 30 Fix 8 - Verdeckter Grafikstart und erster Desktop-Frame](Stage-30-Fix8-Readme.html)
+
+[Stage 30 Fix 9 - Bootloader-Menue](Stage-30-Fix9-Readme.html)
+
+[Stage 30 Fix 10 - Bootmenue-Buildkorrektur](Stage-30-Fix10-Readme.html)
+
+### Stage 30 Fix 11
+
+[Originales Boot2-Menue als verbindliche Grundlage](Stage-30-Fix11-Readme.html).
+
+### Stage 30 Fix 12
+
+[Nativer PNG-Reader und Amiga-Startbild](Stage-30-Fix12-Readme.html).

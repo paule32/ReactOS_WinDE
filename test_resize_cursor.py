@@ -1,4 +1,4 @@
-"""Stage30 Fix3 cursor masks and actual x86 hover/publication instructions.
+"""Stage30 Fix4 cursor masks and actual x86 hover/publication instructions.
 
 The host harness translates the small NASM instruction subset to GNU as.
 It is not a full NASM build or a QEMU/PS2 test.
@@ -62,7 +62,7 @@ def gas(text):
         line = re.sub(r'(?<!\w)\.(\w+)',lambda m: scope+'__'+m[1],line)
         line = re.sub(r'\b(dword|word|byte)\s+(?=\[)',lambda m: m[1].upper()+' PTR ',line)
         # NASM bare labels are addresses, GAS needs OFFSET on these.
-        line = re.sub(r'(?<=,)\s*(wm_windows-WM_SIZE|COMP_DESK|COMP_SHADOW|COMP_CURSOR_ROW)$',r'OFFSET FLAT:\1',line)
+        line = re.sub(r'(?<=,)\s*(wm_windows-WM_SIZE|COMP_DESK|COMP_SHADOW|COMP_CURSOR_ROW|COMP_MOVE_BG|COMP_WIN1|COMP_BIG_WIN2|COMP_WIN3)$',r'OFFSET FLAT:\1',line)
         result.append(line)
     return '\n'.join(result)
 
@@ -73,47 +73,56 @@ def instructions():
     shell = (WM/'shell28.asm').read_text()
     comp = (WM/'compositor.asm').read_text()
     cursor = CUR.read_text()
+    move = (WM/'move30.asm').read_text()
+    gfx = (ROOT/'src/drivers/video/gfx.asm').read_text()
     return gas('\n'.join([
         frame.split('wm_frame_press:')[0],
         frame[frame.index('wm_caption_hit:'):frame.index('wm_toggle_max:')],
-        window.split('wm_create:')[0],
-        stage30(window[window.index('wm_hit:'):window.index('wm_windows times')]),
+        stage30(window.split('wm_create:')[0]),
+        stage30(window[window.index('wm_hit:'):window.index('\n%if STAGE >= 30\nwm_windows times')]),
         shell[shell.index('sh_visible:'):shell.index('sh_activate:')],
         stage30(comp[comp.index('comp_present_cursor:'):comp.index('; Raised classic')]),
+        stage30(comp[comp.index('comp_target:'):comp.index('comp_present_cursor:')]),
+        gfx[gfx.index('gfx_address:'):gfx.index('; EAX=x EBX=y -> EAX=RGB565')],
+        move.split('comp_move_id dd')[0],
         # Put writable cursor state in data; instructions stay in text.
         SOURCE.split('wm_cursor_shapes db')[0],
     ])) + '\n.data\n' + gas('\n'.join([
         '\n'.join(line for line in cursor.splitlines() if re.match(r'^gfx_cursor_(outline|mask) dw ',line)),
         'wm_cursor_shapes db'+SOURCE.split('wm_cursor_shapes db',1)[1],
+        'comp_move_id dd'+move.split('comp_move_id dd',1)[1].replace('comp_move_rect times 4 dd 0','comp_move_rect dd 0,0,0,0'),
     ]))
 
 
 class ResizeCursor(unittest.TestCase):
     def test_masks(self):
         masks = []
-        for name,w,h,hotx,hoty in (('sizewe',18,19,8,9), ('sizens',15,21,7,10),
-                                   ('sizenwse',15,19,7,9), ('sizenesw',15,19,7,9)):
+        geometries = {'sizewe': (19,19,9,9), 'sizens': (15,22,7,10),
+                      'sizenwse': (15,19,7,9), 'sizenesw': (15,19,7,9)}
+        for name, (width,height,hx,hy) in geometries.items():
             def words(suffix):
-                directive = 'dd' if w > 16 else 'dw'
-                return [int(v,0) for v in re.search(r'^gfx_'+name+'_'+suffix+r' '+directive+r' (.*)$',SOURCE,re.M)[1].split(',')]
+                directive = 'dd' if width > 16 else 'dw'
+                return [int(v,0) for v in re.search(r'^gfx_'+name+'_'+suffix+' '+directive+r' (.*)$',SOURCE,re.M)[1].split(',')]
             inner, outer = words('mask'),words('outline')
-            self.assertEqual(len(inner),h)
-            self.assertEqual(len(outer),h)
-            self.assertTrue(inner[hoty] & (1<<(w-1-hotx)))
-            self.assertEqual(inner,inner[::-1] if name in ('sizewe','sizens') else [int(f'{v:0{w}b}'[::-1],2) for v in inner[::-1]])
+            self.assertEqual(len(inner),height)
+            self.assertEqual(len(outer),height)
+            self.assertTrue(inner[hy] & (1<<(width-1-hx)))
+            self.assertEqual(inner,inner[::-1] if name in ('sizewe','sizens') else [int(f'{v:015b}'[::-1],2) for v in inner[::-1]])
             for i,word in enumerate(inner):
-                self.assertEqual(word&((1<<(w-1))|1),0)
-                self.assertLess(word,1<<w)
+                self.assertEqual(word&((1<<(width-1))|1),0)
                 expanded=0
-                for v in inner[max(0,i-1):min(h,i+2)]:
+                for v in inner[max(0,i-1):min(height,i+2)]:
                     expanded |= v | (v<<1) | (v>>1)
-                self.assertEqual(outer[i],expanded&((1<<w)-1))
-            if name=='sizewe':
-                self.assertEqual(outer[hoty],(1<<18)-1)
-                self.assertTrue(all(v==int(f'{v:018b}'[::-1],2) for v in outer))
-            if name=='sizens':
-                self.assertTrue(outer[0] and outer[20])
-                self.assertTrue(all(v==int(f'{v:015b}'[::-1],2) for v in outer))
+                self.assertEqual(outer[i],expanded&((1<<width)-1))
+            if name == 'sizewe':
+                # The four added columns belong to the shaft, not the heads.
+                original = [0,0,0,0,0,0x0220,0x0630,0x0e38,0x3ffe,0x3ffe,0x3ffe,0x0e38,0x0630,0x0220,0,0,0,0,0]
+                self.assertEqual(inner,[int(f'{v:015b}'[:7]+f'{v:015b}'[7]*5+f'{v:015b}'[8:],2) for v in original])
+                self.assertEqual(outer[9],(1<<19)-1)
+            if name == 'sizens':
+                original = [0,0x01c0,0x01c0,0x03e0,0x07f0,0x0ff8,0x01c0,0x01c0,0x01c0,0x01c0,0x01c0,0x01c0,0x01c0,0x0ff8,0x07f0,0x03e0,0x01c0,0x01c0,0]
+                self.assertEqual(inner,original[:9]+[original[9]]*4+original[10:])
+                self.assertTrue(outer[0] and outer[-1])
             masks.append(tuple(inner))
         self.assertEqual(len(set(masks)),4)
         self.assertEqual(masks[3],tuple(int(f'{v:015b}'[::-1],2) for v in masks[2]))
@@ -140,6 +149,8 @@ class ResizeCursor(unittest.TestCase):
                 source=re.sub(r'\bpushad\b','\n'.join('push '+r for r in regs),source)
                 source=re.sub(r'\bpopad\b','\n'.join('pop '+r for r in reversed(regs)),source)
                 source=re.sub(r'\b(push|pop) e(ax|bx|cx|dx|si|di|bp)\b',r'\1 r\2',source)
+                source=re.sub(r'push DWORD PTR (\[[^\n]+\])',r'mov r8d,DWORD PTR \1\npush r8',source)
+                source=re.sub(r'pop DWORD PTR (\[[^\n]+\])',r'pop r8\nmov DWORD PTR \1,r8d',source)
                 source=source.replace('mov eax,1\n int 0x80','mov edi,ebx\n mov eax,60\n syscall')
                 r=build(source,'64')
             self.assertEqual(r.returncode,0,f'cursor test case {r.returncode} failed')

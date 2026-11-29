@@ -5,7 +5,9 @@ import subprocess
 import tempfile
 import argparse
 from export_fixtures import export_fixtures
-from boot_layout import native_lba, SECTOR_BYTES
+from boot_layout import native_lba, amiga_png_lba, AMIGA_PNG_MAX, SECTOR_BYTES
+from amiga_asset import SIGNATURE
+import struct
 
 ROOT = Path(__file__).resolve().parent
 
@@ -31,12 +33,19 @@ def main():
         offset = native_lba(args.stage) * SECTOR_BYTES
         if data[offset:offset+8] != b'RDN4\x01\0\0\0':
             raise SystemExit('Stage 30 image uses an obsolete layout or lacks native modules; rebuild with build.py --stage 30')
+        asset_offset = amiga_png_lba(args.stage) * SECTOR_BYTES
+        length = struct.unpack_from('<I', data, asset_offset+4)[0]
+        if data[asset_offset:asset_offset+4] != b'APNG' or not 45 <= length <= AMIGA_PNG_MAX or data[asset_offset+8:asset_offset+16] != SIGNATURE:
+            raise SystemExit('Stage 30 boot image lacks Amiga PNG; rebuild with build.py --stage 30')
     output.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="iso-tree-", dir=output.parent) as temp:
         tree = Path(temp)
         shutil.copyfile(image, tree / 'boot.img')
         if args.stage >= 8:
             export_fixtures(data, args.stage, tree)
+        if args.stage >= 30:
+            (tree / "amiga").mkdir()
+            (tree / "amiga/boot.png").write_bytes(data[asset_offset+8:asset_offset+8+length])
         subprocess.run(['xorriso', '-as', 'mkisofs', '-V', f'REACTOS_DE_STAGE{args.stage}',
                         '-b', 'boot.img', '-c', 'boot.cat', '-o', output.name, tree.name],
                        cwd=output.parent, check=True)

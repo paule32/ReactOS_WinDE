@@ -15,6 +15,8 @@ def main():
     parser.add_argument('--stage', type=int, choices=(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30), default=30)
     parser.add_argument('--disk', type=Path)
     parser.add_argument('--fat-kind', type=int, choices=(12,16,32))
+    parser.add_argument('--usb-keyboard', action='store_true', help='Stage 30: test guest UHCI USB keyboard input')
+    parser.add_argument('--amiga-png', action='store_true', help='Stage 30: boot target 4 and require the native PNG display marker')
     parser.add_argument('--no-network', action='store_true', help='Stage 30: test graceful startup without a NIC')
     parser.add_argument('--expect-fault', action='store_true')
     parser.add_argument('--expect-pagefault', action='store_true')
@@ -24,6 +26,10 @@ def main():
     if args.expect_pagefault and (args.stage < 5 or args.expect_fault):
         parser.error('--expect-pagefault requires Stage 5 or later and excludes --expect-fault')
     expect_stop = args.expect_fault or args.expect_pagefault
+    if args.amiga_png and (args.stage != 30 or expect_stop or args.usb_keyboard or args.disk):
+        parser.error('--amiga-png requires normal Stage 30 without extra disk/USB tests')
+    if args.usb_keyboard and (args.stage<30 or expect_stop):
+        parser.error('--usb-keyboard requires a normal Stage 30 boot')
     if args.expect_fault and args.stage not in (3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30):
         parser.error('--expect-fault requires Stage 3 or later')
     if args.timeout <= 0:
@@ -32,7 +38,7 @@ def main():
         parser.error('ISO not found')
     if args.disk and not args.disk.is_file():
         parser.error('Disk not found')
-    for key in ('1', '2'):
+    for key in (('4',) if args.amiga_png else ('1', '2')):
         with tempfile.TemporaryDirectory() as tmp:
             log = Path(tmp) / 'debug.log'
             stderr = Path(tmp) / 'qemu.stderr'
@@ -40,9 +46,11 @@ def main():
             cmd = [args.qemu, '-machine', 'pc', '-cpu', 'pentium', '-m', '64', '-vga', 'std', '-display', 'none',
                    '-cdrom', str(args.iso.resolve()), '-boot', 'd', '-monitor', 'stdio',
                    '-debugcon', f'file:{log}', '-no-reboot', '-no-shutdown']
+            if args.usb_keyboard:
+                cmd += ['-usb','-device','usb-kbd']
             net_port = None
             if args.stage >= 30:
-                if args.no_network or expect_stop:
+                if args.no_network or expect_stop or args.amiga_png:
                     cmd += ['-nic', 'none']
                 else:
                     # Local-only forwarding, no LAN or Internet dependency.
@@ -63,12 +71,17 @@ def main():
                         proc.stdin.flush()
                         time.sleep(1)
                         data = log.read_text(errors='replace') if log.exists() else ''
-                        if 'PMM ERROR' in data or 'IRQ0 SELFTEST ERROR' in data or 'VMM SELFTEST ERROR' in data or 'HEAP SELFTEST ERROR' in data or 'SCHED SELFTEST ERROR' in data or 'FS SELFTEST ERROR' in data or 'PE SELFTEST ERROR' in data or 'HAL SELFTEST ERROR' in data or 'OB SELFTEST ERROR' in data or 'IO SELFTEST ERROR' in data or 'NT SELFTEST ERROR' in data or 'WDM SELFTEST ERROR' in data or 'PNP SELFTEST ERROR' in data or 'USER SELFTEST ERROR' in data or 'PS SELFTEST ERROR' in data or 'CM SELFTEST ERROR' in data or 'ABI22 SELFTEST ERROR' in data or 'FAT WRITE SELFTEST ERROR' in data or 'INPUT SELFTEST ERROR' in data or 'PS2 INIT ERROR' in data or 'GFX SELFTEST ERROR' in data or 'WM SELFTEST ERROR' in data or 'DIALOG SELFTEST ERROR' in data or 'SHELL SELFTEST ERROR' in data or 'COMPOSITOR INIT ERROR' in data or 'COMPOSITOR SELFTEST ERROR' in data or 'WM FRAME SELFTEST ERROR' in data or 'WM CURSOR SELFTEST ERROR' in data:
+                        if 'PMM ERROR' in data or 'IRQ0 SELFTEST ERROR' in data or 'VMM SELFTEST ERROR' in data or 'HEAP SELFTEST ERROR' in data or 'SCHED SELFTEST ERROR' in data or 'FS SELFTEST ERROR' in data or 'PE SELFTEST ERROR' in data or 'HAL SELFTEST ERROR' in data or 'OB SELFTEST ERROR' in data or 'IO SELFTEST ERROR' in data or 'NT SELFTEST ERROR' in data or 'WDM SELFTEST ERROR' in data or 'PNP SELFTEST ERROR' in data or 'USER SELFTEST ERROR' in data or 'PS SELFTEST ERROR' in data or 'CM SELFTEST ERROR' in data or 'ABI22 SELFTEST ERROR' in data or 'FAT WRITE SELFTEST ERROR' in data or 'INPUT SELFTEST ERROR' in data or 'PS2 INIT ERROR' in data or 'GFX SELFTEST ERROR' in data or 'WM SELFTEST ERROR' in data or 'DIALOG SELFTEST ERROR' in data or 'SHELL SELFTEST ERROR' in data or 'COMPOSITOR INIT ERROR' in data or 'COMPOSITOR SELFTEST ERROR' in data or 'WM FRAME SELFTEST ERROR' in data or 'WM CURSOR SELFTEST ERROR' in data or 'DESKTOP FIRST FRAME ERROR' in data:
                             raise RuntimeError(data)
                         if 'STOP:' in data and not expect_stop:
                             raise RuntimeError(data)
                         marker = ('STOP: VECTOR=0x0000000E ERROR=0x00000000' if args.expect_pagefault else 'STOP: VECTOR=0x0000000D ERROR=0x00000018' if args.expect_fault else f'ReactOS DE Stage {args.stage}: PMM SELFTEST OK')
                         if marker in data and (not expect_stop or 'CR2=0x' in data and data.endswith('\n')):
+                            if args.amiga_png:
+                                if 'AMIGA PNG DISPLAY OK' not in data or 'VIDEO=GRAPHICS' not in data or 'AMIGA PNG ERROR' in data or 'WM DESKTOP OK' in data:
+                                    raise RuntimeError(f'Amiga PNG guest display failed: {data}')
+                                print(f'Mode 4: {data}')
+                                break
                             if args.stage >= 3 and 'IDT SELFTEST OK' not in data:
                                 raise RuntimeError(f'Missing IDT selftest: {data}')
                             if args.stage >= 4 and not expect_stop and 'IRQ0 SELFTEST OK' not in data:
@@ -137,6 +150,14 @@ def main():
                             if args.stage >= 30 and not expect_stop and key == '2':
                                 if 'WM FRAME SELFTEST OK' not in data or 'WM CURSOR SELFTEST OK' not in data:
                                     raise RuntimeError(f'Missing window geometry/cursor selftest: {data}')
+                                markers = ('DESKTOP BOOT BUFFER READY', 'COMPOSITOR SELFTEST OK',
+                                           'WM FRAME SELFTEST OK', 'WM CURSOR SELFTEST OK',
+                                           'DESKTOP FIRST FRAME OK', 'WM DESKTOP OK')
+                                positions = [data.find(m) for m in markers]
+                                if -1 in positions or positions != sorted(positions):
+                                    raise RuntimeError(f'Invalid hidden desktop startup sequence: {data}')
+                            if args.usb_keyboard and 'USB HID KEYBOARD READY' not in data:
+                                raise RuntimeError(f'Missing USB keyboard enumeration: {data}')
                             if args.stage >= 24 and not expect_stop:
                                 proc.stdin.write(b'sendkey y\nmouse_move 12 8\n')
                                 proc.stdin.flush()
@@ -144,7 +165,7 @@ def main():
                                 while time.monotonic() < input_deadline:
                                     time.sleep(0.1)
                                     data = log.read_text(errors='replace')
-                                    if 'INPUT KEY Z OK' in data and 'INPUT MOUSE OK' in data and (args.stage < 25 or key != '2' or 'GFX CURSOR MOVE OK' in data):
+                                    if 'INPUT KEY Z OK' in data and (not args.usb_keyboard or 'USB HID KEY Z OK' in data) and 'INPUT MOUSE OK' in data and (args.stage < 25 or key != '2' or 'GFX CURSOR MOVE OK' in data):
                                         break
                                 else:
                                     raise RuntimeError(f'Missing live PS/2 input: {data}')

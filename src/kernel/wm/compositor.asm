@@ -1,4 +1,4 @@
-; Supervisor-only surfaces: 4 MiB through Stage 29, 5 MiB from Stage 30.
+; Supervisor-only surfaces: 4 MiB through Stage 29; extended at Stage 30.
 ; All operations from idle/boot, never interrupt context.
 WIN95_DESKTOP equ 0x0410 ; #008080
 WIN95_FACE equ 0xc618    ; #C0C0C0
@@ -15,9 +15,20 @@ COMP_WIN2 equ COMP_BASE+0x280000
 ; Stage 30 uses two 1 MiB windows; all existing control/font addresses stay.
 COMP_BIG_WIN2 equ COMP_BASE+0x400000
 COMP_BIG_BYTES equ 0x500000
+COMP_WIN3 equ COMP_BASE+0x500000
+COMP_CON_STATE equ COMP_BASE+0x600000
+COMP_CON_VIEW equ COMP_CON_STATE+0x10000
+COMP_CLIPBOARD equ COMP_CON_VIEW+0x2000 ; guest clipboard (length + bounded ASCII text)
+COMP_PING_IMAGE equ COMP_BASE+0x620000 ; 8 KiB trusted PE32 image
+COMP_MOVE_BG equ COMP_BASE+0x622000 ; 1 MiB drag background, no dragged window
+COMP_EXT_BYTES equ 0x722000
+; Boot-only scanout for destructive GUI selftests. Released before reveal.
+COMP_BOOT_FB equ COMP_BASE+COMP_EXT_BYTES
+COMP_BOOT_END equ COMP_BOOT_FB+0x100000
 ; Legacy 512 KiB window slots; current windows need 197600 / 252000 bytes.
 ; All current UI elements get distinct packed RGB565 surfaces.
 COMP_CTL equ COMP_BASE+0x300000 ; four 16 KiB slots
+COMP_TASK3 equ COMP_CTL+0x28000
 COMP_TITLE1 equ COMP_CTL+0x10000 ; 32 KiB each
 COMP_TITLE2 equ COMP_CTL+0x18000
 COMP_CLOSE1 equ COMP_CTL+0x20000 ; 4 KiB each
@@ -61,7 +72,7 @@ comp_init:
  jc .free_failed
  add ebx,4096
 %if STAGE >= 30
- cmp ebx,COMP_BASE+COMP_BIG_BYTES
+ cmp ebx,COMP_BOOT_END
 %else
  cmp ebx,COMP_BASE+COMP_BYTES
 %endif
@@ -70,6 +81,9 @@ comp_init:
  mov [comp_hw_base],eax
  mov eax,[gfx_pitch]
  mov [comp_hw_pitch],eax
+%if STAGE >= 30
+ call comp_boot_begin
+%endif
  mov byte [comp_ready],1
  mov esi,comp_ok
  call debug_string
@@ -115,6 +129,9 @@ comp_window:
  je .buffer
 %if STAGE >= 30
  mov ebx,COMP_BIG_WIN2
+ cmp eax,3
+ jne .buffer
+ mov ebx,COMP_WIN3
 %else
  mov ebx,COMP_WIN2
 %endif
@@ -243,6 +260,15 @@ comp_publish:
 .row:
  cmp byte [comp_only_cursor],0
  je .consider
+%if STAGE >= 30
+ cmp byte [comp_only_cursor],2
+ jne .cursor_rows
+ cmp edx,[comp_move_y0]
+ jb .cursor_rows
+ cmp edx,[comp_move_y1]
+ jb .consider
+.cursor_rows:
+%endif
  mov eax,edx
  sub eax,[gfx_cursor_draw_y]
 %if STAGE >= 30
@@ -254,7 +280,7 @@ comp_publish:
  mov eax,edx
 %if STAGE >= 30
  sub eax,[gfx_cursor_origin_y]
- cmp eax,[gfx_cursor_height]
+ cmp eax,[gfx_cursor_origin_h]
 %else
  sub eax,[gfx_cursor_y]
  cmp eax,CUR_H
@@ -265,7 +291,7 @@ comp_publish:
  mov eax,edx
 %if STAGE >= 30
  sub eax,[gfx_cursor_origin_y]
- cmp eax,[gfx_cursor_height]
+ cmp eax,[gfx_cursor_origin_h]
 %else
  sub eax,[gfx_cursor_y]
  cmp eax,CUR_H
@@ -330,10 +356,10 @@ comp_publish:
  cmp edx,600
  jb .row
 %if STAGE >= 30
- mov eax,[gfx_cursor_height]
- mov [gfx_cursor_draw_h],eax
  mov eax,[gfx_cursor_origin_x]
  mov [gfx_cursor_draw_x],eax
+ mov eax,[gfx_cursor_origin_h]
+ mov [gfx_cursor_draw_h],eax
  mov eax,[gfx_cursor_origin_y]
 %else
  mov eax,[gfx_cursor_x]
@@ -495,7 +521,12 @@ comp_decor:
  mov dx,WIN95_ACTIVE_TITLE
 .title_color:
  call comp_element_begin
+%if STAGE >= 30
+ call wm_caption_icon
+ mov eax,22
+%else
  mov eax,5
+%endif
  mov ebx,6
  mov esi,[edi+WM_TITLE]
  mov dx,WIN95_HIGHLIGHT
@@ -527,6 +558,8 @@ comp_decor:
  call comp_element_end
 %if STAGE >= 30
  call wm_extra_buttons
+ cmp ebp,3
+ je .done
 %endif
  ; Window label has a dedicated backing surface as well.
  mov ecx,[edi+WM_W]
@@ -547,7 +580,7 @@ comp_decor:
 .label1: mov ebp,COMP_LABEL1
 .label: mov edi,wm_body
  call comp_label
- popad
+.done: popad
  ret
 ; One boot-time integration check, away from the mouse overlay.
 comp_selftest:
@@ -687,8 +720,8 @@ comp_hw_base dd 0
 comp_hw_pitch dd 0
 comp_ready db 0
 comp_first db 0
-comp_valid db 0,0
-comp_focus dd 0,0
+comp_valid db 0,0,0
+comp_focus dd 0,0,0
 comp_clicks dd 0
 comp_checked db 0
 comp_ok db 'COMPOSITOR INIT OK',10,0
@@ -701,3 +734,8 @@ comp_dirty db 0
 comp_cursor_dirty db 0
 comp_test_ok db 'COMPOSITOR SELFTEST OK',10,0
 comp_test_error db 'COMPOSITOR SELFTEST ERROR',10,0
+
+%if STAGE >= 30
+%include "move30.asm"
+%include "bootvideo30.asm"
+%endif

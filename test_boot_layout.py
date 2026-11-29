@@ -45,6 +45,8 @@ class BootLayout(unittest.TestCase):
             (0x40000, 0x50000, 'native code'),
             (0x50000, 0x70000, 'native BSS'),
             (0x70000, 0x78000, 'native stack'),
+            (0x180000, 0x190000, 'RTL8139 DMA'),
+            (0x190000, 0x194000, 'UHCI DMA'),
         ]
         for (start, end, name), (next_start, _, next_name) in zip(ranges, ranges[1:]):
             self.assertLess(start, end, name)

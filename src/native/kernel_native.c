@@ -1,4 +1,10 @@
 #include "native.h"
+#ifdef REDE_PNG30
+#include "image/png.h"
+#endif
+#ifdef REDE_PING_PE
+#include "ping_pe30.h"
+#endif
 /* Private Stage 28 module, all calls serialized by the kernel idle loop. */
 #define CM_BYTES (32u*40u+32u*108u)
 #define SNAP_BYTES (CM_BYTES+4u)
@@ -23,7 +29,12 @@ static int name_ok(const u8*p){for(u32 i=0;i<32;i++){u8 c=p[i];if(!c)return i!=0
 static int snapshot_ok(const u8*p){u32 n=get(p);const u8*k=p+4,*v=k+32*40;if(n<2||n>33||get(k)!=0xffffffffu)return 0;for(u32 i=1;i<32;i++){u32 parent=get(k+i*40);if(!parent)continue;if(i+1>=n||parent>i||!get(k+(parent-1)*40)||!name_ok(k+i*40+4))return 0;}for(u32 i=0;i<32;i++,v+=108){u32 id=get(v),type=get(v+4),len=get(v+8);if(!id)continue;if(id>=n||!get(k+(id-1)*40)||!name_ok(v+12)||!len||len>64)return 0;if(type==4&&len!=4)return 0;if(type==1&&v[44+len-1])return 0;if(type==7&&(len<2||v[44+len-1]||v[44+len-2]))return 0;if(type!=1&&type!=3&&type!=4&&type!=7)return 0;}return 1;}
 static int ensure(const char*n,fatfile*f,u32 bytes){if(fat_open(&volume,n,f)&&fat_create(&volume,n,f))return -1;if(f->size<bytes&&fat_grow(f,bytes))return -1;return 0;}
 /* Only the dedicated REDE FAT32 superfloppy on primary slave is writable. */
-int native_attach(void*ctx,sector_io reader,sector_io writer,u32 sectors,void*keys,u32*next){u8 b[512];mounted=0;have_saved=0;sequence=0;font_ready=0;cache_reset();if(!reader||!writer||reader(ctx,0,b)||!equal(b+3,"REDE2026",8)||get(b+67)!=0x52454445u)return -1;if(fat_mount(&volume,ctx,reader,writer,sectors))return -1;if(ensure("HIVEA   DAT",&ha,8192)||ensure("HIVEB   DAT",&hb,8192))return -1;mounted=1;if(!hive_load_checked(&ha,&hb,snapshot,SNAP_BYTES,&sequence,snapshot_ok)){*next=get(snapshot);copy(keys,snapshot+4,CM_BYTES);copy(saved,snapshot,SNAP_BYTES);have_saved=1;return 1;}return 0;}
+int native_attach(void*ctx,sector_io reader,sector_io writer,u32 sectors,void*keys,u32*next){u8 b[512];mounted=0;have_saved=0;sequence=0;font_ready=0;cache_reset();if(!reader||!writer||reader(ctx,0,b)||!equal(b+3,"REDE2026",8)||get(b+67)!=0x52454445u)return -1;if(fat_mount(&volume,ctx,reader,writer,sectors))return -1;if(ensure("HIVEA   DAT",&ha,8192)||ensure("HIVEB   DAT",&hb,8192))return -1;mounted=1;
+#ifdef REDE_PING_PE
+/* A failed install does not prevent FAT32 or the registry from working. */
+(void)native_ping_install(&volume);
+#endif
+if(!hive_load_checked(&ha,&hb,snapshot,SNAP_BYTES,&sequence,snapshot_ok)){*next=get(snapshot);copy(keys,snapshot+4,CM_BYTES);copy(saved,snapshot,SNAP_BYTES);have_saved=1;return 1;}return 0;}
 int native_start(void*keys,u32*next){u8 b[512];disk=(ata_disk){0x1f0,0x3f6,1,0,0};mounted=0;if(ata_pio_identify(&disk)||ata_pio_read(&disk,0,b)||!equal(b+3,"REDE2026",8)||get(b+67)!=0x52454445u)return -1;disk.writable=1;int result=native_attach(&disk,ata_pio_read,ata_pio_write,disk.sectors,keys,next);if(result<0)disk.writable=0;return result;}
 int native_sync(const void*keys,u32 next){if(!mounted)return -1;put(snapshot,next);copy(snapshot+4,keys,CM_BYTES);if(!snapshot_ok(snapshot))return -1;if(have_saved&&equal(snapshot,saved,SNAP_BYTES))return 0;if(sequence==0xffffffffu)return -1;if(hive_save(&ha,&hb,snapshot,SNAP_BYTES,sequence+1))return -1;sequence++;copy(saved,snapshot,SNAP_BYTES);have_saved=1;return 1;}
 /* Eight 4 KiB read-at cache lines avoid repeated ATA reads while moving
@@ -81,15 +92,29 @@ int native_exp_select(u32 i){if(i>=exp_count)return -1;char path[205];exp_join(p
 int native_exp_preview(u32 row,char*out){if(!exp_selected||!out||row>9)return -1;if(!row){exp_short(out,exp_selected_name);return 0;}if(row==1){copy(out,"BYTES ",6);exp_decimal(out+6,exp_file.size);return 0;}u8 b[12];u32 got=0,pos=(row-2)*12;static const char hex[]="0123456789ABCDEF";if(pos>=exp_file.size){out[0]=0;return 0;}if(fat_seek(&exp_file,pos)||fat_read(&exp_file,b,12,&got))return -1;u32 j=0;for(u32 k=0;k<got;k++){out[j++]=hex[b[k]>>4];out[j++]=hex[b[k]&15];out[j++]=' ';}out[j++]=' ';for(u32 k=0;k<got;k++)out[j++]=(b[k]>=32&&b[k]<=126)?(char)b[k]:'.';out[j]=0;return 0;}
 #ifdef REDE_NETWORK30
 #include "network/network.h"
+#include "console30.h"
+#include "../drivers/usb/hid_keyboard.h"
+int native_con_key(con_state*s,u32 key,const u8*rtc){return con_key(s,key,rtc,mounted?&volume:0);}
+int native_con_tick(con_state*s,u32 now){return con_net_tick(s,native_net_state(),now);}
+void native_con_cancel(con_state*s){con_net_cancel(s,native_net_state());}
 #endif
 /* Fixed 32-bit module dispatch table, linker places it at 0x40000. */
 struct native_exports {u32 magic,version;int (*start)(void*,u32*);int (*sync)(const void*,u32);int (*open)(void);int (*draw)(u16*,u32,u32);int (*install)(void);int (*list)(int,int);int (*name)(u32,char*);int (*select)(u32);int (*install_selected)(void);int (*select_preview)(u32,u16*,u32,u32);int (*exp_list)(int);int (*exp_row)(u32,char*);int (*exp_select)(u32);int (*exp_preview)(u32,char*);
 #ifdef REDE_NETWORK30
 int (*net_start)(u32);int (*net_poll)(u32);u32 net_magic;
+void (*con_init)(con_state*); int (*con_key)(con_state*,u32,const u8*); void (*con_scroll)(con_state*,int); void (*con_view)(con_state*,u32,u32,char*,u32*);
+u32 usb_magic; int (*usb_start)(u32); int (*usb_poll)(u32,hid_event*);
+u32 con6_magic;int (*con_tick)(con_state*,u32);void (*con_select)(con_state*,u32,u32,u32);int (*con_selection)(const con_state*,u32,u32*);int (*con_copy)(const con_state*,const char*,con_clipboard*);int (*con_paste)(con_state*,const con_clipboard*);void (*con_cancel)(con_state*);
+#ifdef REDE_PNG30
+u32 png_magic; int (*png_render)(const u8*,u32,u16*,u32,u32,void*,u32);
+#endif
 #endif
 };
 __attribute__((used,section(".native_api"))) const struct native_exports rede_native_api={0x344e4452,1,native_start,native_sync,native_font_open,native_font_draw,native_font_install,native_list,native_list_name,native_select,native_install_selected,native_select_preview,native_exp_list,native_exp_row,native_exp_select,native_exp_preview
 #ifdef REDE_NETWORK30
-,native_net_start,native_net_poll,0x3033544eu
+,native_net_start,native_net_poll,0x3033544eu,con_init,native_con_key,con_scroll,con_view,0x31444948u,native_usb_start,native_usb_poll,0x364e4f43u,native_con_tick,con_select,con_selection,con_copy,con_paste,native_con_cancel
+#ifdef REDE_PNG30
+,0x31474e50u,png_render_rgb565
+#endif
 #endif
 };

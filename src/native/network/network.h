@@ -29,6 +29,7 @@ typedef struct {
  u32 ip,mask,gateway,dns,server,offer,xid,now,deadline,lease_end,renew_at,arp_at;
  u32 arp_target,rx,tx_count,dropped;u16 ident,ping_seq;
  net_neighbor arp[NET_ARP_SLOTS];net_socket sockets[NET_SOCKETS];net_tcp tcp;
+ u32 diag_peer,diag_sent,diag_rtt;u16 diag_seq;u8 diag_pending,diag_reply,diag_ttl;
 } net_state;
 u16 net_checksum(const void*,u32);
 void net_init(net_state*,const u8 mac[6],net_tx_fn,net_event_fn,void*,u32 now);
@@ -41,6 +42,10 @@ int net_udp_send(net_state*,int handle,u32 ip,u16 port,const void*,u32);
 /* -2 empty, -1 bad handle/buffer, otherwise datagram length (including zero). */
 int net_udp_recv(net_state*,int handle,u32*,u16*,void*,u32);
 int net_ping(net_state*,u32 ip);
+/* Separate diagnostic echo ID and state; does not interfere with DHCP probe. */
+int net_ping_query(net_state*,u32 ip);
+int net_ping_result(net_state*,u32 *rtt,u8 *ttl);
+void net_ping_cancel(net_state*);
 /* One experimental active IPv4 TCP stream. Poll/tick drives retransmits.
  * No listen/accept, no out-of-order queue, no congestion control. */
 int net_tcp_connect(net_state*,u16 local,u32 peer,u16 remote);
@@ -51,6 +56,7 @@ int net_tcp_status(const net_state*);
 /* DNS A wire helpers; no recursive resolver, use a UDP socket and retry. */
 int net_dns_query(u8*,u32,u16,const char*);
 int net_dns_answer(const u8*,u32,u16,u32*);
+net_state *native_net_state(void);
 int native_net_start(u32 now);
 int native_net_poll(u32 now);
 #endif

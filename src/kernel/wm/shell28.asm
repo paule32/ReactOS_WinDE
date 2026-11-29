@@ -18,7 +18,11 @@ sh_activate:
  call wm_get
  jc .bad
  btr dword [sh_hidden],eax
+%if STAGE >= 30
+ call wm_raise
+%else
  mov [wm_focus],eax
+%endif
  popad
  clc
  ret
@@ -32,11 +36,15 @@ sh_minimize:
  call sh_visible
  jc .bad
  bts dword [sh_hidden],eax
+%if STAGE >= 30
+ call wm_pick_focus
+%else
  xor eax,3
  call sh_visible
  jnc .focus
  xor eax,eax
 .focus: mov [wm_focus],eax
+%endif
  popad
  clc
  ret
@@ -59,6 +67,9 @@ sh_background:
  mov ebp,COMP_BRAND
  mov edi,sh_brand
  call comp_label
+%if STAGE >= 30
+ call desktop_icon_draw
+%endif
  popad
  ret
 ; Draw shell above windows. Every existing shell element has its own surface.
@@ -106,12 +117,21 @@ sh_paint:
  cmp dword [esp],1
  je .task_slot
  mov ebp,COMP_TASK2
+%if STAGE >= 30
+ cmp dword [esp],3
+ jne .task_slot
+ mov ebp,COMP_TASK3
+%endif
 .task_slot:
  call sh_surface_button
  pop ebp
 .next:
  inc ebp
+%if STAGE >= 30
+ cmp ebp,4
+%else
  cmp ebp,3
+%endif
  jb .task
  mov eax,690
  mov ebx,579
@@ -265,7 +285,18 @@ sh_click:
  cmp eax,242
  jb .used
  cmp eax,386
+%if STAGE >= 30
+ jb .two
+ cmp eax,392
+ jb .used
+ cmp eax,536
  jae .used
+ mov eax,3
+ jmp .activate
+.two:
+%else
+ jae .used
+%endif
  mov eax,2
  jmp .activate
 .one: mov eax,1

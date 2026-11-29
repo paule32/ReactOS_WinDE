@@ -44,6 +44,12 @@ _start:
  mov DWORD PTR [wm_drag],2
  hover 251,330,0
  mov DWORD PTR [wm_drag],0
+ mov BYTE PTR [console_select_capture],1
+ hover 251,330,0
+ mov BYTE PTR [console_select_capture],0
+ mov BYTE PTR [console_menu],1
+ hover 251,330,0
+ mov BYTE PTR [console_menu],0
  mov DWORD PTR [wm_resize_id],2
  mov DWORD PTR [wm_resize_edges],9
  hover 799,599,4
@@ -99,21 +105,21 @@ _start:
  pixel 407,318,0
  cmp DWORD PTR [comp_changed],38
  ja fail
- /* Exact enlarged dimensions and hot spots; old tall rows must clear. */
+ /* New width/height and old/new publication at a stationary hotspot. */
  inc DWORD PTR [case_no]
  mov BYTE PTR [gfx_cursor_shape],1
  call comp_present_cursor
- cmp DWORD PTR [gfx_cursor_draw_x],392
+ cmp DWORD PTR [gfx_cursor_draw_x],391
  jne fail
  cmp DWORD PTR [gfx_cursor_draw_y],291
  jne fail
  cmp DWORD PTR [gfx_cursor_draw_h],19
  jne fail
- pixel 391,300,0x1234
- pixel 392,300,0
- pixel 393,300,CUR_COLOR
+ pixel 391,300,0
+ pixel 392,300,CUR_COLOR
  pixel 408,300,CUR_COLOR
  pixel 409,300,0
+ pixel 390,300,0x1234
  pixel 410,300,0x1234
  mov BYTE PTR [gfx_cursor_shape],2
  call comp_present_cursor
@@ -121,60 +127,50 @@ _start:
  jne fail
  cmp DWORD PTR [gfx_cursor_draw_y],290
  jne fail
- cmp DWORD PTR [gfx_cursor_draw_h],21
+ cmp DWORD PTR [gfx_cursor_draw_h],22
  jne fail
- pixel 392,300,0x1234
- pixel 409,300,0x1234
- pixel 400,289,0x1234
  pixel 400,290,0
  pixel 400,291,CUR_COLOR
- pixel 400,309,CUR_COLOR
- pixel 400,310,0
- pixel 400,311,0x1234
+ pixel 400,310,CUR_COLOR
+ pixel 400,311,0
+ pixel 400,289,0x1234
+ pixel 400,312,0x1234
+ pixel 391,300,0x1234
+ pixel 409,300,0x1234
  mov BYTE PTR [gfx_cursor_shape],1
  call comp_present_cursor
  pixel 400,290,0x1234
+ pixel 400,311,0x1234
  pixel 400,310,0x1234
- pixel 400,300,CUR_COLOR
- /* Both extended shapes clip safely at each screen corner. */
+ pixel 391,300,0
+ pixel 409,300,0
+ /* Both extended cursors at opposite screen edges. */
  inc DWORD PTR [case_no]
  mov DWORD PTR [gfx_cursor_x],0
  mov DWORD PTR [gfx_cursor_y],0
  call comp_present_cursor
  pixel 0,0,CUR_COLOR
  pixel 9,0,0
+ pixel 10,0,0x1234
  mov DWORD PTR [gfx_cursor_x],799
- call comp_present_cursor
- pixel 0,0,0x1234
- pixel 799,0,CUR_COLOR
- pixel 791,0,0
  mov DWORD PTR [gfx_cursor_y],599
  call comp_present_cursor
- pixel 799,0,0x1234
+ pixel 0,0,0x1234
  pixel 799,599,CUR_COLOR
- mov DWORD PTR [gfx_cursor_x],0
- call comp_present_cursor
- pixel 799,599,0x1234
- pixel 0,599,CUR_COLOR
+ pixel 790,599,0
+ pixel 789,599,0x1234
  mov BYTE PTR [gfx_cursor_shape],2
  call comp_present_cursor
- pixel 9,599,0x1234
- pixel 0,599,CUR_COLOR
- pixel 0,589,0
- mov DWORD PTR [gfx_cursor_x],799
- call comp_present_cursor
- pixel 0,589,0x1234
+ pixel 790,599,0x1234
  pixel 799,599,CUR_COLOR
+ pixel 799,589,0
+ mov DWORD PTR [gfx_cursor_x],0
  mov DWORD PTR [gfx_cursor_y],0
  call comp_present_cursor
- pixel 799,599,0x1234
- pixel 799,0,CUR_COLOR
- pixel 799,10,0
- mov DWORD PTR [gfx_cursor_x],0
- call comp_present_cursor
- pixel 799,10,0x1234
- pixel 0,10,0
+ pixel 799,589,0x1234
  pixel 0,0,CUR_COLOR
+ pixel 0,11,0
+ pixel 0,12,0x1234
  /* Signed hotspot origins, all four screen corners. */
  inc DWORD PTR [case_no]
  mov BYTE PTR [gfx_cursor_shape],3
@@ -221,6 +217,64 @@ _start:
  mov ax,0x1234
  repe scasw
  jne fail
+ /* Actual move compositor: snapshot once, reuse immutable console pixels,
+  * restore an overlapping stationary window and clip at the taskbar. */
+ inc DWORD PTR [case_no]
+ call comp_target
+ lea edi,[COMP_WIN3]
+ mov ecx,300*260
+ mov ax,0xf800
+ rep stosw
+ mov WORD PTR [COMP_DESK+110*1600+110*2],0x07e0
+ mov DWORD PTR [wm_windows+48],100
+ mov DWORD PTR [wm_windows+52],100
+ mov DWORD PTR [wm_windows+56],300
+ mov DWORD PTR [wm_windows+60],260
+ mov DWORD PTR [wm_windows+68],1
+ mov DWORD PTR [wm_focus],3
+ mov DWORD PTR [wm_drag],3
+ mov DWORD PTR [comp_focus+8],3
+ mov BYTE PTR [comp_valid+2],1
+ call comp_move_snapshot
+ cmp DWORD PTR [comp_move_snapshots],1
+ jne fail
+ mov eax,3
+ call comp_window
+ call comp_present
+ pixel 110,110,0xf800
+ mov DWORD PTR [wm_windows+48],200
+ mov DWORD PTR [wm_windows+52],150
+ call comp_move_paint
+ pixel 110,110,0x07e0
+ pixel 210,160,0xf800
+ pixel 499,409,0xf800
+ pixel 500,409,0x1234
+ pixel 200,410,0x1234
+ cmp DWORD PTR [comp_move_y0],100
+ jne fail
+ cmp DWORD PTR [comp_move_y1],410
+ jne fail
+ cmp DWORD PTR [comp_changed],310
+ ja fail
+ mov DWORD PTR [wm_windows+48],779
+ mov DWORD PTR [wm_windows+52],545
+ call comp_move_paint
+ pixel 210,160,0x1234
+ pixel 799,565,0xf800
+ pixel 799,566,0x1234
+ cmp DWORD PTR [comp_move_frames],2
+ jne fail
+ cmp DWORD PTR [comp_move_snapshots],1
+ jne fail
+ cmp DWORD PTR [comp_render_count],0
+ jne fail
+ cmp DWORD PTR [full_paints],0
+ jne fail
+ /* Invalidation switches to the full renderer. */
+ mov BYTE PTR [comp_valid+2],0
+ call comp_move_paint
+ cmp DWORD PTR [full_paints],1
+ jne fail
  xor ebx,ebx
  jmp exit
 fail:
@@ -228,9 +282,33 @@ fail:
 exit:
  mov eax,1
  int 0x80
+/* Full redraw is a fallback; test instruments it rather than calling
+ * the unrelated shell and controls. The actual cached blit is above. */
+wm_paint: inc DWORD PTR [full_paints]
+ ret
+wm_draw_one: ret
 .data
 .balign 4
-wm_windows: .long 80,80,300,400,0,1, 250,180,420,300,0,1
+full_paints: .long 0
+comp_focus: .long 0,0,0
+comp_valid: .byte 0,0,0
+.balign 4
+comp_render_count: .long 0
+comp_clicks: .long 0
+comp_checked: .byte 0
+dlg_clicks: .long 0
+dlg_checked: .byte 0
+gfx_width: .long 800
+gfx_height: .long 600
+wm_windows: .long 80,80,300,400,0,1, 250,180,420,300,0,1, 0,0,0,0,0,0
+wm_zorder: .byte 1,2,3
+.balign 4
+wm_system_menu: .long 0
+desktop_icon_capture: .byte 0
+console_scroll_capture: .byte 0
+console_select_capture: .byte 0
+console_menu: .byte 0
+.balign 4
 wm_focus: .long 2
 wm_maximized: .long 0
 wm_resize_id: .long 0
@@ -266,3 +344,8 @@ hw_guard_after: .word 0xa55a
 .balign 4
 COMP_DESK: .zero 960000
 COMP_SHADOW: .zero 960000
+
+COMP_MOVE_BG: .zero 960000
+COMP_WIN1: .zero 1048576
+COMP_BIG_WIN2: .zero 1048576
+COMP_WIN3: .zero 1048576

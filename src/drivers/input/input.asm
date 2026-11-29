@@ -61,6 +61,35 @@ input_key:
  or edx,1
 .make:
  and ebx,0x7f
+%if STAGE >= 30
+ cmp ebx,0x1d
+ jne .not_ctrl
+ mov al,1
+ test edx,2
+ jz .ctrl_side
+ mov al,2
+.ctrl_side:
+ test edx,1
+ jnz .ctrl_up
+ or [input_ctrl],al
+ jmp .emit
+.ctrl_up:
+ not al
+ and [input_ctrl],al
+ jmp .emit
+.not_ctrl:
+ test edx,2
+ jz .nonextended
+ cmp ebx,0x38
+ jne .emit
+ mov al,1
+ test edx,1
+ jz .altgr_store
+ xor al,al
+.altgr_store: mov [input_altgr],al
+ jmp .emit
+.nonextended:
+%endif
  test edx,2
  jnz .emit
  cmp ebx,0x2a
@@ -83,6 +112,47 @@ input_key:
 .translate:
  test edx,1
  jnz .emit
+%if STAGE >= 30
+ cmp byte [input_altgr],1
+ jne .iso
+ cmp ebx,12
+ jne .alt_q
+ mov cl,92
+ jmp .emit
+.alt_q:
+ cmp ebx,16
+ jne .alt_braces
+ mov cl,64
+ jmp .emit
+.alt_braces:
+ cmp ebx,8
+ jb .iso
+ cmp ebx,11
+ ja .iso
+ mov cl,[input_altchars+ebx-8]
+ jmp .emit
+.iso:
+ cmp ebx,86
+ jne .plus
+ mov cl,60
+ cmp byte [input_shift],0
+ je .iso_alt
+ mov cl,62
+.iso_alt:
+ cmp byte [input_altgr],0
+ je .emit
+ mov cl,124
+ jmp .emit
+.plus:
+ cmp ebx,27
+ jne .basic
+ mov cl,43
+ cmp byte [input_shift],0
+ je .emit
+ mov cl,42
+ jmp .emit
+.basic:
+%endif
  cmp ebx,58
  jae .emit
  mov cl,[input_map+ebx]
@@ -90,6 +160,25 @@ input_key:
  je .emit
  mov cl,[input_shiftmap+ebx]
 .emit:
+%if STAGE >= 30
+ cmp byte [input_ctrl],0
+ je .plain
+ cmp byte [input_altgr],0
+ jne .plain
+ cmp cl,'a'
+ jb .ctrl_upper
+ cmp cl,'z'
+ ja .plain
+ sub cl,0x60
+ jmp .plain
+.ctrl_upper:
+ cmp cl,'A'
+ jb .plain
+ cmp cl,'Z'
+ ja .plain
+ sub cl,0x40
+.plain:
+%endif
  mov eax,1
  call input_push
  ret
@@ -136,6 +225,11 @@ input_tail dd 0
 input_dropped dd 0
 input_shift db 0
 input_extended db 0
+%if STAGE >= 30
+input_altgr db 0
+input_ctrl db 0
+input_altchars db 123,91,93,125
+%endif
 input_mouse_count db 0
 input_packet times 3 db 0
 align 4

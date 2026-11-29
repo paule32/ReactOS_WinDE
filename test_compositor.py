@@ -83,8 +83,9 @@ class CompositorLayout(unittest.TestCase):
         self.assertEqual(text, 'ReactOS DE 2026')
         chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!eact'
         self.assertTrue(all(c in chars or c == ' ' for c in text))
-        rows = [list(map(int, x.split(','))) for x in re.findall(r'^ db (\d+(?:,\d+){6})', font, re.M)]
-        self.assertEqual(len(rows), len(chars))
+        rows = [list(map(int, x.split(','))) for x in re.findall(r'^ db (\d+(?:,\d+){6})', font.split('gfx_font_rows:',1)[1], re.M)]
+        self.assertGreaterEqual(len(rows), len(chars))
+        rows = rows[:len(chars)]
         points = {(8+y,98-(i*6+x)) for i,c in enumerate(text) if c != ' '
                   for y,bits in enumerate(rows[chars.index(c)])
                   for x in range(5) if bits & (16>>x)}

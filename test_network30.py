@@ -7,6 +7,7 @@ import subprocess
 import tempfile
 import unittest
 import os
+from test_usb_console30 import State
 
 ROOT=pathlib.Path(__file__).resolve().parent
 MAC=bytes.fromhex('525400123456')
@@ -47,13 +48,13 @@ class Network30(unittest.TestCase):
         p=pathlib.Path(cls.tmp.name)
         # Do not assume C structure alignment/size in ctypes.
         (p/'shim.c').write_text('#include "network.h"\n'
-          'static net_state s;\nnet_state* state(void){return &s;}\n'
+          'static net_state s; static int online=1;\nnet_state* state(void){return &s;}\nnet_state* native_net_state(void){return online?&s:0;}\nvoid set_online(int enabled){online=enabled;}\n'
           'u32 info(int n){switch(n){case 0:return s.state;case 1:return s.ip;case 2:return s.gateway;case 3:return s.dns;case 4:return s.dropped;case 5:return s.mask;default:return s.xid;}}\n')
         so=p/('net.dll' if os.name=='nt' else 'net.so')
         src=ROOT/'src/native/network'
-        subprocess.run(['gcc','-shared','-fPIC','-O2','-Wall','-Wextra','-Werror','-I',str(src),str(p/'shim.c'),str(src/'network.c'),str(src/'dns.c'),'-o',str(so)],check=True)
+        subprocess.run(['gcc','-shared','-fPIC','-O2','-Wall','-Wextra','-Werror','-DREDE_NETWORK30=1','-I',str(src),str(p/'shim.c'),str(src/'network.c'),str(src/'dns.c'),str(src.parent/'console30.c'),str(src.parent/'console_net30.c'),str(src.parent/'fat32.c'),'-o',str(so)],check=True)
         cls.lib=C.CDLL(str(so));L=cls.lib;P=C.c_void_p;U=C.c_uint32;H=C.c_uint16;I=C.c_int
-        specs={'state':(P,[]),'info':(U,[I]),'net_init':(None,[P,P,TX,EV,P,U]),'net_tick':(None,[P,U]),'net_input':(I,[P,P,U]),'net_udp_bind':(I,[P,H]),'net_udp_close':(I,[P,I]),'net_udp_send':(I,[P,I,U,H,P,U]),'net_udp_recv':(I,[P,I,P,P,P,U]),'net_ping':(I,[P,U]),'net_checksum':(H,[P,U]),'net_dns_query':(I,[P,U,H,C.c_char_p]),'net_dns_answer':(I,[P,U,H,P]),'net_tcp_connect':(I,[P,H,U,H]),'net_tcp_status':(I,[P]),'net_tcp_send':(I,[P,P,U]),'net_tcp_recv':(I,[P,P,U]),'net_tcp_close':(I,[P])}
+        specs={'state':(P,[]),'info':(U,[I]),'net_init':(None,[P,P,TX,EV,P,U]),'net_tick':(None,[P,U]),'net_input':(I,[P,P,U]),'net_udp_bind':(I,[P,H]),'net_udp_close':(I,[P,I]),'net_udp_send':(I,[P,I,U,H,P,U]),'net_udp_recv':(I,[P,I,P,P,P,U]),'net_ping':(I,[P,U]),'net_ping_query':(I,[P,U]),'net_ping_result':(I,[P,P,P]),'net_ping_cancel':(None,[P]),'con_init':(None,[P]),'con_key':(I,[P,U,P,P]),'con_view':(None,[P,U,U,P,P]),'con_net_tick':(I,[P,P,U]),'con_net_cancel':(None,[P,P]),'set_online':(None,[I]),'net_checksum':(H,[P,U]),'net_dns_query':(I,[P,U,H,C.c_char_p]),'net_dns_answer':(I,[P,U,H,P]),'net_tcp_connect':(I,[P,H,U,H]),'net_tcp_status':(I,[P]),'net_tcp_send':(I,[P,P,U]),'net_tcp_recv':(I,[P,P,U]),'net_tcp_close':(I,[P])}
         for name,(result,args) in specs.items():
             f=getattr(L,name);f.restype=result;f.argtypes=args
     @classmethod
@@ -62,7 +63,7 @@ class Network30(unittest.TestCase):
         self.frames=[];self.events=[];self.L=self.lib;self.s=self.L.state()
         self.tx=TX(lambda _,p,n:self.frames.append(C.string_at(p,n)) or 0)
         self.ev=EV(lambda _,e,n:self.events.append((e,n)))
-        self.L.net_init(self.s,MAC,self.tx,self.ev,None,100)
+        self.L.set_online(1);self.L.net_init(self.s,MAC,self.tx,self.ev,None,100)
     def tick(self,n):self.L.net_tick(self.s,n)
     def inject(self,f):return self.L.net_input(self.s,f,len(f))
     def dhcp(self,typ,xid=None,options=None):
@@ -111,5 +112,51 @@ class Network30(unittest.TestCase):
         resp=S.pack('!HHHHHH',0x1234,0x8180,1,1,0,0)+query[12:]+b'\xc0\x0c'+S.pack('!HHIH',1,1,60,4)+S.pack('!I',IP);ip=C.c_uint32()
         self.assertEqual(self.L.net_dns_answer(resp,len(resp),0x1234,C.byref(ip)),0);self.assertEqual(ip.value,IP);self.assertEqual(self.L.net_dns_answer(resp,len(resp)-1,0x1234,C.byref(ip)),-1)
         loop=resp[:12]+b'\xc0\x0c'+resp[14:];self.assertEqual(self.L.net_dns_answer(loop,len(loop),0x1234,C.byref(ip)),-1);self.assertEqual(self.L.net_dns_query(b,512,1,b'a..b'),-1)
+
+    def console(self):
+        c=State();self.L.con_init(C.byref(c));return c
+    def command(self,c,cmd):
+        for k in cmd.encode('ascii'):self.assertEqual(self.L.con_key(C.byref(c),k,None,None),0)
+        self.assertEqual(self.L.con_key(C.byref(c),13,None,None),0)
+    def text(self,c):
+        b=C.create_string_buffer(128*64);m=(C.c_uint32*4)();self.L.con_view(C.byref(c),100,64,b,m)
+        return '\n'.join(b.raw[i*128:(i+1)*128].split(b'\0')[0].decode('ascii') for i in range(64))
+    def console_tick(self,c,t):
+        self.tick(t);return self.L.con_net_tick(C.byref(c),self.s,t)
+    def reply_frame(self,frame,src=GW,seq_change=False):
+        p=bytearray(frame[34:74]);p[0]=0;p[2:4]=b'\0\0'
+        if seq_change:p[7]^=1
+        p[2:4]=S.pack('!H',csum(p));return ipv4(p,1,src=src)
+    def test_ipconfig_exe(self):
+        c=self.console();self.command(c,'ipconfig.exe');self.assertIn('DHCP configuration pending',self.text(c))
+        self.bound();self.command(c,'IPCONFIG.EXE /ALL');t=self.text(c)
+        for x in ('10.0.2.15','255.255.255.0','10.0.2.2','10.0.2.3','52-54-00-12-34-56','DHCP enabled'):self.assertIn(x,t)
+        self.L.set_online(0);self.command(c,'ipconfig');self.assertIn('RTL8139 not available',self.text(c))
+    def test_ping_exe_multiple_targets_and_timeouts(self):
+        self.bound();c=self.console();target=0x0a000244
+        self.command(c,'ping.exe -n 2 10.0.2.68');self.assertNotEqual(c.job.phase,0)
+        self.console_tick(c,103);self.assertEqual(self.frames[-1][12:14],b'\x08\x06')
+        self.assertEqual(self.inject(arp(2,src=target)),0);self.console_tick(c,104);f=self.frames[-1]
+        self.assertEqual(S.unpack_from('!I',f,30)[0],target);self.assertEqual(f[38:40],b'RF')
+        self.assertEqual(self.inject(self.reply_frame(f,GW)),-1)
+        self.assertEqual(self.inject(self.reply_frame(f,target,True)),-1)
+        self.tick(105);self.assertEqual(self.inject(self.reply_frame(f,target)),0);self.assertEqual(self.L.con_net_tick(C.byref(c),self.s,105),1)
+        self.assertIn('Reply from 10.0.2.68: bytes=32 time=10ms TTL=64',self.text(c))
+        self.console_tick(c,205);f2=self.frames[-1];self.assertNotEqual(f[40:42],f2[40:42]);self.assertEqual(self.inject(self.reply_frame(f,target)),-1)
+        self.console_tick(c,305);self.assertEqual(c.job.phase,0);t=self.text(c);self.assertIn('Request timed out',t);self.assertIn('Sent = 2, Received = 1, Lost = 1',t)
+        self.command(c,'ping -n 1 10.0.2.2');self.console_tick(c,306);self.L.con_key(C.byref(c),3,None,None);self.assertEqual(c.job.phase,0);self.assertIn('^C',self.text(c))
+        self.command(c,'ping 10.0.2.69');self.console_tick(c,307);self.console_tick(c,607);self.assertIn('ARP timeout',self.text(c));self.L.con_net_cancel(C.byref(c),self.s)
+    def test_ping_dns_then_echo(self):
+        self.bound();c=self.console();self.command(c,'ping.exe -n 1 example.test')
+        self.console_tick(c,103);self.assertEqual(self.frames[-1][12:14],b'\x08\x06');self.inject(arp(2,src=DNS));self.console_tick(c,104)
+        f=self.frames[-1];self.assertEqual(S.unpack_from('!I',f,30)[0],DNS);sp=S.unpack_from('!H',f,34)[0];q=f[42:42+S.unpack_from('!H',f,38)[0]-8]
+        answer=S.pack('!HHHHHH',S.unpack_from('!H',q)[0],0x8180,1,1,0,0)+q[12:]+b'\xc0\x0c'+S.pack('!HHIH',1,1,60,4)+S.pack('!I',GW)
+        # Same transaction ID but wrong echoed name must not complete the lookup.
+        wrong=answer.replace(b'example',b'examplx',1);self.assertEqual(self.inject(udp(wrong,53,sp,src=DNS)),0);self.console_tick(c,105);self.assertEqual(c.job.phase,2)
+        self.assertEqual(self.inject(udp(answer,53,sp,src=DNS)),0);self.console_tick(c,106);self.assertEqual(c.job.target,GW);self.assertEqual(c.job.socket,0)
+        self.console_tick(c,107);f=self.frames[-1];self.assertEqual(self.inject(self.reply_frame(f)),0);self.console_tick(c,108);self.assertEqual(c.job.phase,0);self.assertIn('Sent = 1, Received = 1, Lost = 0',self.text(c))
+    def test_ping_local_without_adapter(self):
+        self.L.set_online(0);c=self.console();self.command(c,'ping.exe -n 1 127.0.0.1');self.L.con_net_tick(C.byref(c),None,1000);self.assertEqual(c.job.phase,0);self.assertIn('(local)',self.text(c));self.assertIn('Sent = 1, Received = 1, Lost = 0',self.text(c))
+        self.command(c,'ping 10.0.2.2');self.assertIn('Network adapter not ready',self.text(c));self.assertEqual(c.job.phase,0)
 
 if __name__=='__main__':unittest.main()
