@@ -104,6 +104,9 @@ wm_paint:
 .cursor:
 %if STAGE >= 28
  call sh_paint
+%if STAGE >= 30
+ call wm_cursor_update
+%endif
  call comp_present
 %else
  call gfx_cursor_show
@@ -139,6 +142,10 @@ wm_input:
  jz .done
  mov [wm_focus],eax
  call wm_get
+%if STAGE >= 30
+ call wm_frame_press
+ jc .redraw
+%endif
  mov ebx,[gfx_cursor_y]
  sub ebx,[edi+WM_Y]
  cmp ebx,22
@@ -254,18 +261,30 @@ wm_input:
 %endif
  mov ecx,[gfx_cursor_x]
  sub ecx,[edi+WM_X]
+%if STAGE >= 30
+ call wm_is_maximized
+ jc .redraw
+%else
  mov edx,[edi+WM_W]
  sub edx,18
  cmp ecx,edx
  jb .capture
  call wm_destroy
  jmp .redraw
+%endif
 .capture:
  mov [wm_drag],eax
  mov [wm_dx],ecx
  mov [wm_dy],ebx
  jmp .redraw
 .drag:
+%if STAGE >= 30
+ cmp dword [wm_resize_id],0
+ je .move_drag
+ call wm_resize_update
+ jmp .done
+.move_drag:
+%endif
  mov eax,[wm_drag]
  test eax,eax
  jz .done
@@ -308,7 +327,17 @@ wm_input:
 %endif
  call wm_move
  jmp .redraw
-.release: mov dword [wm_drag],0
+.release:
+%if STAGE >= 30
+ ; Apply final pointer delta even when release arrives with motion.
+ cmp dword [wm_resize_id],0
+ je .clear_capture
+ call wm_resize_update
+.clear_capture:
+ mov dword [wm_resize_id],0
+ mov dword [wm_resize_edges],0
+%endif
+ mov dword [wm_drag],0
  jmp .done
 .key:
  cmp dword [edi],1

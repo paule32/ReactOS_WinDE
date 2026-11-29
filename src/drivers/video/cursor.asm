@@ -114,7 +114,17 @@ gfx_mouse_event:
  xor eax,eax
 .xpos:
  mov ebx,[gfx_width]
+%if STAGE >= 30
+ cmp byte [comp_ready],1
+ jne .legacy_x
+ dec ebx
+ jmp .clamp_x
+.legacy_x:
+%endif
  sub ebx,CUR_W
+%if STAGE >= 30
+.clamp_x:
+%endif
  cmp eax,ebx
  jbe .xok
  mov eax,ebx
@@ -126,7 +136,17 @@ gfx_mouse_event:
  xor eax,eax
 .ypos:
  mov ebx,[gfx_height]
+%if STAGE >= 30
+ cmp byte [comp_ready],1
+ jne .legacy_y
+ dec ebx
+ jmp .clamp_y
+.legacy_y:
+%endif
  sub ebx,CUR_H
+%if STAGE >= 30
+.clamp_y:
+%endif
  cmp eax,ebx
  jbe .yok
  mov eax,ebx

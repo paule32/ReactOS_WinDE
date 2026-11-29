@@ -8,6 +8,7 @@ from make_sys import make_sys
 from make_exe import make_exe
 from make_user20 import make_module, profile_text
 from export_fixtures import export_fixtures
+from boot_layout import kernel_bytes, fat_lba, native_lba, SECTOR_BYTES, RAMDISK_SECTORS, NATIVE_SECTORS, FLOPPY_BYTES
 
 root = Path(__file__).resolve().parent
 parser = argparse.ArgumentParser()
@@ -30,7 +31,7 @@ if args.stage >= 20 and (root/'src/include/user20_profile.inc').read_text() != p
     raise SystemExit('Stage 20 metadata profile is stale; regenerate with make_user20.py --profile src/include/user20_profile.inc')
 modules = [('boot', 'src/boot.asm', 512), ('loader', 'src/stage1/loader.asm' if args.stage == 1 else 'src/loader.asm', 8192)]
 if args.stage >= 2:
-    modules.append(('kernel', 'src/kernel/kernel.asm', 49152 if args.stage >= 28 else 40960 if args.stage >= 23 else 32768 if args.stage >= 16 else 24576 if args.stage >= 9 else 16384 if args.stage >= 6 else 8192))
+    modules.append(('kernel', 'src/kernel/kernel.asm', kernel_bytes(args.stage)))
 parts = []
 for name, source, size in modules:
     output = root / f'{name}.bin'
@@ -42,7 +43,8 @@ for name, source, size in modules:
 image = root / f'reactos-de-stage{args.stage}{"-pagefault" if args.test_pagefault else "-fault" if args.test_fault else ""}.img'
 payload = b''.join(parts)
 if args.stage >= 8:
-    assert len(payload) == (113 if args.stage >= 28 else 97 if args.stage >= 23 else 81 if args.stage >= 16 else 65 if args.stage >= 9 else 49) * 512
+    if len(payload) != fat_lba(args.stage) * SECTOR_BYTES:
+        raise SystemExit("Kernel/bootloader layout mismatch")
     pe = None
     if args.stage >= 9:
         demo = root / 'pe_demo.bin'
@@ -67,11 +69,20 @@ if args.stage >= 8:
         demo_exe = root / "win32_demo.bin"
         subprocess.run(["nasm", "-f", "bin", "-I", str(root / "src/subsystem/win32") + "/", str(root / ("src/tests/ntdll_demo.asm" if args.stage >= 19 else "src/tests/win32_demo.asm")), "-o", str(demo_exe)], check=True)
         exe = make_exe(demo_exe.read_bytes())
-    payload += volume(12, pe=pe, sys=sys, exe=exe, dlls=dlls)
+    ramdisk = volume(12, pe=pe, sys=sys, exe=exe, dlls=dlls)
+    if len(ramdisk) != RAMDISK_SECTORS * SECTOR_BYTES:
+        raise SystemExit("Invalid FAT12 RAM-disk size")
+    payload += ramdisk
 if args.native:
-    assert len(payload) == 177*512
-    payload += (root/'dist/native/rede-native.bin').read_bytes()
-image.write_bytes(payload.ljust(1474560, b'\0'))
+    if len(payload) != native_lba(args.stage) * SECTOR_BYTES:
+        raise SystemExit('Native module LBA mismatch')
+    native = (root/'dist/native/rede-native.bin').read_bytes()
+    if len(native) != NATIVE_SECTORS * SECTOR_BYTES or native[:8] != b'RDN4\x01\0\0\0':
+        raise SystemExit('Invalid native module size or signature')
+    payload += native
+if len(payload) > FLOPPY_BYTES:
+    raise SystemExit('Boot payload exceeds floppy capacity')
+image.write_bytes(payload.ljust(FLOPPY_BYTES, b'\0'))
 print(image)
 if args.stage >= 8:
     output = root / "dist" / image.stem

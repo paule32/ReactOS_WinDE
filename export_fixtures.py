@@ -2,13 +2,14 @@
 from pathlib import Path
 import struct
 import argparse
+from boot_layout import fat_lba, SECTOR_BYTES, RAMDISK_SECTORS
 
 
 def extract_fixtures(image, stage):
     if stage not in tuple(range(8,31)):
         raise ValueError('Stage must be 8 through 30')
-    lba = 113 if stage >= 28 else 97 if stage >= 23 else 81 if stage >= 16 else 65 if stage >= 9 else 49
-    b = image[lba*512:(lba+64)*512]
+    lba = fat_lba(stage)
+    b = image[lba*SECTOR_BYTES:(lba+RAMDISK_SECTORS)*SECTOR_BYTES]
     if len(b) != 32768 or b[3:11] != b'REACTOSD' or b[510:512] != b'\x55\xaa':
         raise ValueError('Embedded FAT12 fixture not found')
     fat = b[512:1024]

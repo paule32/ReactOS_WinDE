@@ -110,6 +110,9 @@ input_idle:
 %if STAGE >= 28
  cmp byte [comp_ready],1
  jne .finish
+%if STAGE >= 30
+ call wm_cursor_update
+%endif
  cmp byte [comp_dirty],0
  je .cursor
  mov byte [comp_dirty],0

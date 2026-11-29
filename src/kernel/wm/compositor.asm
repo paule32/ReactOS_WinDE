@@ -1,4 +1,4 @@
-; Stage 28 Fix 1: supervisor-only surfaces, one 4 MiB virtual region.
+; Supervisor-only surfaces: 4 MiB through Stage 29, 5 MiB from Stage 30.
 ; All operations from idle/boot, never interrupt context.
 WIN95_DESKTOP equ 0x0410 ; #008080
 WIN95_FACE equ 0xc618    ; #C0C0C0
@@ -12,7 +12,10 @@ COMP_DESK equ COMP_BASE
 COMP_SHADOW equ COMP_BASE+0x100000
 COMP_WIN1 equ COMP_BASE+0x200000
 COMP_WIN2 equ COMP_BASE+0x280000
-; Fixed 512 KiB window slots; current windows need 197600 / 252000 bytes.
+; Stage 30 uses two 1 MiB windows; all existing control/font addresses stay.
+COMP_BIG_WIN2 equ COMP_BASE+0x400000
+COMP_BIG_BYTES equ 0x500000
+; Legacy 512 KiB window slots; current windows need 197600 / 252000 bytes.
 ; All current UI elements get distinct packed RGB565 surfaces.
 COMP_CTL equ COMP_BASE+0x300000 ; four 16 KiB slots
 COMP_TITLE1 equ COMP_CTL+0x10000 ; 32 KiB each
@@ -21,6 +24,10 @@ COMP_CLOSE1 equ COMP_CTL+0x20000 ; 4 KiB each
 COMP_CLOSE2 equ COMP_CTL+0x21000
 COMP_LABEL1 equ COMP_CTL+0x22000
 COMP_LABEL2 equ COMP_CTL+0x23000
+COMP_MIN1 equ COMP_CTL+0x24000
+COMP_MIN2 equ COMP_CTL+0x25000
+COMP_MAX1 equ COMP_CTL+0x26000
+COMP_MAX2 equ COMP_CTL+0x27000
 COMP_BAR equ COMP_CTL+0x30000 ; 64 KiB
 COMP_MENU equ COMP_CTL+0x60000 ; 64 KiB
 COMP_START equ COMP_CTL+0x48000
@@ -53,7 +60,11 @@ comp_init:
  call map_page
  jc .free_failed
  add ebx,4096
+%if STAGE >= 30
+ cmp ebx,COMP_BASE+COMP_BIG_BYTES
+%else
  cmp ebx,COMP_BASE+COMP_BYTES
+%endif
  jb .alloc
  mov eax,[gfx_base]
  mov [comp_hw_base],eax
@@ -102,7 +113,11 @@ comp_window:
  mov ebx,COMP_WIN1
  cmp eax,1
  je .buffer
+%if STAGE >= 30
+ mov ebx,COMP_BIG_WIN2
+%else
  mov ebx,COMP_WIN2
+%endif
 .buffer:
  mov ecx,[wm_focus]
  cmp ecx,[comp_focus+ebp*4-4]
@@ -212,6 +227,9 @@ comp_present:
  mov byte [comp_only_cursor],0
 comp_publish:
  pushad
+%if STAGE >= 30
+ call gfx_cursor_origin
+%endif
  mov eax,[comp_hw_base]
  mov [gfx_base],eax
  mov eax,[comp_hw_pitch]
@@ -227,17 +245,31 @@ comp_publish:
  je .consider
  mov eax,edx
  sub eax,[gfx_cursor_draw_y]
+%if STAGE >= 30
+ cmp eax,[gfx_cursor_draw_h]
+%else
  cmp eax,CUR_H
+%endif
  jb .consider
  mov eax,edx
+%if STAGE >= 30
+ sub eax,[gfx_cursor_origin_y]
+ cmp eax,[gfx_cursor_height]
+%else
  sub eax,[gfx_cursor_y]
  cmp eax,CUR_H
+%endif
  jae .next
 .consider:
  push esi
  mov eax,edx
+%if STAGE >= 30
+ sub eax,[gfx_cursor_origin_y]
+ cmp eax,[gfx_cursor_height]
+%else
  sub eax,[gfx_cursor_y]
  cmp eax,CUR_H
+%endif
  jae .compare
  ; Copy clean row, then apply black shape and colored interior.
  push eax
@@ -245,6 +277,10 @@ comp_publish:
  mov ecx,400
  rep movsd
  pop eax
+%if STAGE >= 30
+ mov edi,COMP_CURSOR_ROW
+ call gfx_cursor_overlay_row
+%else
  movzx ecx,word [gfx_cursor_outline+eax*2]
  movzx eax,word [gfx_cursor_mask+eax*2]
  mov esi,[gfx_cursor_x]
@@ -263,6 +299,7 @@ comp_publish:
  add edi,2
  dec esi
  jnz .mask
+%endif
  mov esi,COMP_CURSOR_ROW
 .compare:
  cmp byte [comp_first],0
@@ -292,9 +329,17 @@ comp_publish:
  inc edx
  cmp edx,600
  jb .row
+%if STAGE >= 30
+ mov eax,[gfx_cursor_height]
+ mov [gfx_cursor_draw_h],eax
+ mov eax,[gfx_cursor_origin_x]
+ mov [gfx_cursor_draw_x],eax
+ mov eax,[gfx_cursor_origin_y]
+%else
  mov eax,[gfx_cursor_x]
  mov [gfx_cursor_draw_x],eax
  mov eax,[gfx_cursor_y]
+%endif
  mov [gfx_cursor_draw_y],eax
  mov byte [gfx_cursor_visible],0 ; legacy save/restore no longer owns screen
  mov byte [comp_first],1
@@ -480,6 +525,9 @@ comp_decor:
  sub eax,18
  mov ebx,4
  call comp_element_end
+%if STAGE >= 30
+ call wm_extra_buttons
+%endif
  ; Window label has a dedicated backing surface as well.
  mov ecx,[edi+WM_W]
  sub ecx,16
@@ -602,7 +650,11 @@ comp_selftest:
  cmp word [COMP_DESK+548*1600+782*2],WIN95_ACTIVE_TITLE
  jne .bad
  ; Last visible column uses the original source stride.
+%if STAGE >= 30
+ mov ax,[COMP_BIG_WIN2+20*420*2+20*2]
+%else
  mov ax,[COMP_WIN2+20*420*2+20*2]
+%endif
  cmp word [COMP_DESK+565*1600+799*2],ax
  jne .bad
  cmp word [COMP_DESK+566*1600+799*2],WIN95_HIGHLIGHT

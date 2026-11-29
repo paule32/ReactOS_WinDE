@@ -63,7 +63,7 @@ def main():
                         proc.stdin.flush()
                         time.sleep(1)
                         data = log.read_text(errors='replace') if log.exists() else ''
-                        if 'PMM ERROR' in data or 'IRQ0 SELFTEST ERROR' in data or 'VMM SELFTEST ERROR' in data or 'HEAP SELFTEST ERROR' in data or 'SCHED SELFTEST ERROR' in data or 'FS SELFTEST ERROR' in data or 'PE SELFTEST ERROR' in data or 'HAL SELFTEST ERROR' in data or 'OB SELFTEST ERROR' in data or 'IO SELFTEST ERROR' in data or 'NT SELFTEST ERROR' in data or 'WDM SELFTEST ERROR' in data or 'PNP SELFTEST ERROR' in data or 'USER SELFTEST ERROR' in data or 'PS SELFTEST ERROR' in data or 'CM SELFTEST ERROR' in data or 'ABI22 SELFTEST ERROR' in data or 'FAT WRITE SELFTEST ERROR' in data or 'INPUT SELFTEST ERROR' in data or 'PS2 INIT ERROR' in data or 'GFX SELFTEST ERROR' in data or 'WM SELFTEST ERROR' in data or 'DIALOG SELFTEST ERROR' in data or 'SHELL SELFTEST ERROR' in data or 'COMPOSITOR INIT ERROR' in data or 'COMPOSITOR SELFTEST ERROR' in data:
+                        if 'PMM ERROR' in data or 'IRQ0 SELFTEST ERROR' in data or 'VMM SELFTEST ERROR' in data or 'HEAP SELFTEST ERROR' in data or 'SCHED SELFTEST ERROR' in data or 'FS SELFTEST ERROR' in data or 'PE SELFTEST ERROR' in data or 'HAL SELFTEST ERROR' in data or 'OB SELFTEST ERROR' in data or 'IO SELFTEST ERROR' in data or 'NT SELFTEST ERROR' in data or 'WDM SELFTEST ERROR' in data or 'PNP SELFTEST ERROR' in data or 'USER SELFTEST ERROR' in data or 'PS SELFTEST ERROR' in data or 'CM SELFTEST ERROR' in data or 'ABI22 SELFTEST ERROR' in data or 'FAT WRITE SELFTEST ERROR' in data or 'INPUT SELFTEST ERROR' in data or 'PS2 INIT ERROR' in data or 'GFX SELFTEST ERROR' in data or 'WM SELFTEST ERROR' in data or 'DIALOG SELFTEST ERROR' in data or 'SHELL SELFTEST ERROR' in data or 'COMPOSITOR INIT ERROR' in data or 'COMPOSITOR SELFTEST ERROR' in data or 'WM FRAME SELFTEST ERROR' in data or 'WM CURSOR SELFTEST ERROR' in data:
                             raise RuntimeError(data)
                         if 'STOP:' in data and not expect_stop:
                             raise RuntimeError(data)
@@ -134,6 +134,9 @@ def main():
                             if args.stage >= 28 and not expect_stop:
                                 if 'SHELL SELFTEST OK' not in data or (key == '2' and ('SHELL DESKTOP OK' not in data or 'COMPOSITOR INIT OK' not in data or 'COMPOSITOR SELFTEST OK' not in data)):
                                     raise RuntimeError(f'Missing shell selftest: {data}')
+                            if args.stage >= 30 and not expect_stop and key == '2':
+                                if 'WM FRAME SELFTEST OK' not in data or 'WM CURSOR SELFTEST OK' not in data:
+                                    raise RuntimeError(f'Missing window geometry/cursor selftest: {data}')
                             if args.stage >= 24 and not expect_stop:
                                 proc.stdin.write(b'sendkey y\nmouse_move 12 8\n')
                                 proc.stdin.flush()

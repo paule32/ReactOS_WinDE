@@ -4,6 +4,7 @@ org 0x10000
 %define STAGE 30
 %endif
 %include "bootinfo.inc"
+%include "bootlayout.inc"
 start:
  cld
  cmp esi,BI
@@ -183,6 +184,12 @@ start:
 %if STAGE >= 28
  call comp_selftest
  jc fatal
+%if STAGE >= 30
+ call wm_frame_selftest
+ jc fatal
+ call wm_cursor_selftest
+ jc fatal
+%endif
 %endif
  mov esi,wm_ready
  call debug_string
@@ -557,6 +564,12 @@ page_b dd 0
 %include "shell28.asm"
 %include "shelltest.asm"
 %include "compositor.asm"
+%if STAGE >= 30
+%include "frame30.asm"
+%include "cursor30.asm"
+%include "cursortest30.asm"
+%include "frametest30.asm"
+%endif
 %ifdef NATIVE28
 %include "nativebridge.asm"
 %if STAGE >= 30
@@ -567,19 +580,8 @@ page_b dd 0
 %endif
 %endif
 %endif
-%if STAGE >= 28
-times 49152-($-$$) db 0
-%elif STAGE >= 23
-times 40960-($-$$) db 0
-%else
-times 32768-($-$$) db 0
-%endif
-%else
-times 24576-($-$$) db 0
-%endif
-%else
-times 16384-($-$$) db 0
-%endif
-%else
-times 8192-($-$$) db 0
-%endif
+%endif ; STAGE >= 16
+%endif ; STAGE >= 9
+%endif ; STAGE >= 6
+; Keep the actual size guard; padding must match the bootloader layout.
+times KERNEL_BYTES-($-$$) db 0

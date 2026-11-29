@@ -62,3 +62,13 @@ Weitere Stages werden hier ergänzt, sobald sie implementiert sind.
 - [Stage 28 Fix 7 - Font Viewer diagnostics](Stage-28-Fix7-Readme.md)
 
 - [Stage 28 Fix 8 - Font switching and preview performance](Stage-28-Fix8-Readme.md)
+
+[Stage 29 - Explorer](Stage-29-Readme.html)
+
+[Stage 30 - Netzwerk und IPv4](Stage-30-Readme.html)
+
+[Stage 30 Fix 1 - Fensterrahmen und dynamische Geometrie](Stage-30-Fix1-Readme.html)
+
+[Stage 30 Fix 2 - Kernelbudget und Bootlayout](Stage-30-Fix2-Readme.html)
+
+[Stage 30 Fix 3 - Resize-Cursor an Fensterraendern](Stage-30-Fix3-Readme.html)

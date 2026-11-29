@@ -4,6 +4,7 @@ org 0x8000
 %define STAGE 30
 %endif
 %include "bootinfo.inc"
+%include "bootlayout.inc"
 start:
  xor ax,ax
  mov ds,ax
@@ -247,14 +248,14 @@ menu db 'ReactOS DE Stage 2',13,10
 vesa_error db 'VESA unavailable; text fallback.',13,10,0
 mem_error db 'Kernel read, E820 or A20 failed.',0
 bootdrive db 0
-lba dw 17
+lba dw KERNEL_LBA
 load_off dw 0
 map_count dw 0
 graphics db 0
 align 4
 modeinfo times 256 db 0
 
-; Kernel LBA 17..32 (Stages 2-5), 17..48 (6-8), 17..64 (9-15), 17..80 (16-22), 17..96 (23-27), 17..112 (28+).
+; Kernel LBA 17..32 (Stages 2-5), 17..48 (6-8), 17..64 (9-15), 17..80 (16-22), 17..96 (23-27), 17..112 (28-29), 17..144 (30+).
 ; Fixed 1.44 MiB floppy geometry (also El Torito emulation).
 bits 16
 load_kernel:
@@ -292,26 +293,14 @@ load_kernel:
 .ok:
  inc word [lba]
  add word [load_off],512
-%if STAGE >= 28
- cmp word [lba],113
-%elif STAGE >= 23
- cmp word [lba],97
-%elif STAGE >= 16
- cmp word [lba],81
-%elif STAGE >= 9
- cmp word [lba],65
-%elif STAGE >= 6
- cmp word [lba],49
-%else
- cmp word [lba],33
-%endif
+ cmp word [lba],FAT_LBA
  jb .next
  xor ax,ax
  mov es,ax
  clc
  ret
 %if STAGE >= 8
-; Cache LBA 49..112 (Stage 8) or 65..128 (Stages 9-15), or 81..144 (Stages 16-22), or 97..160 (Stages 23-27), or 113..176 (Stage 28+), at 0x20000.
+; Cache 64 FAT12 sectors starting at FAT_LBA, physical 0x20000.
 load_ramdisk:
  mov word [load_off],0
 .next:
@@ -348,17 +337,7 @@ load_ramdisk:
 .ok:
  inc word [lba]
  add word [load_off],512
-%if STAGE >= 28
- cmp word [lba],177
-%elif STAGE >= 23
- cmp word [lba],161
-%elif STAGE >= 16
- cmp word [lba],145
-%elif STAGE >= 9
- cmp word [lba],129
-%else
- cmp word [lba],113
-%endif
+ cmp word [lba],NATIVE_LBA
  jb .next
  xor ax,ax
  mov es,ax
@@ -366,7 +345,7 @@ load_ramdisk:
  ret
 %endif
 %ifdef NATIVE28
-; 128 sectors at LBA 177..304, physical 0x40000..0x4ffff.
+; 128 sectors at NATIVE_LBA (177 for Stages 28-29, 209 for 30+), physical 0x40000..0x4ffff.
 load_native:
  mov word [load_off],0
 .next:
@@ -403,7 +382,7 @@ load_native:
 .ok:
  inc word [lba]
  add word [load_off],512
- cmp word [lba],305
+ cmp word [lba],NATIVE_END_LBA
  jb .next
  xor ax,ax
  mov es,ax

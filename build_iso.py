@@ -5,6 +5,7 @@ import subprocess
 import tempfile
 import argparse
 from export_fixtures import export_fixtures
+from boot_layout import native_lba, SECTOR_BYTES
 
 ROOT = Path(__file__).resolve().parent
 
@@ -26,6 +27,10 @@ def main():
     data = image.read_bytes()
     if len(data) != 1474560 or data[510:512] != b'\x55\xaa':
         raise SystemExit('Invalid 1.44 MB boot floppy image')
+    if args.stage >= 30:
+        offset = native_lba(args.stage) * SECTOR_BYTES
+        if data[offset:offset+8] != b'RDN4\x01\0\0\0':
+            raise SystemExit('Stage 30 image uses an obsolete layout or lacks native modules; rebuild with build.py --stage 30')
     output.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="iso-tree-", dir=output.parent) as temp:
         tree = Path(temp)

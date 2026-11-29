@@ -353,11 +353,13 @@ native_draw:
  cmp byte [native_status],4
  jae .done
  ; Cache the fully rasterized preview in an unused compositor region.
- ; The current window slot is fixed at 380 x 260; reject unexpected sizes.
+%if STAGE < 30
+ ; Legacy window has fixed dimensions.
  cmp dword [gfx_width],380
  jne .direct
  cmp dword [gfx_height],260
  jne .direct
+%endif
  cmp byte [native_preview_valid],1
  je .preview_copy
  mov edi,COMP_FONT_PREVIEW
@@ -375,6 +377,40 @@ native_draw:
  jnz .raster_failed
  mov byte [native_preview_valid],1
 .preview_copy:
+%if STAGE >= 30
+ ; Copy a clipped, fixed-size preview, keeping menu/frame untouched.
+ ; A new window stride does not invalidate the expensive glyph cache.
+ mov esi,COMP_FONT_PREVIEW+54*760+12
+ mov edi,[gfx_base]
+ mov eax,[gfx_pitch]
+ imul eax,54
+ lea edi,[edi+eax+12]
+ mov ebp,[gfx_width]
+ sub ebp,12
+ cmp ebp,368
+ jbe .preview_width
+ mov ebp,368
+.preview_width:
+ mov ebx,[gfx_height]
+ sub ebx,60
+ cmp ebx,200
+ jbe .preview_height
+ mov ebx,200
+.preview_height:
+ cld
+.preview_row30:
+ push esi
+ push edi
+ mov ecx,ebp
+ rep movsw
+ pop edi
+ pop esi
+ add esi,760
+ add edi,[gfx_pitch]
+ dec ebx
+ jnz .preview_row30
+ jmp .done
+%else
  ; Only copy the inner client area, below the menu/status row.
  mov esi,COMP_FONT_PREVIEW+54*760+12
  mov edi,[gfx_base]
@@ -398,6 +434,7 @@ native_draw:
  NC_EXIT
  test eax,eax
  jz .done
+%endif
 .raster_failed:
  mov eax,10
  mov ebx,75

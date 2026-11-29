@@ -40,7 +40,13 @@ wm_create:
  sub edi,ebx
  cmp edx,edi
  ja .bad
-%if STAGE >= 28
+%if STAGE >= 30
+ ; 1 MiB per window (full 800x566 work area fits).
+ mov edi,ecx
+ imul edi,edx
+ cmp edi,0x80000
+ ja .bad
+%elif STAGE >= 28
  ; Window surface capacity: 512 KiB (262144 RGB565 pixels).
  mov edi,ecx
  imul edi,edx
