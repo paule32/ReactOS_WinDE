@@ -24,17 +24,28 @@ native_boot:
  xor eax,eax
  mov ecx,0x20000/4
  rep stosd
+%if STAGE >= 30
+ ; Text-mode DOS owns primary slave exclusively; no stale registry handles.
+ cmp dword [BI+BI_TARGET],BOOT_TARGET_TEXTUI
+ je .done
+%endif
  NC_ENTER
  push dword cm_next
  push dword CM_KBASE
  call [NATIVE_BASE+8]
  NC_EXIT
+ cmp eax,-2
+ je .mirror
  test eax,eax
  js .bad
  mov byte [native_ready],1
  mov esi,native_mount_msg
  call debug_string
  call native_save
+ jmp .done
+.mirror:
+ mov esi,native_mirror_msg
+ call debug_string
  jmp .done
 .bad:
  mov esi,native_fail_msg
@@ -50,29 +61,67 @@ native_save:
  push dword CM_KBASE
  call [NATIVE_BASE+12]
  NC_EXIT
- test eax,eax
- js .failed
- cmp eax,1
- jne .done
- pushad
- mov esi,native_save_msg
- call debug_string
- popad
- jmp .done
-.failed:
- pushad
- mov esi,native_save_error
- call debug_string
- popad
-.done: ret
-native_idle:
- pushad
- mov eax,[timer_ticks]
- sub eax,[native_last]
- cmp eax,100
- jb .done
+ call native_save_result
+ ; Measure the next retry from completion, not the beginning of slow I/O.
  mov eax,[timer_ticks]
  mov [native_last],eax
+.done: ret
+; EAX = native_sync return value. Negative values are specific errors.
+; Suppress identical repeated diagnostics, NOT the actual retry. A successful
+; commit or unchanged saved snapshot restores the ordinary one-second poll.
+native_save_result:
+ pushad
+ test eax,eax
+ js .failed
+ mov dword [native_save_interval],100
+ cmp dword [native_last_error],0
+ je .saved
+ mov dword [native_last_error],0
+ push eax
+ mov esi,native_save_recovered
+ call debug_string
+ pop eax
+.saved:
+ cmp eax,1
+ jne .done
+ mov esi,native_save_msg
+ call debug_string
+ jmp .done
+.failed:
+ cmp eax,[native_last_error]
+ je .backoff
+ mov [native_last_error],eax
+ mov esi,native_save_error
+ neg eax
+ cmp eax,9
+ ja .log
+ mov esi,[native_save_errors+eax*4-4]
+.log:
+ call debug_string
+.backoff:
+ mov eax,[native_save_interval]
+ cmp eax,500
+ jae .double
+ mov eax,500
+ jmp .store
+.double:
+ add eax,eax
+ cmp eax,6000
+ jbe .store
+ mov eax,6000
+.store:
+ mov [native_save_interval],eax
+.done:
+ popad
+ ret
+native_idle:
+ pushad
+ cmp byte [native_ready],1
+ jne .done
+ mov eax,[timer_ticks]
+ sub eax,[native_last]
+ cmp eax,[native_save_interval]
+ jb .done
  call native_save
 .done: popad
  ret
@@ -532,6 +581,8 @@ native_ready db 0
 native_view db 0
 native_status db 0
 native_last dd 0
+native_last_error dd 0
+native_save_interval dd 100
 native_title db 'FONT VIEWER',0
 native_menu db 'OPEN FONT     INSTALL       FONTS      CLOSE',0
 native_no_font db 'FONT TTF NOT LOADED',0
@@ -547,8 +598,21 @@ native_installed db 'SYSTEM.TTF',0
 native_installed_end:
 native_mount_msg db 'NATIVE FAT32 MOUNT OK',10,0
 native_fail_msg db 'NATIVE FAT32 NOT AVAILABLE',10,0
+native_mirror_msg db 'NATIVE FAT32 MIRROR ERROR - OFFLINE CHECK REQUIRED',10,0
 native_save_msg db 'NATIVE REGISTRY SAVED',10,0
-native_save_error db 'NATIVE REGISTRY SAVE ERROR',10,0
+native_save_error db 'NATIVE REGISTRY SAVE ERROR: UNKNOWN STATUS',10,0
+native_save_recovered db 'NATIVE REGISTRY SAVE RECOVERED',10,0
+native_reg_invalid db 'NATIVE REGISTRY SAVE ERROR: INVALID RAM SNAPSHOT',10,0
+native_reg_sequence db 'NATIVE REGISTRY SAVE ERROR: SEQUENCE LIMIT',10,0
+native_reg_header db 'NATIVE REGISTRY SAVE ERROR: HIVE HEADER I/O',10,0
+native_reg_payload db 'NATIVE REGISTRY SAVE ERROR: HIVE PAYLOAD I/O',10,0
+native_reg_commit db 'NATIVE REGISTRY SAVE ERROR: HIVE COMMIT I/O',10,0
+native_reg_capacity db 'NATIVE REGISTRY SAVE ERROR: HIVE CAPACITY',10,0
+native_reg_load db 'NATIVE REGISTRY SAVE ERROR: HIVE READ I/O AT BOOT - REBOOT AFTER REPAIR',10,0
+native_reg_unmounted db 'NATIVE REGISTRY SAVE ERROR: NOT MOUNTED',10,0
+native_reg_locked db 'NATIVE REGISTRY SAVE ERROR: FAT WRITES LOCKED - REBOOT AFTER OFFLINE CHECK',10,0
+native_save_errors dd native_reg_invalid,native_reg_sequence,native_reg_header,native_reg_payload
+ dd native_reg_commit,native_reg_capacity,native_reg_load,native_reg_unmounted,native_reg_locked
 
 native_view_msg db "NATIVE FONT VIEWER OPEN",10,0
 native_disk_error db "FAT32 DISK NOT AVAILABLE",0

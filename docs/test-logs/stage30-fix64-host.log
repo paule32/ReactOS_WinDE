@@ -1,0 +1,9 @@
+test_independent_states_and_z_order (test_gadgets63.Gadgets63.test_independent_states_and_z_order) ... ok
+test_shell_menu_and_focus (test_gadgets63.Gadgets63.test_shell_menu_and_focus) ... ok
+test_drive_dialogs (test_dialog57.Dialog57.test_drive_dialogs) ... Dialog57: drive selection, Unicode selection, TXT, read-only DBF, save guards and error recovery OK (mock KERNEL32)
+ok
+
+----------------------------------------------------------------------
+Ran 3 tests in 1.148s
+
+OK

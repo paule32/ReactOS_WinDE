@@ -9,6 +9,7 @@ from make_exe import make_exe
 from make_user20 import make_module, profile_text
 from export_fixtures import export_fixtures
 from boot_layout import kernel_bytes, pad_kernel, fat_lba, native_lba, SECTOR_BYTES, RAMDISK_SECTORS, NATIVE_SECTORS, FLOPPY_BYTES
+from tools.pack_kernel import pack_kernel_image, packed_info, unpack_kernel_image
 
 root = Path(__file__).resolve().parent
 parser = argparse.ArgumentParser()
@@ -16,15 +17,47 @@ parser.add_argument('--stage', type=int, choices=(1, 2, 3, 4, 5, 6, 7, 8, 9, 10,
 parser.add_argument('--test-fault', action='store_true')
 parser.add_argument('--test-pagefault', action='store_true')
 parser.add_argument('--native', action='store_true', help='Stage 28: include native FAT32/registry/font module')
+parser.add_argument('--iso-only', action='store_true', help='Stage 30: load SHELL32 exclusively from ISO9660, without a PE boot bundle')
+parser.add_argument('--legacy-textui', action='store_true', help='Stage 30: recovery build with old embedded UI')
+parser.add_argument('--userland-test', action='store_true', help='Stage 30: opt-in real Ring-3 boot selftest using a dedicated fixture disk')
+parser.add_argument('--usb-storage', action='store_true', help='Experimental exclusive USB mass storage (PS/2 input)')
+parser.add_argument('--usb-boot', action='store_true', help='Stage 30 BIOS EDD boot payload for USB HDD image')
 args = parser.parse_args()
+if args.usb_boot and (args.stage != 30 or args.iso_only or args.legacy_textui or args.userland_test or args.test_fault or args.test_pagefault):
+    parser.error('--usb-boot requires normal Stage 30 shell build')
+if args.legacy_textui and (args.stage != 30 or args.userland_test or args.test_fault or args.test_pagefault):
+    parser.error('--legacy-textui requires Stage 30 and excludes test variants')
+shell_mode = args.stage == 30 and not (args.legacy_textui or args.userland_test or args.test_fault or args.test_pagefault)
+if args.usb_storage and not shell_mode:
+    parser.error('--usb-storage requires normal Stage 30 shell build')
+if args.iso_only and not shell_mode:
+    parser.error('--iso-only requires the normal Stage 30 shell build')
+if shell_mode:
+    from tools.build_shell54 import build as build_shell
+    from tools.shell_bundle54 import build_bundle
+    shell_dir = build_shell()
+    if args.iso_only:
+        from tools.iso_manifest55 import build_manifest
+        shell_bundle = build_manifest(shell_dir)
+        print(f'SHELL32 ISO-only manifest: {len(shell_bundle)} bytes; no embedded PE files')
+    else:
+        shell_bundle = build_bundle(shell_dir)
+        print(f'SHELL32 fallback boot bundle: {len(shell_bundle)} bytes')
+if args.userland_test and (args.stage != 30 or args.test_fault or args.test_pagefault):
+    parser.error('--userland-test requires Stage 30 and excludes other fault tests')
 if args.stage >= 29:
     args.native = True
 if args.native and args.stage < 28:
     parser.error('--native requires Stage 28 or later')
+if args.userland_test:
+    from tools.build_probe50 import ensure
+    ensure()
 if args.native:
     subprocess.run([sys.executable, str(root/'tools/build_native.py'),'--stage',str(args.stage)], check=True)
     if args.stage >= 30:
         print(root/'dist/ping.exe')
+        if not shell_mode:
+            subprocess.run([sys.executable, str(root/'tools/build_textui.py')], check=True)
 if args.test_pagefault and (args.stage < 5 or args.test_fault):
     parser.error('--test-pagefault requires Stage 5 or later and excludes --test-fault')
 if args.test_fault and args.stage not in (3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30):
@@ -38,20 +71,50 @@ parts = []
 for name, source, size in modules:
     output = root / f'{name}.bin'
     measure_kernel = name == 'kernel' and args.stage >= 30
-    subprocess.run(['nasm', '-f', 'bin', f'-DSTAGE={args.stage}', *(['-DKERNEL_UNPADDED=1'] if measure_kernel else []), *(['-DNATIVE28=1'] if args.native else []), *(['-DTEST_FAULT=1'] if args.test_fault else []), *(['-DTEST_PAGEFAULT=1'] if args.test_pagefault else []), '-I', str(root / 'src/kernel/wm') + '/', '-I', str(root / 'src/drivers/video') + '/', '-I', str(root / 'src/drivers/input') + '/', '-I', str(root / 'src/hal') + '/', '-I', str(root / 'src/kernel/ke') + '/', '-I', str(root / 'src/include') + '/', '-I', str(root / 'src/kernel/mm') + '/', '-I', str(root / 'src/drivers/storage') + '/', '-I', str(root / 'src/kernel/io') + '/', '-I', str(root / 'src/filesystem') + '/', '-I', str(root / 'src/kernel/ldr') + '/', '-I', str(root / 'src/kernel/ob') + '/', '-I', str(root / 'src/kernel/nt') + '/', '-I', str(root / 'src/kernel/pnp') + '/', '-I', str(root / 'src/kernel/ps') + '/', '-I', str(root / 'src/kernel/po') + '/', '-I', str(root / 'src/kernel/cm') + '/', str(root / source), '-o', str(output)], check=True)
+    subprocess.run(['nasm', '-f', 'bin', f'-DSTAGE={args.stage}', *(['-DUSB_BOOT68=1'] if args.usb_boot and name != 'kernel' else []), *(['-DUSB_STORAGE69=1'] if (args.usb_boot or args.usb_storage) and name == 'kernel' else []), *(['-DKERNEL_UNPADDED=1'] if measure_kernel else []), *(['-DUSERLAND_TEST50=1'] if measure_kernel and args.userland_test else []), *(['-DSHELL54=1'] if shell_mode and name != 'boot' else []), *(['-DSHELL55_ISO_ONLY=1'] if args.iso_only and name != 'boot' else []), *(['-DNATIVE28=1'] if args.native else []), *(['-DTEST_FAULT=1'] if args.test_fault else []), *(['-DTEST_PAGEFAULT=1'] if args.test_pagefault else []), '-I', str(root / 'src/kernel/wm') + '/', '-I', str(root / 'src/drivers/video') + '/', '-I', str(root / 'src/drivers/input') + '/', '-I', str(root / 'src/hal') + '/', '-I', str(root / 'src/kernel/ke') + '/', '-I', str(root / 'src/include') + '/', '-I', str(root / 'src/kernel/mm') + '/', '-I', str(root / 'src/drivers/storage') + '/', '-I', str(root / 'src/kernel/io') + '/', '-I', str(root / 'src/filesystem') + '/', '-I', str(root / 'src/kernel/ldr') + '/', '-I', str(root / 'src/kernel/ob') + '/', '-I', str(root / 'src/kernel/nt') + '/', '-I', str(root / 'src/kernel/pnp') + '/', '-I', str(root / 'src/kernel/ps') + '/', '-I', str(root / 'src/kernel/po') + '/', '-I', str(root / 'src/kernel/cm') + '/', str(root / source), '-o', str(output)], check=True)
     data = output.read_bytes()
     if measure_kernel:
         used = len(data)
         try:
-            data = pad_kernel(data, args.stage)
+            from boot_layout import embed_textui, TEXTUI_OFFSET
+            tui = b'' if shell_mode else (root/'dist/textui/textui30.bin').read_bytes()
+            if args.userland_test or shell_mode:
+                from tools.build_boot_userland50 import build as build_ul50
+                from boot_layout import KERNEL_BASE_30
+                base = KERNEL_BASE_30 + len(data)
+                ul = build_ul50(base, shell=shell_mode, iso_only=args.iso_only, usb_storage=args.usb_storage, usb_boot=args.usb_boot)
+                data += ul
+                print(f'Ring-3 {"shell service" if shell_mode else "selftest"} module: {len(ul)} bytes at {base:#x}')
+                used = len(data)
+            data = pad_kernel(data if shell_mode else embed_textui(data, tui), args.stage)
         except ValueError as exc:
             raise SystemExit(str(exc)) from exc
+        if shell_mode:
+            print(f'Kernel including supervisor shell service: {used} / {size} bytes; no embedded dBASE UI')
+        else:
+            print(f'NASM kernel: {used} / {TEXTUI_OFFSET} bytes, {TEXTUI_OFFSET-used} bytes before text UI')
+            print(f'Text UI payload: {len(tui)} bytes; combined kernel image: {size} bytes')
+        packed = pack_kernel_image(data)
+        info = packed_info(packed)
+        if info.unpacked_size != size or info.packed_size > size:
+            raise SystemExit('Invalid packed kernel size')
+        if unpack_kernel_image(packed) != data:
+            raise SystemExit('Packed kernel verification failed')
         output.write_bytes(data)
-        print(f'NASM kernel: {used} / {size} bytes, {size-used} bytes free')
+        (root/'kernel.pak').write_bytes(packed)
+        (root/'kernel.map').write_text(
+            f'Format: KCP2 LZSS\nUnpacked bytes: {size}\nPacked bytes: {len(packed)}\n'
+            f'Saved bytes: {size-len(packed)}\nLoad address: 0x100000\n'
+            f'Disk LBA: 17\nRead sectors: {(len(packed)+511)//512}\n'
+            f'FNV-1a: {int.from_bytes(packed[12:16], "little"):08X}\n', encoding='ascii')
+        data = packed.ljust(size, b'\0')  # fixed disk slot only
+        ratio = 100.0 * info.packed_size / info.unpacked_size
+        print(f'LZSS savings: {info.unpacked_size-info.packed_size} bytes; {(info.packed_size+511)//512} sectors; checksum verified')
+        print(f'Packed kernel payload: {info.packed_size} / {info.unpacked_size} bytes ({ratio:.1f}% of unpacked size)')
     if len(data) != size or (name == 'boot' and data[-2:] != b'\x55\xaa'):
         raise SystemExit(f'Invalid {name} binary')
     parts.append(data)
-image = root / f'reactos-de-stage{args.stage}{"-pagefault" if args.test_pagefault else "-fault" if args.test_fault else ""}.img'
+image = root / f'reactos-de-stage{args.stage}{"-pagefault" if args.test_pagefault else "-fault" if args.test_fault else "-userland-test" if args.userland_test else "-legacy-textui" if args.legacy_textui else "-iso-only" if args.iso_only else "-usb-boot" if args.usb_boot else ""}.img'
 payload = b''.join(parts)
 if args.stage >= 8:
     if len(payload) != fat_lba(args.stage) * SECTOR_BYTES:
@@ -113,6 +176,11 @@ if args.stage >= 30:
     payload = payload.ljust(rom_offset, b'\0') + rom
     print(f'C64 character ROM: {rom_path} (4096 bytes)')
     print(f'Amiga boot PNG: {asset_path} ({len(asset)} bytes on boot image)')
+    if shell_mode:
+        from boot_layout import shell_bundle_lba
+        at=shell_bundle_lba(args.stage)*SECTOR_BYTES
+        if len(payload)>at:raise SystemExit('Shell bundle overlaps earlier assets')
+        payload=payload.ljust(at,b'\0')+shell_bundle
 if len(payload) > FLOPPY_BYTES:
     raise SystemExit('Boot payload exceeds floppy capacity')
 image.write_bytes(payload.ljust(FLOPPY_BYTES, b'\0'))

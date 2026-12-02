@@ -6,11 +6,7 @@ title: Stage 23 - RAM FAT12 write access
 
 Basis: Stage 22. Alle bisherigen Buildziele bleiben erhalten. Stage 23 ist Standard.
 
-![Virtueles Datei-System](images/vfs.svg)
-
 ![FAT12 write path](images/stage23-fatwrite.svg)
-
-![FAT12 Aufbau](images/fat12.svg)
 
 Der erste Schreibpfad ist auf das eigene 64-Sektoren-RAM-Volume mit 512 Byte je Sektor, einem Sektor je Cluster, zwei einsektorigen FATs und 16 Root-Einträgen beschränkt. Keine Schreibzugriffe auf ATA oder reale Datenträger. Nur vertrauenswürdige Kernelpuffer. Keine parallelen Operationen oder offenen Dateien während einer Mutation.
 
@@ -30,4 +26,8 @@ python build_iso.py --stage 23
 python regression.py --stages 23 --qemu /ucrt64/bin/qemu-system-i386.exe
 ```
 
-Offen: beliebige Dateinamen, mehrclusterige Dateien, Überschreiben, FAT16/32-Schreiben, ATA-Schreiben, Persistenz der Registry, Wiederherstellung nach Stromausfall. Keine allgemeine FAT-Schreibimplementierung. NASM/QEMU/xorriso waren nicht verfügbar; Gasttest und 32-KiB-Kernelbudget unbestätigt. 17 vorhandene Python-Hosttests bestanden.
+Offen: beliebige Dateinamen, mehrclusterige Dateien, Überschreiben, FAT16/32-Schreiben, ATA-Schreiben, Persistenz der Registry, Wiederherstellung nach Stromausfall. Keine allgemeine FAT-Schreibimplementierung. NASM/QEMU/xorriso waren nicht verfügbar; Gasttest unbestätigt. Der gemeldete NASM-Fehler TIMES value -404 is negative zeigt, dass das 32-KiB-Budget überschritten wurde. 17 vorhandene Python-Hosttests bestanden.
+
+## Fix 1: Kernelabbild auf 40 KiB erweitert
+
+Stage 23 verwendet 80 Kernelsektoren (LBA 17–96), FAT12 LBA 97–160. Der Kernel liegt bei 0x10000–0x19FFF, die PMM-Bitmaps bei 0x1A000–0x1BFFF und 0x1C000–0x1DFFF. FAT12 bleibt physisch bei 0x20000. Stage 1–22 behalten ihre bisherigen Layouts. Build und Extraktion wurden synchron angepasst. NASM- und Gastprüfung stehen noch aus.

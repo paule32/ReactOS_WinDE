@@ -1,0 +1,22 @@
+test_dir_corrupt_cycle (test_dos30.DosUI.test_dir_corrupt_cycle) ... ok
+test_dir_current_relative_paths (test_dos30.DosUI.test_dir_current_relative_paths) ... ok
+test_dir_free_space_over_4g (test_dos30.DosUI.test_dir_free_space_over_4g) ... ok
+test_dir_io_errors (test_dos30.DosUI.test_dir_io_errors) ... ok
+test_dir_long_chain_complete_total (test_dos30.DosUI.test_dir_long_chain_complete_total) ... ok
+test_dir_metadata_and_space (test_dos30.DosUI.test_dir_metadata_and_space) ... ok
+test_dir_unknown_date_and_stale_fsinfo (test_dos30.DosUI.test_dir_unknown_date_and_stale_fsinfo) ... ok
+test_format_explicit_confirm_and_cancel (test_dos30.DosUI.test_format_explicit_confirm_and_cancel) ... ok
+test_format_raw_and_import_roundtrip (test_dos30.DosUI.test_format_raw_and_import_roundtrip) ... ok
+test_interrupted_format_not_published_and_retry (test_dos30.DosUI.test_interrupted_format_not_published_and_retry) ... ok
+test_readback_failure_not_success (test_dos30.DosUI.test_readback_failure_not_success) ... ok
+test_recheck_disk_after_confirmation (test_dos30.DosUI.test_recheck_disk_after_confirmation) ... ok
+test_reformat_existing_and_history (test_dos30.DosUI.test_reformat_existing_and_history) ... ok
+test_refuse_wrong_drive_partitioned_and_missing (test_dos30.DosUI.test_refuse_wrong_drive_partitioned_and_missing) ... ok
+test_registry_exclusion_and_target (test_dos30.DosUI.test_registry_exclusion_and_target) ... ok
+test_small_volume_and_file_commands (test_dos30.DosUI.test_small_volume_and_file_commands) ... ok
+test_ui_menu_and_editor_preserved (test_dos30.DosUI.test_ui_menu_and_editor_preserved) ... ok
+
+----------------------------------------------------------------------
+Ran 17 tests in 2.229s
+
+OK

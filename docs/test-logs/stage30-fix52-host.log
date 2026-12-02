@@ -1,0 +1,23 @@
+test_explicit_path_with_spaces (test_userland52.ToolchainTests.test_explicit_path_with_spaces) ... ok
+test_missing_explicit_tool (test_userland52.ToolchainTests.test_missing_explicit_tool) ... ok
+test_native_sibling (test_userland52.ToolchainTests.test_native_sibling) ... ok
+test_path_search (test_userland52.ToolchainTests.test_path_search) ... ok
+test_missing_set_rebuilt (test_userland51.FixtureTests.test_missing_set_rebuilt) ... Missing Ring-3 test fixtures: LEAF.DLL, PARENT.DLL, EXTRA.DLL, PROBE.EXE, FAULT.EXE, DATA.TXT
+Building complete PE32 fixture set (PE_CC / PE_LINK)...
+Fixture set regenerated; create a fresh dedicated test disk before booting.
+Missing Ring-3 test fixtures: LEAF.DLL
+Building complete PE32 fixture set (PE_CC / PE_LINK)...
+Fixture set regenerated; create a fresh dedicated test disk before booting.
+ok
+test_missing_tool_diagnostic (test_userland51.FixtureTests.test_missing_tool_diagnostic) ... Missing Ring-3 test fixtures: LEAF.DLL, PARENT.DLL, EXTRA.DLL, PROBE.EXE, FAULT.EXE, DATA.TXT
+Building complete PE32 fixture set (PE_CC / PE_LINK)...
+ok
+test_real_clean_build (test_userland51.FixtureTests.test_real_clean_build) ... Missing Ring-3 test fixtures: LEAF.DLL, PARENT.DLL, EXTRA.DLL, PROBE.EXE, FAULT.EXE, DATA.TXT
+Building complete PE32 fixture set (PE_CC / PE_LINK)...
+Fixture set regenerated; create a fresh dedicated test disk before booting.
+ok
+
+----------------------------------------------------------------------
+Ran 7 tests in 0.168s
+
+OK

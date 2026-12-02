@@ -1,0 +1,6 @@
+Boot2 host: original screen, navigation, four targets, clock and bounds OK
+UHCI register/DMA model: enumeration, interrupt IN, NAK, disconnect, non-keyboard, no-controller, unusable DMA, bootinfo 40/44 and invalid size, boot mouse short IN, button release, wheel-only and combined wheel reports, text target HID choice OK
+----------------------------------------------------------------------
+Ran 194 tests in 22.645s
+
+OK (skipped=2)

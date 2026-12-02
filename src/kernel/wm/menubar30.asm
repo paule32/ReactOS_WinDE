@@ -25,12 +25,14 @@ wm_menu_bar:
 .tabs:
  imul eax,ebp,APP_MENU_TAB
  add eax,10
- mov ebx,APP_MENU_Y+6
+ mov ebx,APP_MENU_Y+2
  mov esi,[app_menu_titles+ebp*4]
  xor edx,edx
- call gfx_textout
+ mov ecx,eax
+ add ecx,APP_MENU_TAB-6
+ call ui_menu_bold
  ; Mnemonic underline (F10 and arrow navigation supported).
- add ebx,8
+ add ebx,13
  mov ecx,5
  mov esi,1
  call gfx_fillrect
@@ -454,11 +456,13 @@ wm_menu_overlay:
  mov dx,WIN95_ACTIVE_TITLE
  call gfx_fillrect
  add eax,6
- add ebx,6
+ add ebx,2
  mov ecx,[app_menu_tab]
  mov esi,[app_menu_titles+ecx*4]
  mov dx,WIN95_HIGHLIGHT
- call gfx_textout
+ mov ecx,[app_menu_tab_x]
+ add ecx,APP_MENU_TAB-2
+ call ui_menu_bold
  mov eax,[app_menu_x]
  mov ebx,[app_menu_y]
  mov ecx,APP_MENU_W
@@ -490,9 +494,11 @@ wm_menu_overlay:
 .disabled: mov dx,WIN95_SHADOW
 .label:
  add eax,8
- add ebx,5
+ add ebx,1
  mov esi,[edi+4+ebp*8]
- call gfx_textout
+ mov ecx,[app_menu_x]
+ add ecx,APP_MENU_W-4
+ call ui_menu_normal
  inc ebp
  jmp .rows
 .close: call wm_menu_close

@@ -686,13 +686,15 @@ console_context_draw:
  call gfx_fillrect
  call wm_bevel
  add eax,8
- add ebx,7
+ add ebx,2
  mov esi,console_copy_text
  xor edx,edx
- call gfx_textout
+ mov ecx,[console_menu_x]
+ add ecx,CON_MENU_W-4
+ call ui_menu_normal
  add ebx,20
  mov esi,console_paste_text
- call gfx_textout
+ call ui_menu_normal
  jmp .done
 .close: mov byte [console_menu],0
 .done: popad

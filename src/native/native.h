@@ -5,10 +5,23 @@
 typedef uint32_t u32; typedef uint16_t u16; typedef uint8_t u8;
 typedef int (*sector_io)(void *,u32,void *);
 typedef struct {void *ctx; sector_io read,write; u32 total,fat,data,clusters,root,spf; u8 spc,nf; } fat32;
-typedef struct {fat32 *fs; u32 first,size,pos,dir_lba,dir_off,cursor_cluster,cursor_index;} fatfile;
+typedef struct {fat32 *fs; u32 first,size,pos,dir_lba,dir_off,cursor_cluster,cursor_index;
+#ifdef REDE_SHELL54
+ char user_path[256]; /* shell-side proxy; never crosses the ABI */
+ u32 user_generation; /* immutable ticket from open */
+#endif
+} fatfile;
+#define FAT_MOUNT_MIRROR (-2) /* mismatched or unreadable FAT mirrors */
 int fat_mount(fat32*,void*,sector_io,sector_io,u32);
 int fat_open(fat32*,const char*,fatfile*);
 int fat_enum(fat32*,const char*,u32*,char[12],u8*);
+#if defined(REDE_TEXTUI_MODULE) || defined(REDE_DOS_HOST)
+typedef void (*fat_dos_visit)(void*,const char*,u8,u16,u32);
+int fat_dos_list(fat32*,const char*,fat_dos_visit,void*);
+int fat_free_clusters(fat32*,u32*);
+int fat_dos_directory(fat32*,const char*);
+void fat_dos_date(u16);
+#endif
 int fat_read(fatfile*,void*,u32,u32*);
 int fat_write(fatfile*,const void*,u32,u32*);
 int fat_seek(fatfile*,u32);
@@ -26,16 +39,29 @@ int ttf_open(ttf*,void*,read_at,u32);
 int ttf_glyph(ttf*,u32,u32*);
 int ttf_outline(ttf*,u32,u32*,u32*);
 int ttf_advance(ttf*,u32,u16*);
+/* Save phases are deliberately distinct for diagnostics; the on-disk RVH1
+   format is unchanged. The inactive slot is always committed last. */
+enum { HIVE_SAVE_CAPACITY=-1, HIVE_SAVE_HEADER=-2,
+       HIVE_SAVE_PAYLOAD=-3, HIVE_SAVE_COMMIT=-4 };
+#define HIVE_LOAD_IO (-2)
 int hive_save(fatfile*,fatfile*,const void*,u32,u32);
 int hive_load(fatfile*,fatfile*,void*,u32,u32*);
 int hive_load_checked(fatfile*,fatfile*,void*,u32,u32*,int (*)(const u8*));
 int native_attach(void*,sector_io,sector_io,u32,void*,u32*);
+/* Shared with native_save_result in nativebridge.asm. */
+enum { NATIVE_REG_INVALID=-1, NATIVE_REG_SEQUENCE=-2,
+       NATIVE_REG_HEADER=-3, NATIVE_REG_PAYLOAD=-4,
+       NATIVE_REG_COMMIT=-5, NATIVE_REG_CAPACITY=-6,
+       NATIVE_REG_LOAD_IO=-7, NATIVE_REG_UNMOUNTED=-8,
+       NATIVE_REG_FAT_LOCKED=-9 };
 int native_sync(const void*,u32);
 int native_font_open(void);
 int native_font_install(void);
 int native_font_draw(u16*,u32,u32);
 int native_select_preview(u32,u16*,u32,u32);
 typedef struct {u16 io,ctrl; u8 slave,writable; u32 sectors;} ata_disk;
+typedef struct {u32 lba;u8 command,status,error,phase,reason;} ata_diagnostic;
+const ata_diagnostic *ata_pio_diagnostic(void);
 int ata_pio_identify(ata_disk*);
 int ata_pio_flush(ata_disk*);
 int ata_pio_read(void*,u32,void*);

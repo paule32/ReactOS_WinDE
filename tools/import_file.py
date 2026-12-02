@@ -2,7 +2,7 @@
 by default. Explicit --replace-ping is limited to PING.EXE.
 Short uppercase root names only. Do not use while QEMU has the image open.
 """
-import argparse, os, struct
+import argparse, os, struct, time
 from pathlib import Path
 
 def short_name(name):
@@ -14,7 +14,7 @@ def short_name(name):
     return (p[0].ljust(8)+(p[1] if len(p)==2 else '').ljust(3)).encode('ascii')
 
 def import_root(image, source, name, replace_ping=False):
-    name=short_name(name); source=Path(source); size=source.stat().st_size
+    name=short_name(name); source=Path(source); stat=source.stat(); size=stat.st_size
     if replace_ping and name!=b'PING    EXE': raise ValueError('replacement allowed only for PING.EXE')
     if size>0xffffffff: raise ValueError('FAT32 file too large')
     with open(image,'r+b') as f, source.open('rb') as src:
@@ -22,11 +22,12 @@ def import_root(image, source, name, replace_ping=False):
         if len(boot)!=512 or boot[3:11]!=b'REDE2026' or boot[67:71]!=b'EDER' or boot[510:]!=b'\x55\xaa':
             raise ValueError('not a dedicated REDE image')
         spc=boot[13]; res=struct.unpack_from('<H',boot,14)[0]; nf=boot[16]; total=struct.unpack_from('<I',boot,32)[0]; spf=struct.unpack_from('<I',boot,36)[0]; root=struct.unpack_from('<I',boot,44)[0]
-        if spc!=8 or nf!=2 or res!=32 or root!=2 or not spf or total*512!=os.fstat(f.fileno()).st_size: raise ValueError('unsupported geometry')
+        if spc not in (1,8) or nf!=2 or res!=32 or root!=2 or not spf or total*512!=os.fstat(f.fileno()).st_size: raise ValueError('unsupported geometry')
         data=res+nf*spf; count=(total-data)//spc; cb=spc*512
         if count<65525 or count+2>spf*128: raise ValueError('invalid FAT capacity')
         f.seek(res*512); fat=bytearray(f.read(spf*512)); mirror=f.read(spf*512)
-        if fat!=mirror: raise ValueError('FAT mirrors differ')
+        if len(fat)!=spf*512 or len(mirror)!=spf*512: raise ValueError('truncated FAT')
+        if fat!=mirror: raise ValueError('FAT mirrors differ. Stop QEMU and run: python tools/repair_fat.py IMAGE (read-only diagnosis). Do not overwrite the original image.')
         def nxt(c): return struct.unpack_from('<I',fat,c*4)[0]&0xfffffff
         def offset(c): return (data+(c-2)*spc)*512
         slot=None; existing=None; c=root; seen=set(); end=False
@@ -73,6 +74,15 @@ def import_root(image, source, name, replace_ping=False):
         for k in range(nf): f.seek((res+k*spf)*512); f.write(fat)
         f.flush(); os.fsync(f.fileno())
         e=bytearray(32); e[:11]=name; e[11]=32; first=free[0] if free else 0
+        # FAT timestamps are local wall-clock values; zero denotes unknown/out of range.
+        try:
+            t=time.localtime(stat.st_mtime)
+            if 1980<=t.tm_year<=2107:
+                date=(t.tm_year-1980)<<9|t.tm_mon<<5|t.tm_mday
+                clock=t.tm_hour<<11|t.tm_min<<5|t.tm_sec//2
+                struct.pack_into('<HH',e,22,clock,date)
+        except (OverflowError, OSError, ValueError):
+            pass
         struct.pack_into('<H',e,20,first>>16);struct.pack_into('<H',e,26,first&65535);struct.pack_into('<I',e,28,size)
         f.seek(slot[0]);f.write(e);f.flush();os.fsync(f.fileno())
         # Only release the old allocation after the new entry is durable.

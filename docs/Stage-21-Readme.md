@@ -12,12 +12,6 @@ Basis: Stage 20. Alle vorherigen Buildziele bleiben erhalten. Stage 21 ist Stand
 
 `src/kernel/cm/registry.asm` implementiert einen volatilen Configuration Manager fuer vertrauenswuerdige Kernel-Aufrufer. Keine NT-Handles, keine User-Systemdienste und keine persistenten Hives. Schluessel werden ueber numerische IDs und einen Elternknoten adressiert. Namen sind 1 bis 31 druckbare ASCII-Zeichen ohne Slash oder Backslash; der Vergleich ignoriert ASCII-Gross-/Kleinschreibung. IDs werden bis zum Neustart nicht wiederverwendet.
 
-![Configuration Manager](images/configman.svg)
-
-![Schlüssel-Strucktur](images/keystruct.svg)
-
-![Registry Schlüssel-Strucktur](images/regkeyval.svg)
-
 Die initiale Hierarchie ist ROOT, HKEY_LOCAL_MACHINE mit SYSTEM/CurrentControlSet/{Services,Control,Enum}, SOFTWARE und HARDWARE, sowie HKEY_CURRENT_USER mit Software und Environment. Sie enthaelt noch keine echte Treiber- oder Benutzerkonfiguration.
 
 | Routine | Eingabe | Ergebnis |
@@ -51,3 +45,11 @@ python regression.py --stages 21 --qemu /ucrt64/bin/qemu-system-i386.exe
 `cmtest.asm` prueft Hierarchie, ASCII-Namensvergleich, Enumeration, DWORD-Abfrage, zu kleinen Puffer, alle vier Werttypen, Ueberschreiben, ungueltige Terminierung und Loeschregeln. Erwartet: `CM SELFTEST OK`. Das ist ein vorgesehener Gasttest, kein bestaetigtes Laufzeitprotokoll. Die 17 Hosttests sind bestanden; NASM, QEMU und xorriso fehlen in der Entwicklungsumgebung.
 
 Die Testdateien aus Stage 20 bleiben im FAT12-Abbild und im sichtbaren ISO-Dateisystem erhalten. Persistente Registry-Speicherung ist fuer eine spaetere Stage mit Schreibzugriff vorgesehen.
+
+## Light-Mode-Diagramme
+
+![Configuration Manager](images/configman-light.svg)
+
+![Schlüsselstruktur](images/keystruct-light.svg)
+
+![Wertstruktur](images/regkeyval-light.svg)

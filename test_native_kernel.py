@@ -43,6 +43,51 @@ class KernelNativeTests(unittest.TestCase):
                 self.assertEqual(self.lib.native_exp_row(10,out),-1)
                 self.assertEqual(self.lib.native_exp_select(99),-1)
 
+    def test_system_font_atlas(self):
+        # Host-only metric-compatible font fixtures, never shipped with the OS.
+        regular=pathlib.Path('/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf')
+        bold=regular.with_name('LiberationSans-Bold.ttf')
+        if not regular.is_file() or not bold.is_file():self.skipTest('Liberation Sans fixture missing')
+        self.lib.native_ui_prepare.argtypes=[C.c_void_p]
+        stride=257;style=95*stride;n=3*style
+        with tempfile.TemporaryDirectory() as d:
+            img=pathlib.Path(d)/'disk.img';create(img)
+            atlas=(C.c_uint8*(n+2))();atlas[0]=0xa5;atlas[-1]=0x5a
+            keys=C.create_string_buffer(4736);next_id=C.c_uint32(2)
+            def check(expected):
+                with img.open('r+b') as fp:
+                    @IO
+                    def rd(_,l,p):
+                        fp.seek(l*512);C.memmove(p,fp.read(512),512);return 0
+                    @IO
+                    def wr(_,l,p):
+                        fp.seek(l*512);fp.write(C.string_at(p,512));return 0
+                    self.assertGreaterEqual(self.lib.native_attach(None,rd,wr,1048576,keys,C.byref(next_id)),0)
+                    self.assertEqual(self.lib.native_ui_prepare(C.byref(atlas,1)),expected)
+                    self.assertEqual((atlas[0],atlas[-1]),(0xa5,0x5a))
+                    if expected<0:return None
+                    data=bytes(atlas)[1:-1]
+                    for k in range(3):
+                        for c in range(32,127):
+                            off=k*style+(c-32)*stride
+                            self.assertGreater(data[off],0,(k,chr(c)))
+                            glyph=data[off+1:off+stride]
+                            self.assertEqual(any(glyph),c!=32,(k,chr(c)))
+                    # No collisions with the separate font viewer state.
+                    self.assertEqual(self.lib.native_font_open(),0)
+                    def preview():
+                        p=(C.c_uint16*(380*260))(*([65535]*(380*260)))
+                        self.assertEqual(self.lib.native_font_draw(p,380,260),0)
+                        return bytes(p)
+                    before=preview();self.assertEqual(self.lib.native_ui_prepare(C.byref(atlas,1)),expected)
+                    self.assertEqual(preview(),before)
+                    return data
+            check(-1)
+            import_root(img,regular,'ARIAL.TTF');import_root(img,regular,'FONT.TTF')
+            synthetic=check(1)
+            import_root(img,bold,'ARIALBD.TTF');actual=check(2)
+            self.assertNotEqual(actual[:2*style],synthetic[:2*style]);self.assertEqual(actual[2*style:],synthetic[2*style:])
+
     def test_raster_real_glyph(self):
         paths=sorted(pathlib.Path('/usr/share/fonts').rglob('*.ttf'))
         if not paths:self.skipTest('no system font')

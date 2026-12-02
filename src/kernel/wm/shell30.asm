@@ -185,19 +185,21 @@ wm_system_draw:
  call gfx_fillrect
  call wm_bevel
  add eax,8
- add ebx,8
+ add ebx,4
  mov esi,wm_sys_restore
  xor edx,edx
- call gfx_textout
+ mov ecx,[wm_system_x]
+ add ecx,128
+ call ui_menu_normal
  add ebx,18
  mov esi,wm_sys_min
- call gfx_textout
+ call ui_menu_normal
  add ebx,18
  mov esi,wm_sys_max
- call gfx_textout
+ call ui_menu_normal
  add ebx,18
  mov esi,wm_sys_close
- call gfx_textout
+ call ui_menu_normal
 .done: popad
  ret
 ; EAX,EBX screen coordinates; any click dismisses active menu.

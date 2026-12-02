@@ -1,0 +1,18 @@
+test_independent_states_and_z_order (test_gadgets63.Gadgets63.test_independent_states_and_z_order) ... ok
+test_shell_menu_and_focus (test_gadgets63.Gadgets63.test_shell_menu_and_focus) ... ok
+test_accessories (test_gadgets62.Gadgets62.test_accessories) ... ok
+test_pe_imports (test_gadgets62.Gadgets62.test_pe_imports) ... ok
+test_drive_dialogs (test_dialog57.Dialog57.test_drive_dialogs) ... Dialog57: drive selection, Unicode selection, TXT, read-only DBF, save guards and error recovery OK (mock KERNEL32)
+ok
+test_actual_pe_mapping_and_kernel_file_service (test_shell54.Shell54.test_actual_pe_mapping_and_kernel_file_service) ... ok
+test_pe_and_bundle (test_shell54.Shell54.test_pe_and_bundle) ... ok
+test_iso_fixture (test_utf8_59.Utf8Editor59.test_iso_fixture) ... ok
+test_shell_editor (test_utf8_59.Utf8Editor59.test_shell_editor) ... UTF8 Fix59: 256 codepoints, CP1252 extras, malformed bytes, exact file load, editing, controls and fallback OK
+ok
+test_vga_registers (test_utf8_59.Utf8Editor59.test_vga_registers) ... VGA Fix59: 64 bank selections, register restore, glyph readback failure and non-16px fallback OK (mock)
+ok
+
+----------------------------------------------------------------------
+Ran 10 tests in 2.392s
+
+OK

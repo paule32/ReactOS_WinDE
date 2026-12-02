@@ -1,0 +1,183 @@
+test_actual_pe_mapping_and_kernel_file_service (test_shell54.Shell54.test_actual_pe_mapping_and_kernel_file_service) ... ok
+test_pe_and_bundle (test_shell54.Shell54.test_pe_and_bundle) ... ok
+test_32_independent_editors_and_reuse (test_textui30.TextUI.test_32_independent_editors_and_reuse) ... ok
+test_capacity (test_textui30.TextUI.test_capacity) ... ok
+test_context_menu_keyboard_and_disabled_actions (test_textui30.TextUI.test_context_menu_keyboard_and_disabled_actions) ... ok
+test_context_menu_selection_clipboard (test_textui30.TextUI.test_context_menu_selection_clipboard) ... ok
+test_horizontal_scrollbar_mouse_and_selection (test_textui30.TextUI.test_horizontal_scrollbar_mouse_and_selection) ... ok
+test_menu_keyboard_and_status (test_textui30.TextUI.test_menu_keyboard_and_status) ... ok
+test_mouse_file_new_and_umlauts (test_textui30.TextUI.test_mouse_file_new_and_umlauts) ... ok
+test_mouse_selection_and_edit_clipboard (test_textui30.TextUI.test_mouse_selection_and_edit_clipboard) ... ok
+test_mouse_wheel_scrolls_hovered_window_without_moving_caret (test_textui30.TextUI.test_mouse_wheel_scrolls_hovered_window_without_moving_caret) ... ok
+test_movable_dialog_halfblock_shadows (test_textui30.TextUI.test_movable_dialog_halfblock_shadows) ... ok
+test_move_resize_and_clipping (test_textui30.TextUI.test_move_resize_and_clipping) ... ok
+test_scroll_and_unsaved_document (test_textui30.TextUI.test_scroll_and_unsaved_document) ... ok
+test_scrollbar_minimum_geometry_and_screen_clipping (test_textui30.TextUI.test_scrollbar_minimum_geometry_and_screen_clipping) ... ok
+test_shadow_preserves_glyph_and_overlapping_window (test_textui30.TextUI.test_shadow_preserves_glyph_and_overlapping_window) ... ok
+test_solid_gray_pointer_and_restore (test_textui30.TextUI.test_solid_gray_pointer_and_restore) ... ok
+test_three_windows_and_scroll_state (test_textui30.TextUI.test_three_windows_and_scroll_state) ... ok
+test_vertical_scrollbar_mouse (test_textui30.TextUI.test_vertical_scrollbar_mouse) ... ok
+test_integration_contract (test_textui30.TextUILayout.test_integration_contract) ... ok
+test_native_link_and_payload (test_textui30.TextUILayout.test_native_link_and_payload) ... ld: warning: /tmp/tmpv1c06yny/textui30.elf has a LOAD segment with RWX permissions
+ok
+test_caret_continuation_and_history (test_dos30.DosUI.test_caret_continuation_and_history) ... ok
+test_chain_across_continuation (test_dos30.DosUI.test_chain_across_continuation) ... ok
+test_console_32_command_history (test_dos30.DosUI.test_console_32_command_history) ... ok
+test_console_32_screen_lines (test_dos30.DosUI.test_console_32_screen_lines) ... ok
+test_console_inline_prompt_and_clear (test_dos30.DosUI.test_console_inline_prompt_and_clear) ... ok
+test_dir_corrupt_cycle (test_dos30.DosUI.test_dir_corrupt_cycle) ... ok
+test_dir_current_relative_paths (test_dos30.DosUI.test_dir_current_relative_paths) ... ok
+test_dir_echo_chain_real_volume (test_dos30.DosUI.test_dir_echo_chain_real_volume) ... ok
+test_dir_free_space_over_4g (test_dos30.DosUI.test_dir_free_space_over_4g) ... ok
+test_dir_io_errors (test_dos30.DosUI.test_dir_io_errors) ... ok
+test_dir_long_chain_complete_total (test_dos30.DosUI.test_dir_long_chain_complete_total) ... ok
+test_dir_metadata_and_space (test_dos30.DosUI.test_dir_metadata_and_space) ... ok
+test_dir_unknown_date_and_stale_fsinfo (test_dos30.DosUI.test_dir_unknown_date_and_stale_fsinfo) ... ok
+test_dir_wildcards (test_dos30.DosUI.test_dir_wildcards) ... ok
+test_format_explicit_confirm_and_cancel (test_dos30.DosUI.test_format_explicit_confirm_and_cancel) ... ok
+test_format_raw_and_import_roundtrip (test_dos30.DosUI.test_format_raw_and_import_roundtrip) ... ok
+test_interrupted_format_not_published_and_retry (test_dos30.DosUI.test_interrupted_format_not_published_and_retry) ... ok
+test_multiline_word_wrap_and_cursor (test_dos30.DosUI.test_multiline_word_wrap_and_cursor) ... ok
+test_pipe_continuation (test_dos30.DosUI.test_pipe_continuation) ... ok
+test_pipe_dir_real_volume (test_dos30.DosUI.test_pipe_dir_real_volume) ... ok
+test_pipe_overflow_and_reset (test_dos30.DosUI.test_pipe_overflow_and_reset) ... ok
+test_pipe_passthrough_and_echo (test_dos30.DosUI.test_pipe_passthrough_and_echo) ... ok
+test_pipe_validation_and_format_safety (test_dos30.DosUI.test_pipe_validation_and_format_safety) ... ok
+test_readback_failure_not_success (test_dos30.DosUI.test_readback_failure_not_success) ... ok
+test_recheck_disk_after_confirmation (test_dos30.DosUI.test_recheck_disk_after_confirmation) ... ok
+test_reformat_existing_and_history (test_dos30.DosUI.test_reformat_existing_and_history) ... ok
+test_refuse_wrong_drive_partitioned_and_missing (test_dos30.DosUI.test_refuse_wrong_drive_partitioned_and_missing) ... ok
+test_registry_exclusion_and_target (test_dos30.DosUI.test_registry_exclusion_and_target) ... ok
+test_sequential_chain (test_dos30.DosUI.test_sequential_chain) ... ok
+test_small_volume_and_file_commands (test_dos30.DosUI.test_small_volume_and_file_commands) ... ok
+test_ui_menu_and_editor_preserved (test_dos30.DosUI.test_ui_menu_and_editor_preserved) ... ok
+test_attrib_current_readonly (test_table35.DesignerTests.test_attrib_current_readonly) ... ok
+test_create_folder_and_move_save (test_table35.DesignerTests.test_create_folder_and_move_save) ... ok
+test_dropdown_and_scrollbar (test_table35.DesignerTests.test_dropdown_and_scrollbar) ... ok
+test_numeric_limits_and_duplicate (test_table35.DesignerTests.test_numeric_limits_and_duplicate) ... ok
+test_save_button_press_horizontal (test_table35.DesignerTests.test_save_button_press_horizontal) ... ok
+test_save_dialog_overwrite_and_cancel (test_table35.DesignerTests.test_save_dialog_overwrite_and_cancel) ... ok
+test_save_selected_directory (test_table35.DesignerTests.test_save_selected_directory) ... ok
+test_sort_combo_and_sidecar (test_table35.DesignerTests.test_sort_combo_and_sidecar) ... ok
+test_strict_character_limit_and_nonmemo_dbf (test_table35.DesignerTests.test_strict_character_limit_and_nonmemo_dbf) ... ok
+test_table_all_types_and_raw_file (test_table35.DesignerTests.test_table_all_types_and_raw_file) ... ok
+test_table_mouse_move_resize_close (test_table35.DesignerTests.test_table_mouse_move_resize_close) ... ok
+test_table_name_limits_and_editing (test_table35.DesignerTests.test_table_name_limits_and_editing) ... ok
+test_table_width_validation (test_table35.DesignerTests.test_table_width_validation) ... ok
+test_dbf (test_open36.OpenTests.test_dbf) ... ok
+test_dbf_append_types_resize_and_reopen (test_open36.OpenTests.test_dbf_append_types_resize_and_reopen) ... ok
+test_fat_readonly_still_protected (test_open36.OpenTests.test_fat_readonly_still_protected) ... ok
+test_legacy_index_hint_is_writable_but_real_mdx_is_not (test_open36.OpenTests.test_legacy_index_hint_is_writable_but_real_mdx_is_not) ... ok
+test_missing (test_open36.OpenTests.test_missing) ... ok
+test_move_open_clipped_and_recover (test_open36.OpenTests.test_move_open_clipped_and_recover) ... ok
+test_txt (test_open36.OpenTests.test_txt) ... ok
+test_default_header_matches_mo (test_help30.CatalogBuild.test_default_header_matches_mo) ... ok
+test_po_mo_and_python_gettext_compatibility (test_help30.CatalogBuild.test_po_mo_and_python_gettext_compatibility) ... ok
+test_bad_markup_and_anchor_preserve_topic (test_help30.HelpUI.test_bad_markup_and_anchor_preserve_topic) ... ok
+test_big_endian_and_broken_catalog (test_help30.HelpUI.test_big_endian_and_broken_catalog) ... ok
+test_button_shadow_exact_geometry (test_help30.HelpUI.test_button_shadow_exact_geometry) ... FAIL
+test_default_catalog_and_keyboard_navigation (test_help30.HelpUI.test_default_catalog_and_keyboard_navigation) ... ok
+test_dialog_press_hold_cancel_and_release (test_help30.HelpUI.test_dialog_press_hold_cancel_and_release) ... FAIL
+test_help_button_capture (test_help30.HelpUI.test_help_button_capture) ... FAIL
+test_mouse_links_and_anchor_with_hash (test_help30.HelpUI.test_mouse_links_and_anchor_with_hash) ... ok
+test_scroll_resize_and_move (test_help30.HelpUI.test_scroll_resize_and_move) ... ok
+test_auto_load_and_dll_lifetime (test_userland50.LoaderTests.test_auto_load_and_dll_lifetime) ... ok
+test_sharing_and_supervisor_pde (test_userland50.SharingTests.test_sharing_and_supervisor_pde) ... ok
+test_missing_set_rebuilt (test_userland51.FixtureTests.test_missing_set_rebuilt) ... Missing Ring-3 test fixtures: LEAF.DLL, PARENT.DLL, EXTRA.DLL, PROBE.EXE, FAULT.EXE, DATA.TXT
+Building complete PE32 fixture set (PE_CC / PE_LINK)...
+Fixture set regenerated; create a fresh dedicated test disk before booting.
+Missing Ring-3 test fixtures: LEAF.DLL
+Building complete PE32 fixture set (PE_CC / PE_LINK)...
+Fixture set regenerated; create a fresh dedicated test disk before booting.
+ok
+test_missing_tool_diagnostic (test_userland51.FixtureTests.test_missing_tool_diagnostic) ... Missing Ring-3 test fixtures: LEAF.DLL, PARENT.DLL, EXTRA.DLL, PROBE.EXE, FAULT.EXE, DATA.TXT
+Building complete PE32 fixture set (PE_CC / PE_LINK)...
+ok
+test_real_clean_build (test_userland51.FixtureTests.test_real_clean_build) ... Missing Ring-3 test fixtures: LEAF.DLL, PARENT.DLL, EXTRA.DLL, PROBE.EXE, FAULT.EXE, DATA.TXT
+Building complete PE32 fixture set (PE_CC / PE_LINK)...
+Fixture set regenerated; create a fresh dedicated test disk before booting.
+ok
+test_explicit_path_with_spaces (test_userland52.ToolchainTests.test_explicit_path_with_spaces) ... ok
+test_missing_explicit_tool (test_userland52.ToolchainTests.test_missing_explicit_tool) ... ok
+test_native_sibling (test_userland52.ToolchainTests.test_native_sibling) ... ok
+test_path_search (test_userland52.ToolchainTests.test_path_search) ... ok
+
+======================================================================
+FAIL: test_button_shadow_exact_geometry (test_help30.HelpUI.test_button_shadow_exact_geometry)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/data/f54/reactos-de/test_help30.py", line 98, in test_button_shadow_exact_geometry
+    self.assertEqual(self.cell(39,15),0x8720) # old upper-right shadow removed
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 28704 != 34592
+
+======================================================================
+FAIL: test_dialog_press_hold_cancel_and_release (test_help30.HelpUI.test_dialog_press_hold_cancel_and_release)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/data/f54/reactos-de/test_help30.py", line 84, in test_dialog_press_hold_cancel_and_release
+    self.mouse(34,15,1);self.assertEqual(self.cell(31,15)>>8,0x87);self.assertEqual(self.cell(32,16)>>8,0x70);self.assertIn('Unsaved text',self.screen())
+                                                                   ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 135 != 112
+
+======================================================================
+FAIL: test_help_button_capture (test_help30.HelpUI.test_help_button_capture)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/data/f54/reactos-de/test_help30.py", line 110, in test_help_button_capture
+    self.mouse(10,20,1);self.assertEqual(self.cell(9,21)>>8,0x70);self.assertIn('Turbo Vision',self.screen())
+                        ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 48 != 112
+
+----------------------------------------------------------------------
+Ran 91 tests in 17.295s
+
+FAILED (failures=3)
+
+--- Unmodified Fix 53 help test comparison ---
+test_default_header_matches_mo (test_help30.CatalogBuild.test_default_header_matches_mo) ... ok
+test_po_mo_and_python_gettext_compatibility (test_help30.CatalogBuild.test_po_mo_and_python_gettext_compatibility) ... ok
+test_bad_markup_and_anchor_preserve_topic (test_help30.HelpUI.test_bad_markup_and_anchor_preserve_topic) ... ok
+test_big_endian_and_broken_catalog (test_help30.HelpUI.test_big_endian_and_broken_catalog) ... ok
+test_button_shadow_exact_geometry (test_help30.HelpUI.test_button_shadow_exact_geometry) ... FAIL
+test_default_catalog_and_keyboard_navigation (test_help30.HelpUI.test_default_catalog_and_keyboard_navigation) ... ok
+test_dialog_press_hold_cancel_and_release (test_help30.HelpUI.test_dialog_press_hold_cancel_and_release) ... FAIL
+test_help_button_capture (test_help30.HelpUI.test_help_button_capture) ... FAIL
+test_mouse_links_and_anchor_with_hash (test_help30.HelpUI.test_mouse_links_and_anchor_with_hash) ... ok
+test_scroll_resize_and_move (test_help30.HelpUI.test_scroll_resize_and_move) ... ok
+
+======================================================================
+FAIL: test_button_shadow_exact_geometry (test_help30.HelpUI.test_button_shadow_exact_geometry)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/data/f54baseline/reactos-de/test_help30.py", line 98, in test_button_shadow_exact_geometry
+    self.assertEqual(self.cell(39,15),0x8720) # old upper-right shadow removed
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 28704 != 34592
+
+======================================================================
+FAIL: test_dialog_press_hold_cancel_and_release (test_help30.HelpUI.test_dialog_press_hold_cancel_and_release)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/data/f54baseline/reactos-de/test_help30.py", line 84, in test_dialog_press_hold_cancel_and_release
+    self.mouse(34,15,1);self.assertEqual(self.cell(31,15)>>8,0x87);self.assertEqual(self.cell(32,16)>>8,0x70);self.assertIn('Unsaved text',self.screen())
+                                                                   ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 135 != 112
+
+======================================================================
+FAIL: test_help_button_capture (test_help30.HelpUI.test_help_button_capture)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/data/f54baseline/reactos-de/test_help30.py", line 110, in test_help_button_capture
+    self.mouse(10,20,1);self.assertEqual(self.cell(9,21)>>8,0x70);self.assertIn('Turbo Vision',self.screen())
+                        ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 48 != 112
+
+----------------------------------------------------------------------
+Ran 10 tests in 2.597s
+
+FAILED (failures=3)
+
+PE32 builds: SHELL32.EXE 56832; KERNEL32.DLL 2048; TVISION.DLL 5120 bytes. Bundle 64084 bytes at LBA 858.
+Supervisor standalone at 0x110000: GCC 31149, Clang 29753 bytes. GNU LD RWX warning.
+NASM, QEMU, xorriso absent; complete boot/ISO not tested.

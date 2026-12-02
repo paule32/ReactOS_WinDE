@@ -95,6 +95,37 @@ loop_cases:
  inc DWORD PTR [case_no]
  reset
  /* Caption buttons use exact local hit boxes; max and restore. */
+ /* New 16px buttons: the expanded bottom row and both 2px gaps. */
+ lea edi,[rect]
+ mov ebx,19
+ mov ecx,364
+ call wm_caption_hit
+ cmp edx,1
+ jne fail
+ mov ecx,379
+ call wm_caption_hit
+ cmp edx,1
+ jne fail
+ mov ecx,380
+ call wm_caption_hit
+ test edx,edx
+ jnz fail
+ mov ecx,382
+ call wm_caption_hit
+ cmp edx,2
+ jne fail
+ mov ecx,398
+ call wm_caption_hit
+ test edx,edx
+ jnz fail
+ mov ecx,415
+ call wm_caption_hit
+ cmp edx,3
+ jne fail
+ mov ebx,20
+ call wm_caption_hit
+ test edx,edx
+ jnz fail
  point 642,190
  check wm_maximized,4
  check rect,0

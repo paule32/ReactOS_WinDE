@@ -1,0 +1,9 @@
+................................................................ld: warning: /tmp/tmpo2ukzlgt/textui30.elf has a LOAD segment with RWX permissions
+.
+----------------------------------------------------------------------
+Ran 65 tests in 11.540s
+
+OK
+
+GCC i386: 59616 bytes (RWX linker warning)
+Clang i386: 64456 bytes

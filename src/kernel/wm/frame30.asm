@@ -72,31 +72,31 @@ wm_frame_press:
  ret
 
  ; ECX local x, EBX local y, EDI record -> EDX 0/1/2/3 (none/min/max/close).
-; Exact 14x14 caption rectangles, two-pixel gaps. Used by press and hover.
+; Exact 16x16 caption rectangles, two-pixel gaps. Used by press and hover.
 wm_caption_hit:
  push eax
  xor edx,edx
  cmp ebx,4
  jb .done
- cmp ebx,18
+ cmp ebx,20
  jae .done
  mov eax,[edi+WM_W]
- sub eax,50
+ sub eax,56
  cmp ecx,eax
  jb .done
- add eax,14
+ add eax,16
  cmp ecx,eax
  jb .min
  add eax,2
  cmp ecx,eax
  jb .done
- add eax,14
+ add eax,16
  cmp ecx,eax
  jb .max
  add eax,2
  cmp ecx,eax
  jb .done
- add eax,14
+ add eax,16
  cmp ecx,eax
  jae .done
  mov edx,3
@@ -361,21 +361,21 @@ wm_extra_buttons:
  je .min_slot
  mov eax,COMP_MIN2
 .min_slot:
- mov ecx,14
- mov esi,14
+ mov ecx,16
+ mov esi,16
  mov dx,WIN95_FACE
  call comp_element_begin
  xor eax,eax
  xor ebx,ebx
  call wm_bevel
  mov eax,4
- mov ebx,9
- mov ecx,6
+ mov ebx,11
+ mov ecx,8
  mov esi,2
  xor edx,edx
  call gfx_fillrect
  mov eax,[edi+WM_W]
- sub eax,50
+ sub eax,56
  mov ebx,4
  call comp_element_end
  mov eax,COMP_MAX1
@@ -383,8 +383,8 @@ wm_extra_buttons:
  je .max_slot
  mov eax,COMP_MAX2
 .max_slot:
- mov ecx,14
- mov esi,14
+ mov ecx,16
+ mov esi,16
  mov dx,WIN95_FACE
  call comp_element_begin
  xor eax,eax
@@ -395,8 +395,8 @@ wm_extra_buttons:
  jc .restore_icon
  mov eax,3
  mov ebx,3
- mov ecx,8
- mov esi,8
+ mov ecx,10
+ mov esi,10
  xor edx,edx
  call gfx_rectangle
  mov esi,2
@@ -406,16 +406,16 @@ wm_extra_buttons:
  ; Two overlapping window outlines, front window masks rear outline.
  mov eax,5
  mov ebx,3
- mov ecx,6
- mov esi,6
+ mov ecx,8
+ mov esi,8
  xor edx,edx
  call gfx_rectangle
  mov esi,2
  call gfx_fillrect
  mov eax,3
  mov ebx,5
- mov ecx,6
- mov esi,6
+ mov ecx,8
+ mov esi,8
  mov dx,WIN95_FACE
  call gfx_fillrect
  xor edx,edx
@@ -424,7 +424,7 @@ wm_extra_buttons:
  call gfx_fillrect
 .publish:
  mov eax,[edi+WM_W]
- sub eax,34
+ sub eax,38
  mov ebx,4
  call comp_element_end
  popad

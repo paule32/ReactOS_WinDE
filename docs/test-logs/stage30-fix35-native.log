@@ -1,0 +1,6 @@
+GCC i386 freestanding text UI: 50528 bytes
+Clang/LLD i386 freestanding text UI: 55932 bytes
+   text	   data	    bss	    dec	    hex	filename
+  50504	      8	 368240	 418752	  663c0	/tmp/f35build/textui30.elf
+  55922	      8	 368184	 424114	  678b2	/tmp/f35clang/textui30.elf
+NASM and QEMU unavailable; no guest test.

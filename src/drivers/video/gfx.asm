@@ -361,6 +361,7 @@ gfx_font_chars db 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!'
 %endif
 %if STAGE >= 30
  db 32,34,35,36,37,38,39,40,41,42,43,44,45,46,47,58,59,60,61,62,63,64,91,92,93,94,95,96,98,100,102,103,104,105,106,107,108,109,110,111,112,113,114,115,117,118,119,120,121,122,123,124,125,126 ; printable ASCII additions
+ db 0xc4,0xd6,0xdc,0xdf,0xe4,0xf6,0xfc ; CP1252 German glyphs
 %endif
  db 0
 gfx_font_rows:
@@ -465,4 +466,11 @@ gfx_font_rows:
  db 4,4,4,4,4,4,4 ; ASCII 124
  db 8,4,4,2,4,4,8 ; ASCII 125
  db 0,0,9,22,0,0,0 ; ASCII 126
+ db 10,0,14,17,31,17,17 ; A umlaut
+ db 10,14,17,17,17,17,14 ; O umlaut
+ db 10,17,17,17,17,17,14 ; U umlaut
+ db 12,18,18,28,18,18,28 ; sharp s
+ db 10,0,14,1,15,17,15 ; a umlaut
+ db 10,0,14,17,17,17,14 ; o umlaut
+ db 10,0,17,17,17,19,13 ; u umlaut
 %endif

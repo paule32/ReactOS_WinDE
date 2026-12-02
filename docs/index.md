@@ -114,3 +114,51 @@ Weitere Stages werden hier ergänzt, sobald sie implementiert sind.
 ### Stage 30 Fix 17
 
 [Protected Mode fuer C64 und Amiga Workbench](Stage-30-Fix17-Readme.html).
+
+### Stage 30 Fix 18
+
+[Registry-Speicherung und ATA-Wiederanlauf](Stage-30-Fix18-Readme.html).
+
+### Stage 30 Fix 19
+
+[Arial-Systemfont und deutsche Konsolenzeichen](Stage-30-Fix19-Readme.html).
+
+### Stage 30 Fix 20
+
+[Interaktive dBASE-Textumgebung](Stage-30-Fix20-Readme.html).
+
+### Stage 30 Fix 21
+
+[FAT32-Spiegelprüfung und sichere Offline-Reparatur](Stage-30-Fix21-Readme.html).
+
+### Stage 30 Fix 22
+
+[dBASE-Editor: Scrollbars, grauer Mauszeiger und Fensterschatten](Stage-30-Fix22-Readme.html).
+
+### Stage 30 Fix 23
+
+[dBASE-Editor: 32 Fenster, Kontextmenü, Mausrad und Message-Dialoge](Stage-30-Fix23-Readme.html).
+
+### Stage 30 Fix 24
+
+[GNU-MO-Hilfe, Topic-/Anker-Navigation und Button-Capture](Stage-30-Fix24-Readme.html).
+
+### Stage 30 Fix 24a
+
+[Feinjustierung der Button-Schatten](Stage-30-Fix24a-Readme.html).
+
+### Stage 30 Fix 25
+
+[dBASE DOS-Konsole und FAT32-Formatierung](Stage-30-Fix25-Readme.html).
+
+### Stage 30 Fix 26
+
+[FORMAT C: ATA-PIO-Timing und Fehlerdiagnose](Stage-30-Fix26-Readme.html).
+
+### Stage 30 Fix 27
+
+[DIR-Dateiinformationen, Speicherplatz und aktuelles Verzeichnis](Stage-30-Fix27-Readme.html).
+
+### Stage 30 Fix 28
+
+[Fortlaufender DOS-Prompt, ESC, CLS und 32-zeilige Historie](Stage-30-Fix28-Readme.html).

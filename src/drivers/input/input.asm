@@ -1,6 +1,7 @@
 ; 32-entry single producer/consumer ring, 4 dwords per event.
 ; type 1 key: raw scan, ASCII (0 if none), flags (bit0 release, bit1 extended).
-; type 2 mouse: signed dx, signed dy (screen direction), buttons.
+; type 2 mouse: signed dx, signed dy (screen direction), buttons in bits 0..2.
+; Stage 30: bits 8..15 = signed wheel delta, positive scrolls up.
 input_push:
  pushad
  mov esi,[input_head]
@@ -113,6 +114,11 @@ input_key:
  test edx,1
  jnz .emit
 %if STAGE >= 30
+ cmp ebx,0x3a
+ jne .not_caps
+ xor byte [input_caps],1
+ jmp .emit
+.not_caps:
  cmp byte [input_altgr],1
  jne .iso
  cmp ebx,12
@@ -152,13 +158,55 @@ input_key:
  mov cl,42
  jmp .emit
 .basic:
+ cmp ebx,12
+ jne .umlaut_u
+ mov cl,0xdf
+ cmp byte [input_shift],0
+ je .emit
+ mov cl,63
+ jmp .emit
+.umlaut_u:
+ cmp ebx,26
+ jne .umlaut_o
+ mov cl,0xfc
+ jmp .umlaut_case
+.umlaut_o:
+ cmp ebx,39
+ jne .umlaut_a
+ mov cl,0xf6
+ jmp .umlaut_case
+.umlaut_a:
+ cmp ebx,40
+ jne .map
+ mov cl,0xe4
+.umlaut_case:
+ mov al,0
+ cmp byte [input_shift],0
+ setne al
+ xor al,[input_caps]
+ jz .emit
+ sub cl,32
+ jmp .emit
+.map:
 %endif
  cmp ebx,58
  jae .emit
  mov cl,[input_map+ebx]
  cmp byte [input_shift],0
- je .emit
+ je .mapped
  mov cl,[input_shiftmap+ebx]
+.mapped:
+%if STAGE >= 30
+ cmp byte [input_caps],0
+ je .emit
+ mov al,cl
+ or al,32
+ cmp al,97
+ jb .emit
+ cmp al,122
+ ja .emit
+ xor cl,32
+%endif
 .emit:
 %if STAGE >= 30
  cmp byte [input_ctrl],0
@@ -199,8 +247,19 @@ input_mouse:
  inc esi
  mov eax,esi
  mov [input_mouse_count],al
+%if STAGE >= 30
+ cmp byte [input_mouse_id],0
+ je .three
+ cmp esi,4
+ jne .done
+ jmp .packet_ready
+.three:
+%endif
  cmp esi,3
  jne .done
+%if STAGE >= 30
+.packet_ready:
+%endif
  mov byte [input_mouse_count],0
  movzx edx,byte [input_packet]
  test edx,0xc0
@@ -217,6 +276,27 @@ input_mouse:
 .y:
  neg ecx
  and edx,7
+%if STAGE >= 30
+ cmp byte [input_mouse_id],0
+ je .emit_mouse
+ mov al,[input_packet+3]
+ cmp byte [input_mouse_id],3
+ je .wheel_sign
+ ; Explorer protocol ID 4: low nibble = vertical wheel, upper bits
+ ; are buttons (or horizontal wheel, which this driver ignores).
+ test al,0x40
+ jnz .emit_mouse
+ shl al,4
+ sar al,4
+.wheel_sign:
+ cmp al,0x80
+ jne .wheel_neg
+ mov al,0x81 ; saturate the asymmetric signed-byte endpoint
+.wheel_neg:
+ neg al ; PS/2 negative means wheel up; common event positive means up
+ mov dh,al
+.emit_mouse:
+%endif
  mov eax,2
  call input_push
 .done: ret
@@ -226,11 +306,17 @@ input_dropped dd 0
 input_shift db 0
 input_extended db 0
 %if STAGE >= 30
+input_caps db 0
 input_altgr db 0
 input_ctrl db 0
 input_altchars db 123,91,93,125
 %endif
 input_mouse_count db 0
+%if STAGE >= 30
+input_mouse_id db 0
+input_packet times 4 db 0
+%else
 input_packet times 3 db 0
+%endif
 align 4
 input_queue times 32*16 db 0

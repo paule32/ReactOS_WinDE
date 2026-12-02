@@ -52,7 +52,7 @@ class Network30(unittest.TestCase):
           'u32 info(int n){switch(n){case 0:return s.state;case 1:return s.ip;case 2:return s.gateway;case 3:return s.dns;case 4:return s.dropped;case 5:return s.mask;default:return s.xid;}}\n')
         so=p/('net.dll' if os.name=='nt' else 'net.so')
         src=ROOT/'src/native/network'
-        subprocess.run(['gcc','-shared','-fPIC','-O2','-Wall','-Wextra','-Werror','-DREDE_NETWORK30=1','-I',str(src),str(p/'shim.c'),str(src/'network.c'),str(src/'dns.c'),str(src.parent/'console30.c'),str(src.parent/'console_net30.c'),str(src.parent/'fat32.c'),'-o',str(so)],check=True)
+        subprocess.run(['gcc','-shared','-fPIC','-O2','-Wall','-Wextra','-Werror','-DREDE_NETWORK30=1','-I',str(src),str(p/'shim.c'),str(src/'network.c'),str(src/'dns.c'),str(src/'net70.c'),str(src.parent/'console30.c'),str(src.parent/'console_net30.c'),str(src.parent/'fat32.c'),'-o',str(so)],check=True)
         cls.lib=C.CDLL(str(so));L=cls.lib;P=C.c_void_p;U=C.c_uint32;H=C.c_uint16;I=C.c_int
         specs={'state':(P,[]),'info':(U,[I]),'net_init':(None,[P,P,TX,EV,P,U]),'net_tick':(None,[P,U]),'net_input':(I,[P,P,U]),'net_udp_bind':(I,[P,H]),'net_udp_close':(I,[P,I]),'net_udp_send':(I,[P,I,U,H,P,U]),'net_udp_recv':(I,[P,I,P,P,P,U]),'net_ping':(I,[P,U]),'net_ping_query':(I,[P,U]),'net_ping_result':(I,[P,P,P]),'net_ping_cancel':(None,[P]),'con_init':(None,[P]),'con_key':(I,[P,U,P,P]),'con_view':(None,[P,U,U,P,P]),'con_net_tick':(I,[P,P,U]),'con_net_cancel':(None,[P,P]),'set_online':(None,[I]),'net_checksum':(H,[P,U]),'net_dns_query':(I,[P,U,H,C.c_char_p]),'net_dns_answer':(I,[P,U,H,P]),'net_tcp_connect':(I,[P,H,U,H]),'net_tcp_status':(I,[P]),'net_tcp_send':(I,[P,P,U]),'net_tcp_recv':(I,[P,P,U]),'net_tcp_close':(I,[P])}
         for name,(result,args) in specs.items():
@@ -103,6 +103,28 @@ class Network30(unittest.TestCase):
         self.tick(302);self.assertEqual(self.frames[-1][54:59],b'hello');end=(ack+5)&0xffffffff
         self.assertEqual(self.inject(tcp(80,12345,501,end,0x18,b'world')),0);self.assertEqual(S.unpack_from('!H',self.frames[-1],48)[0],0);buf=C.create_string_buffer(512);self.assertEqual(L.net_tcp_recv(s,buf,512),5);self.assertEqual(buf.raw[:5],b'world');self.assertEqual(S.unpack_from('!H',self.frames[-1],48)[0],512)
         self.assertEqual(L.net_tcp_close(s),0);self.assertEqual(L.net_tcp_status(s),3);self.assertEqual(self.inject(tcp(80,12345,506,(end+1)&0xffffffff,0x11)),0);self.assertEqual(L.net_tcp_status(s),8);self.tick(6302);self.assertEqual(L.net_tcp_status(s),0)
+    def test_multiple_tcp71_and_listener(self):
+        self.bound();L=self.L;s=self.s;P=C.c_void_p;I=C.c_int;U=C.c_uint32;H=C.c_uint16
+        for name,args in {'net_tcp_connect71':[P,H,U,H],'net_tcp_status71':[P,I],'net_tcp_listen71':[P,H],'net_tcp_accept71':[P,I,P,P],'net_tcp_send71':[P,I,P,U],'net_tcp_recv71':[P,I,P,U],'net_tcp_abort71':[P,I]}.items():
+            f=getattr(L,name);f.argtypes=args;f.restype=I
+        a=L.net_tcp_connect71(s,12345,GW,21);self.assertEqual(a,1);sa=S.unpack_from('!I',self.frames[-1],38)[0]+1
+        b=L.net_tcp_connect71(s,12346,GW,23);self.assertEqual(b,2);sb=S.unpack_from('!I',self.frames[-1],38)[0]+1
+        self.assertEqual(self.inject(tcp(23,12346,700,sb,0x12)),0)
+        self.assertEqual(self.inject(tcp(21,12345,500,sa,0x12)),0)
+        self.assertEqual(L.net_tcp_status71(s,a),2);self.assertEqual(L.net_tcp_status71(s,b),2)
+        self.assertEqual(self.inject(tcp(21,12345,501,sa,0x18,b'abc')),0)
+        self.assertEqual(self.inject(tcp(23,12346,701,sb,0x18,b'xyz')),0)
+        buf=C.create_string_buffer(512);self.assertEqual(L.net_tcp_recv71(s,b,buf,512),3);self.assertEqual(buf.raw[:3],b'xyz')
+        self.assertEqual(L.net_tcp_recv71(s,a,buf,512),3);self.assertEqual(buf.raw[:3],b'abc')
+        h=L.net_tcp_listen71(s,2121);self.assertEqual(h,0x101)
+        self.assertEqual(self.inject(tcp(5000,2121,900,0,2)),0);ss=(S.unpack_from('!I',self.frames[-1],38)[0]+1)&0xffffffff
+        self.assertEqual(L.net_tcp_accept71(s,h,None,None),-2)
+        self.assertEqual(self.inject(tcp(5000,2121,901,ss,0x10)),0)
+        ip=U();port=H();c=L.net_tcp_accept71(s,h,C.byref(ip),C.byref(port));self.assertEqual((c,ip.value,port.value),(3,GW,5000))
+        self.assertEqual(L.net_tcp_connect71(s,12347,GW,80),-1)
+        self.assertEqual(L.net_tcp_abort71(s,c),0);self.assertEqual(L.net_tcp_abort71(s,h),0)
+        self.assertEqual(L.net_tcp_status71(s,a),2);self.assertEqual(L.net_tcp_status71(s,b),2)
+
     def test_tcp_timeout(self):
         self.bound();self.assertEqual(self.L.net_tcp_connect(self.s,12345,GW,80),0)
         for i in range(1,14):self.tick(102+i*200)

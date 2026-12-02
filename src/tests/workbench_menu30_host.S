@@ -253,6 +253,8 @@ wm_click_reset:
 wm_bevel:
 debug_string:
  ret
+ui_menu_bold:
+ui_menu_normal:
 gfx_textout:
  /* Every text origin must fit the screen. Instrumented, not font rendering. */
  cmp eax,800

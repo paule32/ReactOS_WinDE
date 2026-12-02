@@ -124,6 +124,15 @@ ps2_init:
  mov al,0xf6
  call ps2_mouse_cmd
  jc .fail
+%if STAGE >= 30
+ ; Probe the IntelliMouse wheel protocol only in the text environment.
+ ; A standard mouse returns ID 0 and keeps its three-byte packets.
+ cmp dword [BI+BI_TARGET],BOOT_TARGET_TEXTUI
+ jne .enable_mouse
+ call ps2_wheel_probe
+ jc .fail
+.enable_mouse:
+%endif
  mov al,0xf4
  call ps2_mouse_cmd
  jc .fail
@@ -154,6 +163,48 @@ ps2_init:
  popfd
  stc
  ret
+%if STAGE >= 30
+ps2_wheel_probe:
+ mov byte [input_mouse_id],0
+ mov al,0xf3
+ call ps2_mouse_cmd
+ jc .bad
+ mov al,200
+ call ps2_mouse_cmd
+ jc .bad
+ mov al,0xf3
+ call ps2_mouse_cmd
+ jc .bad
+ mov al,100
+ call ps2_mouse_cmd
+ jc .bad
+ mov al,0xf3
+ call ps2_mouse_cmd
+ jc .bad
+ mov al,80
+ call ps2_mouse_cmd
+ jc .bad
+ mov al,0xf2
+ call ps2_mouse_cmd
+ jc .bad
+ call ps2_read
+ jc .bad
+ cmp al,0
+ je .ok
+ cmp al,3
+ je .wheel
+ cmp al,4
+ jne .bad
+.wheel:
+ mov [input_mouse_id],al
+ mov esi,ps2_wheel_ready
+ call debug_string
+.ok: clc
+ ret
+.bad: stc
+ ret
+ps2_wheel_ready db 'PS2 WHEEL READY',10,0
+%endif
 ps2_config db 0
 ; IRQ1/12 share controller. Route by AUX status, not IRQ number.
 ps2_irq:

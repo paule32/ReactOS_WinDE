@@ -10,6 +10,8 @@ Basis: Stage 19. Die bisherigen Buildziele bleiben erhalten. Stage 20 ist Standa
 
 ## Module und Adressraum
 
+![Virtueller Adressraum (Light Mode)](images/virtualaddr-light.svg)
+
 | Modul | ImageBase | Code | Dateigröße |
 |---|---|---|---|
 | HELLO.EXE | 0x60000000 | 0x60001000 | 1536 Bytes |
@@ -27,8 +29,6 @@ Die drei PE32-Images besitzen je zwei private 4-KiB-Seiten (Header und Code mit 
 - KERNEL32 stellt synchrone Standardausgabe bereit; die NTDLL-Stubs verwenden weiterhin die private Stage-19-SSDT über INT 0x2E.
 
 Die DLLs besitzen feste Basen, keine Relokationen, kein DllMain und keine allgemeine Modulverwaltung. Der Loader ist auf genau diese drei eigenen, vertrauenswürdigen Images beschränkt. Keine fremden Windows-DLLs, keine originalen NT-Systemdienstnummern, keine vollständige Win32-Kompatibilität. Die Codebytes sind nicht gegen bösartige Änderungen abgesichert.
-
-![virtueller Prozess-Adress-Raum](images/virtualaddr.svg)
 
 ## Build und Test
 

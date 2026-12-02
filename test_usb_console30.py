@@ -107,7 +107,7 @@ class USBConsole(unittest.TestCase):
     def lines(self,s,cols=80,rows=20):
         out=C.create_string_buffer(128*rows);meta=(U32*4)()
         self.lib.con_view(C.byref(s),cols,rows,out,meta)
-        return [out.raw[i*128:(i+1)*128].split(b'\0')[0].decode('ascii') for i in range(rows)],list(meta)
+        return [out.raw[i*128:(i+1)*128].split(b'\0')[0].decode('cp1252') for i in range(rows)],list(meta)
     def test_commands_clock_scrollback(self):
         s=State();self.lib.con_init(C.byref(s));self.assertIn('C:\\>',self.lines(s)[0])
         self.command(s,'echo Hello World!');self.command(s,'date',rtc=bytes([0x59,0x30,0x13,0x29,0x11,0x26,2]))
@@ -146,6 +146,32 @@ class USBConsole(unittest.TestCase):
             for _,_,ascii,_ in self.events(k,0):self.lib.con_key(C.byref(s),ascii,None,None)
             self.report(k,0,[],0)
         self.assertIn('usb',self.lines(s)[0]);self.assertIn('C:\\>echo usb',self.lines(s)[0])
+    def test_german_hid_console_history_clipboard(self):
+        s=State();L=self.lib;L.con_init(C.byref(s));k=HID()
+        self.command(s,'cls')
+        for c in b'echo ':L.con_key(C.byref(s),c,None,None)
+        text='\u00e4\u00f6\u00fc\u00c4\u00d6\u00dc\u00df'
+        for mod,usage,expected in [(0,52,0xe4),(0,51,0xf6),(0,47,0xfc),(2,52,0xc4),(2,51,0xd6),(2,47,0xdc),(0,45,0xdf)]:
+            self.report(k,mod,[usage],10);events=self.events(k,10)
+            self.assertEqual(len(events),1);self.assertEqual(events[0][2],expected)
+            L.con_key(C.byref(s),expected,None,None);self.report(k,0,[],11)
+        L.con_key(C.byref(s),13,None,None)
+        self.assertIn(text,self.lines(s)[0]);self.assertEqual(s.cmd_count,2)
+        L.con_key(C.byref(s),0x100,None,None)
+        self.assertEqual(s.input,b'echo '+text.encode('cp1252'))
+        L.con_key(C.byref(s),27,None,None)
+        view=C.create_string_buffer(128*12);meta=(U32*4)();L.con_view(C.byref(s),40,12,view,meta)
+        row=next(i for i in range(12) if view.raw[i*128:i*128+7]==text.encode('cp1252'))
+        L.con_select(C.byref(s),1,0,row);L.con_select(C.byref(s),2,7,row)
+        clip=Clipboard();self.assertEqual(L.con_copy(C.byref(s),view,C.byref(clip)),1)
+        self.assertEqual(clip.text,text.encode('cp1252'))
+        self.assertEqual(L.con_paste(C.byref(s),C.byref(clip)),7);self.assertEqual(s.input,clip.text)
+        # AltGr and shifted sharp-s retain their ordinary keyboard functions.
+        for mod,value in [(0x40,92),(2,63)]:
+            self.report(k,mod,[45],20);self.assertEqual(self.events(k,20)[0][2],value);self.report(k,0,[],21)
+        self.report(k,0,[57],22);self.events(k,22);self.report(k,0,[],23)
+        self.report(k,0,[52],24);self.assertEqual(self.events(k,24)[0][2],0xc4)
+
     def test_command_history_and_line_edit(self):
         s=State();L=self.lib;L.con_init(C.byref(s))
         key=lambda k:L.con_key(C.byref(s),k,None,None)
@@ -192,7 +218,9 @@ class USBConsole(unittest.TestCase):
         font=(ROOT/'src/drivers/video/gfx.asm').read_text();extra=re.search(r'db ([0-9,]+) ; printable ASCII additions',font)[1]
         chars='ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!eact'+''.join(chr(int(v)) for v in extra.split(','))
         self.assertEqual(len(chars),95);self.assertEqual(set(chars),set(map(chr,range(32,127))))
-        rows=re.findall(r'^ db (\d+(?:,\d+){6})',font.split('gfx_font_rows:',1)[1],re.M);self.assertEqual(len(rows),95)
+        rows=re.findall(r'^ db (\d+(?:,\d+){6})',font.split('gfx_font_rows:',1)[1],re.M);self.assertEqual(len(rows),102)
+        german=re.search(r'db ([0-9a-fx,]+) ; CP1252 German glyphs',font)[1]
+        self.assertEqual(bytes(int(v,0) for v in german.split(',')), '\u00c4\u00d6\u00dc\u00df\u00e4\u00f6\u00fc'.encode('cp1252'))
 
     def test_uhci_register_dma_model(self):
         dst=pathlib.Path(self.tmp.name)/'uhci-host'

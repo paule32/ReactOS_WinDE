@@ -1,0 +1,11 @@
+test_map (test_userland40.Tests.test_map) ... ok
+test_relocation (test_userland40.Tests.test_relocation) ... ok
+test_truncated (test_userland40.Tests.test_truncated) ... ok
+test_wrong_machine (test_userland40.Tests.test_wrong_machine) ... ok
+test_lifecycle_and_rollback (test_userland41.Tests.test_lifecycle_and_rollback) ... ok
+test_module_binding_and_lifetime (test_userland42.Tests.test_module_binding_and_lifetime) ... ok
+
+----------------------------------------------------------------------
+Ran 6 tests in 0.249s
+
+OK

@@ -1,0 +1,97 @@
+test_controller_structures (test_usb69.Usb69.test_controller_structures) ... EHCI qTD/QH, xHCI TRB wrap/context and speed-specific BOT descriptors OK
+ok
+test_media_and_fat_abi (test_usb69.Usb69.test_media_and_fat_abi) ... USB69 media, generation, write protection, FAT32 ABI and C isolation OK
+ok
+test_shell_dialog_and_console (test_usb69.Usb69.test_shell_dialog_and_console) ... USB69 dialog, console, stale file and drive isolation OK
+ok
+test_bot_scsi (test_storage65.Storage65.test_bot_scsi) ... ok
+test_packets (test_bulk66.Bulk66.test_packets) ... ok
+test_fat (test_volume67.Volume67.test_fat) ... ok
+test_image (test_usb68.USB68.test_image) ... ok
+test_drive_dialogs (test_dialog57.Dialog57.test_drive_dialogs) ... Dialog57: drive selection, Unicode selection, TXT, read-only DBF, save guards and error recovery OK (mock KERNEL32)
+ok
+test_actual_pe_mapping_and_kernel_file_service (test_shell54.Shell54.test_actual_pe_mapping_and_kernel_file_service) ... ok
+test_pe_and_bundle (test_shell54.Shell54.test_pe_and_bundle) ... ok
+test_caret_continuation_and_history (test_dos30.DosUI.test_caret_continuation_and_history) ... ok
+test_chain_across_continuation (test_dos30.DosUI.test_chain_across_continuation) ... ok
+test_console_32_command_history (test_dos30.DosUI.test_console_32_command_history) ... ok
+test_console_32_screen_lines (test_dos30.DosUI.test_console_32_screen_lines) ... ok
+test_console_inline_prompt_and_clear (test_dos30.DosUI.test_console_inline_prompt_and_clear) ... ok
+test_dir_corrupt_cycle (test_dos30.DosUI.test_dir_corrupt_cycle) ... ok
+test_dir_current_relative_paths (test_dos30.DosUI.test_dir_current_relative_paths) ... ok
+test_dir_echo_chain_real_volume (test_dos30.DosUI.test_dir_echo_chain_real_volume) ... ok
+test_dir_free_space_over_4g (test_dos30.DosUI.test_dir_free_space_over_4g) ... ok
+test_dir_io_errors (test_dos30.DosUI.test_dir_io_errors) ... ok
+test_dir_long_chain_complete_total (test_dos30.DosUI.test_dir_long_chain_complete_total) ... ok
+test_dir_metadata_and_space (test_dos30.DosUI.test_dir_metadata_and_space) ... ok
+test_dir_unknown_date_and_stale_fsinfo (test_dos30.DosUI.test_dir_unknown_date_and_stale_fsinfo) ... ok
+test_dir_wildcards (test_dos30.DosUI.test_dir_wildcards) ... ok
+test_format_explicit_confirm_and_cancel (test_dos30.DosUI.test_format_explicit_confirm_and_cancel) ... ok
+test_format_raw_and_import_roundtrip (test_dos30.DosUI.test_format_raw_and_import_roundtrip) ... ok
+test_interrupted_format_not_published_and_retry (test_dos30.DosUI.test_interrupted_format_not_published_and_retry) ... ok
+test_multiline_word_wrap_and_cursor (test_dos30.DosUI.test_multiline_word_wrap_and_cursor) ... ok
+test_pipe_continuation (test_dos30.DosUI.test_pipe_continuation) ... ok
+test_pipe_dir_real_volume (test_dos30.DosUI.test_pipe_dir_real_volume) ... ok
+test_pipe_overflow_and_reset (test_dos30.DosUI.test_pipe_overflow_and_reset) ... ok
+test_pipe_passthrough_and_echo (test_dos30.DosUI.test_pipe_passthrough_and_echo) ... ok
+test_pipe_validation_and_format_safety (test_dos30.DosUI.test_pipe_validation_and_format_safety) ... ok
+test_readback_failure_not_success (test_dos30.DosUI.test_readback_failure_not_success) ... ok
+test_recheck_disk_after_confirmation (test_dos30.DosUI.test_recheck_disk_after_confirmation) ... ok
+test_reformat_existing_and_history (test_dos30.DosUI.test_reformat_existing_and_history) ... ok
+test_refuse_wrong_drive_partitioned_and_missing (test_dos30.DosUI.test_refuse_wrong_drive_partitioned_and_missing) ... ok
+test_registry_exclusion_and_target (test_dos30.DosUI.test_registry_exclusion_and_target) ... ok
+test_sequential_chain (test_dos30.DosUI.test_sequential_chain) ... ok
+test_small_volume_and_file_commands (test_dos30.DosUI.test_small_volume_and_file_commands) ... ok
+test_ui_menu_and_editor_preserved (test_dos30.DosUI.test_ui_menu_and_editor_preserved) ... ok
+test_attrib_current_readonly (test_table35.DesignerTests.test_attrib_current_readonly) ... ok
+test_create_folder_and_move_save (test_table35.DesignerTests.test_create_folder_and_move_save) ... ok
+test_dropdown_and_scrollbar (test_table35.DesignerTests.test_dropdown_and_scrollbar) ... ok
+test_numeric_limits_and_duplicate (test_table35.DesignerTests.test_numeric_limits_and_duplicate) ... ok
+test_save_button_press_horizontal (test_table35.DesignerTests.test_save_button_press_horizontal) ... ok
+test_save_dialog_overwrite_and_cancel (test_table35.DesignerTests.test_save_dialog_overwrite_and_cancel) ... ok
+test_save_selected_directory (test_table35.DesignerTests.test_save_selected_directory) ... ok
+test_sort_combo_and_sidecar (test_table35.DesignerTests.test_sort_combo_and_sidecar) ... ok
+test_strict_character_limit_and_nonmemo_dbf (test_table35.DesignerTests.test_strict_character_limit_and_nonmemo_dbf) ... ok
+test_table_all_types_and_raw_file (test_table35.DesignerTests.test_table_all_types_and_raw_file) ... ok
+test_table_mouse_move_resize_close (test_table35.DesignerTests.test_table_mouse_move_resize_close) ... ok
+test_table_name_limits_and_editing (test_table35.DesignerTests.test_table_name_limits_and_editing) ... ok
+test_table_width_validation (test_table35.DesignerTests.test_table_width_validation) ... ok
+test_dbf (test_open36.OpenTests.test_dbf) ... ok
+test_dbf_append_types_resize_and_reopen (test_open36.OpenTests.test_dbf_append_types_resize_and_reopen) ... ok
+test_fat_readonly_still_protected (test_open36.OpenTests.test_fat_readonly_still_protected) ... ok
+test_legacy_index_hint_is_writable_but_real_mdx_is_not (test_open36.OpenTests.test_legacy_index_hint_is_writable_but_real_mdx_is_not) ... ok
+test_missing (test_open36.OpenTests.test_missing) ... ok
+test_move_open_clipped_and_recover (test_open36.OpenTests.test_move_open_clipped_and_recover) ... ok
+test_txt (test_open36.OpenTests.test_txt) ... ok
+test_txt_utf8_and_controls (test_open36.OpenTests.test_txt_utf8_and_controls) ... ok
+test_loaded_editor_focus_and_gadgets (test_editor65.Editor65.test_loaded_editor_focus_and_gadgets) ... ok
+test_click_and_zorder_instructions (test_usb_console30.USBConsole.test_click_and_zorder_instructions) ... ok
+test_command_history_and_line_edit (test_usb_console30.USBConsole.test_command_history_and_line_edit) ... ok
+test_commands_clock_scrollback (test_usb_console30.USBConsole.test_commands_clock_scrollback) ... ok
+test_fat32_dir_cd_type (test_usb_console30.USBConsole.test_fat32_dir_cd_type) ... ok
+test_german_hid_console_history_clipboard (test_usb_console30.USBConsole.test_german_hid_console_history_clipboard) ... ok
+test_hid_configuration_validation (test_usb_console30.USBConsole.test_hid_configuration_validation) ... ok
+test_hid_function_keys_for_menu (test_usb_console30.USBConsole.test_hid_function_keys_for_menu) ... ok
+test_hid_qwertz_modifiers_and_repeat (test_usb_console30.USBConsole.test_hid_qwertz_modifiers_and_repeat) ... ok
+test_hid_to_command (test_usb_console30.USBConsole.test_hid_to_command) ... ok
+test_selection_copy_paste_and_reflow (test_usb_console30.USBConsole.test_selection_copy_paste_and_reflow) ... ok
+test_surface_and_font_layout (test_usb_console30.USBConsole.test_surface_and_font_layout) ... ok
+test_uhci_register_dma_model (test_usb_console30.USBConsole.test_uhci_register_dma_model) ... UHCI register/DMA model: enumeration, interrupt IN, NAK, disconnect, non-keyboard, no-controller, unusable DMA, bootinfo 40/44 and invalid size, boot mouse short IN, button release, wheel-only and combined wheel reports, text target HID choice OK
+ok
+
+----------------------------------------------------------------------
+Ran 75 tests in 19.241s
+
+OK
+
+Additional actual build results:
+PE32 SHELL32.EXE/KERNEL32.DLL/TVISION.DLL: Clang/LLD-link OK
+GCC native i386 module: OK (65536-byte padded image)
+GCC normal supervisor at 0x111180: 43253 bytes
+GCC USB supervisor at 0x111180: 61977 bytes; GNU LD RWX warning
+Clang/LLD USB supervisor at 0x111180: 59816 bytes
+Python syntax checks: OK
+No NASM, QEMU or xorriso installed. No complete boot or hardware test.
+Baseline Fix68 test_open36.OpenTests.test_txt_utf8_and_controls reproduced
+failure (expected EOL markers enabled); test now checks Fix61 default-off
+then toggles F11. The editor implementation was not altered for that test.

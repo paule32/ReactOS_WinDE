@@ -54,6 +54,24 @@ idt_common:
  cli
  cld
  pushad
+%ifdef USERLAND_TEST50
+ ; SS is kernel SS even if a ring-3 program changed DS to a null selector.
+ cmp byte [ss:ul_boot_active50],1
+ jne .ul_legacy
+ cmp dword [esp+44],0x1b
+ jne .ul_legacy
+ mov ax,0x10
+ mov ds,ax
+ mov es,ax
+ mov fs,ax
+ mov gs,ax
+ mov eax,[esp+32]
+ or eax,0xc0000000
+ push eax
+ call [ul_boot_module50+12] ; restores interrupted kernel continuation
+ jmp halt
+.ul_legacy:
+%endif
 %if STAGE >= 5
  cmp dword [esp+32],14
  jne .breakpoint

@@ -164,6 +164,7 @@ gfx_fillrect:
  mov [selection_width],ecx
 .done: ret
 wm_bevel:
+ui_menu_normal:
 gfx_textout:
 debug_string:
 wm_click_reset:

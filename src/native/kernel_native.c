@@ -22,7 +22,7 @@ static u8 mask[64*64], snapshot[SNAP_BYTES], saved[SNAP_BYTES];
 static u8 cache[FONT_CACHE_SLOTS][FONT_CACHE_BLOCK];
 static u32 cache_at[FONT_CACHE_SLOTS], cache_len[FONT_CACHE_SLOTS], sequence;
 static void cache_reset(void){for(u32 i=0;i<FONT_CACHE_SLOTS;i++)cache_len[i]=0;}
-static int mounted, have_saved, font_ready, font_io_error;
+static int mounted, have_saved, font_ready, font_io_error, registry_load_io;
 static void copy(void*d,const void*s,u32 n){u8*a=d;const u8*b=s;while(n--)*a++=*b++;}
 static int equal(const void*a,const void*b,u32 n){const u8*x=a,*y=b;while(n--)if(*x++!=*y++)return 0;return 1;}
 static u32 get(const u8*p){return (u32)p[0]|(u32)p[1]<<8|(u32)p[2]<<16|(u32)p[3]<<24;}
@@ -32,14 +32,35 @@ static int name_ok(const u8*p){for(u32 i=0;i<32;i++){u8 c=p[i];if(!c)return i!=0
 static int snapshot_ok(const u8*p){u32 n=get(p);const u8*k=p+4,*v=k+32*40;if(n<2||n>33||get(k)!=0xffffffffu)return 0;for(u32 i=1;i<32;i++){u32 parent=get(k+i*40);if(!parent)continue;if(i+1>=n||parent>i||!get(k+(parent-1)*40)||!name_ok(k+i*40+4))return 0;}for(u32 i=0;i<32;i++,v+=108){u32 id=get(v),type=get(v+4),len=get(v+8);if(!id)continue;if(id>=n||!get(k+(id-1)*40)||!name_ok(v+12)||!len||len>64)return 0;if(type==4&&len!=4)return 0;if(type==1&&v[44+len-1])return 0;if(type==7&&(len<2||v[44+len-1]||v[44+len-2]))return 0;if(type!=1&&type!=3&&type!=4&&type!=7)return 0;}return 1;}
 static int ensure(const char*n,fatfile*f,u32 bytes){if(fat_open(&volume,n,f)&&fat_create(&volume,n,f))return -1;if(f->size<bytes&&fat_grow(f,bytes))return -1;return 0;}
 /* Only the dedicated REDE FAT32 superfloppy on primary slave is writable. */
-int native_attach(void*ctx,sector_io reader,sector_io writer,u32 sectors,void*keys,u32*next){u8 b[512];mounted=0;have_saved=0;sequence=0;font_ready=0;cache_reset();if(!reader||!writer||reader(ctx,0,b)||!equal(b+3,"REDE2026",8)||get(b+67)!=0x52454445u)return -1;if(fat_mount(&volume,ctx,reader,writer,sectors))return -1;if(ensure("HIVEA   DAT",&ha,8192)||ensure("HIVEB   DAT",&hb,8192))return -1;mounted=1;
+int native_attach(void*ctx,sector_io reader,sector_io writer,u32 sectors,void*keys,u32*next){u8 b[512];mounted=0;have_saved=0;sequence=0;registry_load_io=0;font_ready=0;cache_reset();if(!reader||!writer||reader(ctx,0,b)||!equal(b+3,"REDE2026",8)||get(b+67)!=0x52454445u)return -1;int mount=fat_mount(&volume,ctx,reader,writer,sectors);if(mount)return mount;if(ensure("HIVEA   DAT",&ha,8192)||ensure("HIVEB   DAT",&hb,8192))return volume.write?-1:FAT_MOUNT_MIRROR;mounted=1;
 #ifdef REDE_PING_PE
 /* A failed install does not prevent FAT32 or the registry from working. */
 (void)native_ping_install(&volume);
+if(!volume.write){mounted=0;return FAT_MOUNT_MIRROR;}
 #endif
-if(!hive_load_checked(&ha,&hb,snapshot,SNAP_BYTES,&sequence,snapshot_ok)){*next=get(snapshot);copy(keys,snapshot+4,CM_BYTES);copy(saved,snapshot,SNAP_BYTES);have_saved=1;return 1;}return 0;}
+int load=hive_load_checked(&ha,&hb,snapshot,SNAP_BYTES,&sequence,snapshot_ok);
+if(load==HIVE_LOAD_IO)registry_load_io=1;
+if(!load){*next=get(snapshot);copy(keys,snapshot+4,CM_BYTES);copy(saved,snapshot,SNAP_BYTES);have_saved=1;return 1;}return 0;}
 int native_start(void*keys,u32*next){u8 b[512];disk=(ata_disk){0x1f0,0x3f6,1,0,0};mounted=0;if(ata_pio_identify(&disk)||ata_pio_read(&disk,0,b)||!equal(b+3,"REDE2026",8)||get(b+67)!=0x52454445u)return -1;disk.writable=1;int result=native_attach(&disk,ata_pio_read,ata_pio_write,disk.sectors,keys,next);if(result<0)disk.writable=0;return result;}
-int native_sync(const void*keys,u32 next){if(!mounted)return -1;put(snapshot,next);copy(snapshot+4,keys,CM_BYTES);if(!snapshot_ok(snapshot))return -1;if(have_saved&&equal(snapshot,saved,SNAP_BYTES))return 0;if(sequence==0xffffffffu)return -1;if(hive_save(&ha,&hb,snapshot,SNAP_BYTES,sequence+1))return -1;sequence++;copy(saved,snapshot,SNAP_BYTES);have_saved=1;return 1;}
+int native_sync(const void*keys,u32 next){
+    if(!mounted)return NATIVE_REG_UNMOUNTED;
+    if(!volume.write)return NATIVE_REG_FAT_LOCKED;
+    /* Do not overwrite an unreadable hive from boot. The RAM registry
+       remains available; reboot after correcting the storage problem. */
+    if(registry_load_io)return NATIVE_REG_LOAD_IO;
+    put(snapshot,next);copy(snapshot+4,keys,CM_BYTES);
+    if(!snapshot_ok(snapshot))return NATIVE_REG_INVALID;
+    if(have_saved&&equal(snapshot,saved,SNAP_BYTES))return 0;
+    if(sequence==0xffffffffu)return NATIVE_REG_SEQUENCE;
+    int r=hive_save(&ha,&hb,snapshot,SNAP_BYTES,sequence+1);
+    if(r){
+        if(r==HIVE_SAVE_HEADER)return NATIVE_REG_HEADER;
+        if(r==HIVE_SAVE_PAYLOAD)return NATIVE_REG_PAYLOAD;
+        if(r==HIVE_SAVE_COMMIT)return NATIVE_REG_COMMIT;
+        return NATIVE_REG_CAPACITY;
+    }
+    sequence++;copy(saved,snapshot,SNAP_BYTES);have_saved=1;return 1;
+}
 /* Eight 4 KiB read-at cache lines avoid repeated ATA reads while moving
    between cmap, loca, hmtx and glyf. Reset on every file switch. */
 static int font_read(void*ctx,u32 pos,void*out,u32 n){fatfile*f=ctx;u8*p=out;if(pos>f->size||n>f->size-pos)return -1;while(n){u32 base=pos&~(FONT_CACHE_BLOCK-1),slot=(base/FONT_CACHE_BLOCK)%FONT_CACHE_SLOTS;if(base!=cache_at[slot]||!cache_len[slot]){cache_len[slot]=0;if(fat_seek(f,base)||fat_read(f,cache[slot],FONT_CACHE_BLOCK,&cache_len[slot])||!cache_len[slot]){cache_len[slot]=0;font_io_error=1;return -1;}cache_at[slot]=base;}u32 off=pos-base;if(off>=cache_len[slot])return -1;u32 take=cache_len[slot]-off;if(take>n)take=n;copy(p,cache[slot]+off,take);p+=take;pos+=take;n-=take;}return 0;}
@@ -52,6 +73,58 @@ static int signed_be16(const u8*p){return (int)(int16_t)((u32)p[0]*256+p[1]);}
 int font_render_line(ttf*f,const char*text,u16*surface,u32 width,u32 height,u32 x,u32 baseline,u32 px,raster_work*w,u8*alpha){if(!f||!surface||!w||!alpha||!px||px>48||width>800||height>600||!f->units)return -1;int rendered=0;while(*text&&x<width){u32 g,off,len;u16 adv;u8 box[10];if(ttf_glyph(f,(u8)*text++,&g)||ttf_advance(f,g,&adv)||ttf_outline(f,g,&off,&len))return -1;u32 step=((u32)adv*px+f->units/2)/f->units;if(!step)step=1;if(len&&len>=10&&!f->read(f->ctx,off,box,10)){int left=signed_be16(box+2)*(int)px/(int)f->units,top=signed_be16(box+8)*(int)px/(int)f->units;if(!ttf_raster_simple(f,g,px,alpha,64,64,w)){for(u32 yy=0;yy<64;yy++)for(u32 xx=0;xx<64;xx++){u32 a=alpha[yy*64+xx];int dx=(int)x+left+(int)xx,dy=(int)baseline-top+(int)yy;if(!a||dx<0||dy<0||(u32)dx>=width||(u32)dy>=height)continue;u16*p=surface+(u32)dy*width+(u32)dx;u32 inv=255-a,old=*p;*p=(u16)((((old>>11)*inv/255)<<11)|((((old>>5)&63)*inv/255)<<5)|((old&31)*inv/255));}rendered++;}}x+=step;}return rendered;}
 static int draw_preview(ttf*f,u16*surface,u32 width,u32 height){if(!surface||width<120||width>800||height<180||height>600)return -1;static const u8 sizes[]={10,14,18,24,32,48};static const u8 bases[]={66,85,109,138,174,225};int total=0;font_io_error=0;for(u32 i=0;i<6;i++){int n=font_render_line(f,"ReactOS DE 2026",surface,width,height,12,bases[i],sizes[i],&workspace,mask);if(font_io_error)return -2;if(n<0)return -3;total+=n;}return total?0:-3;}
 int native_font_draw(u16*surface,u32 width,u32 height){if(!font_ready)return -1;return draw_preview(&font,surface,width,height);}
+ #if defined(REDE_NETWORK30) || !defined(REDE_FREESTANDING)
+/* System font atlas, owned by the compositor, never by the font viewer.
+   Each ASCII glyph has one advance byte and a 16x16 coverage mask.
+   Style 0 = 10pt bold (13px), 1 = 9pt bold, 2 = 9pt regular (12px).
+   Logical DPI is 96; use actual Arial Bold if present, else embolden Arial. */
+#define UI_STRIDE 257u
+#define UI_STYLE (95u*UI_STRIDE)
+static int ui_face(ttf*f,fatfile*file,const char*root,const char*installed){
+ cache_reset();
+ if(!mounted||(fat_open(&volume,root,file)&&fat_open(&volume,installed,file)))return -1;
+ return ttf_open(f,file,font_read,file->size);
+}
+static void ui_atlas(ttf*f,u8*out,u32 px,int bold){
+ for(u32 c=32;c<127;c++,out+=UI_STRIDE){
+  u32 g,off,len;u16 advance;u8 box[10];out[0]=0;
+  for(u32 i=1;i<UI_STRIDE;i++)out[i]=0;
+  if(ttf_glyph(f,c,&g)||!g||ttf_advance(f,g,&advance)||ttf_outline(f,g,&off,&len))continue;
+  u32 step=((u32)advance*px+f->units/2)/f->units;
+  if(!step)step=1;
+  if(step>16)continue;
+  if(len){
+   if(len<10||f->read(f->ctx,off,box,10)||ttf_raster_simple(f,g,px,mask,16,16,&workspace))continue;
+   int x=signed_be16(box+2)*(int)px/(int)f->units;
+   int y=12-signed_be16(box+8)*(int)px/(int)f->units;
+   for(int r=0;r<16;r++)for(int k=0;k<16;k++){
+    int dx=x+k,dy=y+r;u8 a=mask[r*16+k];
+    if(dx<0||dx>=16||dy<0||dy>=16)continue;
+    u8*d=out+1+dy*16+dx;if(a>*d)*d=a;
+    if(bold&&dx<15&&a>d[1])d[1]=a;
+   }
+  }
+  out[0]=(u8)(step+(bold&&step<16));
+ }
+}
+int native_ui_prepare(u8*atlas){
+ fatfile file;ttf face;int result=-1;
+ if(!atlas)return -1;
+ font_io_error=0;
+ if(ui_face(&face,&file,"ARIAL   TTF","FONTS      /ARIAL   TTF"))goto done;
+ ui_atlas(&face,atlas+2*UI_STYLE,12,0);
+ if(font_io_error||!atlas[2*UI_STYLE+('A'-32)*UI_STRIDE])goto done;
+ if(!ui_face(&face,&file,"ARIALBD TTF","FONTS      /ARIALBD TTF")){
+  font_io_error=0;ui_atlas(&face,atlas,13,0);ui_atlas(&face,atlas+UI_STYLE,12,0);result=2;
+  if(!font_io_error&&atlas[('A'-32)*UI_STRIDE]&&atlas[UI_STYLE+('A'-32)*UI_STRIDE])goto done;
+ }
+ font_io_error=0;
+ if(ui_face(&face,&file,"ARIAL   TTF","FONTS      /ARIAL   TTF")){result=-1;goto done;}
+ ui_atlas(&face,atlas,13,1);ui_atlas(&face,atlas+UI_STYLE,12,1);
+ result=font_io_error?-1:1;
+ done:cache_reset();return result;
+}
+ #endif
 /* Root short-name chooser and persistent installed-font directory. */
 static char choices[10][12], selected_path[24];
 static u32 choice_count, choice_cursor, choice_page;
@@ -95,6 +168,7 @@ int native_exp_select(u32 i){if(i>=exp_count)return -1;char path[205];exp_join(p
 int native_exp_preview(u32 row,char*out){if(!exp_selected||!out||row>9)return -1;if(!row){exp_short(out,exp_selected_name);return 0;}if(row==1){copy(out,"BYTES ",6);exp_decimal(out+6,exp_file.size);return 0;}u8 b[12];u32 got=0,pos=(row-2)*12;static const char hex[]="0123456789ABCDEF";if(pos>=exp_file.size){out[0]=0;return 0;}if(fat_seek(&exp_file,pos)||fat_read(&exp_file,b,12,&got))return -1;u32 j=0;for(u32 k=0;k<got;k++){out[j++]=hex[b[k]>>4];out[j++]=hex[b[k]&15];out[j++]=' ';}out[j++]=' ';for(u32 k=0;k<got;k++)out[j++]=(b[k]>=32&&b[k]<=126)?(char)b[k]:'.';out[j]=0;return 0;}
 #ifdef REDE_NETWORK30
 #include "network/network.h"
+#include "network/net70.h"
 #include "console30.h"
 #include "../drivers/usb/hid_keyboard.h"
 int native_con_key(con_state*s,u32 key,const u8*rtc){return con_key(s,key,rtc,mounted?&volume:0);}
@@ -111,7 +185,8 @@ u32 con6_magic;int (*con_tick)(con_state*,u32);void (*con_select)(con_state*,u32
 #ifdef REDE_PNG30
 u32 png_magic; int (*png_render)(const u8*,u32,u16*,u32,u32,void*,u32);
 #ifdef REDE_RETRO30
-u32 retro_magic; void (*c64_draw)(const u8*,u16*); int (*wb_start)(u16*,volatile u16*,u32,const u8*,const u8*,u32); void (*wb_mouse)(int,int,u32,u32);
+u32 retro_magic; void (*c64_draw)(const u8*,u16*); int (*wb_start)(u16*,volatile u16*,u32,const u8*,const u8*,u32); void (*wb_mouse)(int,int,u32,u32);u32 ui_magic;int (*ui_prepare)(u8*);
+u32 net70_magic;int (*net70_call)(rede_net70*);
 #endif
 #endif
 #endif
@@ -122,7 +197,7 @@ __attribute__((used,section(".native_api"))) const struct native_exports rede_na
 #ifdef REDE_PNG30
 ,0x31474e50u,png_render_rgb565
 #ifdef REDE_RETRO30
-,0x31544552u,retro_c64_draw,retro_wb_start,retro_wb_mouse
+,0x31544552u,retro_c64_draw,retro_wb_start,retro_wb_mouse,0x31464e55u,native_ui_prepare,REDE_NET70_MAGIC,native_net_request70
 #endif
 #endif
 #endif

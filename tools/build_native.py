@@ -9,11 +9,11 @@ if a.stage>=30:
     build_ping(a.cc,a.ld,a.objcopy,root/'dist/ping.exe',out/'ping_image_generated.h')
 sources=[p for p in (root/'src/native').glob('*.c') if a.stage>=30 or p.name not in ('console30.c','console_net30.c','ping_pe30.c')]
 if a.stage>=30:
-    sources += list((root/'src/native/network').glob('*.c')) + list((root/'src/drivers/network').glob('*.c')) + list((root/'src/drivers/usb').glob('*.c')) + list((root/'src/native/image').glob('*.c')) + list((root/'src/native/retro').glob('*.c'))
+    sources += list((root/'src/native/network').glob('*.c')) + list((root/'src/drivers/network').glob('*.c')) + [p for p in (root/'src/drivers/usb').glob('*.c') if p.name not in ('media69.c','ehci69.c','xhci69.c')] + list((root/'src/native/image').glob('*.c')) + list((root/'src/native/retro').glob('*.c'))
 for src in sorted(sources):
-    obj=out/(src.stem+'.o');subprocess.run([*shlex.split(a.cc),'-m32','-march=i386','-ffreestanding','-DREDE_FREESTANDING=1',*(['-DREDE_NETWORK30=1','-DREDE_PING_PE=1','-DREDE_PNG30=1','-DREDE_RETRO30=1','-I',str(out)] if a.stage>=30 else []),'-fno-builtin','-fno-pic','-fno-pie','-fno-stack-protector','-fno-asynchronous-unwind-tables','-fno-unwind-tables','-Os','-Wall','-Wextra','-Werror','-c',str(src),'-o',str(obj)],check=True);objects.append(str(obj))
+    obj=out/(src.stem+'.o');subprocess.run([*shlex.split(a.cc),'-m32','-march=i386','-ffreestanding','-DREDE_FREESTANDING=1',*(['-DREDE_NETWORK30=1','-DREDE_PING_PE=1','-DREDE_PNG30=1','-DREDE_RETRO30=1','-I',str(out)] if a.stage>=30 else []),'-fno-builtin','-fno-pic','-fno-pie','-fno-stack-protector','-fno-asynchronous-unwind-tables','-fno-unwind-tables','-Oz' if 'clang' in a.cc.lower() else '-Os','-ffunction-sections','-fdata-sections','-Wall','-Wextra','-Werror','-c',str(src),'-o',str(obj)],check=True);objects.append(str(obj))
 subprocess.run([*shlex.split(a.ld),'-m','elf_i386','-r',*objects,'-o',str(out/'rede-native.o')],check=True)
-subprocess.run([*shlex.split(a.ld),'-m','elf_i386','-T',str(root/'src/native/native.ld'),*objects,'-o',str(out/'rede-native.elf')],check=True)
+subprocess.run([*shlex.split(a.ld),'-m','elf_i386','--gc-sections','-T',str(root/'src/native/native.ld'),*objects,'-o',str(out/'rede-native.elf')],check=True)
 subprocess.run([*shlex.split(a.objcopy),'-O','binary',str(out/'rede-native.elf'),str(out/'rede-native.bin')],check=True)
 b=(out/'rede-native.bin').read_bytes();assert b[:8]==b'RDN4\x01\0\0\0' and len(b)<=65536
 (out/'rede-native.bin').write_bytes(b.ljust(65536,b'\0'))

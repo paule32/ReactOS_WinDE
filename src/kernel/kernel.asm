@@ -2,6 +2,9 @@ bits 32
 %ifndef STAGE
 %define STAGE 30
 %endif
+%ifdef SHELL54
+ %define USERLAND_TEST50 1 ; reuse the ring-3 fault bridge, not the fixture test
+%endif
 %include "bootinfo.inc"
 %include "bootlayout.inc"
 org KERNEL
@@ -181,11 +184,18 @@ start:
 %endif
 %endif
 %endif
+%ifdef USERLAND_TEST50
+ %ifndef SHELL54
+ call ul_boot_test50
+ %endif
+%endif
 %ifdef NATIVE28
  call native_boot
 %if STAGE >= 30
  call net30_boot
+ %ifndef USB_STORAGE69
  call usb30_boot
+ %endif
 %endif
 %endif
  cmp dword [BI+BI_VIDEO],1
@@ -203,6 +213,9 @@ start:
 %if STAGE >= 28
  call comp_init
  jc fatal
+%if STAGE >= 30
+ call ui_font_init
+%endif
 %endif
 %if STAGE >= 26
  call wm_paint
@@ -272,6 +285,10 @@ start:
 %if STAGE >= 30
  cmp dword [BI+BI_TARGET],BOOT_TARGET_TEXTUI
  jne .legacy_text
+%ifdef NATIVE28
+ call textui30_init
+ jnc idle
+%endif
  call textui_draw
  jmp idle
 .legacy_text:
@@ -340,6 +357,9 @@ idle:
  call native_idle
 %if STAGE >= 30
  call net30_idle
+ %ifdef SHELL54
+ call textui30_idle70
+ %endif
  call console_tick
 %endif
 %endif
@@ -431,6 +451,19 @@ text_string_attr:
  ret
 
 textui_draw:
+%ifdef SHELL54
+ pushad
+ mov edi,0xb8000
+ mov ax,0x0720
+ mov ecx,80*25
+ rep stosw
+ mov edi,0xb8000
+ mov esi,shell54_failed
+ mov ah,0x07
+ call text_string_attr
+ popad
+ ret
+%else
  pushad
  mov edi,0xb8000
  mov ax,0x1e20
@@ -486,6 +519,7 @@ textui_draw:
  call text_string_attr
  popad
  ret
+%endif
 
 boot_draw_c64:
  pushad
@@ -637,7 +671,10 @@ debug_string:
  jmp .next
 .done: ret
 %if STAGE >= 30
-tv_menu db ' dBASE 2026  File  Edit  Search  Run  Window  Help',0
+%ifdef SHELL54
+shell54_failed db 'SHELL32.EXE unavailable. See debug log; legacy build is optional.',0
+%else
+tv_menu db ' File  Edit  Search  Run  Window  Help',0
 tv_status db ' F1 Help  F10 Menu  Alt-X Exit  Turbo Vision Style Preview',0
 tv_box1 db '+------------------------------------------+',0
 tv_box2 db '|          dBASE 2026 Text-Mode 80x25      |',0
@@ -647,6 +684,7 @@ tv_box5 db '+------------------------------------------+',0
 tv_msg1 db 'Boot target 1 selected from the new cursor-key loader menu.',0
 tv_msg2 db 'Use this text-mode shell as the Turbo Vision like environment.',0
 tv_msg3 db 'Stage 30 Fix 9 keeps the menu and status line permanently visible.',0
+%endif
 c64_title db 'COMMODORE C64 SIMULATOR',0
 c64_row_a db 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 <>[]{}#$%&*-+=',0
 c64_row_b db '0123456789 ABCDEFGHIJKLMNOPQRSTUVWXYZ ()/\:;.,!?@',0
@@ -881,6 +919,7 @@ page_b dd 0
 %if STAGE >= 30
 %include "retro_pm32.asm"
 %include "frame30.asm"
+%include "uifont30.asm"
 %include "cursor30.asm"
 %include "cursortest30.asm"
 %include "frametest30.asm"
@@ -896,6 +935,7 @@ page_b dd 0
 %include "workbench30.asm"
 %include "retro30.asm"
 %include "menubar30.asm"
+%include "textui30.asm"
 %endif
 %endif
 %endif
@@ -905,6 +945,12 @@ page_b dd 0
 %endif ; STAGE >= 16
 %endif ; STAGE >= 9
 %endif ; STAGE >= 6
+%ifdef USERLAND_TEST50
+%include "userlandboot50.asm"
+; build.py links and appends the C module exactly at this aligned label.
+align 16, db 0
+ul_boot_module50:
+%endif
 ; Default/direct NASM builds retain the original fixed-size guard.
 ; build.py Stage 30 requests the raw image, checks the exact size and pads it.
 %ifndef KERNEL_UNPADDED

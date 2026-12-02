@@ -1,0 +1,9 @@
+ld: warning: /tmp/tmp68hdas7i/textui30.elf has a LOAD segment with RWX permissions
+----------------------------------------------------------------------
+Ran 59 tests in 12.937s
+
+OK (skipped=1)
+
+GCC and Clang userland builds: success.
+GCC text UI: 61856 bytes. Clang -Oz text UI: 59508 bytes.
+NASM and QEMU: unavailable.

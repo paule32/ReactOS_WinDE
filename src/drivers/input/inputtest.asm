@@ -74,6 +74,21 @@ input_idle:
  mov edi,input_test_event
  call input_pop
  jc .done
+%if STAGE >= 30
+%ifdef NATIVE28
+ cmp dword [BI+BI_TARGET],BOOT_TARGET_TEXTUI
+ jne .normal_event
+ cmp dword [BI+BI_VIDEO],0
+ jne .normal_event
+ call textui30_event
+ cmp dword [edi],1
+ je .key_log
+ cmp dword [edi],2
+ je .mouse_done
+ jmp .loop
+.normal_event:
+%endif
+%endif
  cmp dword [edi],1
  jne .mouse
 %if STAGE >= 30
@@ -110,6 +125,8 @@ input_idle:
  cmp dword [edi],2
  jne .loop
 %if STAGE >= 30
+ ; Non-text consumers retain the original three-button ABI.
+ and dword [edi+12],7
  cmp dword [BI+BI_TARGET],BOOT_TARGET_AMIGA
  je .amiga_mouse
  cmp dword [BI+BI_TARGET],BOOT_TARGET_C64
@@ -137,6 +154,15 @@ input_idle:
 .done:
 %if STAGE >= 28
 %if STAGE >= 30
+%ifdef NATIVE28
+ cmp dword [BI+BI_TARGET],BOOT_TARGET_TEXTUI
+ jne .not_textui
+ cmp dword [BI+BI_VIDEO],0
+ jne .not_textui
+ call textui30_present
+ jmp .finish
+.not_textui:
+%endif
  cmp dword [BI+BI_TARGET],BOOT_TARGET_AMIGA
  jne .desktop_finish
  jmp .finish

@@ -24,9 +24,10 @@ SENTINEL=0xa55a
 def kernel_font():
     font=(ROOT/'src/drivers/video/gfx.asm').read_text()
     extra=re.search(r'db ([0-9,]+) ; printable ASCII additions',font)[1]
-    chars=b'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!eact'+bytes(map(int,extra.split(',')))+b'\0'
+    german=re.search(r'db ([0-9a-fx,]+) ; CP1252 German glyphs',font)[1]
+    chars=b'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!eact'+bytes(map(int,extra.split(',')))+bytes(int(v,0) for v in german.split(','))+b'\0'
     rows=bytes(int(v) for row in re.findall(r'^ db (\d+(?:,\d+){6})',font.split('gfx_font_rows:',1)[1],re.M) for v in row.split(','))
-    assert len(chars)==96 and len(rows)==95*7
+    assert len(chars)==103 and len(rows)==102*7
     return chars,rows
 
 class Assets(unittest.TestCase):

@@ -2,7 +2,10 @@
 static u32 le(const u8*p){return (u32)p[0]|(u32)p[1]<<8|(u32)p[2]<<16|(u32)p[3]<<24;}
 static u32 s16(const u8*p){return p[0]|(u32)p[1]<<8;}
 static int valid(fat32*f,u32 c){return c>=2&&c-2<f->clusters;}
-int fat_mount(fat32*f,void*ctx,sector_io r,sector_io w,u32 capacity){u8 b[512];if(!r||r(ctx,0,b)||b[510]!=85||b[511]!=170||s16(b+11)!=512||s16(b+17)||s16(b+22))return -1;u32 total=le(b+32),res=s16(b+14),spf=le(b+36),nf=b[16],spc=b[13];if(!spc||spc>128||(spc&(spc-1))||!res||!spf||!nf||nf>2||total>capacity||res>=total||spf>(total-res)/nf||s16(b+40)&128)return -1;u32 data=res+spf*nf,n=(total-data)/spc;if(n<65525||n>=0xffffff5||spf<((n+2+127)/128))return -1;*f=(fat32){ctx,r,w,total,res,data,n,le(b+44),spf,spc,nf};return valid(f,f->root)?0:-1;}
+/* Compare all sectors before mounting either copy. No writes on ambiguity. */
+static int same_sector(const u8*a,const u8*b){for(u32 i=0;i<512;i++)if(a[i]!=b[i])return 0;return 1;}
+static int mirrors_ok(fat32*f){u8 a[512],b[512];if(f->nf<2)return 1;for(u32 i=0;i<f->spf;i++)if(f->read(f->ctx,f->fat+i,a)||f->read(f->ctx,f->fat+f->spf+i,b)||!same_sector(a,b))return 0;return 1;}
+int fat_mount(fat32*f,void*ctx,sector_io r,sector_io w,u32 capacity){u8 b[512];if(!r||r(ctx,0,b)||b[510]!=85||b[511]!=170||s16(b+11)!=512||s16(b+17)||s16(b+22))return -1;u32 total=le(b+32),res=s16(b+14),spf=le(b+36),nf=b[16],spc=b[13];if(!spc||spc>128||(spc&(spc-1))||!res||!spf||!nf||nf>2||total>capacity||res>=total||spf>(total-res)/nf||s16(b+40)&128)return -1;u32 data=res+spf*nf,n=(total-data)/spc;if(n<65525||n>=0xffffff5||spf<((n+2+127)/128))return -1;*f=(fat32){ctx,r,w,total,res,data,n,le(b+44),spf,spc,nf};if(!valid(f,f->root))return -1;if(!mirrors_ok(f)){f->write=0;return FAT_MOUNT_MIRROR;}return 0;}
 static int next(fat32*f,u32 c,u32*out){u8 b[512];if(!valid(f,c)||f->read(f->ctx,f->fat+c/128,b))return -1;*out=le(b+(c%128)*4)&0xfffffff;return 0;}
 static int lookup(fat32*f,u32 c,const char*name,u8*entry,u32*lba,u32*off){u8 b[512];for(u32 hops=0;valid(f,c)&&hops<f->clusters;hops++){for(u32 s=0;s<f->spc;s++){u32 l=f->data+(c-2)*f->spc+s;if(f->read(f->ctx,l,b))return -1;for(u32 i=0;i<512;i+=32){if(!b[i])return -1;if(b[i]==229||(b[i+11]&8))continue;u32 j=0;while(j<11&&b[i+j]==(u8)name[j])j++;if(j==11){for(j=0;j<32;j++)entry[j]=b[i+j];*lba=l;*off=i;return 0;}}}if(next(f,c,&c))return -1;}return -1;}
 /* Path consists of consecutive 11-byte uppercase padded short names separated by '/'. */
@@ -24,7 +27,20 @@ static int transfer(fatfile*f,void*buf,u32 len,u32*done,int wr){
 int fat_read(fatfile*f,void*b,u32 n,u32*d){return transfer(f,b,n,d,0);}
 int fat_write(fatfile*f,const void*b,u32 n,u32*d){return transfer(f,(void*)b,n,d,1);}
 static void put32(u8*p,u32 v){for(u32 i=0;i<4;i++)p[i]=(u8)(v>>(i*8));}
-static int setnext(fat32*f,u32 c,u32 v){u8 b[512];if(!valid(f,c)||!f->write)return -1;for(u32 k=0;k<f->nf;k++){u32 l=f->fat+k*f->spf+c/128,o=c%128*4;if(f->read(f->ctx,l,b))return -1;put32(b+o,(le(b+o)&0xf0000000)|(v&0xfffffff));if(f->write(f->ctx,l,b))return -1;}return 0;}
+/* Read and compare both copies before writing either. A failed mirrored
+   transaction has ambiguous durability: disable ALL writes until remount.
+   Never guess which sector reached the disk, and never retry allocation
+   from one potentially stale copy. Offline repair is intentionally separate. */
+static int setnext(fat32*f,u32 c,u32 v){
+ u8 a[512],b[512];u32 l=f->fat+c/128,o=c%128*4;
+ if(!valid(f,c)||!f->write)return -1;
+ if(f->read(f->ctx,l,a))goto fail;
+ if(f->nf==2&&(f->read(f->ctx,l+f->spf,b)||!same_sector(a,b)))goto fail;
+ put32(a+o,(le(a+o)&0xf0000000)|(v&0xfffffff));
+ if(f->write(f->ctx,l,a)||(f->nf==2&&f->write(f->ctx,l+f->spf,a)))goto fail;
+ return 0;
+fail:f->write=0;return -1;
+}
 /* Scan from a hint; allocation reserves FAT before exposing the cluster. */
 static int alloc_from(fat32*f,u32 hint,u32*out){u8 b[512]={0};u32 v,c=valid(f,hint)?hint:2;if(!f->write)return -1;for(u32 i=0;i<f->clusters;i++){if(next(f,c,&v))return -1;if(!v){if(setnext(f,c,0xfffffff))return -1;for(u32 s=0;s<f->spc;s++)if(f->write(f->ctx,f->data+(c-2)*f->spc+s,b)){setnext(f,c,0);return -1;}*out=c;return 0;}if(!valid(f,++c))c=2;}return -1;}
 int fat_alloc_cluster(fat32*f,u32*out){return alloc_from(f,2,out);}
@@ -36,7 +52,16 @@ static void set_cluster(u8*e,u32 c){e[20]=(u8)(c>>16);e[21]=(u8)(c>>24);e[26]=(u
 static int parent(fat32*f,const char*path,u32*dir,const char**name){u8 e[32];u32 l,o,c=f->root;for(u32 depth=0;depth<64;depth++){if(!name_ok(path))return -1;if(!path[11]){*dir=c;*name=path;return 0;}if(lookup(f,c,path,e,&l,&o)||!(e[11]&16))return -1;c=entry_cluster(e);if(!valid(f,c))return -1;path+=12;}return -1;}
 /* Locate free slot only after checking for duplicates and I/O errors. */
 static int slot(fat32*f,u32 c,const char*name,u32*lba,u32*off){u8 b[512];u32 fl=0,fo=0;int found=0;for(u32 hops=0;valid(f,c)&&hops<f->clusters;hops++){for(u32 s=0;s<f->spc;s++){u32 l=f->data+(c-2)*f->spc+s;if(f->read(f->ctx,l,b))return -1;for(u32 o=0;o<512;o+=32){if(!b[o]||b[o]==229){if(!found){fl=l;fo=o;found=1;}if(!b[o]){*lba=fl;*off=fo;return 0;}continue;}u32 i=0;while(i<11&&b[o+i]==(u8)name[i])i++;if(i==11&&b[o+11]!=15)return -1;}}u32 n;if(next(f,c,&n))return -1;if(n>=0xffffff8){if(found){*lba=fl;*off=fo;return 0;}if(alloc_from(f,c+1,&n)||setnext(f,c,n))return -1;*lba=f->data+(n-2)*f->spc;*off=0;return 0;}c=n;}return -1;}
-static int write_entry(fat32*f,u32 l,u32 o,const char*name,u8 attr,u32 first){u8 b[512];if(f->read(f->ctx,l,b))return -1;int end=!b[o];for(u32 i=0;i<32;i++)b[o+i]=0;for(u32 i=0;i<11;i++)b[o+i]=(u8)name[i];b[o+11]=attr;set_cluster(b+o,first);if(end&&o<480)b[o+32]=0;return f->write(f->ctx,l,b);}
+#if defined(REDE_TEXTUI_MODULE) || defined(REDE_DOS_HOST)
+static u16 dos_entry_date;
+void fat_dos_date(u16 date){dos_entry_date=date;}
+static void stamp_entry(u8*p){p[16]=p[18]=p[24]=(u8)dos_entry_date;p[17]=p[19]=p[25]=(u8)(dos_entry_date>>8);}
+#endif
+static int write_entry(fat32*f,u32 l,u32 o,const char*name,u8 attr,u32 first){u8 b[512];if(f->read(f->ctx,l,b))return -1;int end=!b[o];for(u32 i=0;i<32;i++)b[o+i]=0;for(u32 i=0;i<11;i++)b[o+i]=(u8)name[i];b[o+11]=attr;
+#if defined(REDE_TEXTUI_MODULE) || defined(REDE_DOS_HOST)
+ stamp_entry(b+o);if(attr&16)b[o+11]|=32;
+#endif
+ set_cluster(b+o,first);if(end&&o<480)b[o+32]=0;return f->write(f->ctx,l,b);}
 int fat_create(fat32*f,const char*path,fatfile*out){u32 dir,l,o;const char*name;if(!f->write||parent(f,path,&dir,&name)||slot(f,dir,name,&l,&o)||write_entry(f,l,o,name,32,0))return -1;*out=(fatfile){f,0,0,0,l,o,0,0};return 0;}
 int fat_mkdir(fat32*f,const char*path){u32 dir,l,o,c;const char*name;u8 b[512]={0};if(!f->write||parent(f,path,&dir,&name)||slot(f,dir,name,&l,&o)||fat_alloc_cluster(f,&c))return -1;for(u32 i=0;i<11;i++){b[i]=' ';b[32+i]=' ';}b[0]='.';b[32]='.';b[33]='.';b[11]=16;b[43]=16;set_cluster(b,c);set_cluster(b+32,dir==f->root?0:dir);if(f->write(f->ctx,f->data+(c-2)*f->spc,b)){free_chain(f,c);return -1;}return write_entry(f,l,o,name,16,c);}
 static int remove_entry(fat32*f,const char*path,int directory){u8 e[32],b[512];u32 dir,l,o,c;const char*name;if(!f->write||parent(f,path,&dir,&name)||lookup(f,dir,name,e,&l,&o)||!!(e[11]&16)!=directory||(e[11]&1))return -1;c=entry_cluster(e);if(directory){u32 cur=c;int empty=0;for(u32 hops=0;valid(f,cur)&&hops<f->clusters&&!empty;hops++){for(u32 s=0;s<f->spc&&!empty;s++){if(f->read(f->ctx,f->data+(cur-2)*f->spc+s,b))return -1;for(u32 i=0;i<512;i+=32){if(!b[i]){empty=1;break;}if(b[i]==229||(b[i]=='.'&&(b[i+1]==' '||b[i+1]=='.')))continue;return -1;}}if(!empty){if(next(f,cur,&cur))return -1;if(cur>=0xffffff8)empty=1;}}if(!empty)return -1;}if(f->read(f->ctx,l,b))return -1;b[o]=229;if(f->write(f->ctx,l,b))return -1;return free_chain(f,c);}
@@ -53,5 +78,42 @@ int fat_grow(fatfile*f,u32 size){fat32*v=f->fs;u32 cb=v->spc*512,need=size/cb+(s
 }
 int fat_truncate(fatfile*f,u32 size){fat32*v=f->fs;if(size>=f->size)return fat_grow(f,size);if(!v->write)return -1;u32 cb=v->spc*512,need=size/cb+(size%cb!=0),last=f->first,tail=f->first;if(need){for(u32 i=1;i<need;i++)if(next(v,last,&last)||!valid(v,last))return -1;if(next(v,last,&tail)||(!valid(v,tail)&&tail<0xffffff8))return -1;}if(commit_size(f,need?f->first:0,size))return -1;if(f->pos>size)f->pos=size;if(need&&tail<0xffffff8&&setnext(v,last,0xfffffff))return -1;return tail>=0xffffff8?0:free_chain(v,tail);}
 int fat_write_extend(fatfile*f,const void*b,u32 n,u32*done){*done=0;if(n>0xffffffffu-f->pos)return -1;if(f->pos+n>f->size&&fat_grow(f,f->pos+n))return -1;return fat_write(f,b,n,done);}
-/* Enumerate short entries in a directory; cursor is an entry ordinal. */
+/* Original ordinal API for the graphical/native callers remains unchanged. */
 int fat_enum(fat32*f,const char*path,u32*cursor,char name[12],u8*attr){u32 c=f->root,l,o;u8 e[32],b[512];if(*path){for(;;){if(!name_ok(path)||lookup(f,c,path,e,&l,&o)||!(e[11]&16))return -1;c=entry_cluster(e);if(!path[11])break;path+=12;}}u32 per=f->spc*16,skip=*cursor/per;for(u32 i=0;i<skip;i++){if(i>=f->clusters||next(f,c,&c))return -1;if(c>=0xffffff8)return 0;}for(u32 h=skip;h<f->clusters&&valid(f,c);h++){for(u32 j=*cursor%per,start=j;j<per;j++){if(j==start||j%16==0){if(f->read(f->ctx,f->data+(c-2)*f->spc+j/16,b))return -1;}u8*p=b+(j%16)*32;if(!p[0])return 0;(*cursor)++;if(p[0]==229||p[0]=='.'||(p[11]&8))continue;for(u32 k=0;k<11;k++)name[k]=p[k];name[11]=0;*attr=p[11];return 1;}if(next(f,c,&c))return -1;if(c>=0xffffff8)return 0;}return -1;}
+#if defined(REDE_TEXTUI_MODULE) || defined(REDE_DOS_HOST)
+static int directory_cluster(fat32*f,const char*path,u32*out){
+ u32 c=f->root,l,o;u8 e[32];
+ while(*path){if(!name_ok(path)||lookup(f,c,path,e,&l,&o)||!(e[11]&16))return -1;c=entry_cluster(e);if(!valid(f,c))return -1;path+=11;if(*path)path++;}
+ *out=c;return 0;
+}
+int fat_dos_directory(fat32*f,const char*path){u32 c;return directory_cluster(f,path,&c);}
+/* Single forward traversal: each directory sector is read only once.
+ * Brent cycle detection prevents a corrupt chain from repeating indefinitely. */
+int fat_dos_list(fat32*f,const char*path,fat_dos_visit visit,void*ctx){
+ u32 c,anchor,power=1,span=0;u8 b[512];if(directory_cluster(f,path,&c))return -1;anchor=c;
+ for(u32 hops=0;hops<f->clusters&&valid(f,c);hops++){
+  for(u32 s=0;s<f->spc;s++){
+   if(f->read(f->ctx,f->data+(c-2)*f->spc+s,b))return -1;
+   for(u32 i=0;i<512;i+=32){u8*p=b+i;if(!p[0])return 0;if(p[0]==229||p[0]=='.'||(p[11]&8))continue;visit(ctx,(const char*)p,p[11],(u16)s16(p+24),le(p+28));}
+  }
+  if(next(f,c,&c))return -1;
+  if(c>=0xffffff8)return 0;
+  if(c==anchor)return -1;
+  if(++span==power){anchor=c;power*=2;span=0;}
+ }
+ return -1;
+}
+/* FSInfo can be stale or unknown. Count only real data-cluster FAT entries,
+ * excluding reserved entries, padding, bad and allocated clusters. */
+int fat_free_clusters(fat32*f,u32*out){u8 b[512];u32 count=0,end=f->clusters+2;for(u32 c=2;c<end;){if(f->read(f->ctx,f->fat+c/128,b))return -1;do{if(!(le(b+(c%128)*4)&0xfffffff))count++;c++;}while(c<end&&c%128);}*out=count;return 0;}
+/* Query or modify the four ordinary DOS attribute bits, preserving directory
+ * and volume-label bits. Never writes without a mounted writable volume. */
+int fat_dos_attr(fat32*f,const char*path,u8 set,u8 clear,u8*out){
+ u8 e[32],b[512];u32 dir,l,o;const char*name;
+ if(parent(f,path,&dir,&name)||lookup(f,dir,name,e,&l,&o))return -1;
+ *out=e[11];if(!(set|clear))return 0;
+ if(!f->write||f->read(f->ctx,l,b))return -1;
+ b[o+11]=(u8)((b[o+11]|(set&0x27))&~(clear&0x27));*out=b[o+11];
+ if(f->write(f->ctx,l,b)){f->write=0;return -1;}return 0;
+}
+#endif

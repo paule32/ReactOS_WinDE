@@ -44,7 +44,7 @@ wm_frame_selftest:
  cmp esi,wm_frame_cases_end
  jb .case
  ; The caption minimizes and the taskbar restores the same window.
- mov dword [gfx_cursor_x],626
+ mov dword [gfx_cursor_x],622
  mov dword [gfx_cursor_y],190
  call wm_frame_test_click
  mov eax,2
@@ -59,7 +59,7 @@ wm_frame_selftest:
  call sh_visible
  jc .bad
  ; Maximize with real caption hit-test and paint the full work area.
- mov dword [gfx_cursor_x],642
+ mov dword [gfx_cursor_x],640
  mov dword [gfx_cursor_y],190
  call wm_frame_test_click
  mov eax,2
@@ -80,7 +80,7 @@ wm_frame_selftest:
  cmp word [COMP_DESK+566*1600+799*2],WIN95_HIGHLIGHT
  jne .bad
  ; Minimize while maximized, restore from taskbar, then restore geometry.
- mov dword [gfx_cursor_x],756
+ mov dword [gfx_cursor_x],752
  mov dword [gfx_cursor_y],10
  call wm_frame_test_click
  mov eax,2
@@ -92,7 +92,7 @@ wm_frame_selftest:
  mov eax,2
  call wm_is_maximized
  jnc .bad
- mov dword [gfx_cursor_x],772
+ mov dword [gfx_cursor_x],770
  mov dword [gfx_cursor_y],10
  call wm_frame_test_click
  mov eax,2

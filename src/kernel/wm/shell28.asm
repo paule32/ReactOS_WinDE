@@ -254,7 +254,22 @@ sh_surface_button:
 .caption:
  mov esi,edi
  xor edx,edx
+%if STAGE >= 30
+ mov ebx,[gfx_height]
+ sub ebx,16
+ shr ebx,1
+ mov ecx,[gfx_width]
+ sub ecx,4
+ cmp dword [gfx_height],24
+ jne .menu_caption
+ call ui_title_text
+ jmp .caption_done
+.menu_caption:
+ call ui_menu_normal
+.caption_done:
+%else
  call gfx_textout
+%endif
  pop ebx
  pop eax
  call comp_element_end

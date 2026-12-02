@@ -66,3 +66,24 @@ def pad_kernel(data, stage):
                          'Update boot_layout.py and bootlayout.inc together; '
                          'do not increase TIMES alone.')
     return data.ljust(budget, b'\0')
+
+# Fix 20: independent text UI, embedded inside the existing relocated kernel.
+TEXTUI_BASE = 0x120000
+TEXTUI_OFFSET = TEXTUI_BASE - KERNEL_BASE_30
+
+def embed_textui(kernel, module):
+    import struct
+    if len(kernel) > TEXTUI_OFFSET:
+        raise ValueError(f'NASM kernel needs {len(kernel)} bytes; text UI starts at offset {TEXTUI_OFFSET}. Update kernel subregion layout.')
+    if not kernel or len(module) < 20 or len(module) > kernel_bytes(30)-TEXTUI_OFFSET or module[:8] != b'TUI1\x04\0\0\0':
+        raise ValueError('invalid text UI payload')
+    if any(not TEXTUI_BASE+20 <= p < TEXTUI_BASE+len(module) for p in struct.unpack_from('<3I',module,8)):
+        raise ValueError('invalid text UI entry points')
+    return kernel.ljust(TEXTUI_OFFSET,b'\0')+module
+
+# Fix 54: independent PE boot files; share staging RAM with mutually
+# exclusive retro assets, never with the protected-mode kernel.
+SHELL_BUNDLE_BASE=0x78000
+SHELL_BUNDLE_MAX=128*1024
+def shell_bundle_lba(stage):
+    return c64_rom_lba(stage)+C64_ROM_SECTORS

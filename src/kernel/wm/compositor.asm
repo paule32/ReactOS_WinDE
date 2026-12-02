@@ -21,7 +21,8 @@ COMP_CON_VIEW equ COMP_CON_STATE+0x10000
 COMP_CLIPBOARD equ COMP_CON_VIEW+0x2000 ; guest clipboard (length + bounded ASCII text)
 COMP_PING_IMAGE equ COMP_BASE+0x620000 ; 8 KiB trusted PE32 image
 COMP_MOVE_BG equ COMP_BASE+0x622000 ; 1 MiB drag background, no dragged window
-COMP_EXT_BYTES equ 0x722000
+COMP_UI_ATLAS equ COMP_BASE+0x722000 ; 3 cached Arial styles, 73245 bytes
+COMP_EXT_BYTES equ 0x735000
 ; Boot-only scanout for destructive GUI selftests. Released before reveal.
 COMP_BOOT_FB equ COMP_BASE+COMP_EXT_BYTES
 COMP_BOOT_END equ COMP_BOOT_FB+0x100000
@@ -527,10 +528,17 @@ comp_decor:
 %else
  mov eax,5
 %endif
- mov ebx,6
  mov esi,[edi+WM_TITLE]
  mov dx,WIN95_HIGHLIGHT
+%if STAGE >= 30
+ mov ebx,1
+ mov ecx,[gfx_width]
+ sub ecx,54 ; reserve caption buttons
+ call ui_title_text
+%else
+ mov ebx,6
  call gfx_textout
+%endif
  mov eax,3
  mov ebx,3
  call comp_element_end
@@ -540,13 +548,31 @@ comp_decor:
  je .close_slot
  mov eax,COMP_CLOSE2
 .close_slot:
+%if STAGE >= 30
+ mov ecx,16
+ mov esi,16
+%else
  mov ecx,14
  mov esi,14
+%endif
  mov dx,WIN95_FACE
  call comp_element_begin
  xor eax,eax
  xor ebx,ebx
  call wm_bevel
+%if STAGE >= 30
+ mov eax,4
+ mov ebx,4
+ mov ecx,11
+ mov esi,11
+ xor edx,edx
+ call gfx_line
+ mov eax,11
+ mov ecx,4
+ call gfx_line
+ mov eax,[edi+WM_W]
+ sub eax,20
+%else
  mov eax,4
  mov ebx,3
  mov esi,wm_close_text
@@ -554,6 +580,7 @@ comp_decor:
  call gfx_textout
  mov eax,[edi+WM_W]
  sub eax,18
+%endif
  mov ebx,4
  call comp_element_end
 %if STAGE >= 30

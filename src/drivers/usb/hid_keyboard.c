@@ -12,16 +12,17 @@ static int find_boot(const u8*b,u32 n,hid_interface*out,u8 protocol){
 }
 int hid_find_boot(const u8*b,u32 n,hid_interface*out){return find_boot(b,n,out,1);}
 int hid_find_boot_mouse(const u8*b,u32 n,hid_interface*out){return find_boot(b,n,out,2);}
-/* Boot mouse: buttons, signed X and Y, optionally an ignored wheel byte. */
+/* Boot mouse: buttons, signed X and Y. Compatible four-byte mouse reports
+ * (including QEMU usb-mouse) append a signed wheel delta, positive up. */
 int hid_mouse_report(const u8*r,u32 n,u8*previous,hid_event*e){
  if(!r||n<3||!previous||!e)return 0;
  u8 buttons=r[0]&7;int dx=(int)(int8_t)r[1],dy=(int)(int8_t)r[2];
- if(!dx&&!dy&&buttons==*previous)return 0;
- *previous=buttons;*e=(hid_event){2,(u32)dx,(u32)dy,buttons};return 1;
+ u32 wheel=n==4?r[3]:0;
+ if(!dx&&!dy&&!wheel&&buttons==*previous)return 0;
+ *previous=buttons;*e=(hid_event){2,(u32)dx,(u32)dy,buttons|(wheel<<8)};return 1;
 }
 static int contains(const u8*r,u8 k){for(u32 i=2;i<8;i++)if(r[i]==k)return 1;return 0;}
-/* USB usage IDs -> Set-1 scans and German QWERTZ ASCII. Non-ASCII keys
- * produce only a scan code, not an incorrect UTF-8 byte in the console. */
+/* USB usage IDs -> Set-1 scans and German QWERTZ, single-byte Windows-1252 console encoding. */
 static hid_event translate(u8 k,u8 mod,u8 caps){
  hid_event e={1,0,0,0};int shift=(mod&0x22)!=0;
  static const u8 scans[]={0x1e,0x30,0x2e,0x20,0x12,0x21,0x22,0x23,0x17,0x24,0x25,0x26,0x32,0x31,0x18,0x19,0x10,0x13,0x1f,0x14,0x16,0x2f,0x11,0x2d,0x15,0x2c};
@@ -31,7 +32,7 @@ static hid_event translate(u8 k,u8 mod,u8 caps){
  if(k>=58&&k<=67){e.scan=0x3b+k-58;return e;}
  if(k==68||k==69){e.scan=0x57+k-68;return e;}
  switch(k){case 40:e.scan=0x1c;e.ascii=13;break;case 41:e.scan=1;e.ascii=27;break;case 42:e.scan=14;e.ascii=8;break;case 43:e.scan=15;e.ascii=9;break;case 44:e.scan=57;e.ascii=' ';break;
- case 45:e.scan=12;e.ascii=(mod&0x40)?'\\':shift?'?':0;break;case 46:e.scan=13;break;case 47:e.scan=26;break;case 48:e.scan=27;e.ascii=(mod&0x40)?'~':shift?'*':'+';break;case 49:case 50:e.scan=43;e.ascii=shift?'\'':'#';break;case 51:e.scan=39;break;case 52:e.scan=40;break;case 53:e.scan=41;e.ascii=shift?0:'^';break;case 54:e.scan=51;e.ascii=shift?';':',';break;case 55:e.scan=52;e.ascii=shift?':':'.';break;case 56:e.scan=53;e.ascii=shift?'_':'-';break;case 57:e.scan=58;break;case 100:e.scan=86;e.ascii=(mod&0x40)?'|':shift?'>':'<';break;
+ case 45:e.scan=12;e.ascii=(mod&0x40)?'\\':shift?'?':0xdf;break;case 46:e.scan=13;break;case 47:e.scan=26;e.ascii=(shift^caps)?0xdc:0xfc;break;case 48:e.scan=27;e.ascii=(mod&0x40)?'~':shift?'*':'+';break;case 49:case 50:e.scan=43;e.ascii=shift?'\'':'#';break;case 51:e.scan=39;e.ascii=(shift^caps)?0xd6:0xf6;break;case 52:e.scan=40;e.ascii=(shift^caps)?0xc4:0xe4;break;case 53:e.scan=41;e.ascii=shift?0:'^';break;case 54:e.scan=51;e.ascii=shift?';':',';break;case 55:e.scan=52;e.ascii=shift?':':'.';break;case 56:e.scan=53;e.ascii=shift?'_':'-';break;case 57:e.scan=58;break;case 100:e.scan=86;e.ascii=(mod&0x40)?'|':shift?'>':'<';break;
  case 73:e.scan=0x52;goto ext;case 74:e.scan=0x47;goto ext;case 75:e.scan=0x49;goto ext;case 76:e.scan=0x53;goto ext;case 77:e.scan=0x4f;goto ext;case 78:e.scan=0x51;goto ext;case 79:e.scan=0x4d;goto ext;case 80:e.scan=0x4b;goto ext;case 81:e.scan=0x50;goto ext;case 82:e.scan=0x48;goto ext;ext:e.flags=2;break;
  case 84:e.scan=0x35;e.flags=2;e.ascii='/';break;case 85:e.scan=0x37;e.ascii='*';break;case 86:e.scan=0x4a;e.ascii='-';break;case 87:e.scan=0x4e;e.ascii='+';break;case 88:e.scan=0x1c;e.flags=2;e.ascii=13;break;case 98:e.scan=0x52;e.ascii='0';break;case 99:e.scan=0x53;e.ascii='.';break;default:if(k>=89&&k<=97){static const u8 keypad[]={0x4f,0x50,0x51,0x4b,0x4c,0x4d,0x47,0x48,0x49};e.ascii='1'+k-89;e.scan=keypad[k-89];}break;}
  return e;

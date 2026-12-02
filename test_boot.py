@@ -194,6 +194,41 @@ def main():
                                         break
                                 else:
                                     raise RuntimeError(f'Missing live PS/2 input: {data}')
+                            if args.stage >= 30 and not expect_stop and key == '1':
+                                if 'TEXTUI READY' not in data or 'TEXTUI MODULE MISSING' in data:
+                                    raise RuntimeError(f'Missing text UI: {data}')
+                                # File is focused at startup. Enter opens File; Enter selects New.
+                                proc.stdin.write(b'sendkey ret\n');proc.stdin.flush();time.sleep(.25)
+                                proc.stdin.write(b'sendkey ret\n');proc.stdin.flush()
+                                deadline = time.monotonic() + 5
+                                while time.monotonic() < deadline:
+                                    time.sleep(.1);data=log.read_text(errors='replace')
+                                    if 'TEXTUI EDITOR OPEN' in data: break
+                                else: raise RuntimeError(f'Text UI File/New failed: {data}')
+                                if 'PS2 WHEEL READY' not in data:
+                                    raise RuntimeError(f'Missing QEMU IntelliMouse negotiation: {data}')
+                                # Fix 22: F2 opens a second editor without replacing the first.
+                                proc.stdin.write(b'sendkey f2\n');proc.stdin.flush()
+                                deadline = time.monotonic() + 5
+                                while time.monotonic() < deadline:
+                                    time.sleep(.1);data=log.read_text(errors='replace')
+                                    if data.count('TEXTUI EDITOR OPEN') >= 2: break
+                                else: raise RuntimeError(f'Text UI second editor failed: {data}')
+                                proc.stdin.write(b'sendkey f7\nmouse_move 0 0 -1\n');proc.stdin.flush()
+                                deadline = time.monotonic() + 5
+                                while time.monotonic() < deadline:
+                                    time.sleep(.1);data=log.read_text(errors='replace')
+                                    if 'TEXTUI WHEEL EVENT OK' in data: break
+                                else: raise RuntimeError(f'Text UI PS/2 wheel event missing: {data}')
+                                # Fix 24: F1 opens a parsed GNU MO help topic.
+                                proc.stdin.write(b'sendkey f1\n');proc.stdin.flush()
+                                deadline = time.monotonic() + 5
+                                while time.monotonic() < deadline:
+                                    time.sleep(.1);data=log.read_text(errors='replace')
+                                    if 'TEXTUI HELP OPEN' in data: break
+                                    if 'TEXTUI HELP CATALOG ERROR' in data: raise RuntimeError(f'MO help invalid: {data}')
+                                else: raise RuntimeError(f'F1 help failed: {data}')
+                                proc.stdin.write(b'sendkey esc\n');proc.stdin.flush()
                             if args.stage >= 29 and not expect_stop and key == '2':
                                 proc.stdin.write(b'sendkey e\n');proc.stdin.flush()
                                 deadline = time.monotonic() + 5
