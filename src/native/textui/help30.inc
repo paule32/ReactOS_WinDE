@@ -73,9 +73,9 @@ static void help_key(u32 scan,u32 ch){if(ch==27||scan==0x3b){help_close();return
  * cancels permanently for this press, even if the pointer returns. */
 static int button_hit(int x,int y,int bx,int by,int w){return y==by&&x>=bx&&x<bx+w;}
 static int modal_hit(int x,int y){int rx=x-s.modalx,ry=y-s.modaly;if(ry!=7)return NONE;if(s.modal==M_CLOSE){if(rx>=19&&rx<27)return 0;if(rx>=30&&rx<38)return 1;}else if(rx>=19&&rx<30)return 0;return NONE;}
-static int help_hit(int x,int y){struct editor_state *v=&s.help_view;int by=v->y+v->h-3;if(button_hit(x,y,v->x+2,by,9))return 0;if(s.help_depth&&button_hit(x,y,v->x+13,by,8))return 1;return NONE;}
+static int help_hit(int x,int y){struct editor_state *v=&s.help_view;int by=v->y+v->h-3;if(button_hit(x,y,v->x+2,v->y,3))return 2;if(button_hit(x,y,v->x+2,by,9))return 0;if(s.help_depth&&button_hit(x,y,v->x+13,by,8))return 1;return NONE;}
 static int button_mouse(int hit,int pressed,int held){if(s.button_capture>=0){int captured=s.button_capture;if(hit!=captured){s.button_capture=NONE;return NONE;}if(!held){s.button_capture=NONE;return captured;}return NONE;}if(pressed&&hit>=0)s.button_capture=hit;return NONE;}
-static void help_mouse(int x,int y,int dx,int dy,int pressed,int held,int wheel){struct editor_state *v=&s.help_view;if(!s.drag&&s.button_capture<0&&(y<1||y>=H-1))return;int result=button_mouse(help_hit(x,y),pressed,held);if(result>=0){if(result==0)help_close();else help_back();return;}
+static void help_mouse(int x,int y,int dx,int dy,int pressed,int held,int wheel){struct editor_state *v=&s.help_view;if(!s.drag&&s.button_capture<0&&(y<1||y>=H-1))return;int result=button_mouse(help_hit(x,y),pressed,held);if(result>=0){if(result==0||result==2)help_close();else help_back();return;}
  if(s.button_capture>=0)return;
  if(s.drag){if(!held){s.drag=0;return;}if(s.drag==DR_MOVE){s.dragx=clamp(s.dragx+dx,0,(W-2)*8);s.dragy=clamp(s.dragy+dy,16,(H-2)*16);help_geometry(s.dragx/8,s.dragy/16,v->w,v->h);}else if(s.drag==DR_SIZE){s.dragx=clamp(s.dragx+dx,32*8,W*8);s.dragy=clamp(s.dragy+dy,8*16,(H-2)*16);help_geometry(v->x,v->y,s.dragx/8,s.dragy/16);}else if(s.drag==DR_VSCROLL||s.drag==DR_HSCROLL){struct editor_state *save=ed;ed=v;scrollbar_drag(x,y);ed=save;}return;}
  if(wheel&&x>=v->x&&x<v->x+v->w&&y>=v->y&&y<v->y+v->h)help_scroll(1,-clamp(wheel,-127,127)*WHEEL_LINES,0);

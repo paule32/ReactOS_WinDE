@@ -187,6 +187,8 @@ u32 png_magic; int (*png_render)(const u8*,u32,u16*,u32,u32,void*,u32);
 #ifdef REDE_RETRO30
 u32 retro_magic; void (*c64_draw)(const u8*,u16*); int (*wb_start)(u16*,volatile u16*,u32,const u8*,const u8*,u32); void (*wb_mouse)(int,int,u32,u32);u32 ui_magic;int (*ui_prepare)(u8*);
 u32 net70_magic;int (*net70_call)(rede_net70*);
+u32 net92_magic;int (*net92_bind)(const net_service91*);
+u32 net105_magic;int (*net105_start)(u32,u32(*)(u32),int(*)(u32,u32));int (*net105_driver)(const rtl_service105*);
 #endif
 #endif
 #endif
@@ -197,7 +199,7 @@ __attribute__((used,section(".native_api"))) const struct native_exports rede_na
 #ifdef REDE_PNG30
 ,0x31474e50u,png_render_rgb565
 #ifdef REDE_RETRO30
-,0x31544552u,retro_c64_draw,retro_wb_start,retro_wb_mouse,0x31464e55u,native_ui_prepare,REDE_NET70_MAGIC,native_net_request70
+,0x31544552u,retro_c64_draw,retro_wb_start,retro_wb_mouse,0x31464e55u,native_ui_prepare,REDE_NET70_MAGIC,native_net_request70,NET92_NATIVE_MAGIC,native_net_bind92,NET105_NATIVE_MAGIC,native_net_start105,native_net_bind_driver105
 #endif
 #endif
 #endif

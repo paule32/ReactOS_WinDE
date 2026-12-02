@@ -204,7 +204,7 @@ static void dos_command(char *line){char*arg;char*cmd=dos_token(line,&arg);char 
 #ifdef REDE_SHELL54
  dos_line("C: / D: / E: switch drive. EJECT E: safely removes USB media.");
 #ifdef REDE_NETWORK70
- dos_line("PING.EXE  IPCONFIG.EXE  NETSTAT.EXE (network PE32 programs)");
+ dos_line("PING IPCONFIG NETSTAT TRACERT ARP ROUTE NSLOOKUP NETDUMP");
  dos_line("MODLIST MODINFO MODDEPS MODLOAD MODUNLOAD MODSTART MODSTOP PEINFO DRVLIST");
 #endif
 #endif

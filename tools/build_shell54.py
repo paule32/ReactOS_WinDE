@@ -10,7 +10,7 @@ except ImportError:
     from build_help import embed, DEFAULT
 ROOT=Path(__file__).resolve().parents[1]
 NAMES=('SHELL32.EXE','KERNEL32.DLL','TVISION.DLL')
-NET_APPS={'PING.EXE':'ping70.c','IPCONFIG.EXE':'ipconfig70.c','NETSTAT.EXE':'netstat78.c','TELNET.EXE':'telnet74.c','FTP.EXE':'ftp72.c','FTPSRV.EXE':'ftpsrv73.c'}
+NET_APPS={'PING.EXE':'ping70.c','IPCONFIG.EXE':'ipconfig70.c','NETSTAT.EXE':'netstat78.c','TELNET.EXE':'telnet74.c','FTP.EXE':'ftp72.c','FTPSRV.EXE':'ftpsrv73.c','TRACERT.EXE':'tracert105.c','ARP.EXE':'arp105.c','ROUTE.EXE':'route105.c','NSLOOKUP.EXE':'nslookup105.c','NETDUMP.EXE':'netdump105.c'}
 NET_NAMES=('WS2_32.DLL','CRYPTO.DLL',*NET_APPS)
 def build(cc=None,link=None,out=None):
     cc,link=pe_tools(cc,link)

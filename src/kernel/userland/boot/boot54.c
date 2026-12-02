@@ -77,6 +77,8 @@ static int boot_main(boot_env50*e){if(active){message("SH54 SINGLE INSTANCE\n");
  /* Existing native module owns the physical NIC and idle polling. */
  const volatile ul32 *native=(const volatile ul32*)0x40000u;
  if(native[0]==0x344e4452u&&native[1]==1&&native[0xa4/4]==REDE_NET70_MAGIC&&native[0xa8/4]>=0x40000u&&native[0xa8/4]<0x50000u)s->service.net_call70=(int(*)(rede_net70*))(uintptr_t)native[0xa8/4];
+ if(s->service.net_call70&&native[0xac/4]==NET92_NATIVE_MAGIC&&native[0xb0/4]>=0x40000u&&native[0xb0/4]<0x50000u)net_bind_native92=(int(*)(const net_service91*))(uintptr_t)native[0xb0/4];
+ if(s->service.net_call70&&native[0xb4/4]==NET105_NATIVE_MAGIC&&native[0xbc/4]>=0x40000u&&native[0xbc/4]<0x50000u)rtl_bind_native105=(int(*)(const rtl_service105*))(uintptr_t)native[0xbc/4];
  s->service.app_call70=app_call70;s->service.app_ctx70=s;
  s->service.disk=&s->disk;s->service.read=ata_pio_read;s->service.write=ata_pio_write;s->service.probe=probe;s->service.date=date;s->service.present=present;s->service.beep=beep;
  s->invoke.service.platform=&s->shared.platform;s->invoke.service.processes=&s->processes;s->invoke.service.loader=&s->loader;s->invoke.service.extension=ul_shell_service54;s->invoke.service.extension_ctx=&s->service;s->invoke.enter=ul_cpu_enter46;s->invoke.esp0=e->esp0;

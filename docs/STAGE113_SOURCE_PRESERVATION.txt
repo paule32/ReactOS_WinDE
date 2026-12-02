@@ -1,0 +1,51 @@
+Base SHA256: 075966fc02cfa8c20a811e707b1cd16fe248fb1c89d06540fa63168ea5a4075a
+Original entries retained: 715
+Changed existing entries: 38
+Added entries: 5
+
+Changed:
+reactos-de/README.md
+reactos-de/dist/kmods/network.kmod
+reactos-de/dist/native/net_kernel.o
+reactos-de/dist/native/network.o
+reactos-de/dist/native/rede-native.bin
+reactos-de/dist/native/rede-native.elf
+reactos-de/dist/native/rede-native.o
+reactos-de/dist/shell54/CRYPTO.DLL
+reactos-de/dist/shell54/FTP.EXE
+reactos-de/dist/shell54/FTPSRV.EXE
+reactos-de/dist/shell54/IPCONFIG.EXE
+reactos-de/dist/shell54/KERNEL32.DLL
+reactos-de/dist/shell54/NETSTAT.EXE
+reactos-de/dist/shell54/PING.EXE
+reactos-de/dist/shell54/SHELL32.EXE
+reactos-de/dist/shell54/TELNET.EXE
+reactos-de/dist/shell54/TVISION.DLL
+reactos-de/dist/shell54/WS2_32.DLL
+reactos-de/dist/shell54/WS2_32.lib
+reactos-de/src/native/network/dns.c
+reactos-de/src/native/network/net70.c
+reactos-de/src/native/network/net70.h
+reactos-de/src/native/network/network.c
+reactos-de/src/native/network/network.h
+reactos-de/src/userland/netapps/common70.h
+reactos-de/src/userland/netapps/ipconfig70.c
+reactos-de/src/userland/netapps/ping70.c
+reactos-de/src/userland/shell32/net70.h
+reactos-de/src/userland/ws2_32/ws2_32.c
+reactos-de/src/userland/ws2_32/ws2_32.h
+reactos-de/dist/native/net_dispatch92.o
+reactos-de/test_network92.py
+reactos-de/dist/shell54/ARP.EXE
+reactos-de/dist/shell54/NETDUMP.EXE
+reactos-de/dist/shell54/NSLOOKUP.EXE
+reactos-de/dist/shell54/ROUTE.EXE
+reactos-de/dist/shell54/TRACERT.EXE
+reactos-de/src/userland/netapps/nslookup105.c
+
+Added:
+reactos-de/src/native/network/dns113.inc
+reactos-de/test_dns113.py
+reactos-de/docs/STAGE106_113_DNS.md
+reactos-de/docs/STAGE113_TEST_RESULTS.txt
+reactos-de/docs/STAGE113_SOURCE_PRESERVATION.txt

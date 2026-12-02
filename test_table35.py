@@ -51,9 +51,9 @@ class DesignerTests(dos.DosUI):
         self.assertEqual(self.root_file(b'SORTED  SRT'),b'NAME DESC\r\n')
     def test_save_button_press_horizontal(self):
         self.start_designer('BUTTON');self.type('NAME');self.key(scan=0x3c)
-        self.mouse(79,24);self.assertEqual(self.cell(26,21)&255,0xdc)
-        self.mouse(22,21,1);self.assertEqual(self.cell(21,21)&255,ord('['));self.assertNotEqual(self.cell(23,22)&255,0xdf)
-        self.mouse(79,24,1);self.mouse(79,24);self.assertEqual(self.cell(26,21)&255,0xdc)
+        self.mouse(79,24);self.assertEqual(self.cell(26,20)&255,0xdc)
+        self.mouse(22,20,1);self.assertEqual(self.cell(21,20)&255,ord('['));self.assertNotEqual(self.cell(23,21)&255,0xdf)
+        self.mouse(79,24,1);self.mouse(79,24);self.assertEqual(self.cell(26,20)&255,0xdc)
         self.assertIn('Save file',self.screen())
     def test_table_name_limits_and_editing(self):
         self.start_designer('INVALID');self.lib.textui_table_beeps.restype=C.c_uint
@@ -81,12 +81,12 @@ class DesignerTests(dos.DosUI):
         self.click(9,7);self.assertIn('C:\\NEWDIR',self.screen())
         self.click(18,4)
         for _ in range(6):self.key(8)
-        self.type('TABLE.DBF');self.click(22,21);self.assertIn('DBF gespeichert',self.screen())
+        self.type('TABLE.DBF');self.click(22,20);self.assertIn('DBF gespeichert',self.screen())
         self.key(27);self.open();self.cmd('dir NEWDIR');self.assertIn('TABLE.DBF',self.screen())
     def test_save_selected_directory(self):
         self.open();self.format();self.cmd('mkdir DATA');self.cmd('exit');self.key(scan=0x43)
         self.type('TABLE');self.key(9);self.type('NAME');self.key(scan=0x3c)
-        self.click(9,7);self.assertIn('C:\\DATA',self.screen());self.assertIn('TABLE.DBF',self.screen());self.click(22,21)
+        self.click(9,7);self.assertIn('C:\\DATA',self.screen());self.assertIn('TABLE.DBF',self.screen());self.click(22,20)
         self.assertIn('DBF gespeichert',self.screen());self.key(27);self.open();self.cmd('dir DATA');self.assertIn('TABLE.DBF',self.screen())
     def test_table_width_validation(self):
         self.start_designer('LIMIT');self.type('NAME');self.select_type(0);self.set_value(0);old=len(self.writes)

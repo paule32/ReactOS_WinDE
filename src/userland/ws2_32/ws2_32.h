@@ -11,10 +11,14 @@
 /* Private nonblocking socket API. Not yet binary compatible with Winsock 2. */
 WS_API int RedeNetInfo(rede_net70*);
 WS_API int RedePingStart(uint32_t);
+WS_API int RedePingStartEx(uint32_t,uint32_t,uint32_t);
 WS_API int RedePingPoll(uint32_t*,uint32_t*);
+WS_API int RedePingPollEx(uint32_t*,uint32_t*,uint32_t*);
 WS_API int RedePingCancel(void);
 WS_API int RedeDnsStart(const char*);
+WS_API int RedeDnsStartEx(const char*,uint32_t,uint32_t);
 WS_API int RedeDnsPoll(uint32_t*);
+WS_API int RedeDnsPollEx(uint32_t*,uint32_t*,uint32_t*,uint32_t*);
 WS_API int RedeDnsCancel(void);
 WS_API int RedeSocketConnect(uint32_t,uint16_t,uint16_t);
 WS_API int RedeSocketListen(uint16_t);

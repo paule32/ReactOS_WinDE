@@ -47,7 +47,7 @@ static int editor_custom59=1;
 #define HELP_LINK 0x31
 enum { F_EDITOR, F_MENU, F_STATUS };
 enum { DR_NONE, DR_MOVE, DR_SIZE, DR_SELECT, DR_VSCROLL, DR_HSCROLL, DR_DIALOG };
-enum { A_NEW=1,A_CLOSE,A_CUT,A_COPY,A_PASTE,A_ALL,A_MOVE,A_SIZE,A_HELP,A_ABOUT,A_NEXT,A_DOS,A_TABLE,A_OPEN,A_ASCII,A_CALC,A_CALENDAR,A_PUZZLE };
+enum { A_NEW=1,A_CLOSE,A_CUT,A_COPY,A_PASTE,A_ALL,A_MOVE,A_SIZE,A_HELP,A_ABOUT,A_NEXT,A_DOS,A_TABLE,A_OPEN,A_ASCII,A_CALC,A_CALENDAR,A_PUZZLE,A_DNS114 };
 enum { M_NONE,M_HELP,M_ABOUT,M_FULL,M_CLOSE };
 /* Each editor owns its document, caret, selection, viewport and geometry.
  * Order is back-to-front, with the active editor always on top. */
@@ -92,7 +92,13 @@ static const struct item help_items[]={{"Controls  F1",A_HELP},{"About",A_ABOUT}
 struct menu { const char *title; int x; const struct item *items; int count; };
 #ifdef REDE_SHELL54
 static const struct item gadget_items[]={{"ASCII Table",A_ASCII},{"Calculator",A_CALC},{"Calendar",A_CALENDAR},{"Puzzle",A_PUZZLE}};
-static const struct menu menus[]={{"File",4,file_items,4},{"Edit",11,edit_items,4},{"Search",18,0,0},{"Run",27,table_items,1},{"Window",33,window_items,4},{"Help",42,help_items,2},{"=",1,gadget_items,4}};
+#ifdef REDE_NETWORK70
+static const struct item settings114[]={{"DNS settings",A_DNS114}};
+#define DNS_MENU114 ,{"Settings",48,settings114,1}
+#else
+#define DNS_MENU114
+#endif
+static const struct menu menus[]={{"File",4,file_items,4},{"Edit",11,edit_items,4},{"Search",18,0,0},{"Run",27,table_items,1},{"Window",33,window_items,4},{"Help",42,help_items,2},{"=",1,gadget_items,4} DNS_MENU114};
 #else
 static const struct menu menus[]={{"File",1,file_items,4},{"Edit",8,edit_items,4},{"Search",15,0,0},{"Run",24,table_items,1},{"Window",30,window_items,4},{"Help",39,help_items,2}};
 #endif
@@ -223,6 +229,9 @@ static void box_frame(int,int,int,int,int);
 #include "table35.inc"
 static char *number(char*,int);
 #include "open36.inc"
+#if defined(REDE_SHELL54) && defined(REDE_NETWORK70)
+#include "dns114.inc"
+#endif
 static int enabled(int action){switch(action){case A_CLOSE:case A_MOVE:case A_SIZE:case A_ALL:return ed->open;case A_CUT:case A_COPY:return ed->open&&selection();case A_PASTE:return ed->open&&s.cliplen>0;case A_NEXT:return s.count>1;default:return 1;}}
 static void raise_editor(int slot){int at=0;while(at<s.count&&s.order[at]!=slot)at++;
  if(at==s.count)return;
@@ -263,6 +272,9 @@ static void action(int a){if(!enabled(a))return;
  case A_ALL:ed->anchor=0;ed->pos=ed->len;visible();break;
  case A_MOVE:s.kmode=DR_MOVE;break;case A_SIZE:s.kmode=DR_SIZE;break;
  case A_NEXT:raise_editor(s.order[0]);break;
+ #if defined(REDE_SHELL54) && defined(REDE_NETWORK70)
+ case A_DNS114:dns_show114();break;
+#endif
  case A_DOS:dos_show();break;case A_TABLE:td_show();break;
  case A_HELP:help_show();break;case A_ABOUT:open_modal(M_ABOUT);break;
  default:s.focus=F_MENU;break;
@@ -301,6 +313,9 @@ static void mouse(int dx,int dy,int buttons,int wheel){
   if(pressed&&y==s.modaly&&x>=s.modalx&&x<s.modalx+DIALOG_W){s.drag=DR_DIALOG;s.dragx=s.modalx*8;s.dragy=s.modaly*16;}
   return;
  }
+ #if defined(REDE_SHELL54) && defined(REDE_NETWORK70)
+ if(dnsui114.open){dns_mouse114(x,y,pressed,held);return;}
+#endif
  if(s.help_open){help_mouse(x,y,clamp(dx,-640,640),clamp(dy,-400,400),pressed,held,wheel);return;}
  if(of.open){of_mouse(x,y,pressed,held,wheel);return;}
  if(db.open){db_mouse(x,y,pressed,held,wheel);return;}
@@ -347,6 +362,9 @@ static void key(u32 scan,u32 ch,u32 flags){if(flags&1)return;
  if(ch=='='&&s.focus==F_MENU&&!s.modal&&!s.help_open&&!of.open&&!db.open&&!td.open&&!dos.open){popup(6);return;}
 #endif
  if(s.modal){if(ch==27||ch=='n'||ch=='N'){modal_accept(1);return;}if(s.modal==M_CLOSE){if(ch=='y'||ch=='Y'||ch=='j'||ch=='J'){modal_accept(0);return;}if(ch==9||scan==0x4b||scan==0x4d)s.modalbutton^=1;else if(ch==13||ch==' ')modal_accept(s.modalbutton);}else if(ch==13||ch==' ')modal_accept(0);return;}
+ #if defined(REDE_SHELL54) && defined(REDE_NETWORK70)
+ if(dnsui114.open){dns_key114(scan,ch);return;}
+#endif
  if(s.help_open){help_key(scan,ch);return;}
  if(of.open){of_key(scan,ch);return;}
  if(db.open){db_key(scan,ch);return;}
@@ -442,7 +460,7 @@ static void button(int x,int y,int w,const char *label,int id,int bg){
 #endif
 }
 static void draw_help(void){struct editor_state *v=&s.help_view,*save=ed;ed=v;struct help_content *h=help_current();int x=v->x,y=v->y,w=v->w,height=v->h;
- rectangle_shadow(x,y,w,height);box_frame(x,y,w,height,HELP_ATTR);text(x+2,y,s.help_error?s.help_error:" Help - dBASE ",s.help_error?0x3c:HELP_BOLD,x+w-1);
+ rectangle_shadow(x,y,w,height);box_frame(x,y,w,height,HELP_ATTR);text(x+2,y,"[x]",HELP_BOLD,x+5);text(x+7,y,s.help_error?s.help_error:" Help - dBASE ",s.help_error?0x3c:HELP_BOLD,x+w-1);
  int p=line_index(v->top);for(int j=0;j<view_rows()&&p>=0;j++){int end=line_end(p);for(int i=0;i<w-2&&p+v->left+i<end;i++){int k=p+v->left+i,style=h->style[k],id=style&127;cell(x+1+i,y+1+j,v->doc[k],id?(id-1==s.help_selected?0x1f:HELP_LINK):(style&128?HELP_BOLD:HELP_ATTR));}p=end<v->len?end+1:NONE;}
  draw_scrollbar(0);draw_scrollbar(1);cell(x+w-1,y+height-1,217,HELP_BOLD);
  button(x+2,y+height-3,9,"[ Close ]",0,0x30);if(s.help_depth)button(x+13,y+height-3,8,"[ Back ]",1,0x30);
@@ -480,6 +498,9 @@ static void render(void){s.caret=NONE;fill(0,0,W,H,176,0x19);
  if(db.open)db_draw();
  if(of.open)of_draw();
  if(s.help_open)draw_help();
+#if defined(REDE_SHELL54) && defined(REDE_NETWORK70)
+ if(dnsui114.open)dns_draw114();
+#endif
  work_clip=0;
  if(s.modal)draw_modal();
  /* Red CP437 block on light/dark grey surfaces; grey elsewhere.
@@ -489,6 +510,9 @@ static void render(void){s.caret=NONE;fill(0,0,W,H,176,0x19);
 void textui_init(void){
 #ifdef REDE_SHELL54
  TGadgetOpen(0,0);
+#endif
+#if defined(REDE_SHELL54) && defined(REDE_NETWORK70)
+ dnsui114.open=dnsui114.capture=0;
 #endif
  of.open=db.open=0;td.open=0;td_beeps=0;for(u32 i=0;i<sizeof(dos);i++)((u8*)&dos)[i]=0;for(u32 i=0;i<sizeof(s);i++)((u8*)&s)[i]=0;s.active=NONE;ed=&s.windows[0];s.menu=NONE;ed->preferred=NONE;s.focus=F_MENU;s.mx=639;s.my=399;s.button_capture=NONE;mo_open(&s.catalog,embedded_help,(u32)sizeof(embedded_help));s.dirty=1;}
 int textui_event(const u32 *e){int was_count=s.count,was_help=s.help_open;

@@ -193,5 +193,107 @@ free_page:
  ret
 .fail: stc
  ret
+%if STAGE >= 30
+; cdecl: allocate a contiguous physical run. Same bitmap/ownership as alloc_page.
+; IRQs are masked throughout search and commit; no partial ownership on failure.
+alloc_pages105:
+ pushfd
+ cli
+ push ebx
+ push esi
+ push edi
+ mov ebx,[esp+20]
+ test ebx,ebx
+ jz .bad
+ cmp ebx,PAGES-512
+ ja .bad
+ mov ecx,512
+ xor edx,edx
+.scan:
+ cmp ecx,PAGES
+ jae .bad
+ bt dword [BITMAP],ecx
+ jc .used
+ test edx,edx
+ jnz .continue
+ mov esi,ecx
+.continue:
+ inc edx
+ cmp edx,ebx
+ je .commit
+ jmp .advance
+.used:
+ xor edx,edx
+.advance:
+ inc ecx
+ jmp .scan
+.commit:
+ mov edi,esi
+ mov ecx,ebx
+.mark:
+ bts dword [BITMAP],edi
+ bts dword [OWNED],edi
+ inc edi
+ loop .mark
+ sub [pmm_free],ebx
+ mov eax,esi
+ shl eax,12
+ jmp .done
+.bad:
+ xor eax,eax
+.done:
+ pop edi
+ pop esi
+ pop ebx
+ popfd
+ ret
+; cdecl: int free_pages105(base, count). Validate the whole run first.
+free_pages105:
+ pushfd
+ cli
+ push ebx
+ push esi
+ push edi
+ mov esi,[esp+20]
+ mov ebx,[esp+24]
+ test ebx,ebx
+ jz .bad
+ test esi,4095
+ jnz .bad
+ shr esi,12
+ cmp esi,512
+ jb .bad
+ cmp esi,PAGES
+ jae .bad
+ mov eax,PAGES
+ sub eax,esi
+ cmp ebx,eax
+ ja .bad
+ mov edi,esi
+ mov ecx,ebx
+.check:
+ bt dword [OWNED],edi
+ jnc .bad
+ inc edi
+ loop .check
+ mov edi,esi
+ mov ecx,ebx
+.clear:
+ btr dword [OWNED],edi
+ btr dword [BITMAP],edi
+ inc edi
+ loop .clear
+ add [pmm_free],ebx
+ xor eax,eax
+ jmp .done
+.bad:
+ mov eax,-1
+.done:
+ pop edi
+ pop esi
+ pop ebx
+ popfd
+ ret
+%endif
 pmm_total dd 0
 pmm_free dd 0

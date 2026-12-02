@@ -25,6 +25,7 @@ typedef struct {
  u8 state,flags,retries,ack_needed,rx_pending,accept_pending;
  u8 tx_data[NET_UDP_MAX],rx_data[NET_UDP_MAX];
 } net_tcp;
+typedef struct {u8 frames[8][NET_FRAME];u32 len[8],time[8],count;u8 enabled;} net_capture105;
 typedef struct {
  void *opaque;net_tx_fn tx;net_event_fn event;
  u8 mac[6],state,probe,frame[NET_FRAME];
@@ -33,6 +34,12 @@ typedef struct {
  net_neighbor arp[NET_ARP_SLOTS];net_socket sockets[NET_SOCKETS];net_tcp tcp;
  net_tcp tcp_extra71[NET_TCP_EXTRA71];u16 listen71[NET_TCP_LISTEN71];u32 sequence71;
  u32 diag_peer,diag_sent,diag_rtt;u16 diag_seq;u8 diag_pending,diag_reply,diag_ttl;
+ u32 diag_tx_count,diag_rx_count;
+ u32 diag_limit,diag_hop; u8 diag_out_ttl,diag_trace,static105,released105;
+ struct {u32 ip,mask,gateway;} routes105[8];
+ net_capture105 *capture105;
+ u32 dns_secondary113;
+ u32 dns_wire_rx113,dns_wire_drop113,dns_wire_checksum113,dns_wire_oversize113;
 } net_state;
 u16 net_checksum(const void*,u32);
 void net_init(net_state*,const u8 mac[6],net_tx_fn,net_event_fn,void*,u32 now);
@@ -48,7 +55,11 @@ int net_ping(net_state*,u32 ip);
 /* Separate diagnostic echo ID and state; does not interfere with DHCP probe. */
 int net_ping_query(net_state*,u32 ip);
 int net_ping_result(net_state*,u32 *rtt,u8 *ttl);
+int net_ping_result_for(net_state*,u32 peer,u32 *rtt,u8 *ttl);
 void net_ping_cancel(net_state*);
+int net_config105(net_state*,u32,u32,u32,u32);
+int net_dhcp105(net_state*,int);
+int net_route105(net_state*,u32,u32,u32,int);
 /* One experimental active IPv4 TCP stream. Poll/tick drives retransmits.
  * No listen/accept, no out-of-order queue, no congestion control. */
 int net_tcp_connect(net_state*,u16 local,u32 peer,u16 remote);
@@ -69,6 +80,14 @@ int net_tcp_abort71(net_state*,int);
 /* DNS A wire helpers; no recursive resolver, use a UDP socket and retry. */
 int net_dns_query(u8*,u32,u16,const char*);
 int net_dns_answer(const u8*,u32,u16,u32*);
+#ifndef REDE_NET105_MINIMAL
+/* Positive A, alias-only, truncated, DNS RCODE, no A, or invalid packet. */
+#define DNS113_ALIAS 1
+#define DNS113_TRUNCATED 2
+#define DNS113_NODATA 3
+#define DNS113_RCODE_BASE 16
+int net_dns_parse113(const u8*,u32,u16,const char*,u32*,u32*,char*);
+#endif
 net_state *native_net_state(void);
 int native_net_start(u32 now);
 int native_net_poll(u32 now);

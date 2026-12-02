@@ -18,7 +18,7 @@ class OpenTests(dos.DosUI):
         self.assertEqual(self.caret,-1)
         self.mouse(78,23,1);self.mouse(9,3,1);self.mouse(9,3);self.mouse(79,24)
         self.assertIn('Open file',self.screen());self.assertEqual(self.cell(9,3)&255,218)
-        self.type('NO.TXT');self.click(26,22);self.assertIn('File not found',self.screen())
+        self.type('NO.TXT');self.click(26,21);self.assertIn('File not found',self.screen())
     def test_txt(self):
         self.start();self.putfile('HELLO.TXT',b'Hello\r\nWorld');self.dialog();self.type('HELLO.TXT');self.key(13);self.assertIn('Hello',self.screen());self.assertIn('World',self.screen());self.type('X');self.assertIn('XHello',self.screen())
     def test_txt_utf8_and_controls(self):

@@ -18,4 +18,19 @@ static inline int done70(rede_app70*r){r->status=APP70_DONE;return 0;}
 static inline void wipe70(void*p,unsigned n){volatile uint8_t*b=p;while(n--)*b++=0;}
 static inline uint32_t now70(void){rede_net70 r;RedeNetInfo(&r);return r.now;}
 static inline int due70(uint32_t now,uint32_t limit){return (int32_t)(now-limit)>=0;}
+static inline int call105(rede_net70*r,uint32_t op){r->version=REDE_NET70_ABI;r->op=op;r->result=N70_ERROR;r->reserved[0]=r->reserved[1]=0;if(RedeNetCall(r)||r->reserved[0]!=N92_ACK0||r->reserved[1]!=N92_ACK1)return N70_ERROR;return r->result;}
+static inline const char*dns_error113(int rc){switch(rc){
+ case N70_TIMEOUT:return "DNS timeout (no valid response)";
+ case N70_OFFLINE:return "DNS unavailable (network or server not configured)";
+ case N113_DNS_NXDOMAIN:return "DNS NXDOMAIN (name does not exist)";
+ case N113_DNS_SERVFAIL:return "DNS SERVFAIL (server failure)";
+ case N113_DNS_REFUSED:return "DNS REFUSED (server rejected query)";
+ case N113_DNS_NODATA:return "DNS NODATA (no IPv4 A record)";
+ case N113_DNS_INVALID:return "Invalid DNS name or response";
+ case N113_DNS_ARP:return "DNS ARP timeout (no UDP request sent)";
+ case N113_DNS_TRANSPORT:return "DNS transport failed (UDP/TCP)";
+ case N113_DNS_OTHER:return "DNS server returned an error";
+ default:return "DNS lookup failed (invalid request or service)";
+ }}
+static inline int dns_stats113(rede_dns113*d){rede_net70 q={0};if(call105(&q,N113_DNS_CONTROL)||q.length!=sizeof *d)return -1;for(unsigned i=0;i<sizeof *d;i++)((uint8_t*)d)[i]=q.data[i];return 0;}
 #endif

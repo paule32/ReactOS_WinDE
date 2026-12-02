@@ -8,11 +8,13 @@ static const exfat_service91 service={sizeof(service),KMOD_KERNEL_ABI91,exfat_mo
 #elif KMOD_KIND==5
 static const hive_service91 service={sizeof(service),KMOD_KERNEL_ABI91,hive_save,hive_load,hive_load_checked};
 #elif KMOD_KIND==6
-static const net_service91 service={sizeof(service),KMOD_KERNEL_ABI91,net_init,net_tick,net_input,net_request70};
+static const net_service91 service={sizeof(service),KMOD_KERNEL_ABI91,net_init,net_tick,net_input,net_request70,sizeof(net_state),NET92_SERVICE_VERSION};
 #elif KMOD_KIND==7
 static const font_service91 service={sizeof(service),KMOD_KERNEL_ABI91,ttf_open,ttf_glyph,ttf_outline,ttf_advance,ttf_raster_simple};
 #elif KMOD_KIND==8
 static const wm_service91 service={sizeof(service),KMOD_KERNEL_ABI91,wm_caption91,wm_edges91};
+#elif KMOD_KIND==9
+static const rtl_service105 service={sizeof(service),RTL105_SERVICE_ABI,RTL105_SERVICE_VERSION,sizeof(rtl8139),rtl8139_send,rtl8139_recv,rtl8139_next105,rtl8139_init_at105};
 #else
 #error unknown service
 #endif

@@ -5,7 +5,7 @@ static void put(uint8_t*p,uint32_t v){for(unsigned i=0;i<4;i++)p[i]=(uint8_t)(v>
 static int span(size_t n,size_t p,size_t s){return p<=n&&s<=n-p;}
 static void copy(uint8_t*d,const uint8_t*s,size_t n){while(n--)*d++=*s++;}
 int pe_inspect(const void *raw,size_t n,struct pe_info *o){
- const uint8_t*p=raw; uint32_t h, opt, ns, flags, os, sub, table;
+ const uint8_t*p=raw; uint32_t h, opt, ns, flags, os, sub, table;int metadata=0;
  if(o)o->type=PE_UNKNOWN;
  if(!p||!o||n<64||u16(p)!=0x5a4d)return -1;
  h=u32(p+60);if(h>UINT32_MAX-24||!span(n,h,24)||u32(p+h)!=0x4550||u16(p+h+4)!=0x14c)return -1;
@@ -20,7 +20,7 @@ int pe_inspect(const void *raw,size_t n,struct pe_info *o){
  for(uint32_t i=0;i<ns;i++){const uint8_t*s=p+table+i*40;uint32_t va=u32(s+12),vs=u32(s+8),rs=u32(s+16),rp=u32(s+20),len=vs>rs?vs:rs;
  if(va<o->headers||!span(o->size,va,len)||(rs&&!span(n,rp,rs)))return -1;
  for(uint32_t j=0;j<i;j++){const uint8_t*t=p+table+j*40;uint32_t a=u32(t+12),b=u32(t+8),c=u32(t+16);if(c>b)b=c;if(len&&b&&va<a+b&&a<va+len)return -1;}
- if(s[0]=='.'&&s[1]=='k'&&s[2]=='m'&&s[3]=='o'&&s[4]=='d'&&!s[5]&&!s[6]&&!s[7]){if(o->type==PE_KMOD||rs<52||u32(p+rp)!=0x444f4d4b||u32(p+rp+4)!=52||u32(p+rp+8)!=4||u16(p+rp+12)!=1)return -1;o->type=PE_KMOD;}
+ if(s[0]=='.'&&s[1]=='k'&&s[2]=='m'&&s[3]=='o'&&s[4]=='d'&&!s[5]&&!s[6]&&!s[7]){if(metadata++||rs<52||u32(p+rp)!=0x444f4d4b||u32(p+rp+4)!=52||u16(p+rp+12)!=1)return -1;uint32_t kind=u32(p+rp+8);if(kind==4)o->type=PE_KMOD;else if(kind!=3||o->type!=PE_SYS||sub!=1)return -1;}
  }return 0;
 }
 int pe_map(const void*raw,size_t n,void*dest,size_t cap,uint32_t base){struct pe_info o;const uint8_t*p=raw;uint8_t*d=dest;if(!d||pe_inspect(raw,n,&o)||cap<o.size)return -1;for(size_t i=0;i<o.size;i++)d[i]=0;copy(d,p,o.headers);

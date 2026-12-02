@@ -1,6 +1,6 @@
 /* File dialog and bounded, paged classic DBF browser. */
 #define OF_MAX 256
-static struct {int open,save,confirm,cfocus,focus,x,y,drag,dx,dy,button,sel[2],top[2],count[2];char path[DOS_LINE],input[DOS_LINE],names[2][OF_MAX][13];const char *msg;} of;
+static struct {int open,save,confirm,cfocus,focus,x,y,drag,dx,dy,button,sel[2],top[2],left[2],scroll,count[2];char path[DOS_LINE],input[DOS_LINE],names[2][OF_MAX][13];const char *msg;} of;
 static struct {int open,fields,head,rec,row,col,top,left,pos,dirty,readonly,x,y,w,h,drag,dx,dy;u32 count;fatfile file;char path[DOS_LINE];const char*msg;struct {char name[12];u16 off;u8 width,type,dec;} f[128];u8 data[4000],scratch[4000];} db;
 #ifdef REDE_SHELL54
 static int of_cd,of_selected,db_cd;
@@ -48,7 +48,7 @@ static const char*of_disk_error69(void){
 #endif
  return "C: Drive unavailable or directory read error.";
 }
-static void of_refresh(void){of.count[0]=of.count[1]=of.top[0]=of.top[1]=of.sel[0]=of.sel[1]=0;of.msg=0;
+static void of_refresh(void){of.count[0]=of.count[1]=of.top[0]=of.top[1]=of.sel[0]=of.sel[1]=0;of.msg=0;of.left[0]=of.left[1]=0;of.scroll=0;
 #ifdef REDE_SHELL54
  if(of_cd){of_selected=0;for(unsigned attempt=0;attempt<2;attempt++){
  rede_cd56 r;of.count[0]=of.count[1]=0;of.msg=0;
@@ -69,7 +69,7 @@ static void of_refresh(void){of.count[0]=of.count[1]=of.top[0]=of.top[1]=of.sel[
  if(of_usb69)of_list_generation69=0;
 #endif
  }}
-static void of_show(void){of.open=1;of.x=5;of.y=2;of.drag=0;of.button=0;of.save=of.confirm=0;of.focus=0;of.input[0]=0;of_copy(of.path,dos.cwd);
+static void of_show(void){of.open=1;of.x=5;of.y=2;of.drag=0;of.button=of.scroll=0;of.save=of.confirm=0;of.focus=0;of.input[0]=0;of_copy(of.path,dos.cwd);
 #ifdef REDE_SHELL54
  of_cd=cd_active56;of_selected=0;of_usb69=dos_usb_active69;of_otherpath69[0]=0;of_list_generation69=0;if(of_usb69){of_copy(of_otherpath69,dos.cwd);of_copy(of.path,dos_usb_cwd69);of_list_generation69=dos_usb69.fat;}cd_copy56(of_cd_path,cd_cwd56);
 #endif
@@ -125,7 +125,26 @@ static void of_switch(int cd){
  if(cd!=1){int usb=cd==2;if(usb!=of_usb69){char tmp[DOS_LINE];of_copy(tmp,of.path);of_copy(of.path,of_otherpath69);of_copy(of_otherpath69,tmp);of_usb69=usb;}}
  of_cd=cd==1;of_selected=0;if(!of.save)of.input[0]=0;of_refresh();}
 #endif
-static void of_key(u32 scan,u32 ch){of.button=0;if(of.confirm){if(ch==27)of_confirm_action(1);else if(scan==0x3b)help_show();else if(ch==9||scan==0x4d)of.cfocus=(of.cfocus+1)%3;else if(scan==0x4b)of.cfocus=(of.cfocus+2)%3;else if(ch==13||ch==32)of_confirm_action(of.cfocus);return;}if(ch==27){of.open=0;return;}if(scan==0x3b){help_show();return;}if(scan==0x3f){of_refresh();return;}if(ch==9){
+#define OF_ROWS 10
+#define OF_COLS 30
+static const char *of_label114(int c,int i,char display[256]){
+#ifdef REDE_SHELL54
+ if(of_cd){cd_display56(display,of_cd_names[c][i]);return display;}
+#else
+ (void)display;
+#endif
+ return of.names[c][i];
+}
+static int of_limit114(int c,int vertical){if(vertical)return max(0,of.count[c]-OF_ROWS);
+#ifdef REDE_SHELL54
+ if(of_cd){int n=0;char b[256];for(int i=0;i<of.count[c];i++)n=max(n,length(of_label114(c,i,b)));return max(0,n-OF_COLS);}
+#endif
+ return 0; /* The existing FAT driver exposes only 8.3 names. */
+}
+static void of_scroll114(int c,int vertical,int value){int *p=vertical?&of.top[c]:&of.left[c];*p=clamp(value,0,of_limit114(c,vertical));}
+static void of_bar114(int c,int vertical,int dx,int dy){int x=7+c*33,lim=of_limit114(c,vertical),pos=vertical?of.top[c]:of.left[c],n=vertical?OF_ROWS:OF_COLS,thumb=lim?pos*(n-3)/lim:0;for(int i=0;i<n;i++){int ch=i==0?(vertical?30:17):i==n-1?(vertical?31:16):lim&&i==thumb+1?219:176;cell(x+dx+(vertical?OF_COLS:i),7+dy+(vertical?i:OF_ROWS),ch,lim?0x70:0x78);}}
+static void of_bar_event114(int c,int vertical,int at,int dragging){int n=vertical?OF_ROWS:OF_COLS,lim=of_limit114(c,vertical),old=vertical?of.top[c]:of.left[c];if(!dragging&&at==0)of_scroll114(c,vertical,old-1);else if(!dragging&&at==n-1)of_scroll114(c,vertical,old+1);else if(lim&&(dragging||at!=1+old*(n-3)/lim))of_scroll114(c,vertical,((clamp(at,1,n-2)-1)*lim+(n-3)/2)/(n-3));}
+static void of_key(u32 scan,u32 ch){of.button=of.scroll=0;if(of.confirm){if(ch==27)of_confirm_action(1);else if(scan==0x3b)help_show();else if(ch==9||scan==0x4d)of.cfocus=(of.cfocus+1)%3;else if(scan==0x4b)of.cfocus=(of.cfocus+2)%3;else if(ch==13||ch==32)of_confirm_action(of.cfocus);return;}if(ch==27){of.open=0;return;}if(scan==0x3b){help_show();return;}if(scan==0x3f){of_refresh();return;}if(ch==9){
 #ifdef REDE_SHELL54
  of.focus=of.focus==9?0:of.focus==8?9:of.focus==7?8:of.focus==(of.save?6:5)?7:of.focus+1;
 #else
@@ -135,21 +154,17 @@ static void of_key(u32 scan,u32 ch){of.button=0;if(of.confirm){if(ch==27)of_conf
 #ifdef REDE_SHELL54
  if(of.focus>=7){of_switch(of.focus==9?2:of.focus==8);return;}
 #endif
- if(of.focus==4)of.open=0;else if(of.focus==5)help_show();else if(of.focus==6)of_create_folder();else if(of.focus==1)of_pick(0);else{if(of.focus==2)of_pick(1);of_accept();}return;}if(of.focus==1||of.focus==2){int c=of.focus-1;if(scan==0x48||scan==0x50){of.sel[c]=clamp(of.sel[c]+(scan==0x48?-1:1),0,max(0,of.count[c]-1));of.top[c]=clamp(of.top[c],max(0,of.sel[c]-10),of.sel[c]);if(c)of_pick(c);}return;}if(of.focus==0){
+ if(of.focus==4)of.open=0;else if(of.focus==5)help_show();else if(of.focus==6)of_create_folder();else if(of.focus==1)of_pick(0);else{if(of.focus==2)of_pick(1);of_accept();}return;}if(of.focus==1||of.focus==2){int c=of.focus-1;if(scan==0x4b||scan==0x4d){of_scroll114(c,0,of.left[c]+(scan==0x4b?-1:1));}else if(scan==0x48||scan==0x50||scan==0x49||scan==0x51||scan==0x47||scan==0x4f){int delta=scan==0x48?-1:scan==0x50?1:scan==0x49?-OF_ROWS:scan==0x51?OF_ROWS:scan==0x47?-OF_MAX:OF_MAX;of.sel[c]=clamp(of.sel[c]+delta,0,max(0,of.count[c]-1));of.top[c]=clamp(of.top[c],max(0,of.sel[c]-OF_ROWS+1),of.sel[c]);if(c)of_pick(c);}return;}if(of.focus==0){
 #ifdef REDE_SHELL54
  if(ch==8||printable(ch))of_selected=0;
 #endif
  int n=length(of.input);if(ch==8&&n)of.input[n-1]=0;else if(printable(ch)&&n<DOS_LINE-1){of.input[n]=(char)ch;of.input[n+1]=0;}}}
-static void of_button(int x,int y,const char*label,int focus,int id){int w=length(label);if(of.button==id)x++;else{cell(x+w,y,0xdc,0x80);for(int i=1;i<=w;i++)cell(x+i,y+1,0xdf,0x80);}text(x,y,label,focus?0x2f:0x70,x+w);}
-static void of_draw(void){int dx=of.x-5,dy=of.y-2;u16 status[W];for(int i=0;i<W;i++)status[i]=s.frame[24*W+i];rectangle_shadow(5+dx,2+dy,70,21);box_frame(5+dx,2+dy,70,21,0x70);text(31+dx,2+dy,of.save?" Save file ":" Open file ",0x70,70+dx);if(of.save)of_button(7+dx,3+dy,"[ Create Folder ]",of.focus==6,4);
+static void of_button(int x,int y,const char*label,int focus,int id){int w=length(label);if(of.button==id)x++;else{cell(x+w,y,0xdc,0x80);for(int i=1;i<=w;i++)cell(x+i,y+1,0xdf,0x80);}text(x,y,label,focus?0x2f:0x20,x+w);}
+static void of_draw(void){int dx=of.x-5,dy=of.y-2;u16 status[W];for(int i=0;i<W;i++)status[i]=s.frame[24*W+i];rectangle_shadow(5+dx,2+dy,70,21);box_frame(5+dx,2+dy,70,21,0x70);text(7+dx,2+dy,"[x]",0x70,10+dx);text(31+dx,2+dy,of.save?" Save file ":" Open file ",0x70,70+dx);if(of.save)of_button(7+dx,3+dy,"[ Create Folder ]",of.focus==6,4);
 #ifdef REDE_SHELL54
- text(50+dx,3+dy,"Drives:",0x70,58+dx);text(58+dx,3+dy,"[C:]",(!of_cd&&!of_usb69)||of.focus==7?0x2f:0x70,62+dx);text(64+dx,3+dy,"[D:]",of_cd||of.focus==8?0x2f:0x70,68+dx);text(70+dx,3+dy,"[E:]",(!of_cd&&of_usb69)||of.focus==9?0x2f:0x70,74+dx);
+ text(50+dx,3+dy,"Drives:",0x70,58+dx);text(58+dx,3+dy,"[C:]",(!of_cd&&!of_usb69)||of.focus==7?0x2f:0x20,62+dx);text(64+dx,3+dy,"[D:]",of_cd||of.focus==8?0x2f:0x20,68+dx);text(70+dx,3+dy,"[E:]",(!of_cd&&of_usb69)||of.focus==9?0x2f:0x20,74+dx);
 #endif
- text(7+dx,4+dy+of.save,"Filename:",0x70,74+dx);fill(17+dx,4+dy+of.save,56,1,' ',0x17);int n=length(of.input),start=max(0,n-55);text(17+dx,4+dy+of.save,of.input+start,0x1f,73+dx);text(7+dx,6+dy,"Directories",0x70,38+dx);text(40+dx,6+dy,"Files",0x70,73+dx);for(int c=0;c<2;c++)for(int j=0;j<11&&j+of.top[c]<of.count[c];j++){int x=7+c*33,i=j+of.top[c];fill(x+dx,7+j+dy,31,1,' ',of.focus==c+1&&i==of.sel[c]?0x2f:0x17);const char*label=of.names[c][i];
-#ifdef REDE_SHELL54
- char display[256];if(of_cd){cd_display56(display,of_cd_names[c][i]);label=display;}
-#endif
- text(x+dx,7+j+dy,label,of.focus==c+1&&i==of.sel[c]?0x2f:0x17,x+31+dx);}
+ text(7+dx,4+dy+of.save,"Filename:",0x70,74+dx);fill(17+dx,4+dy+of.save,56,1,' ',0x17);int n=length(of.input),start=max(0,n-55);text(17+dx,4+dy+of.save,of.input+start,0x1f,73+dx);text(7+dx,6+dy,"Directories",0x70,38+dx);text(40+dx,6+dy,"Files",0x70,73+dx);for(int c=0;c<2;c++){int x=7+c*33;of_scroll114(c,1,of.top[c]);of_scroll114(c,0,of.left[c]);fill(x+dx,7+dy,OF_COLS,OF_ROWS,' ',0x17);for(int j=0;j<OF_ROWS&&j+of.top[c]<of.count[c];j++){int i=j+of.top[c],attr=of.focus==c+1&&i==of.sel[c]?0x2f:0x17;char display[256];const char*label=of_label114(c,i,display);fill(x+dx,7+j+dy,OF_COLS,1,' ',attr);text(x+dx,7+j+dy,label+min(length(label),of.left[c]),attr,x+OF_COLS+dx);}of_bar114(c,1,dx,dy);of_bar114(c,0,dx,dy);cell(x+OF_COLS+dx,7+OF_ROWS+dy,217,0x70);}
 #ifdef REDE_SHELL54
  if(of_cd){char display[256];cd_display56(display,of_cd_path);text(7+dx,18+dy,display,0x70,74+dx);}else
 #endif
@@ -159,13 +174,14 @@ static void of_draw(void){int dx=of.x-5,dy=of.y-2;u16 status[W];for(int i=0;i<W;
 #else
  text(7+dx,18+dy,"C:\\",0x70,74+dx);
 #endif
-int px=10;for(int i=0;of.path[i]&&px<73;i+=12){char part[13];of_name(part,of.path+i);text(px+dx,18+dy,part,0x70,73+dx);px+=length(part);if(of.path[i+11]&&px<73)cell((px++)+dx,18+dy,92,0x70);if(!of.path[i+11])break;}}text(7+dx,19+dy,of.msg?of.msg:(of.save?"Enter: save  Tab: next control":"Enter: open  Tab: next control"),of.msg?0x4f:0x70,74+dx);of_button(20+dx,21+dy,"[ OK ]",of.focus==3,1);of_button(35+dx,21+dy,"[ Cancel ]",of.focus==4,2);of_button(53+dx,21+dy,"[ Help ]",of.focus==5,3);int cx=17+n-start+dx,cy=4+dy+of.save;s.caret=of.focus==0&&cx<W&&cy<24?cy*W+cx:NONE;for(int i=0;i<W;i++)s.frame[24*W+i]=status[i];if(of.confirm){rectangle_shadow(15,8,50,8);box_frame(15,8,50,8,0x70);text(22,8," Overwrite file? ",0x70,64);text(17,10,"File exists. Replace DBF / DBT / SRT?",0x70,64);of_button(20,13,"[ OK ]",of.cfocus==0,5);of_button(33,13,"[ Cancel ]",of.cfocus==1,6);of_button(50,13,"[ Help ]",of.cfocus==2,7);s.caret=NONE;}}
-static int of_hit(int x,int y){if(y<1||y>=H-1)return 0;if(of.confirm){if(y!=13)return 0;return x>=20&&x<26?5:x>=33&&x<43?6:x>=50&&x<58?7:0;}x-=of.x-5;y-=of.y-2;if(of.save&&y==3&&x>=7&&x<24)return 4;if(y==21)return x>=20&&x<26?1:x>=35&&x<45?2:x>=53&&x<61?3:0;return 0;}
-static void of_mouse(int x,int y,int pressed,int held,int wheel){int hit=of_hit(x,y);if(of.button){int id=of.button;if(hit!=id){of.button=0;return;}if(!held){of.button=0;if(id>=5)of_confirm_action(id-5);else if(id==1)of_accept();else if(id==2)of.open=0;else if(id==3)help_show();else{of.focus=6;of_create_folder();}}return;}if(pressed&&hit){of.button=hit;return;}if(of.confirm)return;if(of.drag){if(!held){of.drag=0;return;}of.x=clamp(x-of.dx,0,W-2);of.y=clamp(y-of.dy,1,H-2);return;}if(pressed&&y==of.y&&x>=of.x&&x<of.x+70){of.drag=1;of.dx=x-of.x;of.dy=y-of.y;return;}if(y<1||y>=H-1||x<of.x||x>=of.x+70||y<of.y||y>=of.y+21)return;x-=of.x-5;y-=of.y-2;if(wheel&&y>=7&&y<18){int c=x>=40;of.top[c]=clamp(of.top[c]-wheel,0,max(0,of.count[c]-11));}if(!pressed)return;
+int px=10;for(int i=0;of.path[i]&&px<73;i+=12){char part[13];of_name(part,of.path+i);text(px+dx,18+dy,part,0x70,73+dx);px+=length(part);if(of.path[i+11]&&px<73)cell((px++)+dx,18+dy,92,0x70);if(!of.path[i+11])break;}}text(7+dx,19+dy,of.msg?of.msg:(of.save?"Enter: save  Tab: next control":"Enter: open  Tab: next control"),of.msg?0x4f:0x70,74+dx);of_button(20+dx,20+dy,"[ OK ]",of.focus==3,1);of_button(35+dx,20+dy,"[ Cancel ]",of.focus==4,2);of_button(53+dx,20+dy,"[ Help ]",of.focus==5,3);int cx=17+n-start+dx,cy=4+dy+of.save;s.caret=of.focus==0&&cx<W&&cy<24?cy*W+cx:NONE;for(int i=0;i<W;i++)s.frame[24*W+i]=status[i];if(of.confirm){rectangle_shadow(15,8,50,8);box_frame(15,8,50,8,0x70);text(17,8,"[x]",0x70,20);text(22,8," Overwrite file? ",0x70,64);text(17,10,"File exists. Replace DBF / DBT / SRT?",0x70,64);of_button(20,13,"[ OK ]",of.cfocus==0,5);of_button(33,13,"[ Cancel ]",of.cfocus==1,6);of_button(50,13,"[ Help ]",of.cfocus==2,7);s.caret=NONE;}}
+static int of_hit(int x,int y){if(y<1||y>=H-1)return 0;if(of.confirm){if(y==8&&x>=17&&x<20)return 6;if(y!=13)return 0;return x>=20&&x<26?5:x>=33&&x<43?6:x>=50&&x<58?7:0;}x-=of.x-5;y-=of.y-2;if(of.save&&y==3&&x>=7&&x<24)return 4;if(y==2&&x>=7&&x<10)return 8;if(y==20)return x>=20&&x<26?1:x>=35&&x<45?2:x>=53&&x<61?3:0;return 0;}
+static void of_mouse(int x,int y,int pressed,int held,int wheel){int hit=of_hit(x,y);if(of.button){int id=of.button;if(hit!=id){of.button=0;return;}if(!held){of.button=0;if(id==8){of.open=of.confirm=0;}else if(id>=5)of_confirm_action(id-5);else if(id==1)of_accept();else if(id==2)of.open=0;else if(id==3)help_show();else{of.focus=6;of_create_folder();}}return;}if(pressed&&hit){of.button=hit;return;}if(of.confirm)return;if(of.scroll){if(!held){of.scroll=0;return;}int c=(of.scroll-1)/2,v=(of.scroll-1)%2;of_bar_event114(c,v,v?y-of.y-5:x-of.x-2-c*33,1);return;}if(of.drag){if(!held){of.drag=0;return;}of.x=clamp(x-of.dx,0,W-2);of.y=clamp(y-of.dy,1,H-2);return;}if(pressed&&y==of.y&&x>=of.x&&x<of.x+70){of.drag=1;of.dx=x-of.x;of.dy=y-of.y;return;}if(y<1||y>=H-1||x<of.x||x>=of.x+70||y<of.y||y>=of.y+21)return;x-=of.x-5;y-=of.y-2;if(wheel&&y>=7&&y<7+OF_ROWS&&x>=7&&x<73&&(x-7)%33<=OF_COLS){int c=x>=40;of_scroll114(c,1,of.top[c]-wheel);}if(!pressed)return;
+ for(int c=0;c<2;c++){int xx=7+c*33;if(x==xx+OF_COLS&&y>=7&&y<7+OF_ROWS){int at=y-7;of.focus=c+1;of_bar_event114(c,1,at,0);if(at>0&&at<OF_ROWS-1)of.scroll=1+c*2+1;return;}if(y==7+OF_ROWS&&x>=xx&&x<xx+OF_COLS){int at=x-xx;of.focus=c+1;of_bar_event114(c,0,at,0);if(at>0&&at<OF_COLS-1)of.scroll=1+c*2;return;}}
 #ifdef REDE_SHELL54
  if(y==3&&((x>=58&&x<62)||(x>=64&&x<68)||(x>=70&&x<74))){of.focus=x>=70?9:x>=64?8:7;of_switch(of.focus-7);return;}
 #endif
- if(y==4|| (of.save&&y==5))of.focus=0;else if(y>=7&&y<18&&x>=7&&x<73){int c=x>=40,i=y-7+of.top[c];if(i<of.count[c]){of.focus=c+1;of.sel[c]=i;of_pick(c);}}}
+ if(y==4|| (of.save&&y==5))of.focus=0;else if(y>=7&&y<7+OF_ROWS&&x>=7&&x<73&&(x-7)%33<OF_COLS){int c=x>=40,i=y-7+of.top[c];if(i<of.count[c]){of.focus=c+1;of.sel[c]=i;of_pick(c);}}}
 static int db_width(int c){return max(length(db.f[c].name),db.f[c].width)+1;}
 static int db_x(int c){int x=0;for(int i=0;i<c;i++)x+=db_width(i);return x;}
 static int db_rows(void){return db.h-6;}

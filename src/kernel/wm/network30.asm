@@ -16,10 +16,25 @@ net30_boot:
  jb .done
  cmp dword [NATIVE_BASE+0x44],0x50000
  jae .done
+ cmp dword [NATIVE_BASE+0xb4],0x35314e54
+ jne .legacy
+ cmp dword [NATIVE_BASE+0xb8],0x40000
+ jb .legacy
+ cmp dword [NATIVE_BASE+0xb8],0x50000
+ jae .legacy
+ NC_ENTER
+ push dword free_pages105
+ push dword alloc_pages105
+ push dword [timer_ticks]
+ call [NATIVE_BASE+0xb8]
+ NC_EXIT
+ jmp .started
+.legacy:
  NC_ENTER
  push dword [timer_ticks]
  call [NATIVE_BASE+0x40]
  NC_EXIT
+.started:
  test eax,eax
  jnz .done
  mov byte [net30_enabled],1
