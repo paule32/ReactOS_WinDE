@@ -1,6 +1,7 @@
 #ifndef REDE_LOADER50_H
 #define REDE_LOADER50_H
 #include "shared50.h"
+#include "pack120.h"
 #define UL_DLL_ATTACH 1u
 #define UL_DLL_DETACH 0u
 #define UL_CALL_GATE50 (UL_STACK_TOP-UL_STACK_SIZE-8192u)
@@ -21,6 +22,7 @@ typedef struct {
  ul_processes *processes;ul_platform43 *platform;ul_shared50 *shared;fat32 *fs;
  ul_dll_entry50 invoke;void *opaque;
  ul32 pid,space,initialized,root_deps,busy,depth,suspended,resume_eip;
+ ul_pack120 root_pack120,pack120[UL_MODULE_LIMIT];
  ul32 explicit_refs[UL_MODULE_LIMIT];ul_pending50 pending[UL_MODULE_LIMIT];
  char directory[UL_LOADER_PATH];
  ul_image_source50 source;void *source_ctx;
@@ -38,4 +40,5 @@ int ul_export_auto50(ul_loader50*,ul32,const char*,ul32,ul32*);
 int ul_free_auto50(ul_loader50*,ul32);
 /* Must run before process reap. Does not destroy the process itself. */
 int ul_loader_destroy50(ul_loader50*);
+ul32 ul_loader_pack120(ul_loader50*,ul32,ul32,ul32);
 #endif

@@ -1,0 +1,63 @@
+Base: ReactOS_WinDE_stage114.zip
+SHA256: aa1208f581482f31c964971419779a616110a51f488f5d9c619714d58f8cc826
+Original entries retained: 726
+Modified original files: 42
+Added entries: 14
+Changed:
+reactos-de/README.md
+reactos-de/dist/kmods/fat32.kmod
+reactos-de/dist/kmods/registry.kmod
+reactos-de/dist/kmods/usbcore.kmod
+reactos-de/dist/native/fat32.o
+reactos-de/dist/native/rede-native.bin
+reactos-de/dist/native/rede-native.elf
+reactos-de/dist/native/rede-native.o
+reactos-de/dist/shell54/CRYPTO.DLL
+reactos-de/dist/shell54/FTP.EXE
+reactos-de/dist/shell54/FTPSRV.EXE
+reactos-de/dist/shell54/IPCONFIG.EXE
+reactos-de/dist/shell54/KERNEL32.DLL
+reactos-de/dist/shell54/NETSTAT.EXE
+reactos-de/dist/shell54/PING.EXE
+reactos-de/dist/shell54/SHELL32.EXE
+reactos-de/dist/shell54/TELNET.EXE
+reactos-de/dist/shell54/TVISION.DLL
+reactos-de/dist/shell54/WS2_32.DLL
+reactos-de/dist/textui/ata_pio.o
+reactos-de/dist/textui/fat32.o
+reactos-de/dist/textui/textui30.bin
+reactos-de/dist/textui/textui30.elf
+reactos-de/src/kernel/kmod/subsystem91.c
+reactos-de/src/kernel/kmod/subsystem_api91.h
+reactos-de/src/kernel/userland/boot/boot54.c
+reactos-de/src/kernel/userland/shell54.c
+reactos-de/src/kernel/userland/shell54.h
+reactos-de/src/native/ata_pio.c
+reactos-de/src/native/fat32.c
+reactos-de/src/native/native.h
+reactos-de/src/native/textui/dos30.inc
+reactos-de/src/native/textui/netconsole70.inc
+reactos-de/src/userland/shell32/abi54.h
+reactos-de/src/userland/shell32/fsproxy54.c
+reactos-de/src/userland/shell32/fsproxy54.h
+reactos-de/tools/build_shell54.py
+reactos-de/dist/shell54/ARP.EXE
+reactos-de/dist/shell54/NETDUMP.EXE
+reactos-de/dist/shell54/NSLOOKUP.EXE
+reactos-de/dist/shell54/ROUTE.EXE
+reactos-de/dist/shell54/TRACERT.EXE
+Added:
+test_storage115.py
+tools/diskinfo115.py
+src/tests/storage115_host.c
+src/tests/dma115_host.c
+src/kernel/userland/dma115.c
+src/kernel/userland/dma115.h
+src/userland/netapps/diskinfo115.c
+src/userland/netapps/chkdsk115.c
+src/userland/netapps/disk115_common.h
+dist/shell54/DISKINFO.EXE
+dist/shell54/CHKDSK.EXE
+docs/STAGE115_STORAGE.md
+docs/STAGE115_TEST_RESULTS.txt
+docs/STAGE115_SOURCE_PRESERVATION.txt

@@ -313,7 +313,7 @@ kernel_range_usable:
  cmp dword [esi+4],0
  jne .skip
  mov eax,[esi]
- cmp eax,KERNEL_END
+ cmp eax,BOOT_HIGH_END
  jae .skip
  mov edx,[esi+8]
  or edx,[esi+12]
@@ -332,7 +332,7 @@ kernel_range_usable:
  jne .bad
  cmp eax,KERNEL_BASE
  ja .skip
- cmp edx,KERNEL_END
+ cmp edx,BOOT_HIGH_END
  jb .skip
  mov ebp,1
 .skip:
@@ -685,7 +685,7 @@ load_ramdisk:
  ret
 %endif
 %ifdef NATIVE28
-; 128 sectors at NATIVE_LBA, physical 0x40000..0x4ffff.
+; Stage 30: sector-at-a-time conventional-memory staging. Legacy: 64 KiB.
 load_native:
  mov word [load_off],0
 .next:
@@ -702,9 +702,18 @@ load_native:
  shr ax,1
  mov ch,al
  mov dl,[bootdrive]
- mov ax,NATIVE_LOAD_BASE/16
+%if STAGE >= 30
+ mov ax,[lba]
+ sub ax,NATIVE_LBA
+ shl ax,5
+ add ax,NATIVE_STAGE_BASE/16
+ mov es,ax
+ xor bx,bx
+%else
+ mov ax,NATIVE_STAGE_BASE/16
  mov es,ax
  mov bx,[load_off]
+%endif
 %ifdef USB_BOOT68
  mov ax,[lba]
  call read_edd68
@@ -726,7 +735,9 @@ load_native:
  ret
 .ok:
  inc word [lba]
+%if STAGE < 30
  add word [load_off],512
+%endif
  cmp word [lba],NATIVE_END_LBA
  jb .next
  xor ax,ax
@@ -987,6 +998,10 @@ protected:
  ; Copy the kernel FIRST, then restore FAT12 over the old staging area.
  call boot_relocate_payloads
  jc pm_fatal
+%ifdef NATIVE28
+ call boot_relocate_native119
+ jc pm_fatal
+%endif
 %endif
  mov esi,BI
  jmp 0x08:KERNEL
@@ -1033,6 +1048,54 @@ boot_relocate_payloads:
  popad
  stc
  ret
+
+%ifdef NATIVE28
+; E820 and A20 verified; stage data is disjoint from kernel and FAT12.
+; Fixed slot on disk, actual initialized image and BSS sizes from linker.
+boot_relocate_native119:
+ pushad
+ cld
+ cmp dword [NATIVE_STAGE_BASE],0x344e4452
+ jne .bad
+ cmp dword [NATIVE_STAGE_BASE+4],1
+ jne .bad
+ mov esi,NATIVE_STAGE_BASE+NATIVE_META_OFFSET
+ cmp dword [esi],NATIVE_META_MAGIC
+ jne .bad
+ mov ecx,[esi+4]
+ cmp ecx,NATIVE_META_OFFSET+16
+ jb .bad
+ cmp ecx,NATIVE_CODE_END-NATIVE_LOAD_BASE
+ ja .bad
+ cmp dword [esi+8],NATIVE_BSS_BASE
+ jne .bad
+ mov edx,[esi+12]
+ cmp edx,NATIVE_BSS_BASE
+ jb .bad
+ cmp edx,NATIVE_BSS_END
+ ja .bad
+ ; Clear reserved code and BSS first, then copy only initialized bytes.
+ mov edi,NATIVE_LOAD_BASE
+ xor eax,eax
+ push ecx
+ mov ecx,(NATIVE_BSS_END-NATIVE_LOAD_BASE)/4
+ rep stosd
+ pop ecx
+ mov esi,NATIVE_STAGE_BASE
+ mov edi,NATIVE_LOAD_BASE
+ rep movsb
+ ; Reclaim the staging window (never used as execution memory).
+ mov edi,NATIVE_STAGE_BASE
+ mov ecx,(NATIVE_STAGE_END-NATIVE_STAGE_BASE)/4
+ rep stosd
+ popad
+ clc
+ ret
+.bad:
+ popad
+ stc
+ ret
+%endif
 
 boot_unpack_kernel:
  pushad

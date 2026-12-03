@@ -8,6 +8,7 @@ ul32 ul_dispatch49(ul_service49*t,ul32 fn,ul32 a,ul32 b,ul32 c,ul32 d,ul32 e){ul
  switch(fn){
  case UL49_EXIT:t->exit_requested=1;t->exit_code=a;return 0;
  case UL49_PID:return p->pid;
+ case CAB120_SYSCALL:return linked(t,p)?ul_loader_pack120(t->loader,a,b,c):ERR;
  case UL49_READ:case UL49_WRITE:if(!string(t,sp,a,path,sizeof path)||!ul_file47(t->platform,sp,t->fs,path,b,c,d,fn==UL49_WRITE,&n))return ERR;return n;
  case UL49_LOAD:if(!linked(t,p)||!t->loader->suspended||b||c||!string(t,sp,a,name,sizeof name))return ERR;return ul_load_auto50(t->loader,name);
  case UL49_FREE:if(!linked(t,p)||!t->loader->suspended)return ERR;return ul_free_auto50(t->loader,a)?0:ERR;

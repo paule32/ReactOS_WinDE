@@ -8,19 +8,19 @@ net30_boot:
  jne .done
  cmp dword [NATIVE_BASE+0x48],0x3033544e
  jne .done
- cmp dword [NATIVE_BASE+0x40],0x40000
+ cmp dword [NATIVE_BASE+0x40],NATIVE_LOAD_BASE
  jb .done
- cmp dword [NATIVE_BASE+0x40],0x50000
+ cmp dword [NATIVE_BASE+0x40],NATIVE_CODE_END
  jae .done
- cmp dword [NATIVE_BASE+0x44],0x40000
+ cmp dword [NATIVE_BASE+0x44],NATIVE_LOAD_BASE
  jb .done
- cmp dword [NATIVE_BASE+0x44],0x50000
+ cmp dword [NATIVE_BASE+0x44],NATIVE_CODE_END
  jae .done
  cmp dword [NATIVE_BASE+0xb4],0x35314e54
  jne .legacy
- cmp dword [NATIVE_BASE+0xb8],0x40000
+ cmp dword [NATIVE_BASE+0xb8],NATIVE_LOAD_BASE
  jb .legacy
- cmp dword [NATIVE_BASE+0xb8],0x50000
+ cmp dword [NATIVE_BASE+0xb8],NATIVE_CODE_END
  jae .legacy
  NC_ENTER
  push dword free_pages105

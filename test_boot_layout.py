@@ -8,7 +8,8 @@ import subprocess
 import tempfile
 import unittest
 
-from boot_layout import (kernel_sectors, kernel_bytes, fat_lba, native_lba,
+from native_layout119 import LOAD_BASE, CODE_END, BSS_END, STAGE_BASE, CODE_BYTES
+from boot_layout import (native_sectors, kernel_sectors, kernel_bytes, fat_lba, native_lba,
                          SECTOR_BYTES, RAMDISK_SECTORS, NATIVE_SECTORS,
                          FLOPPY_BYTES, KERNEL_STAGE_BASE, KERNEL_BASE_30, RAMDISK_BASE,
                          RAMDISK_STAGE_BASE_30, NATIVE_LOAD_BASE, amiga_png_lba,
@@ -30,12 +31,13 @@ class BootLayout(unittest.TestCase):
                     self.assertEqual(fat_lba(stage), 17 + sectors)
                     self.assertEqual(native_lba(stage), 17 + sectors + 64)
                     self.assertLessEqual(kernel_bytes(stage), 196608 if stage == 30 else 65536)
-                    self.assertLessEqual((native_lba(stage) + NATIVE_SECTORS)*SECTOR_BYTES, FLOPPY_BYTES)
-        self.assertEqual((fat_lba(30), native_lba(30), native_lba(30)+NATIVE_SECTORS), (401, 465, 593))
+                    self.assertLessEqual((native_lba(stage) + native_sectors(stage))*SECTOR_BYTES, FLOPPY_BYTES)
+        self.assertEqual((fat_lba(30), native_lba(30), native_lba(30)+NATIVE_SECTORS), (401, 465, 849))
 
     def test_stage30_physical_ranges(self):
         # Read the Stage 30 constants from the actual NASM include.
         text = INC.read_text().split('%if STAGE >= 30', 1)[1].split('%elif', 1)[0]
+        text += (ROOT/'src/include/native_layout119.inc').read_text()
         defs = dict((line.split()[1], int(line.split()[2], 0))
                     for line in text.splitlines() if line.strip().startswith('%define '))
         self.assertEqual(defs['KERNEL_SECTORS'], kernel_sectors(30))
@@ -45,13 +47,13 @@ class BootLayout(unittest.TestCase):
             (0x30000, 0x30000+32*40+32*108, 'registry'),
             (defs['PMM_BITMAP_BASE'], defs['PMM_BITMAP_BASE']+8192, 'PMM used'),
             (defs['PMM_OWNED_BASE'], defs['PMM_OWNED_BASE']+8192, 'PMM owned'),
-            (0x40000, 0x50000, 'native code'),
-            (0x50000, 0x70000, 'native BSS'),
             (0x70000, 0x78000, 'native stack'),
             (0x78000, 0x98000, 'Amiga PNG / C64 ROM'),
             (KERNEL_BASE_30, KERNEL_BASE_30+kernel_bytes(30), 'NASM kernel'),
             (0x180000, 0x190000, 'RTL8139 DMA'),
             (0x190000, 0x194000, 'UHCI DMA'),
+            (LOAD_BASE, CODE_END, 'native code'),
+            (CODE_END, BSS_END, 'native BSS'),
         ]
         for (start, end, name), (next_start, _, next_name) in zip(ranges, ranges[1:]):
             self.assertLess(start, end, name)
@@ -62,11 +64,11 @@ class BootLayout(unittest.TestCase):
         self.assertEqual(defs['KERNEL_BASE'], KERNEL_BASE_30)
         self.assertEqual(defs['KERNEL_STAGE_BASE'], KERNEL_STAGE_BASE)
         self.assertEqual(defs['RAMDISK_STAGE_BASE'], RAMDISK_STAGE_BASE_30)
-        self.assertEqual(KERNEL_STAGE_BASE+kernel_bytes(30), NATIVE_LOAD_BASE)
-        self.assertLessEqual(NATIVE_LOAD_BASE+NATIVE_SECTORS*512, RAMDISK_STAGE_BASE_30)
-        self.assertLessEqual(RAMDISK_STAGE_BASE_30+RAMDISK_SECTORS*512, 0x70000)
-        self.assertEqual(amiga_png_lba(30),593)
-        self.assertEqual(c64_rom_lba(30),849)
+        self.assertEqual(KERNEL_STAGE_BASE+kernel_bytes(30), STAGE_BASE)
+        self.assertLessEqual(STAGE_BASE+NATIVE_SECTORS*512, RAMDISK_STAGE_BASE_30)
+        self.assertLessEqual(RAMDISK_STAGE_BASE_30+RAMDISK_SECTORS*512, 0x78000)
+        self.assertEqual(amiga_png_lba(30),849)
+        self.assertEqual(c64_rom_lba(30),1105)
         self.assertLessEqual((c64_rom_lba(30)+C64_ROM_SECTORS)*512,FLOPPY_BYTES)
         for i in range(kernel_sectors(30)):
             segment = KERNEL_STAGE_BASE//16 + i*32
@@ -152,7 +154,7 @@ class BootLayout(unittest.TestCase):
             for stage in range(2, 31):
                 subprocess.run(['nasm','-f','bin',f'-DSTAGE={stage}',*flags,str(probe),'-o',str(out)], check=True)
                 values = struct.unpack('<9I', out.read_bytes())
-                self.assertEqual(values[:4], (kernel_bytes(stage), fat_lba(stage), native_lba(stage), native_lba(stage)+128))
+                self.assertEqual(values[:4], (kernel_bytes(stage), fat_lba(stage), native_lba(stage), native_lba(stage)+native_sectors(stage)))
                 if stage == 30:
                     self.assertEqual(values[4:], (0x32000,0x34000,KERNEL_BASE_30,KERNEL_STAGE_BASE,RAMDISK_STAGE_BASE_30))
                 else:

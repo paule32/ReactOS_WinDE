@@ -1,0 +1,22 @@
+Stage 123 validation (Linux host)
+================================
+Command: python -m unittest -v test_ftpui123 test_ftp122 test_network_ui121 test_ui114 test_dialog57 test_help30 test_textui30 test_console_ui30
+37 tests: 32 passed, 5 failed, 0 skipped.
+All five failures reproduced on the unchanged Stage 122 archive:
+- test_help30.CatalogBuild.test_default_header_matches_mo
+- test_help30.HelpUI.test_button_shadow_exact_geometry
+- test_help30.HelpUI.test_dialog_press_hold_cancel_and_release
+- test_help30.HelpUI.test_help_button_capture
+- test_textui30.TextUILayout.test_native_link_and_payload
+The legacy help catalog is intentionally separate in the existing build; the two catalog comparison tests assume the full catalog. The other three are prior button/shadow assertions. No change to those tests or to the legacy help catalog was made.
+
+Focused suite: test_ftpui123 test_ftp122 test_network_ui121 test_ui114 test_dialog57: 7/7 passed.
+New test uses production C renderer and input dispatcher, real FAT32 code on mock disk, and simulated supervisor FTP calls. Checks port/share and username visibility, clipping, fixed footer, list and outer scrolling, scrollbar drag, focus reveal, window drag, independent Help/Editor interaction, start, stop/save/start order, invalid inputs, STOP/status/save/start failures and Cancel. Existing Stage122 server test exercises real server command logic with simulated sockets.
+
+Normal PE32 shell/application build (Clang + lld-link): OK, SHELL32.EXE 101376 bytes.
+Normal fallback bundle: 115796 / 131072 bytes, parsed/checksums verified.
+Optional packed PE32 build: OK, SHELL32.EXE 89600 bytes.
+Packed fallback bundle: 108140 / 131072 bytes, parsed/checksums verified.
+Legacy recovery text UI GCC/GNU ld: 65260 / 65536 bytes, same as Stage122.
+Legacy recovery Clang/LLD: exceeds 64 KiB, also reproduced on Stage122.
+NASM, QEMU, xorriso unavailable; no BIOS/ISO build, visual QEMU test or live FTP restart performed.

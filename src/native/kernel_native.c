@@ -175,7 +175,7 @@ int native_con_key(con_state*s,u32 key,const u8*rtc){return con_key(s,key,rtc,mo
 int native_con_tick(con_state*s,u32 now){return con_net_tick(s,native_net_state(),now);}
 void native_con_cancel(con_state*s){con_net_cancel(s,native_net_state());}
 #endif
-/* Fixed 32-bit module dispatch table, linker places it at 0x40000. */
+/* Fixed 32-bit module dispatch table, linker places it at NATIVE_LOAD_BASE (layout-dependent). */
 struct native_exports {u32 magic,version;int (*start)(void*,u32*);int (*sync)(const void*,u32);int (*open)(void);int (*draw)(u16*,u32,u32);int (*install)(void);int (*list)(int,int);int (*name)(u32,char*);int (*select)(u32);int (*install_selected)(void);int (*select_preview)(u32,u16*,u32,u32);int (*exp_list)(int);int (*exp_row)(u32,char*);int (*exp_select)(u32);int (*exp_preview)(u32,char*);
 #ifdef REDE_NETWORK30
 int (*net_start)(u32);int (*net_poll)(u32);u32 net_magic;

@@ -7,12 +7,12 @@
 /* Only stateless FAT operations cross the module boundary. Mutation and DOS
  * date handling remain in the existing driver until the full ABI is migrated. */
 #define FAT_CALL91(name,member,args,params) static int name##91 args {const fat_service91*s=fat_dispatch91_acquire();if(!s)return member params;int rc=s->name params;fat_dispatch91_release();return rc;}
-FAT_CALL91(mount,fat_mount,(fat32*f,void*c,sector_io r,sector_io w,u32 n),(f,c,r,w,n))
+FAT_CALL91(mount_detail115,fat_mount115,(fat32*f,void*c,sector_io r,sector_io w,u32 n,u32*lba),(f,c,r,w,n,lba))
 FAT_CALL91(open,fat_open,(fat32*f,const char*p,fatfile*out),(f,p,out))
 FAT_CALL91(read,fat_read,(fatfile*f,void*b,u32 n,u32*d),(f,b,n,d))
 FAT_CALL91(seek,fat_seek,(fatfile*f,u32 n),(f,n))
 #undef FAT_CALL91
-#define fat_mount mount91
+#define fat_mount115 mount_detail11591
 #define fat_open open91
 #define fat_read read91
 #define fat_seek seek91
@@ -23,7 +23,49 @@ _Static_assert(sizeof(rede_dirent54)==20,"ABI dirent size");
 _Static_assert(sizeof(rede_cd56)==544,"CD ABI size");
 static int validpath(const char*p,int root){unsigned n=0;if(!*p)return root;for(;n<256&&p[n];n++){unsigned c=(ul8)p[n];if(n%12==11){if(c!='/')return 0;}else if(!(c==' '||c=='_'||c=='-'||(c>='0'&&c<='9')||(c>='A'&&c<='Z')))return 0;if(n%12==0&&c==' ')return 0;}return n<256&&n%12==11;}
 static int probe(ul_shell54*s){ul32 n=0;if(!s->probe||!s->read||s->probe(s->disk,&n)||!n)return -1;s->capacity=n;return 0;}
-static int mount(ul_shell54*s){ul8 b[512];s->mounted=0;s->format_pending=0;if(probe(s)||s->read(s->disk,0,b)||!fmt_equal(b+3,"REDE2026",8)||fmtget(b+67)!=0x52454445u||fmtget(b+28)||fmtget(b+32)!=s->capacity||fat_mount(&s->fs,s->disk,s->read,s->locked?0:s->write,s->capacity))return -1;s->mounted=1;return 0;}
+/* Use one validated candidate, never publish a partially mounted volume. */
+static unsigned inspect115(ul_shell54*s,fat32*f,sector_io write,ul32*where){ul8 b[512];*where=0;
+ s->capacity=0;
+ if(probe(s))return D115_PROBE;
+ if(s->read(s->disk,0,b))return D115_READ;
+ if(!fmt_equal(b+3,"REDE2026",8)||fmtget(b+67)!=0x52454445u){unsigned any=0;for(unsigned i=0;i<512;i++)any|=b[i];return any?D115_SIGNATURE:D115_BLANK;}
+ if(fmtget(b+28)){*where=fmtget(b+28);return D115_OFFSET;}
+ if(fmtget(b+32)!=s->capacity){*where=fmtget(b+32);return D115_CAPACITY;}
+ int rc=fat_mount115(f,s->disk,s->read,write,s->capacity,where);
+ return rc==0?D115_OK:rc==FAT_MOUNT_MIRROR?D115_MIRROR:(rc==FAT_MOUNT_IO||rc==FAT_MOUNT_MIRROR_IO)?D115_FATIO:rc==FAT_MOUNT_ROOT?D115_ROOT:D115_GEOMETRY;
+}
+static void ata_report115(ul_shell54*s,rede_request54*r){
+ if(!s->ata_diag115||!(r->result==D115_PROBE||r->result==D115_READ||r->result==D115_FATIO))return;
+ const ata_diagnostic*d=s->ata_diag115();if(!d||!d->reason)return;
+ r->flags=(ul32)d->command|((ul32)d->status<<8)|((ul32)d->error<<16)|((ul32)d->reason<<24);r->attr=d->phase;r->buffer=d->lba;
+}
+static int mount(ul_shell54*s,rede_request54*r){fat32 candidate={0};
+ if(s->format_pending){r->result=D115_PENDING;return -1;}
+ s->mounted=0;s->fs=(fat32){0};
+ r->flags=r->buffer=r->attr=0;
+ r->result=inspect115(s,&candidate,s->locked?0:s->write,&r->buffer);
+ const ata_diagnostic*d=s->ata_diag115?s->ata_diag115():0;
+ if(d&&(d->reason==3||d->reason==4)&&(r->result==D115_PROBE||r->result==D115_READ||r->result==D115_FATIO)){
+  /* Retry at most once using ordinary PIO. Never reset a busy controller,
+   * never retry an uncertain write, never bypass mirror validation. */
+  candidate=(fat32){0};r->result=inspect115(s,&candidate,s->locked?0:s->write,&r->buffer);
+ }
+ if(r->result){ata_report115(s,r);return -1;}
+ s->fs=candidate;s->mounted=1;return 0;
+}
+static int diagnose115(ul_shell54*s,rede_request54*r){fat32 candidate={0};
+ r->offset=r->length=r->flags=r->buffer=r->attr=0;
+ if(s->format_pending){r->result=D115_PENDING;return -1;}
+ ul32 saved=s->capacity;
+ r->result=inspect115(s,&candidate,0,&r->buffer);r->offset=s->capacity;
+ if(!r->result&&r->op==R54_CHECK115){int rc=fat_check115(&candidate,&r->size,&r->buffer);if(rc)r->result=rc==FAT_MOUNT_IO?D115_FATIO:rc==FAT_MOUNT_ROOT?D115_ROOT_CHAIN:D115_SCAN;}
+ r->length=candidate.spc;
+ /* Probe may invalidate the shared ATA context; never leave stale geometry
+  * mounted after a failed check or after a capacity change. */
+ if(r->result||(s->mounted&&(saved!=s->capacity||candidate.fat!=s->fs.fat||candidate.data!=s->fs.data||candidate.root!=s->fs.root||candidate.spc!=s->fs.spc||candidate.nf!=s->fs.nf||candidate.spf!=s->fs.spf))){s->mounted=0;s->fs=(fat32){0};}
+ if(!r->result)r->attr=candidate.nf;
+ ata_report115(s,r);return r->result?-1:0;
+}
 static int format(ul_shell54*s,ul32 op){ul8 b[512];ul32 spc,spf;if(op==R54_FORMAT_CANCEL){s->format_pending=0;return 0;}if(op==R54_FORMAT_PREPARE){s->format_pending=0;if(!s->write||probe(s)||format_geometry(s->capacity,&spc,&spf)||s->read(s->disk,0,b)||!format_allowed(b))return -1;for(unsigned i=0;i<512;i++)s->format_sector[i]=b[i];s->format_capacity=s->capacity;s->format_pending=1;return 0;}
  if(!s->format_pending)return -1;
  s->format_pending=0;if(!s->write||probe(s)||s->capacity!=s->format_capacity||s->read(s->disk,0,b)||!fmt_same(b,s->format_sector))return -1;
@@ -32,8 +74,10 @@ typedef struct {rede_dirent54*data;ul32 skip,seen,count,cap;} listing54;
 static void visit(void*c,const char*n,u8 a,u16 date,u32 size){listing54*l=c;if(l->seen++<l->skip||l->count>=l->cap)return;rede_dirent54*d=&l->data[l->count++];for(unsigned i=0;i<11;i++)d->name[i]=n[i];d->name[11]=0;d->attr=a;d->reserved=0;d->date=date;d->size=size;}
 static int writable(ul_shell54*s,const char*p){u8 a;return s->fs.write&&!fat_dos_attr(&s->fs,p,0,0,&a)&&!(a&1);}
 static int fileop(ul_shell54*s,ul_platform43*p,ul32 space,rede_request54*r){fatfile f;ul8 b[REDE54_IO],a=0;ul32 got=0;int rc=-1;
- if(r->op==R54_MOUNT)return *r->path?-1:mount(s);
- if(r->op>=R54_FORMAT_PREPARE&&r->op<=R54_FORMAT_CANCEL)return *r->path?-1:format(s,r->op);
+ if(r->op==R54_MOUNT)return *r->path?-1:mount(s,r);
+ if(r->op==R54_DISKINFO115||r->op==R54_CHECK115)return *r->path?-1:diagnose115(s,r);
+ if(r->op==R54_DMAINFO115){if(*r->path)return -1;r->offset=0;r->flags=s->dma_audit115?s->dma_audit115(s->dma_ctx115,&r->offset):DMA115_RECORD;r->result=r->flags?D115_DMA:D115_OK;return r->flags?-1:0;}
+ if(r->op>=R54_FORMAT_PREPARE&&r->op<=R54_FORMAT_CANCEL)return *r->path||s->ftp_active117?-1:format(s,r->op);
  if(!s->mounted||s->format_pending)return -1;
  if(!validpath(r->path,r->op==R54_LIST||r->op==R54_DIR||r->op==R54_FREE))return -1;
  switch(r->op){
@@ -51,6 +95,9 @@ static int fileop(ul_shell54*s,ul_platform43*p,ul32 space,rede_request54*r){fatf
  case R54_MKDIR:if(s->fs.write){fat_dos_date(s->date?s->date(s->ui):0);rc=fat_mkdir(&s->fs,r->path);}break;
  case R54_RMDIR:if(writable(s,r->path))rc=fat_rmdir(&s->fs,r->path);break;
  case R54_DELETE:if(writable(s,r->path))rc=fat_delete(&s->fs,r->path);break;
+ case R54_RENAME117:case R54_REPLACE117:
+  if(r->length&&r->length<=256&&ul_user_range(p,space,r->buffer,r->length,0)&&ul_copy46(p,space,r->buffer,b,r->length,0)&&!b[r->length-1]&&validpath((const char*)b,0))rc=fat_rename117(&s->fs,r->path,(const char*)b,r->op==R54_REPLACE117);
+  break;
  case R54_ATTR:if(!(r->flags&~0x2727u)){rc=fat_dos_attr(&s->fs,r->path,(u8)r->flags,(u8)(r->flags>>8),&a);r->attr=a;}break;
  default:break;
  }if(!s->fs.write&&s->write)s->locked=1;return rc;}
@@ -88,21 +135,48 @@ static int usb_request69(ul_shell54*s,ul_platform43*p,ul32 space,rede_request54*
  r->capacity=v.capacity;r->spc=f->spc;r->writable=f->write!=0;
  return rc;
 }
+/* The FTP service can remain resident while another trusted PE runs.
+ * Record TCP resources by address space. A foreground cleanup must not
+ * abort sockets owned by the resident service. Legacy host callers may
+ * leave tracking disabled; the real boot supervisor always enables it. */
+static int deny_net117(rede_net70*r){r->result=N70_ERROR;r->reserved[0]=N92_ACK0;r->reserved[1]=N92_ACK1;return 0;}
+static int net_request117(ul_shell54*s,ul32 space,rede_net70*r){
+ if(!s->net_call70)return -1;
+ if(!s->net_tracking117)return s->net_call70(r);
+ /* Adapter selection resets its stack. Reconfiguration and module switches
+  * are deliberately blocked until the resident FTP instance is stopped. */
+ if(s->ftp_active117&&r->op==N121_NIC_CONFIG&&r->handle==1){deny_net117(r);r->result=N121_CONFIG_BUSY;return 0;}
+ if(s->ftp_active117&&((r->op==N105_ADAPTERS&&r->handle)||r->op==N105_CONFIG))return deny_net117(r);
+ if(r->op<N70_TCP_CONNECT||r->op>N70_TCP_ABORT)return s->net_call70(r);
+ int fresh=r->op==N70_TCP_CONNECT||r->op==N70_TCP_LISTEN,create=fresh||r->op==N70_TCP_ACCEPT;
+ int own=-1,free_slot=-1;
+ for(unsigned i=0;i<NET117_OWNERS;i++){net_owner117*e=&s->net_owners117[i];if(!e->space){if(free_slot<0)free_slot=(int)i;}else if(e->space==space&&e->handle==r->handle)own=(int)i;}
+ if((!fresh&&own<0)||(create&&free_slot<0)||((r->handle>>16)&&space!=s->ftp_space117))return deny_net117(r);
+ int rc=s->net_call70(r);if(rc||r->reserved[0]!=N92_ACK0||r->reserved[1]!=N92_ACK1||r->result)return rc;
+ if(create){if(!r->handle)return deny_net117(r);s->net_owners117[free_slot]=(net_owner117){space,r->handle};}
+ else if(r->op==N70_TCP_ABORT)s->net_owners117[own]=(net_owner117){0};
+ return 0;
+}
+void ul_net_release117(ul_shell54*s,ul32 space){if(!space)return;for(unsigned i=0;i<NET117_OWNERS;i++)if(s->net_owners117[i].space==space){
+ if(s->net_call70){rede_net70 r={0};r.version=REDE_NET70_ABI;r.op=N70_TCP_ABORT;r.handle=s->net_owners117[i].handle;(void)s->net_call70(&r);}
+ s->net_owners117[i]=(net_owner117){0};
+}}
+void ul_net_reset117(ul_shell54*s){if(s->net_call70){rede_net70 r={0};r.version=REDE_NET70_ABI;r.op=N70_RESET;(void)s->net_call70(&r);}for(unsigned i=0;i<NET117_OWNERS;i++)s->net_owners117[i]=(net_owner117){0};}
 ul32 ul_shell_service54(void*ctx,ul_platform43*p,ul32 space,ul32 fn,ul32 a,ul32 b){ul_shell54*s=ctx;if(!s||!p)return REDE54_ERR;
  if(fn==REDE56_CD)return cd_service56(s,p,space,a);
- if(fn==REDE_APP70){rede_app70 r;if(!s->app_call70||space!=s->shell_space70||!ul_user_range(p,space,a,sizeof r,1)||!ul_copy46(p,space,a,&r,sizeof r,0)||r.version!=REDE_APP70_ABI||r.op<APP70_START||r.op>APP70_STOP)return REDE54_ERR;r.program[sizeof r.program-1]=0;r.input[sizeof r.input-1]=0;r.length=0;r.status=APP70_FAILED;r.prompt[0]=0;if(s->app_call70(s->app_ctx70,&r)||r.length>sizeof r.output||r.status<APP70_RUNNING||r.status>APP70_FAILED)return REDE54_ERR;r.prompt[sizeof r.prompt-1]=0;return ul_copy46(p,space,a,&r,sizeof r,1)?0:REDE54_ERR;}
- if(fn==REDE_NET70){rede_net70 r;if(!ul_user_range(p,space,a,sizeof r,1)||!ul_copy46(p,space,a,&r,sizeof r,0)||r.version!=REDE_NET70_ABI||r.op==N70_RESET||r.length>REDE_NET70_DATA)return REDE54_ERR;r.result=N70_ERROR;r.reserved[0]=r.reserved[1]=0;if(r.op==N70_DEVICE78){r.state=(s->mounted?1u:0u)|(s->mounted&&s->fs.write?2u:0u)|(s->cd?4u:0u)|(s->usb_fs?8u:0u);r.ip=s->capacity;r.peer=r.handle=r.length=0;if(s->usb_fs){ul32 generation=0;fat32*f=s->usb_fs(s->usb_ctx,'E',0,&generation);if(f){r.state|=16u|(f->write?32u:0u);r.peer=f->total;r.handle=generation;}}r.result=0;r.reserved[0]=N92_ACK0;r.reserved[1]=N92_ACK1;}else if(!s->net_call70||s->net_call70(&r))return REDE54_ERR;return ul_copy46(p,space,a,&r,sizeof r,1)?0:REDE54_ERR;}
+ if(fn==REDE_APP70){rede_app70 r;if(!s->app_call70||space!=s->shell_space70||!ul_user_range(p,space,a,sizeof r,1)||!ul_copy46(p,space,a,&r,sizeof r,0)||r.version!=REDE_APP70_ABI||r.op<APP70_START||r.op>APP70_STATUS)return REDE54_ERR;r.program[sizeof r.program-1]=0;r.input[sizeof r.input-1]=0;r.length=0;r.status=APP70_FAILED;r.prompt[0]=0;if(s->app_call70(s->app_ctx70,&r)||r.length>sizeof r.output||r.status<APP70_RUNNING||r.status>APP70_BACKGROUND)return REDE54_ERR;r.prompt[sizeof r.prompt-1]=0;return ul_copy46(p,space,a,&r,sizeof r,1)?0:REDE54_ERR;}
+ if(fn==REDE_NET70){rede_net70 r;if(!ul_user_range(p,space,a,sizeof r,1)||!ul_copy46(p,space,a,&r,sizeof r,0)||r.version!=REDE_NET70_ABI||r.op==N70_RESET||r.length>REDE_NET70_DATA)return REDE54_ERR;r.result=N70_ERROR;r.reserved[0]=r.reserved[1]=0;if(r.op==N70_DEVICE78){r.state=(s->mounted?1u:0u)|(s->mounted&&s->fs.write?2u:0u)|(s->cd?4u:0u)|(s->usb_fs?8u:0u);r.ip=s->capacity;r.peer=r.handle=r.length=0;if(s->usb_fs){ul32 generation=0;fat32*f=s->usb_fs(s->usb_ctx,'E',0,&generation);if(f){r.state|=16u|(f->write?32u:0u);r.peer=f->total;r.handle=generation;}}r.result=0;r.reserved[0]=N92_ACK0;r.reserved[1]=N92_ACK1;}else if(net_request117(s,space,&r))return REDE54_ERR;return ul_copy46(p,space,a,&r,sizeof r,1)?0:REDE54_ERR;}
  if(fn==REDE54_FS){rede_request54 r;if(!ul_user_range(p,space,a,sizeof r,1)||!ul_copy46(p,space,a,&r,sizeof r,0)||r.version!=REDE54_ABI)return REDE54_ERR;r.result=r.size=r.attr=0;int rc;if(r.path[0]&&r.path[1]==':')rc=usb_request69(s,p,space,&r);else{rc=fileop(s,p,space,&r);r.capacity=s->capacity;r.spc=s->mounted?s->fs.spc:0;r.writable=s->mounted&&s->fs.write!=0;}if(!ul_copy46(p,space,a,&r,sizeof r,1))return REDE54_ERR;return rc?REDE54_ERR:0;}
  if(fn==REDE54_PRESENT){ul16 frame[2000];if(!s->present||(b!=0xffffffffu&&b>=2000)||!ul_copy46(p,space,a,frame,sizeof frame,0))return REDE54_ERR;s->present(s->ui,frame,(int)b);return 0;}
  if(fn==REDE54_DATE)return s->date?s->date(s->ui):0;
  if(fn==REDE54_BEEP){if(s->beep)s->beep(s->ui);return 0;}
  return REDE54_ERR;}
 #endif
-/* SH54 header, count=3; entries are 12-byte packed name + offset,size,hash.
+/* SH54 header, count=3 or 4; entries are 12-byte packed name + offset,size,hash.
  * Validate exact order, exact coverage and content before any image mapping. */
-static const char names54[3][12]={"SHELL32 EXE","KERNEL32DLL","TVISION DLL"};
+static const char names54[4][12]={"SHELL32 EXE","KERNEL32DLL","TVISION DLL","CABINET DLL"};
 static int equal54(const char*a,const char*b,ul32 n){for(ul32 i=0;i<n;i++)if(a[i]!=b[i])return 0;return 1;}
 static int name_equal54(const char*a,const char*b){while(*a&&*b&&*a==*b){a++;b++;}return *a==*b;}
 static ul32 hash54(const ul8*p,ul32 n){ul32 h=2166136261u;while(n--)h=(h^*p++)*16777619u;return h;}
-int ul_shell_bundle54(const ul8*b,ul32 cap){if(!b||cap<84||cap>UL_SHELL_BUNDLE_MAX||!equal54((const char*)b,"SH54",4)||ul_get32(b+8)!=3)return 0;ul32 total=ul_get32(b+4),end=84;if(total<84||total>cap)return 0;for(ul32 i=0;i<3;i++){const ul8*e=b+12+i*24;ul32 off=ul_get32(e+12),n=ul_get32(e+16);if(!equal54((const char*)e,names54[i],12)||off!=end||!n||off>total||n>total-off||hash54(b+off,n)!=ul_get32(e+20))return 0;end+=n;}return end==total;}
-int ul_shell_image54(void*ctx,const char*path,const ul_backend*ops,ul8**out,ul32*n){const ul8*b=ctx;if(!out||!n)return 0;*out=0;*n=0;if(!path||!ops||!ops->alloc||!ul_shell_bundle54(b,UL_SHELL_BUNDLE_MAX))return 0;const char*prefix="DBASE      /";for(unsigned i=0;i<12;i++)if(!path[i]||path[i]!=prefix[i])return 0;path+=12;for(unsigned i=0;i<3;i++)if(name_equal54(path,names54[i])){const ul8*e=b+12+i*24;ul32 off=ul_get32(e+12),size=ul_get32(e+16);ul8*m=ops->alloc(ops->ctx,size);if(!m)return 0;for(ul32 j=0;j<size;j++)m[j]=b[off+j];*out=m;*n=size;return 1;}return 0;}
+int ul_shell_bundle54(const ul8*b,ul32 cap){if(!b||cap<84||cap>UL_SHELL_BUNDLE_MAX||!equal54((const char*)b,"SH54",4) )return 0;ul32 count=ul_get32(b+8),total=ul_get32(b+4),end;if(count!=3&&count!=4)return 0;end=12+24*count;if(total<end||total>cap)return 0;for(ul32 i=0;i<count;i++){const ul8*e=b+12+i*24;ul32 off=ul_get32(e+12),n=ul_get32(e+16);if(!equal54((const char*)e,names54[i],12)||off!=end||!n||off>total||n>total-off||hash54(b+off,n)!=ul_get32(e+20))return 0;end+=n;}return end==total;}
+int ul_shell_image54(void*ctx,const char*path,const ul_backend*ops,ul8**out,ul32*n){const ul8*b=ctx;if(!out||!n)return 0;*out=0;*n=0;if(!path||!ops||!ops->alloc||!ul_shell_bundle54(b,UL_SHELL_BUNDLE_MAX))return 0;const char*prefix="DBASE      /";for(unsigned i=0;i<12;i++)if(!path[i]||path[i]!=prefix[i])return 0;path+=12;for(unsigned i=0;i<ul_get32(b+8);i++)if(name_equal54(path,names54[i])){const ul8*e=b+12+i*24;ul32 off=ul_get32(e+12),size=ul_get32(e+16);ul8*m=ops->alloc(ops->ctx,size);if(!m)return 0;for(ul32 j=0;j<size;j++)m[j]=b[off+j];*out=m;*n=size;return 1;}return 0;}

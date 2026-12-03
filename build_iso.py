@@ -72,6 +72,11 @@ def main():
         offset = native_lba(args.stage) * SECTOR_BYTES
         if data[offset:offset+8] != b'RDN4\x01\0\0\0':
             raise SystemExit('Stage 30 image uses an obsolete layout or lacks native modules; rebuild with build.py --stage 30')
+        from native_layout119 import image_info, CODE_BYTES
+        try:
+            image_info(data[offset:offset+CODE_BYTES])
+        except ValueError as exc:
+            raise SystemExit(f'Stage 119 native image invalid: {exc}; rebuild boot image') from exc
         asset_offset = amiga_png_lba(args.stage) * SECTOR_BYTES
         length = struct.unpack_from('<I', data, asset_offset+4)[0]
         if data[asset_offset:asset_offset+4] != b'APNG' or not 45 <= length <= AMIGA_PNG_MAX or data[asset_offset+8:asset_offset+16] != SIGNATURE:

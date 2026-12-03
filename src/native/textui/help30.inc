@@ -44,19 +44,35 @@ static int help_parse(struct help_content *h,struct mo_string a){int bold=0;h->l
 }
 static void help_extent_clamp(void){struct editor_state *save=ed;ed=&s.help_view;clamp_scroll();ed=save;}
 static int help_load(struct mo_string topic,struct mo_string anchor){struct mo_string value;int next=s.help_slot^1;struct help_content *h=&s.help_content[next];
- if(!mo_lookup(&s.catalog,topic,&value)){s.help_error="Topic not found";return 0;}
+ if(!mo_lookup(&s.catalog,topic,&value)){
+#if defined(REDE_SHELL54) && defined(REDE_NETWORK70)
+  /* Keep FTP help available even with an older or missing MO catalog. */
+  if(mo_equal(topic,literal("ftp")))value=literal("<b>FTP Settings</b>\n\nListen port and Share folder configure the server.\nAdd User / Del User manage accounts.\nPasswords: 1-24 characters; existing blank = unchanged.\nBlocked prevents login. /000001 is public, read-only.\nApply stops FTP, saves SHARE.INI and restarts FTP.\nCancel discards unsaved changes.\nWheel or scrollbars scroll the form and list.\nDrag the title to move the window.\n");
+  else
+#endif
+  {s.help_error="Topic not found";return 0;}
+ }
  if(!help_parse(h,value)){s.help_error="Invalid / oversized topic";return 0;}
  int pos=0;if(anchor.n){int found=0;for(int i=0;i<h->nanchors;i++)if(mo_equal(anchor,h->anchors[i].id)){pos=h->anchors[i].pos;found=1;break;}if(!found){s.help_error="Anchor not found";return 0;}}
  s.help_slot=next;s.help_topic=topic;s.help_selected=NONE;s.help_error=0;
  struct editor_state *v=&s.help_view;v->len=h->len;v->top=v->left=0;for(int i=0;i<h->len;i++)v->doc[i]=h->doc[i];
  int row=0,col=0;for(int i=0;i<pos;i++){if(h->doc[i]=='\n'){row++;col=0;}else col++;}v->top=row;v->left=col;help_extent_clamp();return 1;
 }
-static void help_show(void){s.help_open=1;s.help_view.x=6;s.help_view.y=2;s.help_view.w=68;s.help_view.h=21;s.help_view.len=s.help_view.top=s.help_view.left=0;
+static void help_show(void){
+#if defined(REDE_SHELL54) && defined(REDE_NETWORK70)
+ s.help_modeless123=0;
+#endif
+ s.help_open=1;s.help_view.x=6;s.help_view.y=2;s.help_view.w=68;s.help_view.h=21;s.help_view.len=s.help_view.top=s.help_view.left=0;
  s.help_depth=0;s.help_selected=NONE;s.help_error=0;s.drag=s.kmode=0;s.button_capture=NONE;s.help_slot=0;
  if(!s.catalog.p){s.help_error="Invalid GNU MO catalog";return;}
  help_load(literal("index"),(struct mo_string){0,0});
 }
-static void help_close(void){s.help_open=0;s.drag=0;s.button_capture=NONE;}
+static void help_close(void){
+#if defined(REDE_SHELL54) && defined(REDE_NETWORK70)
+ if(s.help_modeless123&&s.float_focus123==2)s.float_focus123=ftpui122.open?1:0;
+ s.help_modeless123=0;
+#endif
+ s.help_open=0;s.drag=0;s.button_capture=NONE;}
 static void help_follow(int i){struct help_content *h=help_current();if(i<0||i>=h->nlinks)return;struct help_link l=h->links[i];struct help_history prev={s.help_topic,s.help_view.top,s.help_view.left};
  if(help_load(l.id,l.anchor)){if(s.help_depth==HELP_HISTORY){for(int j=1;j<HELP_HISTORY;j++)s.help_history[j-1]=s.help_history[j];s.help_depth--;}
   s.help_history[s.help_depth++]=prev;}

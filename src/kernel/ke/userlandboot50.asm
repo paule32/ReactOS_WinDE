@@ -24,7 +24,7 @@ ul_shell_call54:
  mov byte [scheduler_active],0
  mov byte [ul_boot_active50],1
  mov ebp,esp
- mov esp,0x78000
+ mov esp,NATIVE_STACK_TOP
  sub esp,12
  push edx
  call [ul_boot_module50+eax]
@@ -57,7 +57,7 @@ ul_boot_test50:
  mov byte [scheduler_active],0
  mov byte [ul_boot_active50],1
  mov ebp,esp
- mov esp,0x78000 ; native boot stack, 32 KiB below optional asset region
+ mov esp,NATIVE_STACK_TOP ; native boot stack, 32 KiB below optional asset region
  sub esp,12
  push dword ul_boot_env50
  call [ul_boot_module50+8]

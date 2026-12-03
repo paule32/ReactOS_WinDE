@@ -33,8 +33,8 @@ def assemble(payload, output, mib=512, shell_dir=None):
     return output
 
 if __name__=='__main__':
-    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--stage',type=int,choices=[30],default=30);p.add_argument('--mib',type=int,default=512);p.add_argument('--output',type=pathlib.Path,default=ROOT/'dist/reactos-de-stage30-usb.img');a=p.parse_args()
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--stage',type=int,choices=[30],default=30);p.add_argument('--mib',type=int,default=512);p.add_argument('--output',type=pathlib.Path,default=ROOT/'dist/reactos-de-stage30-usb.img');p.add_argument('--pack-pe',action='store_true');a=p.parse_args()
     if a.output.exists():p.error('output already exists')
-    subprocess.run([sys.executable,str(ROOT/'build.py'),'--stage','30','--native','--usb-boot'],check=True,cwd=ROOT)
+    subprocess.run([sys.executable,str(ROOT/'build.py'),'--stage','30','--native','--usb-boot',*(['--pack-pe'] if a.pack_pe else [])],check=True,cwd=ROOT)
     a.output.parent.mkdir(parents=True,exist_ok=True)
     print(assemble(ROOT/'reactos-de-stage30-usb-boot.img',a.output,a.mib,ROOT/'dist/shell54'))

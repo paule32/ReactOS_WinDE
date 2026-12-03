@@ -1,10 +1,10 @@
 #include "ahci56.h"
-#define WAIT56 2000000u
+#define WAIT56 16000000u /* allow delayed optical-media spin-up */
 #ifdef REDE_AHCI56_HOST
 extern void ahci_poll56(ahci56*);
 #endif
 static int clear56(volatile ul32*p,ul32 mask){for(ul32 i=0;i<WAIT56;i++)if(!(*p&mask))return 1;return 0;}
-int ahci_stop56(ahci56*d){if(!d||!d->port)return 0;d->port[6]&=~1u;if(!clear56(d->port+6,1u<<15))return 0;d->port[6]&=~16u;return clear56(d->port+6,1u<<14);}
+int ahci_stop56(ahci56*d){if(!d||!d->port)return 0;d->port[6]&=~1u;if(!clear56(d->port+6,1u<<15))return 0;d->port[6]&=~16u;return clear56(d->port+6,1u<<14)&&!d->port[14]&&!d->port[13];}
 int ahci_packet56(ahci56*d,const ul8*cmd,void*out,ul32 n){
  if(!d||!d->port||!d->dma||!cmd||!out||!n||n>2048||d->failed)return 0;
  volatile ul32*p=d->port;ul8*m=d->dma;ul32*h=(ul32*)m,*t=(ul32*)(m+1280);

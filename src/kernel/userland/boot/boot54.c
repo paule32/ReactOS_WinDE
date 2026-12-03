@@ -1,8 +1,10 @@
+#include "../../../include/native_layout119.h"
 /* One boot-owned, persistent PE32 shell. The kernel owns device I/O; no
  * application code is linked into this image. Serialized ring-3 event calls. */
 #include "../shell54.h"
 #include "../atapi55.h"
 #include "../ahci56.h"
+#include "../dma115.h"
 #include "../../../common/sha25675.h"
 #include "net_hashes70.h"
 #define ARENA_SIZE (2u*1024u*1024u)
@@ -20,7 +22,8 @@
 static void out8(ul16,ul8);
 static ul8 in8(ul16);
 #include "vga_font59.h"
-typedef struct {font59_state font;ul_shared50 shared;ul_processes processes;ul_loader50 loader;ul_invoker50 invoke;ul_shell54 service;ata_disk disk;iso_fs55 iso;atapi55 cd;ahci56 sata;boot_env50*env;ul32 pid,gate_lo,gate_hi;ul_loader50 *app_loader70;ul_invoker50 app_invoke70;ul32 app_pid70;} shell_state54;
+typedef struct {ul_loader50*loader;ul_invoker50 invoke;ul32 pid;int background;} app_slot117;
+typedef struct {font59_state font;ul_shared50 shared;ul_processes processes;ul_loader50 loader;ul_invoker50 invoke;ul_shell54 service;ata_disk disk;iso_fs55 iso;atapi55 cd;ahci56 sata;boot_env50*env;ul32 pid,gate_lo,gate_hi;app_slot117 app70,ftp117;} shell_state54;
 #ifdef REDE_USB_KERNEL69
 /* The experimental USB boot path owns UHCI exclusively; no HID DMA overlap. */
 static usb_media69 *usb_media;
@@ -64,6 +67,11 @@ static ul16 date(void*c){(void)c;static const ul8 days[]={31,28,31,30,31,30,31,3
 static void present(void*c,const ul16*f,int caret){(void)c;volatile ul16*v=(volatile ul16*)0xb8000;for(ul32 i=0;i<2000;i++)if(v[i]!=f[i])v[i]=f[i];out8(0x3d4,9);ul8 end=in8(0x3d5)&31,start=end>=2?end-2:end;out8(0x3d4,0x0b);out8(0x3d5,end);out8(0x3d4,0x0a);out8(0x3d5,(ul8)(start|(caret<0?0x20:0)));if(caret>=0){out8(0x3d4,0x0e);out8(0x3d5,(ul8)(caret>>8));out8(0x3d4,0x0f);out8(0x3d5,(ul8)caret);}}
 static void beep(void*c){(void)c;ul8 old=in8(0x61);out8(0x43,0xb6);out8(0x42,0x97);out8(0x42,0x0a);out8(0x61,old|3);unsigned edges=0;ul8 prev=0;for(unsigned i=0;i<200000&&edges<88;i++){ul8 v=in8(0x61)&32;if(v!=prev){edges++;prev=v;}}out8(0x61,old);}
 static int probe(void*c,ul32*n){ata_disk*d=c;*d=(ata_disk){0x1f0,0x3f6,1,1,0};if(ata_pio_identify(d))return -1;*n=d->sectors;return 0;}
+static unsigned dma115(void*c,ul32*count){shell_state54*s=c;rede_net70 q={0};*count=0;
+ q.version=REDE_NET70_ABI;q.op=N105_ADAPTERS;q.result=N70_ERROR;
+ if(!s->service.net_call70||s->service.net_call70(&q))return DMA115_RECORD;
+ return ul_dma_audit115(&q,(const ul8*)DMA115_BITMAP_BASE,(const ul8*)DMA115_OWNED_BASE,&s->shared.platform,(ul32)s->env->directory,&s->processes,s->sata.pa,count);
+}
 static int valid_env(boot_env50*e){ul16 tr;__asm__ volatile("str %0":"=r"(tr));return e&&e->directory&&e->esp0&&e->idt&&e->pa&&e->pf&&e->free_pages&&tr==0x28&&cr3()==(ul32)e->directory;}
 static void install_gate(shell_state54*s){ul32*idt=s->env->idt,handler=(ul32)ul_cpu_gate46;s->gate_lo=idt[0x80*2];s->gate_hi=idt[0x80*2+1];idt[0x80*2]=(handler&65535u)|(8u<<16);idt[0x80*2+1]=(handler&0xffff0000u)|0xee00u;}
 static void cleanup(shell_state54*s){boot_env50*e=s->env;app_cleanup70(s);if(s->pid){ul_process*p=ul_process_find(&s->processes,s->pid);if(p){if(p->state!=UL_EXITED)ul_process_exit(&s->processes,s->pid,0);(void)ul_loader_destroy50(&s->loader);(void)ul_process_reap(&s->processes,s->pid);}}
@@ -75,12 +83,12 @@ static void cleanup(shell_state54*s){boot_env50*e=s->env;app_cleanup70(s);if(s->
 static int call(shell_state54*s,ul32 op,const ul32*ev,ul32*out){ul_process*p=ul_process_find(&s->processes,s->pid);ul32 a[5]={op,0,0,0,0};if(!p)return 0;if(ev)for(unsigned i=0;i<4;i++)a[i+1]=ev[i];return ul_call_entry50(&s->invoke,p->pid,p->entry,a,5,0,out);}
 static int boot_main(boot_env50*e){if(active){message("SH54 SINGLE INSTANCE\n");return 1;}if(started||!valid_env(e))return 0;started=1;message("SH54 LOAD /DBASE/SHELL32.EXE\n");if(!arena_start(e))return 0;shell_state54*s=allocate(e,sizeof(*s));if(!s){arena_stop(e);return 0;}zero(s,sizeof(*s));s->env=e;install_gate(s);kmods_boot91(e);ul_platform43 raw={e,e->directory,e->pa,e->pf,phys,allocate,release};if(!ul_shared_init50(&s->shared,&raw)||!ul_process_init(&s->processes,&s->shared.backend))goto fail;
  /* Existing native module owns the physical NIC and idle polling. */
- const volatile ul32 *native=(const volatile ul32*)0x40000u;
- if(native[0]==0x344e4452u&&native[1]==1&&native[0xa4/4]==REDE_NET70_MAGIC&&native[0xa8/4]>=0x40000u&&native[0xa8/4]<0x50000u)s->service.net_call70=(int(*)(rede_net70*))(uintptr_t)native[0xa8/4];
- if(s->service.net_call70&&native[0xac/4]==NET92_NATIVE_MAGIC&&native[0xb0/4]>=0x40000u&&native[0xb0/4]<0x50000u)net_bind_native92=(int(*)(const net_service91*))(uintptr_t)native[0xb0/4];
- if(s->service.net_call70&&native[0xb4/4]==NET105_NATIVE_MAGIC&&native[0xbc/4]>=0x40000u&&native[0xbc/4]<0x50000u)rtl_bind_native105=(int(*)(const rtl_service105*))(uintptr_t)native[0xbc/4];
- s->service.app_call70=app_call70;s->service.app_ctx70=s;
- s->service.disk=&s->disk;s->service.read=ata_pio_read;s->service.write=ata_pio_write;s->service.probe=probe;s->service.date=date;s->service.present=present;s->service.beep=beep;
+ const volatile ul32 *native=(const volatile ul32*)NATIVE_LOAD_BASE;
+ if(native[0]==0x344e4452u&&native[1]==1&&native[0xa4/4]==REDE_NET70_MAGIC&&native[0xa8/4]>=NATIVE_LOAD_BASE&&native[0xa8/4]<NATIVE_CODE_END)s->service.net_call70=(int(*)(rede_net70*))(uintptr_t)native[0xa8/4];
+ if(s->service.net_call70&&native[0xac/4]==NET92_NATIVE_MAGIC&&native[0xb0/4]>=NATIVE_LOAD_BASE&&native[0xb0/4]<NATIVE_CODE_END)net_bind_native92=(int(*)(const net_service91*))(uintptr_t)native[0xb0/4];
+ if(s->service.net_call70&&native[0xb4/4]==NET105_NATIVE_MAGIC&&native[0xbc/4]>=NATIVE_LOAD_BASE&&native[0xbc/4]<NATIVE_CODE_END)rtl_bind_native105=(int(*)(const rtl_service105*))(uintptr_t)native[0xbc/4];
+ s->service.app_call70=app_call70;s->service.app_ctx70=s;s->service.net_tracking117=1;
+ s->service.disk=&s->disk;s->service.read=ata_pio_read;s->service.write=ata_pio_write;s->service.probe=probe;s->service.ata_diag115=ata_pio_diagnostic;s->service.dma_audit115=dma115;s->service.dma_ctx115=s;s->service.date=date;s->service.present=present;s->service.beep=beep;
  s->invoke.service.platform=&s->shared.platform;s->invoke.service.processes=&s->processes;s->invoke.service.loader=&s->loader;s->invoke.service.extension=ul_shell_service54;s->invoke.service.extension_ctx=&s->service;s->invoke.enter=ul_cpu_enter46;s->invoke.esp0=e->esp0;
 
 #ifdef REDE_USB_KERNEL69
@@ -119,7 +127,10 @@ static int boot_main(boot_env50*e){if(active){message("SH54 SINGLE INSTANCE\n");
  ul32 result,init[4]={0};message("SH54 IMPORTS OK\n");init[0]=(ul32)font59_apply(&s->font);message(init[0]?"SH59 VGA GLYPHS OK\n":"SH59 VGA GLYPHS UNAVAILABLE - ESCAPES\n");if(!call(s,REDE54_INIT,init,&result)||result)goto fail;active=s;message("SH54 RING3 READY\n");return 1;
  fail:message("SH54 START FAILED\n");cleanup(s);return 0;}
 static int boot_event(const ul32*e){if(!active||!e)return -1;
- if(e[0]==3&&!active->app_pid70)return 0;
+ if(e[0]==3){
+  if(active->ftp117.pid&&active->ftp117.background){rede_app70 r={0};r.version=REDE_APP70_ABI;r.op=APP70_STEP;(void)app_run117(active,&active->ftp117,&r);}
+  if(!active->app70.pid&&(!active->ftp117.pid||active->ftp117.background))return 0;
+ }
 #ifdef REDE_USB_KERNEL69
  if(usb_media)usb_media_poll69(usb_media);
 #endif

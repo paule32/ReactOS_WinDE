@@ -194,7 +194,9 @@ class DosUI(unittest.TestCase):
         import_root(self.path,src,'TEST.TXT');self.cmd('mkdir TEST')
         out=self.fresh_dir();self.assertRegex(out,r'2026-12-01  A +TEST\.TXT +1\.234 Bytes');self.assertRegex(out,r'2026-12-01  A +TEST +<DIR>')
         self.assertIn('Directory used: 1.234 Bytes',out);self.assertIn('Disk free:      '+self.grouped((g.count-3)*g.cb),out)
-        self.cmd('attrib +r +h +s TEST.TXT');out=self.fresh_dir();self.assertIn('2026-12-01  ARHS TEST.TXT',out)
+        self.cmd('attrib +r +h +s TEST.TXT');out=self.fresh_dir();self.assertNotIn('TEST.TXT',out)
+        out=self.fresh_dir('dir /a');self.assertIn('2026-12-01  ARHS TEST.TXT',out)
+        out=self.fresh_dir('dir C:\\ /a');self.assertIn('2026-12-01  ARHS TEST.TXT',out)
         self.cmd('attrib -r -h -s -a TEST.TXT');out=self.fresh_dir();self.assertRegex(out,r'2026-12-01 {7}TEST\.TXT')
         self.cmd('del TEST.TXT');out=self.fresh_dir();self.assertIn('Directory used: 0 Bytes',out);self.assertIn('Disk free:      '+self.grouped((g.count-2)*g.cb),out)
     def test_dir_current_relative_paths(self):

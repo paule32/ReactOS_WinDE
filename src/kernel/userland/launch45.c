@@ -8,7 +8,7 @@ ul_process*ul_fat_spawn_linked(ul_processes*t,fat32*fs,const char*path,ul32 base
  for(i=0;i<UL_PROCESS_LIMIT;i++){if(!t->slots[i].pid){s=&t->slots[i];break;}}
  if(!s)return 0;
  mods=b->alloc(b->ctx,sizeof(*mods));if(!mods)goto done;ul_modules_init(mods);
- if(!ul_fat_image(fs,path,b,&f,&n)||!ul_pe_parse(f,n,&p)||(p.flags&UL_DLL))goto done;
+ if(!ul_fat_image(fs,path,b,&f,&n)||!ul_pe_parse(f,n,&p)||(p.flags&UL_DLL)||ul_pe_packed120(&p,f))goto done;
  if(!base)base=p.base;
  if(!acceptable(&p,base))goto done;
  image=b->alloc(b->ctx,p.size);if(!image||!ul_pe_map(f,n,&p,image,p.size,base))goto done;

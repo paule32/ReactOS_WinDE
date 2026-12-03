@@ -116,7 +116,8 @@ static void dos_date(u16 date){u32 y=1980+(date>>9),m=(date>>5)&15,d=date&31;if(
 /* 64-bit totals, without compiler runtime division on freestanding i386. */
 static void dos_bytes(uint64_t v){static const uint64_t powers[]={1000000000000000000ULL,100000000000000000ULL,10000000000000000ULL,1000000000000000ULL,100000000000000ULL,10000000000000ULL,1000000000000ULL,100000000000ULL,10000000000ULL,1000000000ULL,100000000ULL,10000000ULL,1000000ULL,100000ULL,10000ULL,1000ULL,100ULL,10ULL,1ULL};int started=0;for(int i=0;i<19;i++){int digit=0;while(v>=powers[i]){v-=powers[i];digit++;}if(digit||started||i==18){if(started&&(19-i)%3==0)dos_put('.');dos_put('0'+digit);started=1;}}dos_print(" Bytes");}
 #ifdef REDE_SHELL54
-static int dos_mount(void){if(shell_mount54(&dos_fs,&dos.capacity)){dos_line("C: not mounted (blank, unsupported or FAT error).");return -1;}if(dos.write_locked)dos_fs.write=0;return 0;}
+static void disk_error115(u32 code){static const char*const text[]={"OK","ATA IDENTIFY failed","Boot sector read failed","Unknown volume signature","Unsupported partition offset","Volume capacity mismatch","Invalid FAT32 geometry","FAT mirror mismatch","FAT metadata read failed","Invalid root cluster","Invalid FAT allocation entry","Format confirmation pending","Invalid root directory chain","Blank boot sector","DMA audit failed"};dos_print("C: ");dos_line(code<sizeof text/sizeof *text?text[code]:"Filesystem service failed");}
+static int dos_mount(void){if(shell_mount54(&dos_fs,&dos.capacity)){disk_error115(shell_mount_error115());return -1;}if(dos.write_locked)dos_fs.write=0;return 0;}
 #else
 static int dos_mount(void){u8 b[512];if(dos_probe()||dos_read(dos_ctx,0,b)||!fmt_equal(b+3,"REDE2026",8)||fmtget(b+67)!=0x52454445u||fmtget(b+28)!=0||fmtget(b+32)!=dos.capacity||fat_mount(&dos_fs,dos_ctx,dos_read,dos_write,dos.capacity)){dos_line("C: not mounted (blank, unsupported or FAT error).");return -1;}if(dos.write_locked)dos_fs.write=0;return 0;}
 #endif
@@ -168,12 +169,12 @@ static void dos_dir_attr(u8 a){dos_put(a&32?'A':' ');dos_put(a&1?'R':' ');dos_pu
 static int dos_glob(const char*p,const char*n){const char*star=0,*retry=0;while(*n){if(*p=='?'||(*p&&dos_upper((u8)*p)==dos_upper((u8)*n))){p++;n++;}else if(*p=='*'){star=++p;retry=n;}else if(star){p=star;n=++retry;}else return 0;}while(*p=='*')p++;return !*p;}
 static int dos_dir_match(const char*p,const char*n){char base[9],ext[4],full[13],pat[13];int i=0,j=0,k=0;while(i<8&&n[i]!=' '){base[i]=n[i];full[i]=n[i];i++;}base[i]=0;k=i;while(j<3&&n[8+j]!=' '){ext[j]=n[8+j];j++;}ext[j]=0;if(j){full[k++]='.';for(int a=0;a<j;a++)full[k++]=ext[a];}full[k]=0;i=0;while(p[i]&&p[i]!='.'){pat[i]=p[i];i++;}if(!p[i])return dos_glob(p,full);pat[i]=0;return dos_glob(pat,base)&&dos_glob(p+i+1,ext);}
 static int dos_dir_path(const char*arg,char path[DOS_LINE],char mask[13]){const char*last=arg,*p=arg;int wild=0;mask[0]=0;if(p[0]&&p[1]==':'){last=p+=2;}for(;*p;p++){if(*p=='*'||*p=='?')wild=1;if(*p=='/'||*p=='\\'){if(wild)return -1;last=p+1;}}if(!wild)return dos_path(arg,path,1);int k=0,dots=0;for(p=last;*p;p++){int c=dos_upper((u8)*p);if(k==12||!((c>='A'&&c<='Z')||(c>='0'&&c<='9')||c=='_'||c=='-'||c=='*'||c=='?'||c=='.'))return -1;if(c=='.'&&++dots>1)return -1;mask[k++]=(char)c;}mask[k]=0;char prefix[DOS_LINE];int len=(int)(last-arg);if(len>=DOS_LINE)return -1;for(int a=0;a<len;a++)prefix[a]=arg[a];prefix[len]=0;return dos_path(prefix,path,1);}
-struct dos_dir_total {uint64_t used;u32 count;const char*mask;};
+struct dos_dir_total {uint64_t used;u32 count;const char*mask;int show_hidden;};
 static void dos_dir_entry(void*ctx,const char*name,u8 a,u16 date,u32 size){
- struct dos_dir_total*t=ctx;if(*t->mask&&!dos_dir_match(t->mask,name))return;dos_date(date);dos_print("  ");dos_dir_attr(a);dos_put(' ');int col=pipe_out>=0?pipe_col:dos.col;dos_name(name);while((pipe_out>=0?pipe_col:dos.col)<col+13)dos_put(' ');
+ struct dos_dir_total*t=ctx;if((a&2)&&!t->show_hidden)return;if(*t->mask&&!dos_dir_match(t->mask,name))return;dos_date(date);dos_print("  ");dos_dir_attr(a);dos_put(' ');int col=pipe_out>=0?pipe_col:dos.col;dos_name(name);while((pipe_out>=0?pipe_col:dos.col)<col+13)dos_put(' ');
  if(a&16)dos_print("<DIR>");else {dos_bytes(size);t->used+=size;}dos_nl();t->count++;
 }
-static void dos_listing_fs69(fat32*fs,const char*path,const char*mask){struct dos_dir_total t={0,0,mask};u32 free;
+static void dos_listing_fs69(fat32*fs,const char*path,const char*mask,int show_hidden){struct dos_dir_total t={0,0,mask,show_hidden};u32 free;
  if(fat_dos_list(fs,path,dos_dir_entry,&t)){dos_line("Directory or disk read error; total unavailable.");return;}
  if(!t.count)dos_line(*mask?"No matching files or directories.":"Directory is empty.");
  if(pipe_out<0&&t.count>DOS_ROWS-5)dos_line("Long listing: scrollback retains only the latest lines.");
@@ -192,16 +193,21 @@ static int dos_usb_ready69(void){if(!dos_usb69.fat){dos_line("E: Select E: to mo
 #ifdef REDE_NETWORK70
 #include "netconsole70.inc"
 #endif
-static void dos_command(char *line){char*arg;char*cmd=dos_token(line,&arg);char path[DOS_LINE];
+static void dos_command(char *line){char*arg;char*cmd=dos_token(line,&arg);char path[DOS_LINE];int show_hidden=0;
+ if(dos_eq(cmd,"DIR")){if(arg[0]=='/'&&dos_upper(arg[1])=='A'&&(!arg[2]||arg[2]==' ')){show_hidden=1;arg=dos_skip(arg+2);}else{int n=length(arg);while(n&&arg[n-1]==' ')arg[--n]=0;if(n>2&&arg[n-3]==' '&&arg[n-2]=='/'&&dos_upper(arg[n-1])=='A'){show_hidden=1;arg[n-3]=0;}}}
+
  if(!*cmd)return;
 #ifdef REDE_NETWORK70
- if(dos_app_command70(cmd,arg))return;
+ /* Bare disk diagnostics use the kernel directly, also without a CD.
+  * Explicit .EXE names use the trusted PE application loader. */
+ if(!dos_eq(cmd,"DISKINFO")&&!dos_eq(cmd,"CHKDSK")&&dos_app_command70(cmd,arg))return;
 #endif
  if(dos_eq(cmd,"CD..")||dos_eq(cmd,"CD\\")){if(*arg){dos_line("Usage: CD [path].");return;}arg=cmd+2;cmd=(char*)"CD";}
   if(dos_eq(cmd,"EXIT")){dos.open=0;return;}
  if(dos_eq(cmd,"CLS")){dos.count=0;dos.head=DOS_ROWS-1;dos_nl();return;}
- if(dos_eq(cmd,"HELP")){dos_line("FORMAT C:  DIR [path/mask]  CD [path]  MKDIR path  RMDIR path  DEL file");dos_line("ATTRIB [+R|-R|+H|-H|+S|-S|+A|-A] file  ECHO text  TYPE file");dos_line("CLS  HELP  EXIT   ECHO text > newfile (no overwrite).");dos_line("^ + Enter: continue input. &&: run commands in sequence.");dos_line("|: pipe output to next command. CAT or TYPE reads pipe input.");
+ if(dos_eq(cmd,"HELP")){dos_line("FORMAT C:  DIR [/A] [path/mask]  CD [path]  MKDIR path  RMDIR path  DEL file");dos_line("ATTRIB [+R|-R|+H|-H|+S|-S|+A|-A] file  ECHO text  TYPE file");dos_line("CLS  HELP  EXIT   ECHO text > newfile (no overwrite).");dos_line("^ + Enter: continue input. &&: run commands in sequence.");dos_line("|: pipe output to next command. CAT or TYPE reads pipe input.");
 #ifdef REDE_SHELL54
+ dos_line("MOUNT C:  DISKINFO C:  CHKDSK C: (read-only check)");
  dos_line("C: / D: / E: switch drive. EJECT E: safely removes USB media.");
 #ifdef REDE_NETWORK70
  dos_line("PING IPCONFIG NETSTAT TRACERT ARP ROUTE NSLOOKUP NETDUMP");
@@ -215,10 +221,20 @@ static void dos_command(char *line){char*arg;char*cmd=dos_token(line,&arg);char 
   return;
  }
 #ifdef REDE_SHELL54
+ if(dos_eq(cmd,"MOUNT")||dos_eq(cmd,"DISKINFO")||dos_eq(cmd,"CHKDSK")){
+  if(dos_eq(cmd,"DISKINFO")&&dos_eq(arg,"/DMA")){rede_request54 r;int rc=shell_diskinfo115(&r,2);dos_print("NIC DMA regions: ");dos_uint(r.offset);dos_nl();dos_print("Audit flags: ");dos_uint(r.flags);dos_nl();dos_line(rc?"DMA audit failed or unavailable.":r.offset?"DMA range/ownership/mapping checks passed.":"No active NIC DMA regions.");return;}
+  if(*arg&&!dos_eq(arg,"C:")){dos_line("Usage: MOUNT|DISKINFO|CHKDSK C:");return;}
+  if(dos_eq(cmd,"MOUNT")){if(!dos_mount()){dos.cwd[0]=0;dos_usb_active69=cd_active56=0;dos_line("C: mounted.");}return;}
+  rede_request54 r;int check=dos_eq(cmd,"CHKDSK"),rc=shell_diskinfo115(&r,check);
+  dos_line("C: Primary IDE slave; read-only diagnostic");dos_print("Sectors: ");dos_uint(r.offset);dos_nl();
+  if(rc){disk_error115(r.result);if(r.result==D115_CAPACITY||r.result==D115_OFFSET){dos_print(r.result==D115_CAPACITY?"BPB sectors: ":"BPB hidden sectors: ");dos_uint(r.buffer);dos_nl();}if(r.result==D115_MIRROR||r.result==D115_FATIO||r.result==D115_SCAN||r.result==D115_ROOT_CHAIN){dos_print(r.result==D115_MIRROR||r.result==D115_FATIO?"Failure LBA: ":"Invalid cluster: ");dos_uint(r.buffer);dos_nl();}if(r.flags){dos_print("ATA cmd/status/error/reason (decimal): ");for(int i=0;i<4;i++){if(i)dos_put('/');dos_uint((r.flags>>(i*8))&255);}dos_nl();dos_print("ATA phase: ");dos_uint(r.attr);dos_nl();}dos_line("Volume unchanged.");return;}
+  dos_line("Boot sector, FAT geometry and mirrors: OK");dos_print("Sectors/cluster: ");dos_uint(r.length);dos_print("  FAT copies: ");dos_uint(r.attr);dos_nl();
+  if(check){dos_print("Free clusters: ");dos_uint(r.size);dos_nl();dos_line("FAT entries and root chain OK (not full CHKDSK).");}dos_line("Volume unchanged.");return;
+ }
  if(dos_eq(cmd,"E:")&&!*arg){if(!dos_usb_mount69()){dos_usb_active69=1;cd_active56=0;}return;}
  if(dos_eq(cmd,"EJECT")){if(!dos_eq(arg,"E:")||!dos_usb_ready69()||shell_eject69(&dos_usb69)){dos_line("E: Eject failed; media may still be busy.");return;}dos_usb_active69=0;dos_usb_cwd69[0]=0;dos_line("E: Safe to remove USB media.");return;}
  if(dos_eq(cmd,"C:")&&!*arg)dos_usb_active69=0;
- if(!usb_prefix69(arg)&&cd_command56(cmd,arg)){if(cd_active56)dos_usb_active69=0;return;}
+ if(!usb_prefix69(arg)&&cd_command56(cmd,arg,show_hidden)){if(cd_active56)dos_usb_active69=0;return;}
 
 #endif
  if(dos_eq(cmd,"ECHO")){
@@ -274,7 +290,7 @@ static void dos_command(char *line){char*arg;char*cmd=dos_token(line,&arg);char 
  {dos_line(fs==&dos_fs?"Invalid C: path (use short 8.3 names).":"Invalid E: path (use short 8.3 names).");return;}
  if(fs==&dos_fs&&dos_mount())return;
  int rc=-1;
- if(dir){dos_listing_fs69(fs,path,mask);return;}
+ if(dir){dos_listing_fs69(fs,path,mask,show_hidden);return;}
  if(cd){if(fat_dos_directory(fs,path)){dos_line("Directory not found.");return;}for(int i=0;i<=length(path);i++)cwd[i]=path[i];
 #ifdef REDE_SHELL54
  if(usb){dos_usb_active69=1;cd_active56=0;}

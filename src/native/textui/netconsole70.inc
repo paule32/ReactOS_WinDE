@@ -3,7 +3,7 @@
 #include "../../userland/shell32/app70.h"
 static int dos_app_status70;
 static char dos_app_prompt70[32];
-static const char*dos_app_names70[]={"PING.EXE","IPCONFIG.EXE","NETSTAT.EXE","TELNET.EXE","FTP.EXE","FTPSRV.EXE","MODLIST","MODINFO","MODDEPS","MODLOAD","MODUNLOAD","MODSTART","MODSTOP","DRVLIST","PEINFO","TRACERT.EXE","ARP.EXE","ROUTE.EXE","NSLOOKUP.EXE","NETDUMP.EXE"};
+static const char*dos_app_names70[]={"PING.EXE","IPCONFIG.EXE","NETSTAT.EXE","TELNET.EXE","FTP.EXE","FTPSRV.EXE","MODLIST","MODINFO","MODDEPS","MODLOAD","MODUNLOAD","MODSTART","MODSTOP","DRVLIST","PEINFO","TRACERT.EXE","ARP.EXE","ROUTE.EXE","NSLOOKUP.EXE","NETDUMP.EXE","DISKINFO.EXE","CHKDSK.EXE"};
 static int dos_app_name70(const char*cmd){for(unsigned i=0;i<sizeof dos_app_names70/sizeof dos_app_names70[0];i++){const char*n=dos_app_names70[i];int j=0;while(cmd[j]&&dos_upper(cmd[j])==n[j])j++;if(!cmd[j]&&(!n[j]||n[j]=='.'))return (int)i+1;}return 0;}
 static void dos_app_request70(u32 op,const char*name,const char*input){rede_app70 r={0};r.version=REDE_APP70_ABI;r.op=op;if(name)for(unsigned i=0;name[i]&&i<sizeof r.program-1;i++)r.program[i]=name[i];if(input){unsigned i=0;while(input[i]&&i<sizeof r.input-1){r.input[i]=input[i];i++;}}
  if(RedeAppCall(&r)){dos_app_status70=0;dos_line("Network program service unavailable.");return;}

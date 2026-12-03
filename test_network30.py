@@ -121,7 +121,7 @@ class Network30(unittest.TestCase):
         self.assertEqual(L.net_tcp_accept71(s,h,None,None),-2)
         self.assertEqual(self.inject(tcp(5000,2121,901,ss,0x10)),0)
         ip=U();port=H();c=L.net_tcp_accept71(s,h,C.byref(ip),C.byref(port));self.assertEqual((c,ip.value,port.value),(3,GW,5000))
-        self.assertEqual(L.net_tcp_connect71(s,12347,GW,80),-1)
+        d=L.net_tcp_connect71(s,12347,GW,80);self.assertEqual(d,4);self.assertEqual(L.net_tcp_abort71(s,d),0)
         self.assertEqual(L.net_tcp_abort71(s,c),0);self.assertEqual(L.net_tcp_abort71(s,h),0)
         self.assertEqual(L.net_tcp_status71(s,a),2);self.assertEqual(L.net_tcp_status71(s,b),2)
 

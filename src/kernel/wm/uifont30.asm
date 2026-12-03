@@ -6,14 +6,14 @@ ui_font_init:
 %ifdef NATIVE28
  cmp byte [native_ready],1
  jne .fallback
- cmp dword [0x40000+0x9c],0x31464e55
+ cmp dword [NATIVE_LOAD_BASE+0x9c],0x31464e55
  jne .fallback
  pushad
  mov ebp,esp
- mov esp,0x78000
+ mov esp,NATIVE_STACK_TOP
  cld
  push dword COMP_UI_ATLAS
- call [0x40000+0xa0]
+ call [NATIVE_LOAD_BASE+0xa0]
  mov esp,ebp
  mov [esp+28],eax
  popad

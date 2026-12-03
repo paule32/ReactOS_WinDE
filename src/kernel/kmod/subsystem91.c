@@ -2,7 +2,7 @@
 #if KMOD_KIND==2
 static const usb_service91 service={sizeof(service),KMOD_KERNEL_ABI91,usb_manager_controller70,usb_manager_attach70,usb_manager_detach70,usb_manager_poll70,usb_manager_device70,usb_manager_volume70};
 #elif KMOD_KIND==3
-static const fat_service91 service={sizeof(service),KMOD_KERNEL_ABI91,fat_mount,fat_open,fat_read,fat_write,fat_seek,fat_create,fat_mkdir,fat_delete,fat_rmdir,fat_write_extend,fat_truncate};
+static const fat_service91 service={sizeof(service),KMOD_KERNEL_ABI91,fat_mount,fat_open,fat_read,fat_write,fat_seek,fat_create,fat_mkdir,fat_delete,fat_rmdir,fat_write_extend,fat_truncate,fat_mount115};
 #elif KMOD_KIND==4
 static const exfat_service91 service={sizeof(service),KMOD_KERNEL_ABI91,exfat_mount77,exfat_cluster77};
 #elif KMOD_KIND==5

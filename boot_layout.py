@@ -4,16 +4,16 @@ Stage 30 Fix 16 stages a 192 KiB kernel in conventional RAM and copies
 it to extended RAM after A20/protected-mode entry. Stages 2-29 keep
 their original sector positions and physical addresses.
 """
+from native_layout119 import (STAGE_BASE as NATIVE_STAGE_BASE, LOAD_BASE as NATIVE_LOAD_BASE,
+                              RAMDISK_STAGE as RAMDISK_STAGE_BASE_30, SECTORS as NATIVE_SECTORS)
+
 SECTOR_BYTES = 512
 FLOPPY_BYTES = 1474560
 KERNEL_LBA = 17
 RAMDISK_SECTORS = 64
-NATIVE_SECTORS = 128
 KERNEL_STAGE_BASE = 0x10000
 KERNEL_BASE_30 = 0x100000
 RAMDISK_BASE = 0x20000
-RAMDISK_STAGE_BASE_30 = 0x50000
-NATIVE_LOAD_BASE = 0x40000
 
 
 def kernel_sectors(stage):
@@ -32,6 +32,10 @@ def fat_lba(stage):
     return KERNEL_LBA + kernel_sectors(stage)
 
 
+def native_sectors(stage):
+    return NATIVE_SECTORS if stage >= 30 else 128
+
+
 def native_lba(stage):
     return fat_lba(stage) + RAMDISK_SECTORS
 
@@ -43,7 +47,7 @@ AMIGA_PNG_MAX = AMIGA_PNG_END - AMIGA_PNG_BASE - 8
 def amiga_png_lba(stage):
     if stage != 30:
         raise ValueError('Amiga PNG requires Stage 30')
-    return native_lba(stage) + NATIVE_SECTORS
+    return native_lba(stage) + native_sectors(stage)
 
 # Fix 15: the original 4096-byte C64 character ROM occupies a fixed
 # slot after the maximum PNG window. These two boot targets share RAM.

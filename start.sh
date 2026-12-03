@@ -1,4 +1,5 @@
 #!/bin/bash
+#python build.py --stage 30 --native && python build_iso.py --stage 30 
 /ucrt64/bin/qemu-system-i386 \
     -m 128 \
     \

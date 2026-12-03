@@ -47,7 +47,7 @@ static void test_lists114(void){
  puts("Stage114: separate list scrollbars, long names, green buttons, moved hitboxes and title close OK");
 }
 static void test_dns114(void){
- textui_init();assert(menu_x(50)==7);popup(7);assert(menus[s.menu].items[0].action==A_DNS114);action(A_DNS114);assert(dnsui114.open&&dnsui114.ready&&!strcmp(dnsui114.value[0],"10.0.2.3"));dns_draw114();assert((s.frame[13*W+14]>>8)==0x20);
+ textui_init();assert(menu_x(50)==NONE);popup(NETWORK_TAB121);action(A_NETWORK121);assert(s.network_menu121&&network_items121[0].action==A_DNS114);action(A_DNS114);assert(dnsui114.open&&dnsui114.ready&&!strcmp(dnsui114.value[0],"10.0.2.3"));dns_draw114();assert((s.frame[13*W+14]>>8)==0x20);
  dns_key114(0x53,0);type_dns114("192.168.10.1");dns_key114(0,9);type_dns114("8.8.8.8");dns_click114(16,13);assert(dns_primary==0xc0a80a01u&&dns_secondary==0x08080808u&&dns_updates==1);
  dns_click114(34,8);dns_key114(0x53,0);type_dns114("999.168.10.1");dns_click114(16,13);assert(dns_updates==1&&strstr(dnsui114.msg,"Invalid primary"));
  dns_key114(0x53,0);type_dns114("1.1.1.1");dns_reject=1;dns_click114(16,13);assert(dns_updates==1&&strstr(dnsui114.msg,"rejected"));dns_reject=0;

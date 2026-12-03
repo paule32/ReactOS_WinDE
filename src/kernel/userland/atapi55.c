@@ -14,7 +14,7 @@ static ul16 in16(ul16 p){ul16 v;__asm__ volatile("inw %1,%0":"=a"(v):"Nd"(p));re
 #define DRQ 0x08
 #define ERR 0x01
 #define DF 0x20
-#define TIMEOUT 2000000u
+#define TIMEOUT 16000000u /* bounded spin-up / host storage latency budget */
 static void delay(atapi55*d){for(unsigned i=0;i<4;i++)(void)in8(d->ctrl);}
 /* Poll alternate status, then acknowledge regular status. No IRQ dependency. */
 static int wait(atapi55*d){

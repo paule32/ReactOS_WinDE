@@ -18,8 +18,8 @@ typedef struct {u16 port,peer_port,len;u8 pending;u32 peer;u8 data[NET_UDP_MAX];
 enum { TCP_CLOSED, TCP_SYN_SENT, TCP_ESTABLISHED, TCP_FIN_WAIT1,
        TCP_FIN_WAIT2, TCP_CLOSE_WAIT, TCP_LAST_ACK, TCP_CLOSING,
        TCP_TIME_WAIT, TCP_ERROR, TCP_SYN_RECEIVED };
-#define NET_TCP_EXTRA71 3u
-#define NET_TCP_LISTEN71 3u
+#define NET_TCP_EXTRA71 68u
+#define NET_TCP_LISTEN71 35u
 typedef struct {
  u32 peer,una,next,rcv,deadline,linger;u16 local,remote,tx_len,rx_len,window;
  u8 state,flags,retries,ack_needed,rx_pending,accept_pending;
@@ -68,7 +68,7 @@ int net_tcp_recv(net_state*,void*,u32);
 int net_tcp_close(net_state*);
 int net_tcp_status(const net_state*);
 /* Additional bounded streams; legacy TCP APIs retain their own slot.
- * Handles 1..3 denote streams; 0x101..0x103 listeners. -2 means retry. */
+ * Handles 1..68 denote streams; 0x101..0x123 listeners. -2 means retry. */
 int net_tcp_connect71(net_state*,u16,u32,u16);
 int net_tcp_listen71(net_state*,u16);
 int net_tcp_accept71(net_state*,int,u32*,u16*);

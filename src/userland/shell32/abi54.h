@@ -27,7 +27,16 @@ typedef struct {uint32_t version,op,offset,length,buffer,result,size,attr;char p
 #define REDE54_REFRESH 2u
 enum { R54_MOUNT=1,R54_OPEN,R54_CREATE,R54_READ,R54_WRITE,R54_EXTEND,
        R54_TRUNCATE,R54_LIST,R54_FREE,R54_DIR,R54_MKDIR,R54_RMDIR,R54_DELETE,
-       R54_ATTR,R54_FORMAT_PREPARE,R54_FORMAT_COMMIT,R54_FORMAT_CANCEL,R54_USB_EJECT69 };
+       R54_ATTR,R54_FORMAT_PREPARE,R54_FORMAT_COMMIT,R54_FORMAT_CANCEL,R54_USB_EJECT69,R54_DISKINFO115,R54_CHECK115,R54_DMAINFO115,R54_RENAME117,R54_REPLACE117 };
+/* RENAME/REPLACE: path = source file, buffer/length = NUL-terminated
+ * packed destination path. Same directory; REPLACE requires both files. */
+/* MOUNT/diagnostic result, size=free clusters on successful CHECK. */
+enum { D115_OK=0,D115_PROBE,D115_READ,D115_SIGNATURE,D115_OFFSET,D115_CAPACITY,D115_GEOMETRY,D115_MIRROR,D115_FATIO,D115_ROOT,D115_SCAN,D115_PENDING,D115_ROOT_CHAIN,D115_BLANK,D115_DMA };
+enum { DMA115_RECORD=1,DMA115_RANGE=2,DMA115_OWNERSHIP=4,DMA115_OVERLAP=8,
+       DMA115_MAPPING=16,DMA115_AHCI=32,DMA115_MAP_INVALID=64 };
+/* For diagnostic operations: offset=capacity, length=sectors/cluster,
+ * buffer=failing LBA or invalid cluster, flags=ATA cmd/status/error/reason,
+ * attr=ATA phase. No user pointer is interpreted for these operations. */
 typedef struct {
  uint32_t version,op,offset,length,buffer,flags,result,size,capacity,spc,writable,attr;
  char path[256];

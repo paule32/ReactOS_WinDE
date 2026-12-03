@@ -316,7 +316,8 @@ class TextUILayout(unittest.TestCase):
     def test_native_link_and_payload(self):
         from tools.build_textui import build
         with tempfile.TemporaryDirectory() as d:
-            p=build('gcc','ld','objcopy',Path(d));data=p.read_bytes();self.assertEqual(data[:8],b'TUI1\x04\0\0\0');self.assertIn((ROOT/'src/apps/dbase/help.mo').read_bytes(),data)
+            p=build('gcc','ld','objcopy',Path(d));data=p.read_bytes();self.assertEqual(data[:8],b'TUI1\x04\0\0\0');from tools.build_help import compile_po,DEFAULT
+            self.assertIn(DEFAULT.read_bytes() if DEFAULT.is_file() else compile_po(DEFAULT.with_suffix('.po')),data)
             elf=(Path(d)/'textui30.elf').read_bytes();self.assertEqual(elf[:5],b'\x7fELF\x01');self.assertEqual(struct.unpack_from('<H',elf,18)[0],3)
             kernel=pad_kernel(embed_textui(b'kernel',data),30);self.assertEqual(len(kernel),kernel_bytes(30));self.assertEqual(kernel[TEXTUI_OFFSET:TEXTUI_OFFSET+len(data)],data)
             self.assertEqual(TEXTUI_BASE,0x120000)

@@ -11,15 +11,22 @@ typedef struct {fat32 *fs; u32 first,size,pos,dir_lba,dir_off,cursor_cluster,cur
  u32 user_generation; /* immutable ticket from open */
 #endif
 } fatfile;
+#define FAT_MOUNT_IO (-3)
+#define FAT_MOUNT_ROOT (-4)
+#define FAT_MOUNT_MIRROR_IO (-5)
 #define FAT_MOUNT_MIRROR (-2) /* mismatched or unreadable FAT mirrors */
 int fat_mount(fat32*,void*,sector_io,sector_io,u32);
+/* Detailed mount status; legacy fat_mount retains its original return codes. */
+int fat_mount115(fat32*,void*,sector_io,sector_io,u32,u32*);
 int fat_open(fat32*,const char*,fatfile*);
 int fat_enum(fat32*,const char*,u32*,char[12],u8*);
 #if defined(REDE_TEXTUI_MODULE) || defined(REDE_DOS_HOST)
 typedef void (*fat_dos_visit)(void*,const char*,u8,u16,u32);
 int fat_dos_list(fat32*,const char*,fat_dos_visit,void*);
 int fat_free_clusters(fat32*,u32*);
+int fat_check115(fat32*,u32*,u32*);
 int fat_dos_directory(fat32*,const char*);
+int fat_rename117(fat32*,const char*,const char*,int replace);
 void fat_dos_date(u16);
 #endif
 int fat_read(fatfile*,void*,u32,u32*);

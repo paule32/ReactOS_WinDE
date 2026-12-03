@@ -1,0 +1,12 @@
+Stage122 verified host/build checks
+
+python -m unittest -q test_ftp122 test_network_ui121 test_ui114 test_ftp117 test_dos30.DosUI.test_dir_metadata_and_space
+20 tests passed, zero failures. Includes real C FTP server, real FAT32 on mock disk, INI validation and hidden attribute, PBKDF2 reference vector, failure handling, account isolation, blocked accounts, UTF8 credentials, 32 clients and 33rd rejection, public read-only operations, rename, stop, and existing FTP overwrite/abort and UI/NIC regressions.
+
+python tools/build_shell54.py --output /tmp/st122-final: OK
+python tools/build_shell54.py --output /tmp/st122-packed --pack-pe: OK
+SHELL32.EXE 97280 bytes plain / 86016 packed
+FTPSRV.EXE 20992 bytes plain / 19456 packed
+Legacy textui30.bin build: OK, 65260 bytes (limit 65536).
+
+The new FTP dialog itself has not received a dedicated runtime UI test; prior UI regressions passed. NASM, QEMU and xorriso unavailable; no complete ISO or live guest test. No malware scan. No claim of production security or crash-atomic FAT32 replacement.

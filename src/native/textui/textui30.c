@@ -47,7 +47,7 @@ static int editor_custom59=1;
 #define HELP_LINK 0x31
 enum { F_EDITOR, F_MENU, F_STATUS };
 enum { DR_NONE, DR_MOVE, DR_SIZE, DR_SELECT, DR_VSCROLL, DR_HSCROLL, DR_DIALOG };
-enum { A_NEW=1,A_CLOSE,A_CUT,A_COPY,A_PASTE,A_ALL,A_MOVE,A_SIZE,A_HELP,A_ABOUT,A_NEXT,A_DOS,A_TABLE,A_OPEN,A_ASCII,A_CALC,A_CALENDAR,A_PUZZLE,A_DNS114 };
+enum { A_NEW=1,A_CLOSE,A_CUT,A_COPY,A_PASTE,A_ALL,A_MOVE,A_SIZE,A_HELP,A_ABOUT,A_NEXT,A_DOS,A_TABLE,A_OPEN,A_ASCII,A_CALC,A_CALENDAR,A_PUZZLE,A_DNS114,A_NETWORK121,A_NICA121,A_NICB121,A_FTP122 };
 enum { M_NONE,M_HELP,M_ABOUT,M_FULL,M_CLOSE };
 /* Each editor owns its document, caret, selection, viewport and geometry.
  * Order is back-to-front, with the active editor always on top. */
@@ -65,6 +65,10 @@ struct state {
  int order[MAX_WINDOWS],count,active;
 #ifdef REDE_SHELL54
  int editor_front;
+#if defined(REDE_NETWORK70)
+ int network_menu121,network_row121;
+ int float_focus123,help_modeless123;
+#endif
 #endif
  u8 clip[CAP];
  u16 frame[W*H];
@@ -91,14 +95,21 @@ static const struct item window_items[]={{"Move      F5",A_MOVE},{"Size      F6"
 static const struct item help_items[]={{"Controls  F1",A_HELP},{"About",A_ABOUT}};
 struct menu { const char *title; int x; const struct item *items; int count; };
 #ifdef REDE_SHELL54
-static const struct item gadget_items[]={{"ASCII Table",A_ASCII},{"Calculator",A_CALC},{"Calendar",A_CALENDAR},{"Puzzle",A_PUZZLE}};
+static const struct item gadget_items[]={{"ASCII Table",A_ASCII},{"Calculator",A_CALC},{"Calendar",A_CALENDAR},{"Puzzle",A_PUZZLE}
 #ifdef REDE_NETWORK70
-static const struct item settings114[]={{"DNS settings",A_DNS114}};
-#define DNS_MENU114 ,{"Settings",48,settings114,1}
-#else
-#define DNS_MENU114
+ ,{"",0},{"Network",A_NETWORK121}
 #endif
-static const struct menu menus[]={{"File",4,file_items,4},{"Edit",11,edit_items,4},{"Search",18,0,0},{"Run",27,table_items,1},{"Window",33,window_items,4},{"Help",42,help_items,2},{"=",1,gadget_items,4} DNS_MENU114};
+};
+#ifdef REDE_NETWORK70
+static const struct item network_items121[]={{"DNS Settings",A_DNS114},{"NIC A Settings",A_NICA121},{"NIC B Settings",A_NICB121},{"FTP Settings",A_FTP122}};
+#define NETWORK_TAB121 6
+#define NETWORK_ROW121 5
+#define NETWORK_X121 19
+#define NETWORK_Y121 6
+#define NETWORK_W121 19
+#define NETWORK_COUNT121 4
+#endif
+static const struct menu menus[]={{"File",4,file_items,4},{"Edit",11,edit_items,4},{"Search",18,0,0},{"Run",27,table_items,1},{"Window",33,window_items,4},{"Help",42,help_items,2},{"=",1,gadget_items,sizeof(gadget_items)/sizeof(gadget_items[0])}};
 #else
 static const struct menu menus[]={{"File",1,file_items,4},{"Edit",8,edit_items,4},{"Search",15,0,0},{"Run",24,table_items,1},{"Window",30,window_items,4},{"Help",39,help_items,2}};
 #endif
@@ -231,6 +242,8 @@ static char *number(char*,int);
 #include "open36.inc"
 #if defined(REDE_SHELL54) && defined(REDE_NETWORK70)
 #include "dns114.inc"
+#include "nic121.inc"
+#include "ftp122.inc"
 #endif
 static int enabled(int action){switch(action){case A_CLOSE:case A_MOVE:case A_SIZE:case A_ALL:return ed->open;case A_CUT:case A_COPY:return ed->open&&selection();case A_PASTE:return ed->open&&s.cliplen>0;case A_NEXT:return s.count>1;default:return 1;}}
 static void raise_editor(int slot){int at=0;while(at<s.count&&s.order[at]!=slot)at++;
@@ -252,12 +265,18 @@ static void close_doc(void){ed->open=0;ed->len=ed->pos=ed->anchor=0;s.count--;s.
  if(s.count)raise_editor(s.order[s.count-1]);else{s.active=NONE;ed=&s.windows[0];s.focus=F_MENU;}
 }
 static void focus_editor(void){s.menu=NONE;s.context=0;s.focus=ed->open?F_EDITOR:F_MENU;
+#if defined(REDE_SHELL54) && defined(REDE_NETWORK70)
+ s.network_menu121=0;
+#endif
 #ifdef REDE_SHELL54
  if(TGadgetActive())s.focus=F_EDITOR;
 #endif
 }
 static void help_show(void);
 static void action(int a){if(!enabled(a))return;
+#if defined(REDE_SHELL54) && defined(REDE_NETWORK70)
+ if(a==A_NETWORK121){s.menu=s.tab=NETWORK_TAB121;s.row=NETWORK_ROW121;s.focus=F_MENU;s.network_menu121=1;s.network_row121=0;return;}
+#endif
 #ifdef REDE_SHELL54
  if(a<A_ASCII||a>A_PUZZLE)TGadgetBlur();
 #endif
@@ -273,13 +292,27 @@ static void action(int a){if(!enabled(a))return;
  case A_MOVE:s.kmode=DR_MOVE;break;case A_SIZE:s.kmode=DR_SIZE;break;
  case A_NEXT:raise_editor(s.order[0]);break;
  #if defined(REDE_SHELL54) && defined(REDE_NETWORK70)
+ case A_FTP122:ftp_show122();break;
  case A_DNS114:dns_show114();break;
+ case A_NICA121:case A_NICB121:nic_show121(a==A_NICB121);break;
 #endif
  case A_DOS:dos_show();break;case A_TABLE:td_show();break;
- case A_HELP:help_show();break;case A_ABOUT:open_modal(M_ABOUT);break;
+ case A_HELP:
+#if defined(REDE_SHELL54) && defined(REDE_NETWORK70)
+ if(s.help_open&&s.help_modeless123){s.float_focus123=2;break;}
+#endif
+ help_show();break;case A_ABOUT:open_modal(M_ABOUT);break;
  default:s.focus=F_MENU;break;
  }}
-static void popup(int tab){s.context=0;s.tab=tab;s.focus=F_MENU;s.menu=menus[tab].count?tab:NONE;s.row=0;}
+static void popup(int tab){
+#if defined(REDE_SHELL54) && defined(REDE_NETWORK70)
+ s.float_focus123=0;
+#endif
+ s.context=0;s.tab=tab;s.focus=F_MENU;s.menu=menus[tab].count?tab:NONE;s.row=0;
+#if defined(REDE_SHELL54) && defined(REDE_NETWORK70)
+ s.network_menu121=0;
+#endif
+}
 static void menu_step(int delta){do{s.tab=(s.tab+delta+NTABS)%NTABS;}while(!menus[s.tab].count);if(s.menu>=0)popup(s.tab);}
 static int menu_x(int x){for(int i=0;i<NTABS;i++)if(x>=menus[i].x-1&&x<menus[i].x+length(menus[i].title)+1)return i;return NONE;}
 static int status_x(int x){for(int i=0;i<NSTATS;i++)if(x>=statuses[i].x-1&&x<statuses[i].x+length(statuses[i].label)+1)return i;return NONE;}
@@ -301,6 +334,19 @@ static int editor_at(int x,int y){
 static void context_open(int x,int y){s.menu=NONE;s.context=1;s.ctxx=clamp(x,0,W-CTX_W);s.ctxy=clamp(y,1,H-1-CTX_H);s.ctxrow=0;s.drag=s.kmode=0;s.focus=F_EDITOR;}
 static void modal_accept(int button){int kind=s.modal;s.modal=0;s.drag=DR_NONE;s.button_capture=NONE;if(kind==M_CLOSE&&button==0)close_doc();}
 #include "help30.inc"
+#if defined(REDE_SHELL54) && defined(REDE_NETWORK70)
+static void ftp_help122(void){
+ if(!s.help_open||!s.help_modeless123)help_show();
+ s.help_modeless123=1;s.float_focus123=2;
+ if(!help_load(literal("ftp"),(struct mo_string){0,0})){help_close();s.float_focus123=1;ftpui122.msg="Apply saves settings; /000001 is read-only. Apply saves and restarts the server.";}
+}
+static void nic_help121(void){
+ help_show();
+ if(!help_load(literal("network"),(struct mo_string){0,0})){
+  help_close();nicui121.msg="Help: use a local IPv4 mask; one gateway only. Del clears.";
+ }
+}
+#endif
 static void mouse(int dx,int dy,int buttons,int wheel){
  /* Accumulate relative motion at character-cell resolution. Clamp before adding. */
  s.mx=clamp(s.mx+clamp(dx,-640,640),0,639);s.my=clamp(s.my+clamp(dy,-400,400),0,399);
@@ -313,10 +359,30 @@ static void mouse(int dx,int dy,int buttons,int wheel){
   if(pressed&&y==s.modaly&&x>=s.modalx&&x<s.modalx+DIALOG_W){s.drag=DR_DIALOG;s.dragx=s.modalx*8;s.dragy=s.modaly*16;}
   return;
  }
- #if defined(REDE_SHELL54) && defined(REDE_NETWORK70)
- if(dnsui114.open){dns_mouse114(x,y,pressed,held);return;}
-#endif
+#if defined(REDE_SHELL54) && defined(REDE_NETWORK70)
+ if(s.help_open&&!s.help_modeless123){help_mouse(x,y,dx,dy,pressed,held,wheel);return;}
+ if((ftpui122.open||(s.help_open&&s.help_modeless123))&&!dnsui114.open&&!nicui121.open&&!of.open&&!db.open&&!td.open&&!dos.open){
+  int hithelp=s.help_open&&x>=s.help_view.x&&x<s.help_view.x+s.help_view.w&&y>=s.help_view.y&&y<s.help_view.y+s.help_view.h;
+  int hftp=ftp_inside123(x,y);
+  int editor_top=s.float_focus123==0&&s.editor_front&&ed->open&&x>=ed->x&&x<ed->x+ed->w&&y>=ed->y&&y<ed->y+ed->h;
+  if(ftpui122.open&&(ftpui122.drag||ftpui122.scroll||ftpui122.capture!=NONE)){ftp_mouse122(x,y,pressed,held,wheel);return;}
+  if(s.help_open&&s.float_focus123==2&&(s.drag||s.button_capture>=0)){help_mouse(x,y,dx,dy,pressed,held,wheel);return;}
+  /* If a desktop gadget is in front, route its mouse capture before the floating panels. */
+  if(!s.float_focus123&&TGadgetActive()&&!editor_top&&s.menu<0&&!s.context&&!s.drag&&TGadgetMouse(x,y,pressed,held)){s.editor_front=0;s.focus=F_EDITOR;return;}
+  if(s.menu<0&&!s.context&&!s.drag&&!editor_top){
+   if(hftp&&(s.float_focus123==1||!hithelp)){if(pressed)s.float_focus123=1;ftp_mouse122(x,y,pressed,held,wheel);return;}
+   if(hithelp){if(pressed)s.float_focus123=2;help_mouse(x,y,dx,dy,pressed,held,wheel);return;}
+  }
+  if(pressed||right)s.float_focus123=0;
+ }
+#else
  if(s.help_open){help_mouse(x,y,clamp(dx,-640,640),clamp(dy,-400,400),pressed,held,wheel);return;}
+#endif
+#if defined(REDE_SHELL54) && defined(REDE_NETWORK70)
+ if(dnsui114.open){dns_mouse114(x,y,pressed,held);return;}
+
+ if(nicui121.open){nic_mouse121(x,y,pressed,held);return;}
+#endif
  if(of.open){of_mouse(x,y,pressed,held,wheel);return;}
  if(db.open){db_mouse(x,y,pressed,held,wheel);return;}
  if(td.open){td_mouse(x,y,pressed,held,wheel);return;}
@@ -341,7 +407,22 @@ static void mouse(int dx,int dy,int buttons,int wheel){
   s.dragx=clamp(s.dragx+clamp(dx,-640,640),0,78*8);s.dragy=clamp(s.dragy+clamp(dy,-400,400),16,23*16);
   geometry(s.dragx/8,s.dragy/16,ed->w,ed->h);
  }else if(s.drag==DR_SIZE){s.dragx=clamp(s.dragx+clamp(dx,-640,640),MINW*8,80*8);s.dragy=clamp(s.dragy+clamp(dy,-400,400),MINH*16,23*16);geometry(ed->x,ed->y,s.dragx/8,s.dragy/16);}else {if(y<=ed->y&&ed->top>0)ed->top--;if(y>=ed->y+ed->h-1&&line_index(ed->top+ed->h-2)>=0)ed->top++;if(x<=ed->x&&ed->left>0)ed->left--;if(x>=ed->x+ed->w-1&&ed->left<CAP)ed->left++;setpos(mouse_pos(x,y),1);}return;}
- if(s.menu>=0){int t=menu_x(x);if(y==0&&t>=0){if(t!=s.menu&&menus[t].count)popup(t);else if(pressed)focus_editor();return;}const struct menu *m=&menus[s.menu];if(x>=m->x-1&&x<m->x+18&&y>=2&&y<2+m->count){s.row=y-2;if(pressed)action(m->items[s.row].action);return;}if(pressed){focus_editor();return;}}
+ if(s.menu>=0){int t=menu_x(x);if(y==0&&t>=0){if(t!=s.menu&&menus[t].count)popup(t);else if(pressed)focus_editor();return;}
+#if defined(REDE_SHELL54) && defined(REDE_NETWORK70)
+  if(s.menu==NETWORK_TAB121&&s.network_menu121&&x>=NETWORK_X121&&x<NETWORK_X121+NETWORK_W121&&y>=NETWORK_Y121&&y<NETWORK_Y121+NETWORK_COUNT121+2){
+   if(y>NETWORK_Y121&&y<=NETWORK_Y121+NETWORK_COUNT121){s.network_row121=y-NETWORK_Y121-1;if(pressed)action(network_items121[s.network_row121].action);}return;
+  }
+#endif
+  const struct menu *m=&menus[s.menu];if(x>=m->x-1&&x<m->x+18&&y>=2&&y<2+m->count){
+   int row=y-2,a=m->items[row].action;if(!a)return;
+   s.row=row;
+#if defined(REDE_SHELL54) && defined(REDE_NETWORK70)
+   if(a==A_NETWORK121){if(!s.network_menu121)action(a);return;}
+   s.network_menu121=0;
+#endif
+   if(pressed){action(a);}return;
+  }if(pressed){focus_editor();return;}
+ }
  if(right){int slot=editor_at(x,y);if(slot>=0){raise_editor(slot);context_open(x,y);}return;}
  if(!pressed)return;
  s.kmode=0;
@@ -358,18 +439,39 @@ static void mouse(int dx,int dy,int buttons,int wheel){
  else if(x>ed->x&&x<ed->x+ed->w-1&&y>ed->y&&y<ed->y+ed->h-1){setpos(mouse_pos(x,y),0);s.drag=DR_SELECT;}
 }
 static void key(u32 scan,u32 ch,u32 flags){if(flags&1)return;
-#ifdef REDE_SHELL54
- if(ch=='='&&s.focus==F_MENU&&!s.modal&&!s.help_open&&!of.open&&!db.open&&!td.open&&!dos.open){popup(6);return;}
-#endif
  if(s.modal){if(ch==27||ch=='n'||ch=='N'){modal_accept(1);return;}if(s.modal==M_CLOSE){if(ch=='y'||ch=='Y'||ch=='j'||ch=='J'){modal_accept(0);return;}if(ch==9||scan==0x4b||scan==0x4d)s.modalbutton^=1;else if(ch==13||ch==' ')modal_accept(s.modalbutton);}else if(ch==13||ch==' ')modal_accept(0);return;}
- #if defined(REDE_SHELL54) && defined(REDE_NETWORK70)
- if(dnsui114.open){dns_key114(scan,ch);return;}
-#endif
+#if defined(REDE_SHELL54) && defined(REDE_NETWORK70)
+ if(s.help_open&&!s.help_modeless123){help_key(scan,ch);return;}
+ if(!dnsui114.open&&!nicui121.open&&!of.open&&!db.open&&!td.open&&!dos.open&&s.menu<0){
+  if(s.float_focus123&&scan==0x44){s.float_focus123=0;popup(s.tab);return;}
+  if(ftpui122.open&&s.float_focus123==1){ftp_key122(scan,ch);return;}
+  if(s.help_open&&s.help_modeless123&&s.float_focus123==2){help_key(scan,ch);return;}
+ }
+#else
  if(s.help_open){help_key(scan,ch);return;}
+#endif
+#if defined(REDE_SHELL54) && defined(REDE_NETWORK70)
+ if(dnsui114.open){dns_key114(scan,ch);return;}
+
+ if(nicui121.open){nic_key121(scan,ch);return;}
+#endif
  if(of.open){of_key(scan,ch);return;}
  if(db.open){db_key(scan,ch);return;}
  if(td.open){td_key(scan,ch);return;}
  if(dos.open){if(scan==0x3b&&!dos.confirm)help_show();else dos_key(scan,ch);return;}
+#ifdef REDE_SHELL54
+ if(ch=='='&&s.focus==F_MENU){popup(6);return;}
+#endif
+#if defined(REDE_SHELL54) && defined(REDE_NETWORK70)
+ if(s.menu==NETWORK_TAB121&&s.network_menu121){
+  if(ch==27||scan==0x4b){s.network_menu121=0;return;}
+  if(scan==0x44){focus_editor();return;}
+  if(scan==0x48||scan==0x50){s.network_row121=(s.network_row121+NETWORK_COUNT121+(scan==0x48?-1:1))%NETWORK_COUNT121;return;}
+  if(ch==13||ch==' '){action(network_items121[s.network_row121].action);return;}
+  return;
+ }
+ if(s.menu==NETWORK_TAB121&&s.row==NETWORK_ROW121&&scan==0x4d){action(A_NETWORK121);return;}
+#endif
  if(scan==0x43){action(A_TABLE);return;}
  if(scan==0x42){action(A_DOS);return;}
 #ifdef REDE_SHELL54
@@ -383,7 +485,7 @@ static void key(u32 scan,u32 ch,u32 flags){if(flags&1)return;
  if(scan==0x44){if(s.focus==F_MENU)focus_editor();else{s.menu=NONE;s.focus=F_MENU;}return;}
  if(s.focus!=F_EDITOR){if(ch==27){focus_editor();return;}if(ch==9){s.menu=NONE;s.focus=s.focus==F_MENU?F_STATUS:F_MENU;return;}
   if(s.focus==F_STATUS){if(scan==0x4b)s.status=(s.status+NSTATS-1)%NSTATS;else if(scan==0x4d)s.status=(s.status+1)%NSTATS;else if(ch==13||ch==' ')action(statuses[s.status].action);else if(scan==0x48)s.focus=F_MENU;return;}
-  if(scan==0x4b)menu_step(-1);else if(scan==0x4d)menu_step(1);else if(s.menu>=0&&(scan==0x48||scan==0x50)){int n=menus[s.menu].count;s.row=(s.row+n+(scan==0x48?-1:1))%n;}else if(ch==13||ch==' '||scan==0x50){if(s.menu<0)popup(s.tab);else action(menus[s.menu].items[s.row].action);}else if(ch=='f'||ch=='F')popup(0);else if(ch=='e'||ch=='E')popup(1);else if(ch=='w'||ch=='W')popup(4);else if(ch=='h'||ch=='H')popup(5);return;
+  if(scan==0x4b)menu_step(-1);else if(scan==0x4d)menu_step(1);else if(s.menu>=0&&(scan==0x48||scan==0x50)){int n=menus[s.menu].count;do{s.row=(s.row+n+(scan==0x48?-1:1))%n;}while(!menus[s.menu].items[s.row].action);}else if(ch==13||ch==' '||scan==0x50){if(s.menu<0)popup(s.tab);else action(menus[s.menu].items[s.row].action);}else if(ch=='f'||ch=='F')popup(0);else if(ch=='e'||ch=='E')popup(1);else if(ch=='w'||ch=='W')popup(4);else if(ch=='h'||ch=='H')popup(5);return;
  }
  if(!ed->open)return;
  if(scan==0x57){ed->show_eol=!ed->show_eol;clamp_scroll();return;}
@@ -429,7 +531,11 @@ static void editor(int active){int x=ed->x,y=ed->y,w=ed->w,h=ed->h;
   p0=end<ed->len?doc_next(end):NONE;
  }
 
- if(active&&s.focus==F_EDITOR&&!s.modal&&!s.kmode&&!s.context&&!s.help_open){int cx=x+1+c-ed->left,cy=y+1+r-ed->top;if(cx>x&&cx<x+w-1&&cy>y&&cy<y+h-1&&cx<W&&cy<24)s.caret=cy*W+cx;}
+ if(active&&s.focus==F_EDITOR&&!s.modal&&!s.kmode&&!s.context&&(!s.help_open
+#if defined(REDE_SHELL54) && defined(REDE_NETWORK70)
+ ||(s.help_modeless123&&s.float_focus123==0)
+#endif
+ )){int cx=x+1+c-ed->left,cy=y+1+r-ed->top;if(cx>x&&cx<x+w-1&&cy>y&&cy<y+h-1&&cx<W&&cy<24)s.caret=cy*W+cx;}
 }
 static void box_frame(int x,int y,int w,int h,int attr){
 #ifdef REDE_SHELL54
@@ -471,6 +577,23 @@ static void draw_modal(void){int x=s.modalx,y=s.modaly,end=x+DIALOG_W-1;rectangl
  if(s.modal==M_CLOSE){text(x+3,y+2,"Unsaved text will be discarded.",DIALOG_ATTR,end);text(x+3,y+4,"Close editor?",DIALOG_ATTR,end);button(x+19,y+7,8,"[Y] Yes",0,BUTTON_SHADOW);button(x+30,y+7,8,"[N] No",1,BUTTON_SHADOW);s.caret=(y+7)*W+x+(s.modalbutton?30:19);}
  else if(s.modal==M_FULL){text(x+3,y+2,"Maximum of 32 editor windows is open.",DIALOG_ATTR,end);text(x+3,y+4,"Close a window before opening another.",DIALOG_ATTR,end);button(x+19,y+7,11,"[Enter] OK",0,BUTTON_SHADOW);s.caret=(y+7)*W+x+19;}
  else {text(x+3,y+1,s.modal==M_ABOUT?"dBASE Text Environment - ReactOS DE":"F10 Menu   Tab Status   Enter Select",DIALOG_ATTR,end);text(x+3,y+3,"F2 New F4 Close F5 Move F6 Size F7 Next",DIALOG_ATTR,end);text(x+3,y+4,"Drag title / corner / text / scroll thumb.",DIALOG_ATTR,end);text(x+3,y+5,"Right click: edit menu. Wheel: scroll.",DIALOG_ATTR,end);text(x+3,y+6,"Ctrl+A/C/X/V - select/copy/cut/paste",DIALOG_ATTR,end);button(x+19,y+7,11,"[Enter] OK",0,BUTTON_SHADOW);s.caret=(y+7)*W+x+19;}}
+static void draw_menu123(void){
+ if(s.menu>=0){const struct menu*m=&menus[s.menu];int x=m->x-1;fill(x,1,19,m->count+2,' ',0x70);for(int i=1;i<18;i++){cell(x+i,1,196,0x70);cell(x+i,m->count+2,196,0x70);}for(int j=2;j<m->count+2;j++){cell(x,j,179,0x70);cell(x+18,j,179,0x70);}cell(x,1,218,0x70);cell(x+18,1,191,0x70);cell(x,m->count+2,192,0x70);cell(x+18,m->count+2,217,0x70);for(int i=0;i<m->count;i++){int act=m->items[i].action;
+  if(!act){cell(x,2+i,195,0x70);fill(x+1,2+i,17,1,196,0x70);cell(x+18,2+i,180,0x70);continue;}
+  int a=i==s.row?0x2f:enabled(act)?0x70:0x78;fill(x+1,2+i,17,1,' ',a);text(x+2,2+i,m->items[i].label,a,x+18);
+#if defined(REDE_SHELL54) && defined(REDE_NETWORK70)
+  if(act==A_NETWORK121)cell(x+17,2+i,16,a);
+#endif
+ }s.caret=(2+s.row)*W+x+2;
+#if defined(REDE_SHELL54) && defined(REDE_NETWORK70)
+ if(s.menu==NETWORK_TAB121&&s.network_menu121){
+  box_frame(NETWORK_X121,NETWORK_Y121,NETWORK_W121,NETWORK_COUNT121+2,0x70);
+  for(int i=0;i<NETWORK_COUNT121;i++){int a=i==s.network_row121?0x2f:0x70,y=NETWORK_Y121+1+i;fill(NETWORK_X121+1,y,NETWORK_W121-2,1,' ',a);text(NETWORK_X121+2,y,network_items121[i].label,a,NETWORK_X121+NETWORK_W121-1);}
+  s.caret=(NETWORK_Y121+1+s.network_row121)*W+NETWORK_X121+2;
+ }
+#endif
+ }
+}
 static void render(void){s.caret=NONE;fill(0,0,W,H,176,0x19);
  struct editor_state *active=ed;
  for(int i=0;i<s.count;i++){
@@ -490,17 +613,32 @@ static void render(void){s.caret=NONE;fill(0,0,W,H,176,0x19);
  for(int i=0;i<NSTATS;i++){int active=s.focus==F_STATUS&&s.status==i;int a=active?0x2f:0x30;text(statuses[i].x,24,statuses[i].label,a,W);if(active)s.caret=24*W+statuses[i].x;}
  if(ed->open&&!s.kmode)text(56,24,ed->show_eol?"F11 EOL:on":"F11 EOL:off",0x30,W);
  if(s.kmode){text(57,24,s.kmode==DR_MOVE?"Arrows: Move / Enter":"Arrows: Size / Enter",0x30,W);s.caret=24*W+57;}
- if(s.menu>=0){const struct menu*m=&menus[s.menu];int x=m->x-1;fill(x,1,19,m->count+2,' ',0x70);for(int i=1;i<18;i++){cell(x+i,1,196,0x70);cell(x+i,m->count+2,196,0x70);}for(int j=2;j<m->count+2;j++){cell(x,j,179,0x70);cell(x+18,j,179,0x70);}cell(x,1,218,0x70);cell(x+18,1,191,0x70);cell(x,m->count+2,192,0x70);cell(x+18,m->count+2,217,0x70);for(int i=0;i<m->count;i++){int a=i==s.row?0x2f:enabled(m->items[i].action)?0x70:0x78;fill(x+1,2+i,17,1,' ',a);text(x+2,2+i,m->items[i].label,a,x+18);}s.caret=(2+s.row)*W+x+2;}
+ draw_menu123();
+#if defined(REDE_SHELL54) && defined(REDE_NETWORK70)
+ if(ftpui122.open||(s.help_open&&s.help_modeless123)){
+  work_clip=1;
+  if(s.float_focus123==1){if(s.help_open&&s.help_modeless123)draw_help();if(ftpui122.open)ftp_draw122();}
+  else{if(ftpui122.open)ftp_draw122();if(s.help_open&&s.help_modeless123){int caret=s.caret;draw_help();if(s.float_focus123!=2)s.caret=caret;}}
+  if(!s.float_focus123){if(s.editor_front&&ed->open)editor(1);else if(TGadgetActive())TGadgetDraw(s.frame);}
+  work_clip=0;
+  draw_menu123();
+ }
+#endif
  if(s.context)draw_context();
  if(dos.open)dos_draw();
  work_clip=1;
  if(td.open){td_draw();work_clip=0;fill(0,24,W,1,' ',0x30);text(1,24,"F2 Save  F4 Close  Ins Add field  F9 Remove field",0x30,W);work_clip=1;}
  if(db.open)db_draw();
  if(of.open)of_draw();
- if(s.help_open)draw_help();
 #if defined(REDE_SHELL54) && defined(REDE_NETWORK70)
  if(dnsui114.open)dns_draw114();
+ if(nicui121.open)nic_draw121();
+ if(s.help_open&&!s.help_modeless123)draw_help();
+#else
+ if(s.help_open)draw_help();
 #endif
+ work_clip=0;
+
  work_clip=0;
  if(s.modal)draw_modal();
  /* Red CP437 block on light/dark grey surfaces; grey elsewhere.
@@ -512,7 +650,7 @@ void textui_init(void){
  TGadgetOpen(0,0);
 #endif
 #if defined(REDE_SHELL54) && defined(REDE_NETWORK70)
- dnsui114.open=dnsui114.capture=0;
+ ftpui122.open=0;dnsui114.open=dnsui114.capture=0;nicui121.open=0;nicui121.capture=NONE;
 #endif
  of.open=db.open=0;td.open=0;td_beeps=0;for(u32 i=0;i<sizeof(dos);i++)((u8*)&dos)[i]=0;for(u32 i=0;i<sizeof(s);i++)((u8*)&s)[i]=0;s.active=NONE;ed=&s.windows[0];s.menu=NONE;ed->preferred=NONE;s.focus=F_MENU;s.mx=639;s.my=399;s.button_capture=NONE;mo_open(&s.catalog,embedded_help,(u32)sizeof(embedded_help));s.dirty=1;}
 int textui_event(const u32 *e){int was_count=s.count,was_help=s.help_open;

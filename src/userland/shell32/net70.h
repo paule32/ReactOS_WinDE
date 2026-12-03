@@ -9,7 +9,15 @@
 enum { N70_INFO=1,N70_PING_START,N70_PING_POLL,N70_PING_CANCEL,
        N70_TCP_CONNECT,N70_TCP_STATUS,N70_TCP_SEND,N70_TCP_RECV,N70_TCP_CLOSE,
        N70_TCP_LISTEN,N70_TCP_ACCEPT,N70_TCP_ABORT,
-       N70_DNS_START,N70_DNS_POLL,N70_DNS_CANCEL,N70_RESET,N70_DEVICE78, N105_ARP, N105_ROUTE, N105_CONFIG, N105_STATS, N105_CAPTURE, N105_ADAPTERS, N113_DNS_CONTROL };
+       N70_DNS_START,N70_DNS_POLL,N70_DNS_CANCEL,N70_RESET,N70_DEVICE78, N105_ARP, N105_ROUTE, N105_CONFIG, N105_STATS, N105_CAPTURE, N105_ADAPTERS, N113_DNS_CONTROL, N121_NIC_CONFIG };
+/* N121_NIC_CONFIG: peer = adapter index (0=A, 1=B); handle=0 read,
+ * handle=1 apply ip/mask/gateway (0 means no default route). No selection
+ * change. Query returns current values, state, port flags, and local=other
+ * default-route adapter index+1 (0=none), rtt=its gateway. Apply preserves DNS. */
+#define N121_GATEWAY_CONFLICT (-13)
+#define N121_CONFIG_BUSY (-14)
+#define N121_DHCP_SUPPRESSED 128u
+#define N121_NIC_BOUND 3u
 /* DNS_START: peer=optional explicit server; state=N113_FORCE_TCP.
  * DNS_POLL: validated result flag, peer=A, dns=server, ttl=seconds.
  * DNS_CONTROL: handle=0 stats,1 cache slot (port=index),2 flush,

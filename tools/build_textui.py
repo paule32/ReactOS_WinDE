@@ -15,7 +15,7 @@ def build(cc, ld, objcopy, out):
         from tools.build_help import embed, DEFAULT
     except ModuleNotFoundError:
         from build_help import embed, DEFAULT
-    embed(DEFAULT,out/'help_catalog.inc')
+    embed(DEFAULT.with_name('help_legacy.mo'),out/'help_catalog.inc')
     src=ROOT/'src/native/textui'
     obj=out/'textui30.o'; elf=out/'textui30.elf'; binary=out/'textui30.bin'
     objects=[]

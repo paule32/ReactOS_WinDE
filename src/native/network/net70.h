@@ -12,7 +12,7 @@ int native_net_start105(u32,u32(*)(u32),int(*)(u32,u32));
 int native_net_bind_driver105(const rtl_service105*);
 #define NET92_NATIVE_MAGIC 0x3239544eu
 #define NET92_SERVICE_ABI 0x00010000u
-#define NET92_SERVICE_VERSION 5u
+#define NET92_SERVICE_VERSION 6u
 typedef struct {
  uint32_t size,abi;
  void (*init)(net_state*,const u8*,net_tx_fn,net_event_fn,void*,u32);

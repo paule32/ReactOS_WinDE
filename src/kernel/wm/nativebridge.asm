@@ -1,6 +1,6 @@
 ; Private cdecl interface, fixed module loaded by BIOS. Boot/idle only.
-NATIVE_BASE equ 0x40000
-NATIVE_STACK equ 0x78000
+NATIVE_BASE equ NATIVE_LOAD_BASE
+NATIVE_STACK equ NATIVE_STACK_TOP
 %macro NC_ENTER 0
  pushad
  mov ebp,esp
@@ -20,10 +20,18 @@ native_boot:
  jne .bad
  cmp dword [NATIVE_BASE+4],1
  jne .bad
- mov edi,0x50000
+%if STAGE >= 30
+ cmp dword [NATIVE_BASE+NATIVE_META_OFFSET],NATIVE_META_MAGIC
+ jne .bad
+ mov esi,native119_relocated_msg
+ call debug_string
+%else
+ mov edi,NATIVE_BSS_BASE
  xor eax,eax
- mov ecx,0x20000/4
+ mov ecx,(NATIVE_BSS_END-NATIVE_BSS_BASE)/4
  rep stosd
+%endif
+ ; Stage 30 loader clears the relocated image/BSS before kernel entry.
 %if STAGE >= 30
  ; Text-mode DOS owns primary slave exclusively; no stale registry handles.
  cmp dword [BI+BI_TARGET],BOOT_TARGET_TEXTUI
@@ -620,6 +628,9 @@ native_disk_hint db "ATTACH REDE PRIMARY SLAVE",0
 native_empty db "NO TTF FILES FOUND",0
 native_no_installed db "NO INSTALLED TTF - OPEN FONT",0
 native_enabled_msg db "NATIVE FONT MODULE ENABLED",10,0
+%if STAGE >= 30
+native119_relocated_msg db "NATIVE119 RELOCATED",10,0
+%endif
 
 native_list_error_msg db "NATIVE FONT LIST ERROR",10,0
 native_list_count_msg db "NATIVE FONT LIST COUNT=",0

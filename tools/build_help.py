@@ -53,7 +53,8 @@ def make_mo(messages, endian='<'):
     return struct.pack(endian+'7I',0x950412de,0,n,28,28+8*n,0,0)+struct.pack(endian+str(len(tables))+'I',*tables)+payload
 
 def embed(path, output):
-    data = path.read_bytes()
+    path = Path(path)
+    data = path.read_bytes() if path.is_file() else compile_po(path.with_suffix('.po'))
     if not 28 <= len(data) <= MAX_MO:
         raise ValueError(f'help.mo must be 28..{MAX_MO} bytes')
     output.write_text('/* Generated from original MO bytes. */\nstatic const u8 embedded_help[] = {\n'+''.join(' '+','.join(f'0x{x:02x}' for x in data[i:i+16])+',\n' for i in range(0,len(data),16))+'};\n', encoding='ascii')

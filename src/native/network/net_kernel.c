@@ -4,35 +4,122 @@
 /* All adapters have independent NIC, DMA, IPv4, ARP and TCP state. One
  * application-selected interface is used by the serialized Ring-3 API. */
 #define MAX_ADAPTERS105 2u
-typedef struct {net_state net;rtl8139 nic;int enabled,echo_socket;u32 status;} adapter105;
-static adapter105 legacy105;
+typedef struct {net_state net;rtl8139 nic;int enabled,echo_socket;u32 status,dhcp_suppressed121;} adapter105;
+static rtl8139 legacy_nic105;
+static u32 legacy_status105;
 static adapter105*adapters105[MAX_ADAPTERS105];
 static u32 count105,selected105;
 static const rtl_service105*driver105;
 static u8 receive[NET_FRAME],echo[NET_UDP_MAX];
-static adapter105*current105(void){return count105?adapters105[selected105]:&legacy105;}
-net_state *native_net_state(void){adapter105*a=current105();return a->enabled?&a->net:0;}
+static adapter105*current105(void){return count105?adapters105[selected105]:0;}
+net_state *native_net_state(void){adapter105*a=current105();return a&&a->enabled?&a->net:0;}
+/* One active IPv4 default route for the system. Ordinary, more specific
+ * routes remain per-adapter. All checks run in the serialized native owner,
+ * not in the PE application or the interchangeable network.kmod. */
+static u32 default_gateway121(const adapter105*a){
+ if(!a||!a->enabled||a->net.state!=NET_BOUND)return 0;
+ const net_state*n=&a->net;
+ for(unsigned i=0;i<8;i++)if(n->routes105[i].gateway&&!n->routes105[i].mask&&!n->routes105[i].ip)return n->routes105[i].gateway;
+ return n->gateway;
+}
+static u32 other_gateway121(const adapter105*a,u32*gateway){
+ *gateway=0;
+ for(u32 i=0;i<count105;i++)if(adapters105[i]!=a){
+  u32 g=default_gateway121(adapters105[i]);if(g){*gateway=g;return i+1;}
+ }
+ return 0;
+}
+static void dhcp_gateway121(adapter105*a){
+ u32 other;a->dhcp_suppressed121=0;
+ if(a->net.gateway&&other_gateway121(a,&other)){
+  a->dhcp_suppressed121=a->net.gateway;a->net.gateway=0;
+ }
+}
+static void reply121(rede_net70*r,int result){
+ r->result=result;r->length=0;r->reserved[0]=N92_ACK0;r->reserved[1]=N92_ACK1;
+}
+static void nic_values121(adapter105*a,rede_net70*r){
+ net_state*n=&a->net;r->state=n->state;r->ip=n->state==NET_BOUND?n->ip:0;
+ r->mask=n->state==NET_BOUND?n->mask:0;r->gateway=default_gateway121(a);
+ r->dns=n->dns;r->port=(n->static105?N105_STATIC:0)|(n->released105?N105_RELEASED:0)|
+  (n->state==NET_BOUND&&a->dhcp_suppressed121?N121_DHCP_SUPPRESSED:0);
+ r->local=other_gateway121(a,&r->rtt);
+}
+static int nic_request121(rede_net70*r){
+ reply121(r,N70_ERROR);r->local=r->rtt=0;
+ if(r->handle>1)return 0;
+ if(r->peer>=count105||!adapters105[r->peer]->enabled){r->result=N70_OFFLINE;return 0;}
+ adapter105*a=adapters105[r->peer];net_state*n=&a->net;
+ if(!r->handle){nic_values121(a,r);r->result=N70_OK;return 0;}
+ r->local=other_gateway121(a,&r->rtt);
+ if(r->gateway&&r->local){r->result=N121_GATEWAY_CONFLICT;return 0;}
+ /* An unchanged Apply is a no-op, so a DHCP lease or TCP session is not
+  * needlessly torn down. A real edit uses the existing static-IP API. */
+ if(n->state==NET_BOUND&&n->ip==r->ip&&n->mask==r->mask&&default_gateway121(a)==r->gateway){
+  nic_values121(a,r);r->result=N70_OK;return 0;
+ }
+ /* Snapshot effective resolver configuration, including GUI DNS overrides.
+  * The existing config operation resets the resolver's transport/cache. */
+ u32 primary=n->dns,secondary=n->dns_secondary113;
+ rede_net70 dns={0};dns.version=REDE_NET70_ABI;dns.op=N113_DNS_CONTROL;
+ if(!net_request92(n,&dns)&&dns.result==N70_OK&&dns.reserved[0]==N92_ACK0&&dns.reserved[1]==N92_ACK1&&dns.length==sizeof(rede_dns113)){
+  rede_dns113 d;for(unsigned i=0;i<sizeof d;i++)((u8*)&d)[i]=dns.data[i];
+  primary=d.primary;secondary=d.secondary;
+ }
+ rede_net70 q={0};q.version=REDE_NET70_ABI;q.op=N105_CONFIG;q.handle=1;
+ q.ip=r->ip;q.mask=r->mask;q.gateway=r->gateway;q.dns=primary;
+ if(net_request92(n,&q)||q.reserved[0]!=N92_ACK0||q.reserved[1]!=N92_ACK1)return 0;
+ if(q.result){r->result=q.result;return 0;}
+ n->dns_secondary113=secondary==primary?0:secondary;a->dhcp_suppressed121=0;
+ nic_values121(a,r);r->result=N70_OK;return 0;
+}
 static void log(const char*s){while(*s){u8 c=(u8)*s++;__asm__ volatile("outb %0,$0xe9"::"a"(c));}}
 static void decimal(u32 n){char b[10];u32 i=0;do{b[i++]=(char)('0'+n%10);n/=10;}while(n);while(i){u8 c=(u8)b[--i];__asm__ volatile("outb %0,$0xe9"::"a"(c));}}
 static void address(u32 ip){for(u32 i=0;i<4;i++){decimal((ip>>(24-8*i))&255);if(i!=3)log(".");}log("\n");}
 static int tx(void*ctx,const u8*f,u32 n){adapter105*a=ctx;return driver105?driver105->send(&a->nic,f,n):rtl8139_send(&a->nic,f,n);}
-static void event(void*ctx,int e,u32 n){adapter105*a=ctx;switch(e){case NET_EV_BOUND:log("NET30 DHCP BOUND ");address(n);log("NET30 GATEWAY ");address(a->net.gateway);log("NET30 DNS ");address(a->net.dns);break;case NET_EV_GATEWAY:log("NET30 ARP GATEWAY OK\n");break;case NET_EV_PING:log("NET30 ICMP ECHO REPLY\n");break;case NET_EV_LOST:log("NET30 DHCP REACQUIRE\n");break;default:break;}}
-static int start105(adapter105*a,int r,u32 now){a->enabled=0;if(r){a->status=r==-1?N92_NIC_MISSING:r==-2?N92_NIC_DMA:r==-4?N92_NIC_BAR:N92_NIC_INIT;log(r==-1?"NET30 RTL8139 NOT FOUND\n":r==-2?"NET30 DMA RAM UNAVAILABLE\n":r==-4?"NET92 RTL8139 INVALID IO BAR\n":"NET30 RTL8139 INIT ERROR\n");return r;}net_init(&a->net,a->nic.mac,tx,event,a,now);a->echo_socket=net_udp_bind(&a->net,7000);a->enabled=1;a->status=N92_NIC_READY;log("NET30 RTL8139 READY\n");return 0;}
-int native_net_start(u32 now){count105=selected105=0;legacy105.nic.pci=0xffffffffu;return start105(&legacy105,-2,now);}
+static void event(void*ctx,int e,u32 n){adapter105*a=ctx;switch(e){case NET_EV_BOUND:dhcp_gateway121(a);if(a->dhcp_suppressed121)log("NET121 DHCP DEFAULT GATEWAY SUPPRESSED\n");log("NET30 DHCP BOUND ");address(n);log("NET30 GATEWAY ");address(a->net.gateway);log("NET30 DNS ");address(a->net.dns);break;case NET_EV_GATEWAY:log("NET30 ARP GATEWAY OK\n");break;case NET_EV_PING:log("NET30 ICMP ECHO REPLY\n");break;case NET_EV_LOST:log("NET30 DHCP REACQUIRE\n");break;default:break;}}
+static u32 failure105(int r){log(r==-1?"NET30 RTL8139 NOT FOUND\n":r==-2?"NET30 DMA RAM UNAVAILABLE\n":r==-4?"NET92 RTL8139 INVALID IO BAR\n":"NET30 RTL8139 INIT ERROR\n");return r==-1?N92_NIC_MISSING:r==-2?N92_NIC_DMA:r==-4?N92_NIC_BAR:N92_NIC_INIT;}
+int native_net_start(u32 now){(void)now;count105=selected105=0;legacy_nic105.pci=0xffffffffu;legacy_status105=failure105(-2);return -2;}
 int native_net_start105(u32 now,u32(*alloc)(u32),int(*release)(u32,u32)){
  if(!alloc||!release)return native_net_start(now);
  const u32 pages=(RTL105_DMA_BYTES+sizeof(adapter105)+sizeof(net_capture105)+4095u)/4096u;
- u32 after=0xffffffffu;count105=selected105=0;legacy105.status=N92_NIC_MISSING;legacy105.nic.pci=0xffffffffu;
- while(count105<MAX_ADAPTERS105){u32 pci,bar;int r=rtl8139_next105(after,&pci,&bar);if(r){if(!count105&&legacy105.status==N92_NIC_MISSING){legacy105.nic.pci=pci;legacy105.nic.bar=bar;return start105(&legacy105,r,now);}break;}after=pci;
-  u32 mem=alloc(pages);if(!mem){if(!count105)return start105(&legacy105,-2,now);break;}
-  adapter105*a=(adapter105*)(uintptr_t)(mem+RTL105_DMA_BYTES);*a=(adapter105){0};
-  r=rtl8139_init_at105(&a->nic,pci,bar,mem);if(start105(a,r,now)){legacy105.status=a->status;legacy105.nic.pci=pci;legacy105.nic.bar=bar;release(mem,pages);continue;}
+ u32 after=0xffffffffu;count105=selected105=0;legacy_status105=N92_NIC_MISSING;legacy_nic105.pci=0xffffffffu;
+ while(count105<MAX_ADAPTERS105){u32 pci=0xffffffffu,bar=0;int r=rtl8139_next105(after,&pci,&bar);if(r){if(!count105&&legacy_status105==N92_NIC_MISSING){legacy_nic105.pci=pci;legacy_nic105.bar=bar;legacy_status105=failure105(r);return r;}break;}after=pci;
+  u32 mem=alloc(pages);if(!mem){if(!count105)legacy_status105=failure105(-2);break;}
+  adapter105*a=(adapter105*)(uintptr_t)(mem+RTL105_DMA_BYTES);
+  a->nic=(rtl8139){0};r=rtl8139_init_at105(&a->nic,pci,bar,mem);if(r){legacy_status105=failure105(r);legacy_nic105=a->nic;release(mem,pages);continue;}
+  net_init(&a->net,a->nic.mac,tx,event,a,now);a->echo_socket=net_udp_bind(&a->net,7000);a->enabled=1;a->status=N92_NIC_READY;a->dhcp_suppressed121=0;log("NET30 RTL8139 READY\n");
   a->net.capture105=(net_capture105*)(a+1);a->net.capture105->count=0;a->net.capture105->enabled=0;adapters105[count105++]=a;
  }
  return count105?0:-1;
 }
-int native_net_poll(u32 now){int live=0;for(u32 i=0;i<(count105?count105:1);i++){adapter105*a=count105?adapters105[i]:&legacy105;if(!a->enabled)continue;net_state*n=&a->net;n->now=now;for(u32 j=0;j<16;j++){u32 len;int r=driver105?driver105->recv(&a->nic,receive,sizeof receive,&len):rtl8139_recv(&a->nic,receive,sizeof receive,&len);if(!r)break;if(r==-2){a->enabled=0;a->status=N92_NIC_LOST;log("NET30 DEVICE ERROR\n");break;}if(r==1)net_input92(n,receive,len);}if(!a->enabled)continue;live=1;net_tick92(n,now);if(a->echo_socket>0&&n->state==NET_BOUND){u32 peer;u16 port;int len=net_udp_recv(n,a->echo_socket,&peer,&port,echo,sizeof echo);if(len>=0&&((peer^n->ip)&n->mask)==0&&!net_udp_send(n,a->echo_socket,peer,port,echo,(u32)len))log("NET30 UDP ECHO OK\n");}}return live?0:-1;}
-int native_net_request70(rede_net70*r){adapter105*a=current105();if(r&&r->op==N105_ADAPTERS&&r->version==REDE_NET70_ABI&&r->length<=REDE_NET70_DATA){r->result=N70_ERROR;r->reserved[0]=N92_ACK0;r->reserved[1]=N92_ACK1;r->length=0;if(r->handle==1){if(r->peer>=count105||!adapters105[r->peer]->enabled)return 0;rede_net70 q={0};q.version=REDE_NET70_ABI;q.op=N70_RESET;net_request92(native_net_state(),&q);selected105=r->peer;}else if(!r->handle){for(u32 i=0;i<(count105?count105:1);i++){adapter105*b=count105?adapters105[i]:&legacy105;rede_adapter105 d={i,b->nic.pci,b->status,b->net.state,b->net.ip,b->net.mask,b->net.gateway,b->net.dns,b->nic.dma,{0},{0}};for(u32 j=0;j<6;j++)d.mac[j]=b->nic.mac[j];for(u32 j=0;j<sizeof d;j++)r->data[r->length++]=((u8*)&d)[j];}}else return 0;r->state=selected105;r->local=driver105!=0;r->result=0;return 0;}
- int rc=net_request92(native_net_state(),r);if(!rc&&r->op==N70_INFO){r->handle=a->status;rede_net_diag92 d={N92_DIAG_VERSION,a->status?a->nic.pci:N92_PCI_NONE,a->nic.bar,a->nic.errors,(u32)net_module_active92()};r->length=sizeof d;for(u32 i=0;i<sizeof d;i++)r->data[i]=((const u8*)&d)[i];}return rc;}
+int native_net_poll(u32 now){int live=0;for(u32 i=0;i<count105;i++){adapter105*a=adapters105[i];if(!a->enabled)continue;net_state*n=&a->net;n->now=now;for(u32 j=0;j<16;j++){u32 len;int r=driver105?driver105->recv(&a->nic,receive,sizeof receive,&len):rtl8139_recv(&a->nic,receive,sizeof receive,&len);if(!r)break;if(r==-2){a->enabled=0;a->net.state=NET_DOWN;a->status=N92_NIC_LOST;log("NET30 DEVICE ERROR\n");break;}if(r==1)net_input92(n,receive,len);}if(!a->enabled)continue;live=1;net_tick92(n,now);if(a->echo_socket>0&&n->state==NET_BOUND){u32 peer;u16 port;int len=net_udp_recv(n,a->echo_socket,&peer,&port,echo,sizeof echo);if(len>=0&&((peer^n->ip)&n->mask)==0&&!net_udp_send(n,a->echo_socket,peer,port,echo,(u32)len))log("NET30 UDP ECHO OK\n");}}return live?0:-1;}
+/* FTP uses tagged TCP handles: high word = adapter index + 1.
+ * Existing untagged Winsock clients still use the selected adapter. */
+int native_net_request70(rede_net70*r){adapter105*a=current105();
+ if(!r||r->version!=REDE_NET70_ABI||r->length>REDE_NET70_DATA)return -1;
+ if(r->op==N121_NIC_CONFIG)return nic_request121(r);
+ if(r->op==N105_ADAPTERS&&r->version==REDE_NET70_ABI&&r->length<=REDE_NET70_DATA){r->result=N70_ERROR;r->reserved[0]=N92_ACK0;r->reserved[1]=N92_ACK1;r->length=0;
+  if(r->handle==1){if(r->peer>=count105||!adapters105[r->peer]->enabled)return 0;rede_net70 q={0};q.version=REDE_NET70_ABI;q.op=N70_RESET;net_request92(native_net_state(),&q);selected105=r->peer;}
+  else if(!r->handle){for(u32 i=0;i<count105;i++){adapter105*b=adapters105[i];if(b->enabled)r->now=b->net.now;rede_adapter105 v={i,b->nic.pci,b->status,b->net.state,b->net.ip,b->net.mask,default_gateway121(b),b->net.dns,b->nic.dma,{0},{0}};for(u32 j=0;j<6;j++)v.mac[j]=b->nic.mac[j];for(u32 j=0;j<sizeof v;j++)r->data[r->length++]=((u8*)&v)[j];}}
+  else return 0;
+  r->state=selected105;r->local=driver105!=0;r->result=0;return 0;
+ }
+ if(r->op==N70_RESET&&count105){for(u32 i=0;i<count105;i++)net_request92(&adapters105[i]->net,r);return 0;}
+ if(r->op>=N70_TCP_CONNECT&&r->op<=N70_TCP_ABORT&&r->handle>65535u){u32 tag=r->handle>>16;r->handle&=65535u;
+  a=tag<=count105?adapters105[tag-1]:0;int rc=net_request92(a?&a->net:0,r);if(!rc&&!r->result&&(r->op==N70_TCP_LISTEN||r->op==N70_TCP_ACCEPT||r->op==N70_TCP_CONNECT))r->handle|=tag<<16;return rc;
+ }
+ /* The legacy IPCONFIG and ROUTE commands cannot bypass the policy. */
+ if(a&&a->enabled&&r->handle==1&&r->gateway&&
+    (r->op==N105_CONFIG||(r->op==N105_ROUTE&&!r->ip&&!r->mask))){
+  r->local=other_gateway121(a,&r->rtt);
+  if(r->local||(r->op==N105_ROUTE&&a->net.gateway)){
+   reply121(r,N121_GATEWAY_CONFLICT);return 0;
+  }
+ }
+ int rc=net_request92(native_net_state(),r);
+ if(!rc&&a&&r->result==N70_OK&&r->op==N105_CONFIG)a->dhcp_suppressed121=0;
+ if(!rc&&r->op==N70_INFO){rtl8139*d=a?&a->nic:&legacy_nic105;r->handle=a?a->status:legacy_status105;r->gateway=default_gateway121(a);rede_net_diag92 v={N92_DIAG_VERSION,r->handle?d->pci:N92_PCI_NONE,d->bar,d->errors,(u32)net_module_active92()};r->length=sizeof v;for(u32 i=0;i<sizeof v;i++)r->data[i]=((const u8*)&v)[i];}return rc;
+}
 int native_net_bind92(const net_service91*s){return net_bind92(s,native_net_state());}
 int native_net_bind_driver105(const rtl_service105*s){if(s&&(s->size<sizeof(*s)||s->abi!=RTL105_SERVICE_ABI||s->version!=RTL105_SERVICE_VERSION||s->state_size!=sizeof(rtl8139)||!s->send||!s->recv||!s->next||!s->init))return -1;driver105=s;return 0;}

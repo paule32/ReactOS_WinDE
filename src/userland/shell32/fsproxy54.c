@@ -13,11 +13,14 @@ static int volume_path69(rede_request54*r,const fat32*fs){
  r->path[0]=(char)drive;r->path[1]=':';if(r->op!=R54_MOUNT){if(!fs->fat||fs->fat>65535u)return 0;r->flags|=fs->fat<<REDE69_GENERATION_SHIFT;}return 1;
 }
 static int call(rede_request54*r,fat32*fs){if(!volume_path69(r,fs))return -1;u32 rc=RedeFsCall(r);if(fs&&!r->writable)fs->write=0;return rc==0?0:-1;}
+static u32 mount_error115;
+u32 shell_mount_error115(void){return mount_error115;}
+int shell_diskinfo115(rede_request54*r,int check){request(r,check==2?R54_DMAINFO115:check?R54_CHECK115:R54_DISKINFO115,0);r->result=0xffffffffu;int rc=RedeFsCall(r)?-1:0;if(rc&&!r->result)r->result=0xffffffffu;return rc;}
 int shell_mount_drive69(fat32*fs,u32*capacity,char drive){rede_request54 r;request(&r,R54_MOUNT,0);
  if(drive!='C'&&(drive<'E'||drive>'Z'))return -1;
  fs->ctx=drive=='C'?0:(void*)(uintptr_t)drive;
  if(!volume_path69(&r,fs))return -1;
- u32 rc=RedeFsCall(&r);if(!rc&&drive!='C'&&!(r.flags>>REDE69_GENERATION_SHIFT))rc=REDE54_ERR;fs->fat=rc?0:r.flags>>REDE69_GENERATION_SHIFT;*capacity=rc?0:r.capacity;fs->spc=rc?0:(u8)r.spc;fs->write=!rc&&r.writable?marker:0;return rc==0?0:-1;}
+ r.result=0xffffffffu;u32 rc=RedeFsCall(&r);if(drive=='C')mount_error115=rc?(r.result?r.result:0xffffffffu):0;if(!rc&&drive!='C'&&!(r.flags>>REDE69_GENERATION_SHIFT))rc=REDE54_ERR;fs->fat=rc?0:r.flags>>REDE69_GENERATION_SHIFT;*capacity=rc?0:r.capacity;fs->spc=rc?0:(u8)r.spc;fs->write=!rc&&r.writable?marker:0;return rc==0?0:-1;}
 int shell_mount54(fat32*fs,u32*capacity){return shell_mount_drive69(fs,capacity,'C');}
 int shell_eject69(fat32*fs){rede_request54 r;request(&r,R54_USB_EJECT69,0);if(!fs||!fs->ctx||call(&r,fs))return -1;fs->fat=0;fs->write=0;return 0;}
 int shell_format54(u32 op,u32*capacity){rede_request54 r;request(&r,op,0);u32 rc=RedeFsCall(&r);if(capacity)*capacity=r.capacity;return rc==0?0:-1;}

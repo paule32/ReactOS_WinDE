@@ -5,7 +5,6 @@
 %define KERNEL_LBA 17
 %define DISK_SECTOR_BYTES 512
 %define RAMDISK_SECTORS 64
-%define NATIVE_SECTORS 128
 %if STAGE >= 30
  %define KERNEL_SECTORS 384
  %define KERNEL_BASE 0x100000
@@ -13,7 +12,7 @@
  %define TEXTUI_STATE_BASE 0x55000000
  %define TEXTUI_STATE_END 0x55064000
  %define KERNEL_STAGE_BASE 0x10000
- %define RAMDISK_STAGE_BASE 0x50000
+ %include "native_layout119.inc"
  %define PMM_BITMAP_BASE 0x32000
  %define PMM_OWNED_BASE 0x34000
 %elif STAGE >= 28
@@ -47,7 +46,21 @@
  %define RAMDISK_STAGE_BASE 0x20000
 %endif
 %define RAMDISK_BASE 0x20000
-%define NATIVE_LOAD_BASE 0x40000
+%if STAGE < 30
+ %define NATIVE_LOAD_BASE 0x40000
+ %define NATIVE_STAGE_BASE NATIVE_LOAD_BASE
+ %define NATIVE_SECTORS 128
+ %define NATIVE_CODE_END 0x50000
+ %define NATIVE_BSS_BASE 0x50000
+ %define NATIVE_BSS_END 0x70000
+ %define NATIVE_STACK_TOP 0x78000
+%endif
+%define NATIVE_STAGE_END (NATIVE_STAGE_BASE + NATIVE_SECTORS * DISK_SECTOR_BYTES)
+%ifdef NATIVE28
+ %define BOOT_HIGH_END NATIVE_BSS_END
+%else
+ %define BOOT_HIGH_END KERNEL_END
+%endif
 %define KERNEL_BYTES (KERNEL_SECTORS * DISK_SECTOR_BYTES)
 %define KERNEL_END (KERNEL_BASE + KERNEL_BYTES)
 %define KERNEL_STAGE_END (KERNEL_STAGE_BASE + KERNEL_BYTES)
@@ -75,16 +88,22 @@
 %endif
 %if STAGE >= 30
  ; Stage 30 uses separate BIOS staging and protected-mode execution ranges.
- %if KERNEL_STAGE_BASE < 0x10000 || KERNEL_STAGE_END > NATIVE_LOAD_BASE || KERNEL_STAGE_END > RAMDISK_STAGE_BASE
+ %if KERNEL_STAGE_BASE < 0x10000 || KERNEL_STAGE_END > NATIVE_STAGE_BASE || KERNEL_STAGE_END > RAMDISK_STAGE_BASE
   %error Kernel staging overlaps bootloader or other BIOS payloads
  %endif
- %if RAMDISK_STAGE_BASE < NATIVE_LOAD_BASE + NATIVE_SECTORS * DISK_SECTOR_BYTES || RAMDISK_STAGE_END > 0x70000
+ %if RAMDISK_STAGE_BASE < NATIVE_STAGE_END || RAMDISK_STAGE_END > NATIVE_STACK_TOP
   %error FAT12 staging overlaps native code or stack
  %endif
  %if KERNEL_BASE < 0x100000 || KERNEL_END > 0x180000
   %error Kernel execution range overlaps low memory or DMA reservation
  %endif
- ; Registry ends at 0x31280; native C load starts at 0x40000.
+ %if NATIVE_LOAD_BASE < 0x194000 || NATIVE_CODE_END != NATIVE_BSS_BASE || NATIVE_BSS_END > 0x200000 || NATIVE_CODE_END-NATIVE_LOAD_BASE != NATIVE_SECTORS*DISK_SECTOR_BYTES
+  %error Native execution overlaps reserved DMA or PMM-managed pages
+ %endif
+ %if RAMDISK_STAGE_END > AMIGA_PNG_BASE
+  %error Native staging overlaps retro or shell boot bundle
+ %endif
+ ; Registry ends at 0x31280; native staging starts at 0x40000.
  %if PMM_BITMAP_BASE < 0x32000 || PMM_OWNED_BASE < PMM_BITMAP_BASE + 0x2000 || PMM_OWNED_BASE + 0x2000 > 0x40000
   %error Stage 30 PMM layout overlaps reserved physical memory
  %endif

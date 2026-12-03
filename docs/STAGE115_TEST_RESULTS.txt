@@ -1,0 +1,9 @@
+Stage 115 verified host results
+5 tests: python -m unittest test_storage115 -- OK
+31 tests: python -m unittest test_shell54 test_fat_mirror21 test_native_storage test_usb69 test_ui114 test_pe_loader_module75 -- OK
+Total completed: 36 passed, 0 failures.
+Expanded suite including network105 and dns113 timed out; not counted.
+Builds: tools/build_shell54.py, tools/build_native.py, tools/build_textui.py -- OK.
+Text UI module 64940 bytes.
+Supervisor link normal 71145 bytes, USB 90425 bytes at 0x111180 -- OK (linker warns RWX segment, existing layout).
+No complete BIOS/ISO/QEMU test. User disk image not supplied.

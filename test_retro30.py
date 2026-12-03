@@ -38,8 +38,8 @@ class Assets(unittest.TestCase):
         self.assertEqual(packed[:8],b'C64R'+struct.pack('<I',4096))
         self.assertEqual(packed[8:4104],path.read_bytes())
         self.assertEqual(len(packed),C64_ROM_SECTORS*SECTOR_BYTES)
-        self.assertEqual(c64_rom_lba(30),849)
-        self.assertEqual((c64_rom_lba(30)-593)*512,AMIGA_PNG_END-AMIGA_PNG_BASE)
+        self.assertEqual(c64_rom_lba(30),1105)
+        self.assertEqual((c64_rom_lba(30)-849)*512,AMIGA_PNG_END-AMIGA_PNG_BASE)
         self.assertEqual(AMIGA_PNG_MAX+8,AMIGA_PNG_END-AMIGA_PNG_BASE)
         self.assertLess((c64_rom_lba(30)+C64_ROM_SECTORS)*512,1474560)
         for bad in (b'',bytes(4095),bytes(4097)):

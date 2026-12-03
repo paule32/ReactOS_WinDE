@@ -20,7 +20,7 @@ static void unpin(ul_loader50*t,ul32 mask){for(ul32 i=0;i<UL_MODULE_LIMIT;i++)if
 static int drop(ul_loader50*t,ul32 k){ul_module*m=&t->modules.slots[k];ul32 mask,bit=1u<<k,result=0;ul8*image;int ok=1;if(!m->refs)return 0;if(--m->refs)return 1;mask=m->deps;image=m->image;
  /* Keep it registered and mapped throughout PROCESS_DETACH. */
  if((t->initialized&bit)&&m->pe.entry){m->refs=1;if(!t->invoke||!t->invoke(t->opaque,t->pid,m->base+m->pe.entry,m->base,UL_DLL_DETACH,&result))ok=0;m->refs=0;}
- t->initialized&=~bit;unmap(t,m->base,m->pe.size);t->processes->ops.release(t->processes->ops.ctx,image);*m=(ul_module){0};
+ t->initialized&=~bit;t->pack120[k]=(ul_pack120){0};unmap(t,m->base,m->pe.size);t->processes->ops.release(t->processes->ops.ctx,image);*m=(ul_module){0};
  for(ul32 i=0;i<UL_MODULE_LIMIT;i++){if((mask&(1u<<i))&&!drop(t,i))ok=0;}return ok;}
 static const char*name_at(const ul_pe*p,const ul8*m,ul32 r){for(ul32 i=0;i<13;i++){if(r>0xffffffffu-i||!ul_pe_range(p,r+i,1))return 0;if(!m[r+i])return (const char*)m+r;}return 0;}
 static ul_module*ensure(ul_loader50*,const char*);
@@ -34,7 +34,7 @@ static int imports(ul_loader50*t,const ul_pe*p,ul8*m,ul32*out){ul32 r=p->dir[1][
   a=ensure(t,canonical);if(!a)break;bit=1u<<(ul32)(a-t->modules.slots);mask|=bit;
  }
  unpin(t,mask);return 0;}
-static ul_module*ensure(ul_loader50*t,const char*name){char canonical[13],packed[12],path[UL_LOADER_PATH];ul_module*m=0,*slot=0;ul_backend*b=&t->processes->ops;ul_pe*p=0;ul8*f=0,*image=0;ul32 n,base=0,temp=0,mask=0,k,result=0,level;int mapped=0,pinned=0;
+static ul_module*ensure(ul_loader50*t,const char*name){char canonical[13],packed[12],path[UL_LOADER_PATH];ul_module*m=0,*slot=0;ul_backend*b=&t->processes->ops;ul_pe*p=0;ul8*f=0,*image=0;ul32 n,base=0,temp=0,mask=0,k,result=0,level;int mapped=0,pinned=0;ul_pack120 pack={0};
  if(!filename(name,canonical,packed))return 0;
  m=ul_module_get(&t->modules,canonical);if(m){if(m->refs==0xffffffffu)return 0;m->refs++;return m;}
  if(t->depth>=UL_MODULE_LIMIT)return 0;
@@ -42,22 +42,22 @@ static ul_module*ensure(ul_loader50*t,const char*name){char canonical[13],packed
  level=t->depth++;t->pending[level]=(ul_pending50){0};for(k=0;canonical[k];k++)t->pending[level].name[k]=canonical[k];
  fullpath(t,packed,path);p=b->alloc(b->ctx,sizeof(*p));if(!p||!(t->source?t->source(t->source_ctx,path,b,&f,&n):ul_fat_image(t->fs,path,b,&f,&n))||!ul_pe_parse(f,n,p)||!(p->flags&UL_DLL)||(p->entry&&!t->invoke))goto done;
  base=choose(t,p,0);if(!base)goto done;t->pending[level].base=base;t->pending[level].size=p->size;
- image=b->alloc(b->ctx,p->size);if(!image||!ul_pe_map(f,n,p,image,p->size,base))goto done;b->release(b->ctx,f);f=0;
+ image=b->alloc(b->ctx,p->size);if(!image||!ul_pe_map(f,n,p,image,p->size,base)||!ul_pack_info120(p,image,base,&pack))goto done;b->release(b->ctx,f);f=0;
  if(!imports(t,p,image,&temp)||!ul_module_bind(&t->modules,p,image,&mask))goto done;
  pinned=1;unpin(t,temp);temp=0;
  for(k=0;k<UL_MODULE_LIMIT;k++){if(!t->modules.slots[k].refs){slot=&t->modules.slots[k];break;}}
  if(!slot)goto done;
  mapped=1;if(!install(t,p,image,base))goto done;
- *slot=(ul_module){0};for(ul32 j=0;canonical[j];j++)slot->name[j]=canonical[j];slot->pe=*p;slot->image=image;slot->base=base;slot->refs=1;slot->deps=mask;
+ *slot=(ul_module){0};for(ul32 j=0;canonical[j];j++)slot->name[j]=canonical[j];slot->pe=*p;slot->image=image;slot->base=base;slot->refs=1;slot->deps=mask;t->pack120[k]=pack;
  /* The dependency graph is already mapped and initialized. The callback
   * may read the exports, but reentrant loads are blocked by busy. */
- if(p->entry&&(!t->invoke(t->opaque,t->pid,base+p->entry,base,UL_DLL_ATTACH,&result)||!result)){*slot=(ul_module){0};goto done;}
+ if(p->entry&&(!t->invoke(t->opaque,t->pid,base+p->entry,base,UL_DLL_ATTACH,&result)||!result||t->pack120[k].state==CAB120_PENDING)){*slot=(ul_module){0};t->pack120[k]=(ul_pack120){0};goto done;}
  t->initialized|=1u<<k;if(t->shared)(void)ul_share_module50(t->shared,t->space,p,base);m=slot;image=0;mapped=0;pinned=0;
  done:if(mapped)unmap(t,base,p->size);if(pinned)unpin(t,mask);unpin(t,temp);if(f)b->release(b->ctx,f);if(image)b->release(b->ctx,image);if(p)b->release(b->ctx,p);t->pending[level]=(ul_pending50){0};t->depth--;return m;}
 int ul_loader_init50(ul_loader50*t,ul_processes*ps,ul_platform43*p,ul_shared50*shared,fat32*fs,ul32 pid,const char*dir,ul_dll_entry50 call,void*opaque){ul_process*s;if(!t||!ps||!p||!fs||ps->ops.ctx!=p||(shared&&p!=&shared->platform)||(s=ul_process_find(ps,pid))==0||s->state!=UL_READY)return 0;*t=(ul_loader50){0};if(!directory(t,dir))return 0;t->processes=ps;t->platform=p;t->shared=shared;t->fs=fs;t->pid=pid;t->space=s->space;t->invoke=call;t->opaque=opaque;return 1;}
 ul32 ul_load_auto50(ul_loader50*t,const char*name){ul_module*m;ul32 k,result=0;if(!state(t,0)||t->busy)return 0;t->busy=1;m=ensure(t,name);if(m){k=(ul32)(m-t->modules.slots);if(t->explicit_refs[k]!=0xffffffffu){t->explicit_refs[k]++;result=m->base;}else (void)drop(t,k);}t->busy=0;return result;}
 ul32 ul_get_auto50(ul_loader50*t,const char*name){ul_module*m;char canonical[13],packed[12];if(!t||!t->processes||!filename(name,canonical,packed)||(m=ul_module_get(&t->modules,canonical))==0)return 0;return m->base;}
-int ul_export_auto50(ul_loader50*t,ul32 base,const char*name,ul32 ordinal,ul32*out){ul_module*m;if(!t||!t->processes||(m=bybase(t,base))==0)return 0;return ul_module_export(m,name,ordinal,out);}
+int ul_export_auto50(ul_loader50*t,ul32 base,const char*name,ul32 ordinal,ul32*out){ul_module*m;if(!t||!t->processes||(m=bybase(t,base))==0||t->pack120[m-t->modules.slots].state==CAB120_PENDING)return 0;return ul_module_export(m,name,ordinal,out);}
 static int contains_resume(ul_loader50*t,ul32 k,ul32 seen){ul_module*m=&t->modules.slots[k];ul32 bit=1u<<k;if(seen&bit)return 0;if(t->resume_eip>=m->base&&t->resume_eip-m->base<m->pe.size)return 1;for(ul32 i=0;i<UL_MODULE_LIMIT;i++){if((m->deps&(1u<<i))&&contains_resume(t,i,seen|bit))return 1;}return 0;}
 int ul_free_auto50(ul_loader50*t,ul32 base){ul_module*m;ul32 k;int ok;if(!state(t,1)||t->busy||(m=bybase(t,base))==0)return 0;k=(ul32)(m-t->modules.slots);if(!t->explicit_refs[k]||(t->suspended&&contains_resume(t,k,0)))return 0;t->busy=1;t->explicit_refs[k]--;ok=drop(t,k);t->busy=0;return ok;}
 int ul_loader_destroy50(ul_loader50*t){int ok=1;if(!state(t,1)||t->busy||t->suspended)return 0;t->busy=1;for(ul32 i=0;i<UL_MODULE_LIMIT;i++){if((t->root_deps&(1u<<i))&&!drop(t,i))ok=0;}t->root_deps=0;for(ul32 i=0;i<UL_MODULE_LIMIT;i++){ul32 n=t->explicit_refs[i];if(n){ul_module*m=&t->modules.slots[i];if(m->refs<n){ok=0;continue;}m->refs-=n-1;t->explicit_refs[i]=0;if(!drop(t,i))ok=0;}}
@@ -68,7 +68,7 @@ ul_process*ul_spawn_source50(ul_loader50*t,ul_processes*ps,ul_platform43*p,ul_sh
  *s=(ul_process){ps->next_pid++,space,UL_READY,0,UL_STACK_TOP,0,0,0};
  if(!ul_loader_init50(t,ps,p,shared,fs,s->pid,dir,call,opaque))goto done;
  t->source=source;t->source_ctx=source_ctx;initialized=1;t->busy=1;base=choose(t,pe,wanted);if(!base)goto done;
- image=b->alloc(b->ctx,pe->size);if(!image||!ul_pe_map(f,n,pe,image,pe->size,base))goto done;b->release(b->ctx,f);f=0;
+ image=b->alloc(b->ctx,pe->size);if(!image||!ul_pe_map(f,n,pe,image,pe->size,base)||!ul_pack_info120(pe,image,base,&t->root_pack120))goto done;b->release(b->ctx,f);f=0;
  s->entry=base+pe->entry;s->base=base;s->size=pe->size;
  /* Reserve EXE's range while recursively choosing DLL addresses. */
  t->depth=1;t->pending[0]=(ul_pending50){"",base,pe->size};
@@ -78,3 +78,14 @@ ul_process*ul_spawn_source50(ul_loader50*t,ul_processes*ps,ul_platform43*p,ul_sh
  done:if(initialized){t->depth=0;t->busy=0;unpin(t,temp);if(!ok)(void)ul_loader_destroy50(t);}if(!ok&&space){b->destroy(b->ctx,space);*s=(ul_process){0};}if(f)b->release(b->ctx,f);if(image)b->release(b->ctx,image);if(pe)b->release(b->ctx,pe);return ok?s:0;}
 
 ul_process*ul_spawn_auto50(ul_loader50*t,ul_processes*ps,ul_platform43*p,ul_shared50*shared,fat32*fs,const char*path,ul32 wanted,const char*dir,ul_dll_entry50 call,void*opaque){return ul_spawn_source50(t,ps,p,shared,fs,path,wanted,dir,call,opaque,0,0);}
+
+ul32 ul_loader_pack120(ul_loader50*t,ul32 base,ul32 meta,ul32 op){
+ ul_module*cab;int caller=0;
+ if(!t||!t->suspended||(cab=ul_module_get(&t->modules,"CABINET.DLL"))==0||t->resume_eip<cab->base)return CAB120_ERROR;
+ ul32 r=t->resume_eip-cab->base;
+ for(ul32 i=0;i<cab->pe.count;i++){const ul_section*s=&cab->pe.sec[i];if((s->flags&0xe0000000u)==0x60000000u&&r>=s->va&&r-s->va<s->size){caller=1;break;}}
+ if(!caller)return CAB120_ERROR;
+ if(t->root_pack120.state&&t->root_pack120.base==base)return ul_pack_gate120(t->platform,t->space,&t->root_pack120,base,meta,op);
+ for(ul32 i=0;i<UL_MODULE_LIMIT;i++)if(t->modules.slots[i].refs&&t->pack120[i].state&&t->pack120[i].base==base)return ul_pack_gate120(t->platform,t->space,&t->pack120[i],base,meta,op);
+ return CAB120_ERROR;
+}

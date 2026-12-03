@@ -5,6 +5,7 @@
 static ul8 status=0x40,reason=3,cmd[16],data[2048];
 static unsigned count,pos,packet_bytes,packet_size=12,commands,senses,capacity_calls,phase_size,phase_pos,kind;
 static int badphase,oversize,absent,transient;
+static unsigned delayed_read,busy_polls;
 void out8(ul16 port,ul8 v){
     if(port==0x177){commands++;
         if(v==0xa1){status=0x48;kind=1;pos=0;}
@@ -15,7 +16,7 @@ void out8(ul16 port,ul8 v){
 }
 ul8 in8(ul16 port){
     if(absent)return 255;
-    if(port==0x376||port==0x177)return status;
+    if(port==0x376||port==0x177){if(busy_polls){busy_polls--;return 0x80;}return status;}
     if(port==0x172)return reason;
     if(port==0x174)return (ul8)phase_size;
     if(port==0x175)return (ul8)(phase_size>>8);
@@ -34,7 +35,7 @@ void out16(ul16 port,ul16 value){
         if(transient){transient--;status=0x41;reason=3;kind=0;return;}
         assert(!cmd[2]&&!cmd[3]&&!cmd[4]&&cmd[5]==42&&cmd[9]==1);
         for(unsigned i=0;i<2048;i++)data[i]=(ul8)(i*17u+9u);
-        start_data(2048,1024);if(badphase)reason=1;if(oversize)phase_size=2049;
+        start_data(2048,1024);busy_polls=delayed_read;delayed_read=0;if(badphase)reason=1;if(oversize)phase_size=2049;
     }else assert(0);
 }
 ul16 in16(ul16 port){
@@ -52,6 +53,7 @@ int main(void){
     assert(atapi_probe55(&d)&&d.blocks==100&&d.packet_size==12&&senses==1);
     assert(!atapi_read55(&d,42,b));for(unsigned i=0;i<sizeof b;i++)assert(b[i]==(ul8)(i*17u+9u));
     transient=1;assert(!atapi_read55(&d,42,b));
+    delayed_read=2500000;assert(!atapi_read55(&d,42,b));
     unsigned n=commands;assert(atapi_read55(&d,100,b)<0&&commands==n);
     status=0x80;assert(atapi_read55(&d,42,b)<0&&commands==n);reset();
     badphase=1;assert(atapi_read55(&d,42,b)<0);reset();oversize=1;assert(atapi_read55(&d,42,b)<0);reset();

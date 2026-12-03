@@ -14,9 +14,9 @@ boot_png_amiga:
  jne .bad
  cmp dword [NATIVE_BASE+0x84],0x31474e50 ; PNG1
  jne .bad
- cmp dword [NATIVE_BASE+0x88],0x40000
+ cmp dword [NATIVE_BASE+0x88],NATIVE_LOAD_BASE
  jb .bad
- cmp dword [NATIVE_BASE+0x88],0x50000
+ cmp dword [NATIVE_BASE+0x88],NATIVE_CODE_END
  jae .bad
  cmp dword [AMIGA_PNG_BASE],AMIGA_PNG_MAGIC
  jne .bad

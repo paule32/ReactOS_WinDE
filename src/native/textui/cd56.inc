@@ -47,7 +47,7 @@ static int cd_glob56(const char*p,const char*n){
   p=star;n=retry=cd_step56(retry);
  }while(*p=='*')p++;return !*p;
 }
-static int cd_command56(const char*cmd,const char*arg){
+static int cd_command56(const char*cmd,const char*arg,int show_hidden){
  if(dos_eq(cmd,"C:")&&!*arg){cd_active56=0;return 1;}
  if(dos_eq(cmd,"D:")&&!*arg){rede_cd56 r;if(!cd_request56(&r,cd_cwd56)||RedeCdStat(&r)){dos_line("D: CD-ROM unavailable.");return 1;}cd_active56=1;return 1;}
  int dir=dos_eq(cmd,"DIR"),cd=dos_eq(cmd,"CD")||dos_eq(cmd,"CHDIR"),type=dos_eq(cmd,"TYPE"),attr=dos_eq(cmd,"ATTRIB");
@@ -61,7 +61,7 @@ static int cd_command56(const char*cmd,const char*arg){
   while(r.offset<end){r.length=end-r.offset;if(r.length>sizeof data)r.length=sizeof data;if(RedeCdRead(&r)||!r.result||r.result>r.length){dos_line("CD-ROM read error.");return 1;}for(u32 i=0;i<r.result;i++)dos_put(data[i]);r.offset+=r.result;}dos_nl();if(r.size>end)dos_line("TYPE output limited to 64 KiB.");return 1;}
  if(!(r.attr&16)){if(attr){dos_attr_print((u8)r.attr);char display[DOS_LINE];cd_display56(display,path);dos_line(display);return 1;}dos_line("Not a directory.");return 1;}
  r.offset=0;u32 count=0;uint64_t used=0;
- for(;;){if(RedeCdNext(&r)){dos_line("CD-ROM directory read error.");return 1;}if(!r.result)break;if(dir&&*mask&&!cd_glob56(mask,r.name))continue;
+ for(;;){if(RedeCdNext(&r)){dos_line("CD-ROM directory read error.");return 1;}if(!r.result)break;if(dir&&((!show_hidden&&(r.attr&2))||(*mask&&!cd_glob56(mask,r.name))))continue;
   if(attr&&(r.attr&16))continue;
   char display[DOS_LINE];cd_display56(display,r.name);dos_attr_print((u8)r.attr);dos_print(display);
   if(dir){dos_put(' ');if(r.attr&16)dos_print("<DIR>");else {dos_bytes(r.size);used+=r.size;}}dos_nl();count++;

@@ -8,7 +8,7 @@ from make_sys import make_sys
 from make_exe import make_exe
 from make_user20 import make_module, profile_text
 from export_fixtures import export_fixtures
-from boot_layout import kernel_bytes, pad_kernel, fat_lba, native_lba, SECTOR_BYTES, RAMDISK_SECTORS, NATIVE_SECTORS, FLOPPY_BYTES
+from boot_layout import kernel_bytes, pad_kernel, fat_lba, native_lba, SECTOR_BYTES, RAMDISK_SECTORS, native_sectors, FLOPPY_BYTES
 from tools.pack_kernel import pack_kernel_image, packed_info, unpack_kernel_image
 
 root = Path(__file__).resolve().parent
@@ -22,6 +22,7 @@ parser.add_argument('--legacy-textui', action='store_true', help='Stage 30: reco
 parser.add_argument('--userland-test', action='store_true', help='Stage 30: opt-in real Ring-3 boot selftest using a dedicated fixture disk')
 parser.add_argument('--usb-storage', action='store_true', help='Experimental exclusive USB mass storage (PS/2 input)')
 parser.add_argument('--usb-boot', action='store_true', help='Stage 30 BIOS EDD boot payload for USB HDD image')
+parser.add_argument('--pack-pe', action='store_true', help='Stage 120: compress PE32 userland code and add CABINET loader wrappers')
 args = parser.parse_args()
 if args.usb_boot and (args.stage != 30 or args.iso_only or args.legacy_textui or args.userland_test or args.test_fault or args.test_pagefault):
     parser.error('--usb-boot requires normal Stage 30 shell build')
@@ -32,10 +33,12 @@ if args.usb_storage and not shell_mode:
     parser.error('--usb-storage requires normal Stage 30 shell build')
 if args.iso_only and not shell_mode:
     parser.error('--iso-only requires the normal Stage 30 shell build')
+if args.pack_pe and not shell_mode:
+    parser.error('--pack-pe requires normal Stage 30 shell build')
 if shell_mode:
     from tools.build_shell54 import build as build_shell
     from tools.shell_bundle54 import build_bundle
-    shell_dir = build_shell()
+    shell_dir = build_shell(pack=args.pack_pe)
     if args.iso_only:
         from tools.iso_manifest55 import build_manifest
         shell_bundle = build_manifest(shell_dir)
@@ -151,8 +154,11 @@ if args.native:
     if len(payload) != native_lba(args.stage) * SECTOR_BYTES:
         raise SystemExit('Native module LBA mismatch')
     native = (root/'dist/native/rede-native.bin').read_bytes()
-    if len(native) != NATIVE_SECTORS * SECTOR_BYTES or native[:8] != b'RDN4\x01\0\0\0':
+    if len(native) != native_sectors(args.stage) * SECTOR_BYTES or native[:8] != b'RDN4\x01\0\0\0':
         raise SystemExit('Invalid native module size or signature')
+    if args.stage >= 30:
+        from native_layout119 import image_info
+        image_info(native)
     payload += native
 if args.stage >= 30:
     from boot_layout import amiga_png_lba
