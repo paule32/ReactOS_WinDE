@@ -40,8 +40,21 @@ TV_API void TEditorCoords(const unsigned char*,int,int*,int*);
 TV_API void TGadgetOpen(int,unsigned);
 TV_API int TGadgetActive(void);
 TV_API int TGadgetCount(void);
+TV_API int TGadgetFocus(int); /* raise an existing kind; 0 if not open */
 TV_API void TGadgetBlur(void);
 TV_API int TGadgetKey(unsigned,unsigned);
 TV_API int TGadgetMouse(int,int,int,int);
 TV_API void TGadgetDraw(tv_cell*);
+/* TWindow: value-based bounds, no pointers to another process. */
+typedef struct {tv_rect bounds; unsigned char attr;} TWindow;
+/* Per-instance zoom state; separate to preserve the original TWindow ABI.
+ * Initialize to zero alongside each new TWindow. */
+typedef struct {tv_rect normal; int maximized;} TWindowZoom;
+TV_API int TWindowToggleMaximize(TWindow*,TWindowZoom*);
+TV_API void TWindowInit(TWindow*,int,int,int,int,unsigned char);
+TV_API void TWindowMove(TWindow*,int,int);
+TV_API void TWindowDraw(tv_cell*,const TWindow*,const char*);
+TV_API int TWindowContains(const TWindow*,int,int);
+TV_API void TWindowPut(tv_cell*,const TWindow*,int,int,int,int);
+TV_API int TWindowChildBounds(const TWindow*,int,int,int,int,tv_rect*);
 #endif

@@ -1,0 +1,32 @@
+Stage 146 verification
+
+test_editor_run (test_stage144.Stage144.test_editor_run) ... Stage144: F2 unsaved multi-chunk source, DBASEC parser, forms/log and menu metrics OK
+Stage144: F2 unsaved multi-chunk source, DBASEC parser, forms/log and menu metrics OK
+ok
+test_log145 (test_stage144.Stage144.test_log145) ... Stage145: singleton F2, preserved geometry, shadow, resize, both scrollbars, error palette and log reopen OK
+ok
+test_pagefile (test_stage144.Stage144.test_pagefile) ... Stage144: FAT pagefile, isolation, eviction, page-in, IO failure, rollback and cleanup OK
+ok
+test_twindow146 (test_stage144.Stage144.test_twindow146) ... Stage146: TWindow zoom, independent restore, title timing, drag exclusion, workspace, F2 and close OK
+ok
+test_document (test_editor143.Editor143.test_document) ... Stage143: 2 MiB+ gap buffer, incremental line/lexer index, randomized edits, undo/redo, branching history, OOM preservation OK
+ok
+test_large_editor (test_editor143.Editor143.test_large_editor) ... Stage143: actual EDIT.EXE entry, >1 MiB FAT open/search/copy/paste/Save As, targeted undo/redo and OOM modal OK
+ok
+test_virtual_pages (test_editor143.Editor143.test_virtual_pages) ... Stage143: private page allocation >2 MiB, isolation, exact-base free, OOM rollback, 1.1 MB kernel clipboard and process cleanup OK
+ok
+test_shell_and_children (test_desktop141.Search140.test_shell_and_children) ... Stage142: DOS EDIT launch, targeted Ctrl+S, Save As, overwrite cancellation, deferred save and failed-write preservation OK
+Stage141: two independent console/editor states, cooperative ticks, targeted stop, clipboard, search and PRG colors OK
+ok
+
+----------------------------------------------------------------------
+Ran 8 tests in 33.232s
+
+OK
+
+PE32 build: python tools/build_shell54.py --output <temporary-directory> succeeded.
+TVISION.DLL: PE32 executable for MS Windows 6.00 (DLL), Intel i386, 4 sections
+DBASEC.EXE:  PE32 executable for MS Windows 6.00 (console), Intel i386, 4 sections
+SHELL32.EXE: PE32 executable for MS Windows 6.00 (console), Intel i386, 4 sections
+
+BIOS/ISO/QEMU runtime test not run: NASM, xorriso and QEMU unavailable.

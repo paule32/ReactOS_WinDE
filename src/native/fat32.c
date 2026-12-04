@@ -11,6 +11,11 @@ static int next(fat32*f,u32 c,u32*out){u8 b[512];if(!valid(f,c)||f->read(f->ctx,
 static int lookup(fat32*f,u32 c,const char*name,u8*entry,u32*lba,u32*off){u8 b[512];for(u32 hops=0;valid(f,c)&&hops<f->clusters;hops++){for(u32 s=0;s<f->spc;s++){u32 l=f->data+(c-2)*f->spc+s;if(f->read(f->ctx,l,b))return -1;for(u32 i=0;i<512;i+=32){if(!b[i])return -1;if(b[i]==229||(b[i+11]&8))continue;u32 j=0;while(j<11&&b[i+j]==(u8)name[j])j++;if(j==11){for(j=0;j<32;j++)entry[j]=b[i+j];*lba=l;*off=i;return 0;}}}if(next(f,c,&c))return -1;}return -1;}
 /* Path consists of consecutive 11-byte uppercase padded short names separated by '/'. */
 int fat_open(fat32*f,const char*path,fatfile*out){u8 e[32];u32 c=f->root,l,o;for(;;){for(u32 i=0;i<11;i++)if(!path[i]||path[i]=='/')return -1;if(lookup(f,c,path,e,&l,&o))return -1;c=((s16(e+20)<<16)|s16(e+26))&0xfffffff;path+=11;if(!*path){if(e[11]&16)return -1;u32 size=le(e+28);if(size&&!valid(f,c))return -1;*out=(fatfile){f,c,size,0,l,o,0,0};return 0;}if(*path++!='/'||!(e[11]&16)||!valid(f,c))return -1;}}
+/* Snapshot a regular file chain for kernel-owned paging. An exact chain
+ * length and EOC reject cycles, truncated chains and unexpected tails. */
+int fat_chain_map144(fatfile*f,u32*map,u32 count){if(!f||!f->fs||!f->fs->spc||!map||!count)return -1;fat32*v=f->fs;u32 cb=v->spc*512,c=f->first;
+ if(count!=f->size/cb+(f->size%cb!=0)||count>v->clusters)return -1;
+ for(u32 i=0;i<count;i++){u32 n;if(!valid(v,c)||c==v->root||next(v,c,&n))return -1;map[i]=c;if(i+1==count)return n>=0xffffff8?0:-1;c=n;}return -1;}
 int fat_seek(fatfile*f,u32 p){if(p>f->size)return -1;f->pos=p;return 0;}
 /* Keep a per-handle forward cursor so sequential large-file reads are linear. */
 static int transfer(fatfile*f,void*buf,u32 len,u32*done,int wr){

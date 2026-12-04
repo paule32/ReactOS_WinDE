@@ -153,9 +153,11 @@ input_extended: .byte 0
 input_shift: .byte 0
 input_ctrl: .byte 0
 input_altgr: .byte 0
+input_left_alt: .byte 0
 input_caps: .byte 0
 input_altchars: .byte 123,91,93,125
 last_ascii: .long 0
+last_flags: .long 0
 '''
         data+='input_map: .byte '+nasm_bytes('input_map:','input_shiftmap:')+'\ninput_shiftmap: .byte '+nasm_bytes('input_shiftmap:','input_mouse:')+'\n'
         harness='''
@@ -191,12 +193,41 @@ _start:
  call input_key
  key 0xb8,0
  key 0x0c,0xdf
+ key 0x0f,9
+ cmp DWORD PTR [last_flags],0
+ jne fail
+ key 0x38,0
+ key 0x0f,0
+ cmp DWORD PTR [last_flags],4
+ jne fail
+ key 0x8f,0
+ cmp DWORD PTR [last_flags],5
+ jne fail
+ key 0x2a,0
+ key 0x0f,0
+ cmp DWORD PTR [last_flags],12
+ jne fail
+ key 0xaa,0
+ key 0xb8,0
+ key 0x0f,9
+ cmp DWORD PTR [last_flags],0
+ jne fail
+ mov al,0xe0
+ call input_key
+ key 0x38,0
+ key 0x0f,9
+ cmp DWORD PTR [last_flags],0
+ jne fail
+ mov al,0xe0
+ call input_key
+ key 0xb8,0
  xor edi,edi
  jmp quit
 fail: mov edi,1
 quit: mov eax,60
  syscall
 input_push: mov [last_ascii],ecx
+ mov [last_flags],edx
  ret
 '''
         self.assertEqual(run_x86(code,data,harness),0)

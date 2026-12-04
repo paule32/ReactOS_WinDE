@@ -1,7 +1,7 @@
 /* Only trusted, hash-bound PE images, no arbitrary executable loading. */
 static const char *gui_program(ul32 kind){
  switch(kind){case GUI_DNS:return "DNSSET  EXE";case GUI_NIC_A:case GUI_NIC_B:return "NICSET  EXE";
- case GUI_FTP:return "FTPSET  EXE";case GUI_DESIGN:return "TBLDSG  EXE";case GUI_TABLE:return "TBLEDIT EXE";case GUI_CONSOLE:return "CONSOLE EXE";case GUI_EDIT:return "EDIT    EXE";default:return 0;}
+ case GUI_FTP:return "FTPSET  EXE";case GUI_DESIGN:return "TBLDSG  EXE";case GUI_TABLE:return "TBLEDIT EXE";case GUI_CONSOLE:return "CONSOLE EXE";case GUI_EDIT:return "EDIT    EXE";case GUI_DBASEC:return "DBASEC  EXE";default:return 0;}
 }
 static void gui_release(shell_state54*s,gui_slot*g){
  app_slot117*t=&g->app;
@@ -24,7 +24,7 @@ static int gui_call(void*ctx,rede_gui*r){shell_state54*s=ctx;gui_slot*g=0;ul_pro
  _Static_assert(sizeof(rede_gui)<=GUI_STACK_REQUEST,"GUI wire fits reserved stack area");
  if(r->op==GUI_OPEN){const char*name=gui_program(r->kind);if(!name||!s->gui_next||((r->kind==GUI_TABLE||r->kind==GUI_DESIGN||r->kind==GUI_EDIT)&&s->service.format_pending))return gui_failure(r);
   if((r->kind==GUI_TABLE&&!r->path[0])||((r->kind==GUI_TABLE||(r->kind==GUI_EDIT&&r->path[0]))&&(r->drive!='C'&&r->drive!='D'&&r->drive!='E')))return gui_failure(r);
-  for(unsigned i=0;i<GUI_LIMIT;i++){gui_slot*t=&s->gui[i];if(t->id&&t->kind==r->kind&&r->kind!=GUI_CONSOLE&&r->kind!=GUI_EDIT&&(r->kind!=GUI_TABLE||(t->drive==r->drive&&t->media==r->media&&app_equal70(t->path,r->path)))){r->id=t->id;r->op=GUI_REFRESH;g=t;break;}}
+  for(unsigned i=0;i<GUI_LIMIT;i++){gui_slot*t=&s->gui[i];if(t->id&&t->kind==r->kind&&r->kind!=GUI_CONSOLE&&r->kind!=GUI_EDIT&&r->kind!=GUI_DBASEC&&(r->kind!=GUI_TABLE||(t->drive==r->drive&&t->media==r->media&&app_equal70(t->path,r->path)))){r->id=t->id;r->op=GUI_REFRESH;g=t;break;}}
   if(!g){for(unsigned i=0;i<GUI_LIMIT;i++)if(!s->gui[i].id){g=&s->gui[i];break;}if(!g)return gui_failure(r);
    char path[24]="DBASE      /";for(unsigned i=0;i<12;i++)path[12+i]=name[i];
    g->kind=r->kind;g->drive=r->drive;g->media=r->media;for(unsigned i=0;i<GUI_PATH;i++)g->path[i]=r->path[i];
@@ -44,8 +44,11 @@ static int gui_call(void*ctx,rede_gui*r){shell_state54*s=ctx;gui_slot*g=0;ul_pro
  r->tick=s->env->ticks?*s->env->ticks:0;r->console_edit=0;
  if((r->op==GUI_FIELDS||r->op==GUI_FIND_MORE||r->op==GUI_FIND_CANCEL)&&g->kind!=GUI_TABLE)return gui_failure(r);
  if(r->op==GUI_FIND&&g->kind!=GUI_TABLE&&g->kind!=GUI_EDIT)return gui_failure(r);
- if(r->op==GUI_EDIT_ACTION&&(g->kind!=GUI_EDIT||r->field<GUI_ED_CLOSE||r->field>GUI_ED_SIZE))return gui_failure(r);
- if(g->kind!=GUI_EDIT)r->cliplen=0;
+ if(r->op==GUI_EDIT_ACTION&&(g->kind!=GUI_EDIT||r->field<GUI_ED_CLOSE||r->field>GUI_ED_REDO))return gui_failure(r);
+ if(r->op==GUI_SOURCE&&g->kind!=GUI_EDIT)return gui_failure(r);
+ if((r->op==GUI_SOURCE_APPEND||r->op==GUI_RUN||r->op==GUI_TASK_SWITCH)&&g->kind!=GUI_DBASEC)return gui_failure(r);
+ if(r->op==GUI_TASK_SWITCH&&((r->field!=1&&r->field!=-1)||(r->pressed!=0&&r->pressed!=1)))return gui_failure(r);
+ if(g->kind!=GUI_EDIT&&r->op!=GUI_SOURCE_APPEND)r->cliplen=0;
  if(r->op==GUI_TICK&&g->kind!=GUI_CONSOLE)return gui_failure(r);
  r->cwd_c[GUI_PATH-1]=r->cwd_d[GUI_PATH-1]=r->cwd_e[GUI_PATH-1]=0;
  r->status=GUI_FAILED;r->help=r->capture=0;r->caret=-1;r->editor_flags=0;
@@ -58,7 +61,7 @@ static int gui_call(void*ctx,rede_gui*r){shell_state54*s=ctx;gui_slot*g=0;ul_pro
   called=ul_call_entry50(&g->app.invoke,p->pid,p->entry,&va,1,0,&result);
   s->service.gui_console_space=0;
  }
- if(!called||result||!ul_copy46(&s->shared.platform,p->space,va,r,sizeof *r,0)||r->version!=GUI_ABI||r->op!=op||r->id!=id||r->kind!=g->kind||r->status>GUI_CLOSED||r->caret < -1||r->caret>=2000||r->search_result < -1||r->search_result>(op==GUI_SAVE?3:2)||r->console_busy>1||r->field_count<0||r->field_count>128||r->help<0||r->help>5||r->capture<0||r->capture>1||r->cliplen>GUI_CLIP_CAP||(r->editor_flags&~(GUI_EDIT_SELECTED|GUI_EDIT_MODAL))){gui_release(s,g);r->id=id;return gui_failure(r);}
+ if(!called||result||!ul_copy46(&s->shared.platform,p->space,va,r,sizeof *r,0)||r->version!=GUI_ABI||r->op!=op||r->id!=id||r->kind!=g->kind||r->status>GUI_CLOSED||r->caret < -1||r->caret>=2000||r->search_result < -1||r->search_result>(op==GUI_SAVE?3:2)||r->console_busy>1||r->field_count<0||r->field_count>128||r->help<0||r->help>5||r->capture<0||r->capture>1||r->cliplen>GUI_CLIP_CAP||(r->editor_flags&~(GUI_EDIT_SELECTED|GUI_EDIT_MODAL|GUI_EDIT_UNDO|GUI_EDIT_REDO))){gui_release(s,g);r->id=id;return gui_failure(r);}
  if(r->op==GUI_FIND||r->op==GUI_FIND_MORE||r->op==GUI_FIND_CANCEL)g->search_pending=r->search_result==2;
  if(op==GUI_SAVE||op==GUI_SAVE_AS)g->save_pending=r->search_result==3;
  r->cwd_c[GUI_PATH-1]=r->cwd_d[GUI_PATH-1]=r->cwd_e[GUI_PATH-1]=0;

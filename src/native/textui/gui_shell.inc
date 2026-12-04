@@ -4,7 +4,9 @@
 struct gui_view {u32 id,kind,drive,media,busy,editor_flags,save_pending;int caret;char path[GUI_PATH];u16 cells[GUI_CELLS];};
 static struct gui_view gui_views[GUI_LIMIT];
 static int gui_order[GUI_LIMIT],gui_count,gui_focus=NONE,gui_capture=NONE;
-static u32 gui_menu_target;
+static u32 gui_menu_target,gui_last_editor144;
+/* Physical mouse press serial includes clicks outside external GUI windows. */
+static u32 gui_mouse_sequence;
 static rede_gui gui_request;
 static void gui_help(int topic);
 static void open_modal(int kind);
@@ -20,13 +22,19 @@ static void gui_remove(int slot){
  }if(gui_capture==slot)gui_capture=NONE;
 }
 static void gui_raise(int slot){int i=0;while(i<gui_count&&gui_order[i]!=slot)i++;if(i==gui_count)gui_order[gui_count++]=slot;else{for(;i+1<gui_count;i++)gui_order[i]=gui_order[i+1];gui_order[gui_count-1]=slot;}
- gui_focus=slot;s.float_focus123=0;s.focus=F_EDITOR;s.editor_front=0;TGadgetBlur();
+ gui_focus=slot;if(gui_views[slot].kind==GUI_EDIT)gui_last_editor144=gui_views[slot].id;s.float_focus123=0;s.focus=F_EDITOR;s.editor_front=0;TGadgetBlur();
 }
 static int gui_reply(int slot){rede_gui*r=&gui_request;
  int isedit=r->kind==GUI_EDIT||(slot>=0&&gui_views[slot].id&&gui_views[slot].kind==GUI_EDIT);
+#ifndef REDE_DYNAMIC_CLIP
  if(isedit){r->cliplen=(u32)s.cliplen;for(int i=0;i<s.cliplen;i++)r->clip[i]=s.clip[i];}
+#else
+ if(isedit)r->cliplen=0;
+#endif
  int rc=RedeGuiCall(r);
+#ifndef REDE_DYNAMIC_CLIP
  if(!rc&&isedit&&r->cliplen<=GUI_CLIP_CAP&&(r->status==GUI_LIVE||r->status==GUI_CLOSED)){s.cliplen=(int)r->cliplen;for(int i=0;i<s.cliplen;i++)s.clip[i]=r->clip[i];}
+#endif
  if(!rc&&r->op!=GUI_TICK&&r->kind==GUI_CONSOLE&&(r->status==GUI_LIVE||r->status==GUI_CLOSED)){
   r->cwd_c[GUI_PATH-1]=r->cwd_d[GUI_PATH-1]=r->cwd_e[GUI_PATH-1]=0;
   dos_copy(dos.cwd,r->cwd_c);cd_copy56(cd_cwd56,r->cwd_d);dos_copy(dos_usb_cwd69,r->cwd_e);
@@ -39,9 +47,11 @@ static int gui_reply(int slot){rede_gui*r=&gui_request;
  if(r->capture)gui_capture=slot;else if(gui_capture==slot)gui_capture=NONE;
  return 1;
 }
+static int gui_open_oom143(void){return gui_request.op==GUI_OPEN&&gui_request.kind==GUI_EDIT&&gui_request.search_result==-1;}
 static int gui_launch(u32 kind,u32 drive,u32 media,const char*path){
+ gui_request.search_result=0;
  int slot=NONE;
- for(unsigned i=0;i<GUI_LIMIT;i++){struct gui_view*v=&gui_views[i];if(v->id&&v->kind==kind&&kind!=GUI_CONSOLE&&kind!=GUI_EDIT&&(kind!=GUI_TABLE||(v->drive==drive&&v->media==media&&length(v->path)==length(path)&&fmt_equal((const u8*)v->path,path,length(path))))){slot=(int)i;break;}}
+ for(unsigned i=0;i<GUI_LIMIT;i++){struct gui_view*v=&gui_views[i];if(v->id&&v->kind==kind&&kind!=GUI_CONSOLE&&kind!=GUI_EDIT&&kind!=GUI_DBASEC&&(kind!=GUI_TABLE||(v->drive==drive&&v->media==media&&length(v->path)==length(path)&&fmt_equal((const u8*)v->path,path,length(path))))){slot=(int)i;break;}}
  if(slot<0)for(unsigned i=0;i<GUI_LIMIT;i++)if(!gui_views[i].id){slot=(int)i;break;}
  if(slot<0||(unsigned)length(path)>=GUI_PATH)return 0;
  rede_gui*r=&gui_request;*r=(rede_gui){0};r->version=GUI_ABI;r->op=GUI_OPEN;r->kind=kind;r->drive=drive;r->media=media;
@@ -57,7 +67,7 @@ static int gui_has_table(u32 drive,u32 media,const char*parent){
 static void gui_begin(int slot,u32 op){gui_request=(rede_gui){0};gui_request.version=GUI_ABI;gui_request.op=op;gui_request.id=gui_views[slot].id;}
 static void gui_finish(int slot){if(!gui_reply(slot))return;
  if(gui_request.help)gui_help(gui_request.help);
- if(gui_request.console_edit&&gui_views[slot].kind==GUI_CONSOLE){char path[GUI_PATH];dos_copy(path,gui_request.path);u32 drive=gui_request.drive,media=gui_request.media;if(!gui_launch(GUI_EDIT,drive,media,path))open_modal(M_GUI_ERROR);}
+ if(gui_request.console_edit&&gui_views[slot].kind==GUI_CONSOLE){char path[GUI_PATH];dos_copy(path,gui_request.path);u32 drive=gui_request.drive,media=gui_request.media;if(!gui_launch(GUI_EDIT,drive,media,path))open_modal(gui_open_oom143()?M_MEMORY143:M_GUI_ERROR);}
 }
 static int gui_save142(int slot,u32 op,u32 drive,u32 media,const char*path,int confirmed){
  gui_begin(slot,op);gui_request.drive=drive;gui_request.media=media;gui_request.field=confirmed;if(path)dos_copy(gui_request.path,path);
@@ -74,10 +84,32 @@ static int gui_mouse(int x,int y,int pressed,int held,int wheel,int right){
  if(slot<0){if(!pressed&&!wheel&&!right)return 0;for(int i=gui_count-1;i>=0;i--)if(gui_hit(gui_order[i],x,y)){slot=gui_order[i];break;}}
  if(slot<0){if(pressed||right)gui_focus=NONE;return 0;}
  if(pressed||right)gui_raise(slot);
- gui_begin(slot,GUI_MOUSE);gui_request.x=x;gui_request.y=y;gui_request.pressed=pressed;gui_request.held=held;gui_request.wheel=wheel;gui_request.right=right;gui_finish(slot);return 1;
+ gui_begin(slot,GUI_MOUSE);gui_request.x=x;gui_request.y=y;gui_request.pressed=pressed;gui_request.held=held;gui_request.wheel=wheel;gui_request.right=right;gui_request.field=(int)gui_mouse_sequence;gui_finish(slot);return 1;
 }
 static void gui_tick140(void){for(unsigned i=0;i<GUI_LIMIT;i++)if(gui_views[i].id){
  if(gui_views[i].kind==GUI_CONSOLE&&gui_views[i].busy){gui_begin(i,GUI_TICK);gui_finish(i);s.dirty=1;}
  else if(gui_views[i].kind==GUI_EDIT&&gui_views[i].save_pending){int rc=gui_save142(i,GUI_SAVE,0,0,0,0);if(rc!=3){s.dirty=1;if(rc<0||rc==2){gui_views[i].save_pending=0;open_modal(M_SAVE_ERROR142);}}}
 }}
 static void gui_draw(void){for(int i=0;i<gui_count;i++){struct gui_view*v=&gui_views[gui_order[i]];for(int j=W;j<W*(H-1);j++){u16 c=v->cells[j];if(c==GUI_SHADOW)s.frame[j]=(u16)((s.frame[j]&255)|GUI_SHADOW);else if(c)s.frame[j]=c;}}if(gui_focus>=0)s.caret=gui_views[gui_focus].caret;}
+
+/* Snapshot the active editor using explicit chunks, without using or modifying
+ * the user's clipboard. Parsing and FORM ownership stay in DBASEC.EXE. */
+static int gui_run_target144(void){if(gui_focus>=0&&gui_views[gui_focus].kind==GUI_EDIT)return gui_focus;for(unsigned i=0;i<GUI_LIMIT;i++)if(gui_views[i].id&&gui_views[i].id==gui_last_editor144&&gui_views[i].kind==GUI_EDIT)return (int)i;for(int i=gui_count-1;i>=0;i--)if(gui_views[gui_order[i]].kind==GUI_EDIT)return gui_order[i];return NONE;}
+/* Stage 145: one interpreter/log per desktop, reuse its process and geometry. */
+static int gui_log145(void){for(unsigned i=0;i<GUI_LIMIT;i++)if(gui_views[i].id&&gui_views[i].kind==GUI_DBASEC)return (int)i;return NONE;}
+static int gui_run144(int editor_slot){
+ int dst=gui_log145(),reuse=dst>=0,transfer=0;
+ if(editor_slot<0||gui_views[editor_slot].kind!=GUI_EDIT){if(!reuse)return 0;gui_begin(dst,GUI_REFRESH);gui_request.pressed=1;if(!gui_reply(dst))return 0;gui_raise(dst);return 1;}
+ if(!reuse)for(unsigned i=0;i<GUI_LIMIT;i++)if(!gui_views[i].id){dst=(int)i;break;}if(dst<0)return 0;
+ static u8 chunk[GUI_CLIP_CAP];int offset=0,more=1;
+ while(more){gui_begin(editor_slot,GUI_SOURCE);gui_request.field=offset;gui_request.pressed=offset==0&&!reuse;if(!gui_reply(editor_slot))goto fail;
+  int result=gui_request.search_result;unsigned n=gui_request.cliplen;if(result<1||result>2||n>GUI_CLIP_CAP||(!n&&result==2)||offset>0x7fffffff-(int)n)goto fail;
+  for(unsigned i=0;i<n;i++)chunk[i]=gui_request.clip[i];more=result==2;
+  if(!offset&&!reuse){int x=gui_request.x,y=gui_request.y+gui_request.held,w=gui_request.pressed;gui_request=(rede_gui){0};gui_request.version=GUI_ABI;gui_request.op=GUI_OPEN;gui_request.kind=GUI_DBASEC;gui_request.x=x;gui_request.y=y;gui_request.pressed=w;
+   if(!gui_reply(dst))return 0;gui_raise(dst);}
+  gui_begin(dst,GUI_SOURCE_APPEND);gui_request.pressed=offset==0;gui_request.cliplen=n;transfer=1;for(unsigned i=0;i<n;i++)gui_request.clip[i]=chunk[i];
+  if(!gui_reply(dst))goto fail;if(gui_request.search_result<0){more=0;break;}offset+=(int)n;
+ }
+ gui_begin(dst,GUI_RUN);if(!gui_reply(dst))goto fail;gui_raise(dst);return 1;
+ fail:if((!reuse||transfer)&&gui_views[dst].id){gui_begin(dst,GUI_CLOSE);gui_finish(dst);}return 0;
+}

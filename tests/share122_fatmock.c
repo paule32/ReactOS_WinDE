@@ -4,6 +4,7 @@
 #define fat_mount115 mock_fat_mount115
 #define fat_mount mock_fat_mount
 #define fat_open mock_fat_open
+#define fat_chain_map144 mock_fat_chain_map144
 #define fat_seek mock_fat_seek
 #define fat_read mock_fat_read
 #define fat_write mock_fat_write
@@ -31,13 +32,17 @@
 #include <assert.h>
 #include <string.h>
 
+#ifndef SECTORS122
 #define SECTORS122 2048u
+#endif
+#define FAT_SECTORS122 (SECTORS122/128u)
+#define DATA_START122 (1u+2u*FAT_SECTORS122)
 static u8 disk122[SECTORS122][512];
 static fat32 volume122;
 static unsigned fail_op122;
 static int rd122(void*c,u32 l,void*b){(void)c;if(l>=SECTORS122)return -1;memcpy(b,disk122[l],512);return 0;}
 static int wr122(void*c,u32 l,void*b){(void)c;if(l>=SECTORS122)return -1;memcpy(disk122[l],b,512);return 0;}
-void mock_init122(void){memset(disk122,0,sizeof disk122);volume122=(fat32){0,rd122,wr122,SECTORS122,1,33,SECTORS122-33,2,16,1,2};memset(disk122[1]+8,255,4);memcpy(disk122[17],disk122[1],512);fail_op122=0;}
+void mock_init122(void){memset(disk122,0,sizeof disk122);volume122=(fat32){0,rd122,wr122,SECTORS122,1,DATA_START122,SECTORS122-DATA_START122,2,FAT_SECTORS122,1,2};memset(disk122[1]+8,255,4);memcpy(disk122[1+FAT_SECTORS122],disk122[1],512);fail_op122=0;}
 void mock_fail_next122(unsigned op){fail_op122=op;}
 int mock_dir122(const char*p){return !fat_dos_directory(&volume122,p);}
 int mock_mkdir122(const char*p){return !fat_mkdir(&volume122,p);}

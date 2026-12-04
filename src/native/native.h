@@ -39,6 +39,7 @@ int fat_seek(fatfile*,u32);
 int fat_alloc_cluster(fat32*,u32*);
 int fat_create(fat32*,const char*,fatfile*);
 int fat_grow(fatfile*,u32);
+int fat_chain_map144(fatfile*,u32*,u32);
 int fat_mkdir(fat32*,const char*);
 int fat_delete(fat32*,const char*);
 int fat_rmdir(fat32*,const char*);

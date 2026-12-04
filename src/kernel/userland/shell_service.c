@@ -1,3 +1,4 @@
+#include "../../userland/shell32/heap.h"
 #include "shell_service.h"
 /* Only this supervisor component uses native FAT32 and format operations. */
 #if defined(REDE_TEXTUI_MODULE) || defined(REDE_DOS_HOST)
@@ -41,6 +42,7 @@ static void ata_report115(ul_shell54*s,rede_request54*r){
 }
 static int mount(ul_shell54*s,rede_request54*r){fat32 candidate={0};
  if(s->format_pending){r->result=D115_PENDING;return -1;}
+ if(s->swap_active144){r->result=s->mounted?D115_OK:D115_READ;return s->mounted?0:-1;}
  s->mounted=0;s->fs=(fat32){0};
  r->flags=r->buffer=r->attr=0;
  r->result=inspect115(s,&candidate,s->locked?0:s->write,&r->buffer);
@@ -56,6 +58,8 @@ static int mount(ul_shell54*s,rede_request54*r){fat32 candidate={0};
 static int diagnose115(ul_shell54*s,rede_request54*r){fat32 candidate={0};
  r->offset=r->length=r->flags=r->buffer=r->attr=0;
  if(s->format_pending){r->result=D115_PENDING;return -1;}
+ if(s->swap_active144){r->offset=s->capacity;r->length=s->fs.spc;r->attr=s->fs.nf;r->result=s->mounted?D115_OK:D115_READ;
+  if(!r->result&&r->op==R54_CHECK115){int rc=fat_check115(&s->fs,&r->size,&r->buffer);if(rc)r->result=rc==FAT_MOUNT_IO?D115_FATIO:rc==FAT_MOUNT_ROOT?D115_ROOT_CHAIN:D115_SCAN;}return r->result?-1:0;}
  ul32 saved=s->capacity;
  r->result=inspect115(s,&candidate,0,&r->buffer);r->offset=s->capacity;
  if(!r->result&&r->op==R54_CHECK115){int rc=fat_check115(&candidate,&r->size,&r->buffer);if(rc)r->result=rc==FAT_MOUNT_IO?D115_FATIO:rc==FAT_MOUNT_ROOT?D115_ROOT_CHAIN:D115_SCAN;}
@@ -79,9 +83,10 @@ static int fileop(ul_shell54*s,ul_platform43*p,ul32 space,rede_request54*r){fatf
  if(r->op==R54_MOUNT)return *r->path?-1:mount(s,r);
  if(r->op==R54_DISKINFO115||r->op==R54_CHECK115)return *r->path?-1:diagnose115(s,r);
  if(r->op==R54_DMAINFO115){if(*r->path)return -1;r->offset=0;r->flags=s->dma_audit115?s->dma_audit115(s->dma_ctx115,&r->offset):DMA115_RECORD;r->result=r->flags?D115_DMA:D115_OK;return r->flags?-1:0;}
- if(r->op>=R54_FORMAT_PREPARE&&r->op<=R54_FORMAT_CANCEL)return *r->path||(r->op!=R54_FORMAT_CANCEL&&(s->ftp_active117||s->gui_documents||s->foreground141))?-1:format(s,r->op);
+ if(r->op>=R54_FORMAT_PREPARE&&r->op<=R54_FORMAT_CANCEL)return *r->path||(r->op!=R54_FORMAT_CANCEL&&(s->ftp_active117||s->gui_documents||s->foreground141||s->swap_active144))?-1:format(s,r->op);
  if(!s->mounted||s->format_pending)return -1;
  if(!validpath(r->path,r->op==R54_LIST130||r->op==R54_LIST||r->op==R54_DIR||r->op==R54_FREE))return -1;
+ if(ul_swap_path144(r->path)&&(r->op!=R54_ATTR||r->flags))return -1;
  switch(r->op){
  case R54_OPEN:if(!fat_open(&s->fs,r->path,&f)){r->size=f.size;rc=0;}break;
  case R54_CREATE:if(s->fs.write){fat_dos_date(s->date?s->date(s->ui):0);if(!fat_create(&s->fs,r->path,&f)){r->size=f.size;rc=0;}}break;
@@ -94,14 +99,14 @@ static int fileop(ul_shell54*s,ul_platform43*p,ul32 space,rede_request54*r){fatf
  case R54_LIST:{rede_dirent54 entries[REDE54_LIST];listing54 l={entries,r->offset,0,0,r->length};if(!r->length||r->length>REDE54_LIST||!ul_user_range(p,space,r->buffer,r->length*sizeof(*entries),1))break;rc=fat_dos_list(&s->fs,r->path,visit,&l);if(!rc&&!ul_copy46(p,space,r->buffer,entries,l.count*sizeof(*entries),1))rc=-1;r->result=l.count;break;}
  case R54_LIST130:{rede_dirent130 entries[REDE54_LIST];listing130 l={entries,r->offset,0,0,r->length};if(!r->length||r->length>REDE54_LIST||!ul_user_range(p,space,r->buffer,r->length*sizeof(*entries),1))break;rc=fat_list130(&s->fs,r->path,visit130,&l);if(!rc&&!ul_copy46(p,space,r->buffer,entries,l.count*sizeof(*entries),1))rc=-1;r->result=l.count;break;}
  case R54_REMOVE_DIR130:if(!s->ftp_active117&&writable(s,r->path))rc=fat_remove_dir130(&s->fs,r->path);break;
- case R54_RENAME_DIR130:if(!s->ftp_active117&&r->length&&r->length<=256&&ul_user_range(p,space,r->buffer,r->length,0)&&ul_copy46(p,space,r->buffer,b,r->length,0)&&!b[r->length-1]&&validpath((const char*)b,0))rc=fat_rename_dir130(&s->fs,r->path,(const char*)b);break;
+ case R54_RENAME_DIR130:if(!s->ftp_active117&&r->length&&r->length<=256&&ul_user_range(p,space,r->buffer,r->length,0)&&ul_copy46(p,space,r->buffer,b,r->length,0)&&!b[r->length-1]&&validpath((const char*)b,0)&&!ul_swap_path144((const char*)b))rc=fat_rename_dir130(&s->fs,r->path,(const char*)b);break;
  case R54_FREE:rc=fat_free_clusters(&s->fs,&r->result);break;
  case R54_DIR:rc=fat_dos_directory(&s->fs,r->path);break;
  case R54_MKDIR:if(s->fs.write){fat_dos_date(s->date?s->date(s->ui):0);rc=fat_mkdir(&s->fs,r->path);}break;
  case R54_RMDIR:if(writable(s,r->path))rc=fat_rmdir(&s->fs,r->path);break;
  case R54_DELETE:if(writable(s,r->path))rc=fat_delete(&s->fs,r->path);break;
  case R54_RENAME117:case R54_REPLACE117:
-  if(r->length&&r->length<=256&&ul_user_range(p,space,r->buffer,r->length,0)&&ul_copy46(p,space,r->buffer,b,r->length,0)&&!b[r->length-1]&&validpath((const char*)b,0))rc=fat_rename117(&s->fs,r->path,(const char*)b,r->op==R54_REPLACE117);
+  if(r->length&&r->length<=256&&ul_user_range(p,space,r->buffer,r->length,0)&&ul_copy46(p,space,r->buffer,b,r->length,0)&&!b[r->length-1]&&validpath((const char*)b,0)&&!ul_swap_path144((const char*)b))rc=fat_rename117(&s->fs,r->path,(const char*)b,r->op==R54_REPLACE117);
   break;
  case R54_ATTR:if(!(r->flags&~0x2727u)){rc=fat_dos_attr(&s->fs,r->path,(u8)r->flags,(u8)(r->flags>>8),&a);r->attr=a;}break;
  default:break;
@@ -181,10 +186,29 @@ void ul_net_release117(ul_shell54*s,ul32 space){if(!space)return;
  s->net_owners117[i]=(net_owner117){0};
 }}
 void ul_net_reset117(ul_shell54*s){s->ping_owner141=s->dns_owner141=0;if(s->net_call70){rede_net70 r={0};r.version=REDE_NET70_ABI;r.op=N70_RESET;(void)s->net_call70(&r);}for(unsigned i=0;i<NET117_OWNERS;i++)s->net_owners117[i]=(net_owner117){0};}
+/* Clipboard storage uses private pages of the trusted shell process. No
+ * child pointer is retained. A failed copy leaves the old clipboard intact. */
+static ul32 clipboard143(ul_shell54*s,ul_platform43*p,ul32 space,ul32 fn,ul32 a,ul32 n){
+ if(!s->shell_space70)return REDE54_ERR;
+ if(fn==REDE_CLIP_SIZE)return s->clipboard_size143;
+ if(fn==REDE_CLIP_GET){if(n!=s->clipboard_size143||(n&&!ul_user_range(p,space,a,n,1)))return REDE54_ERR;}
+ else if(n&&!ul_user_range(p,space,a,n,0))return REDE54_ERR;
+ ul32 fresh=0,base=s->clipboard_base143;
+ if(fn==REDE_CLIP_SET&&n){fresh=ul_vm_alloc(p,s->shell_space70,n);if(!fresh)return REDE54_ERR;base=fresh;}
+ ul8 tmp[4096];for(ul32 i=0;i<n;){ul32 k=n-i;if(k>sizeof tmp)k=sizeof tmp;
+  int ok=fn==REDE_CLIP_SET?(ul_copy46(p,space,a+i,tmp,k,0)&&ul_copy46(p,s->shell_space70,base+i,tmp,k,1)):(ul_copy46(p,s->shell_space70,base+i,tmp,k,0)&&ul_copy46(p,space,a+i,tmp,k,1));
+  if(!ok){if(fresh)ul_vm_free(p,s->shell_space70,fresh);return REDE54_ERR;}i+=k;}
+ if(fn==REDE_CLIP_SET){if(s->clipboard_base143)ul_vm_free(p,s->shell_space70,s->clipboard_base143);s->clipboard_base143=fresh;s->clipboard_size143=n;}return 0;
+}
 ul32 ul_shell_service54(void*ctx,ul_platform43*p,ul32 space,ul32 fn,ul32 a,ul32 b){ul_shell54*s=ctx;if(!s||!p)return REDE54_ERR;
+ if(fn>=REDE_CLIP_SIZE&&fn<=REDE_CLIP_GET)return clipboard143(s,p,space,fn,a,b);
+ if(fn==REDE_VM_ALLOC)return b?REDE54_ERR:ul_vm_alloc(p,space,a);
+ if(fn==REDE_VM_FREE)return !b&&ul_vm_free(p,space,a)?0:REDE54_ERR;
+ if(fn==REDE_SWAP){rede_swap r={0};if(!s->swap_call144||!ul_user_range(p,space,a,sizeof r,1)||!ul_copy46(p,space,a,&r,sizeof r,0)||r.version!=REDE_SWAP_ABI||r.op<SWAP_STATUS||r.op>SWAP_DISABLE)return REDE54_ERR;
+  if(r.op==SWAP_ENABLE&&!s->mounted){rede_request54 m={0};if(mount(s,&m))return REDE54_ERR;}int rc=s->swap_call144(s->swap_ctx144,&r);return ul_copy46(p,space,a,&r,sizeof r,1)&&!rc?0:REDE54_ERR;}
  if(fn==REDE_MEMORY){rede_memory r={0};if(!s->memory_info||!ul_user_range(p,space,a,sizeof r,1)||!ul_copy46(p,space,a,&r.version,sizeof r.version,0)||r.version!=REDE_MEMORY_ABI||s->memory_info(s->memory_ctx,&r))return REDE54_ERR;return ul_copy46(p,space,a,&r,sizeof r,1)?0:REDE54_ERR;}
  if(fn==REDE_GUI){
-  rede_gui *r=&s->gui_wire;if(!s->gui_call||space!=s->shell_space70||!ul_user_range(p,space,a,sizeof *r,1)||!ul_copy46(p,space,a,r,sizeof *r,0)||r->version!=GUI_ABI||r->op<GUI_OPEN||r->op>GUI_SAVE_AS)return REDE54_ERR;
+  rede_gui *r=&s->gui_wire;if(!s->gui_call||space!=s->shell_space70||!ul_user_range(p,space,a,sizeof *r,1)||!ul_copy46(p,space,a,r,sizeof *r,0)||r->version!=GUI_ABI||r->op<GUI_OPEN||r->op>GUI_TASK_SWITCH)return REDE54_ERR;
   r->path[GUI_PATH-1]=0;r->status=GUI_FAILED;if(r->cliplen>GUI_CLIP_CAP)return REDE54_ERR;
   if(s->gui_call(s->gui_ctx,r))return REDE54_ERR;
   return ul_copy46(p,space,a,r,sizeof *r,1)?0:REDE54_ERR;

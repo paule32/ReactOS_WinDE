@@ -94,6 +94,15 @@ class USBConsole(unittest.TestCase):
         self.report(s,0,[1]*6,2103);self.assertEqual(self.events(s,3000),[])
         self.report(s,0,[],3001);self.report(s,0,[75,78,40],3002)
         self.assertEqual(self.events(s,3002),[(1,0x49,0,2),(1,0x51,0,2),(1,0x1c,13,0)])
+    def test_hid_alt_tab147(self):
+        s=HID()
+        for mod,ascii,flags in [(0,9,0),(4,0,4),(6,0,12),(0x24,0,12),(0x40,9,0)]:
+            self.report(s,mod,[43],100)
+            self.assertEqual(self.events(s,100),[(1,15,ascii,flags)])
+            if flags:self.assertEqual(self.events(s,200),[])
+            self.report(s,0,[],201)
+        self.report(s,4,[43],300);self.assertEqual(self.events(s,300),[(1,15,0,4)])
+        self.report(s,0,[43],301);self.assertEqual(self.events(s,400),[])
     def test_hid_function_keys_for_menu(self):
         s=HID()
         for usage,scan in zip(range(58,70),[*range(0x3b,0x45),0x57,0x58]):

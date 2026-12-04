@@ -1,5 +1,6 @@
 ; 32-entry single producer/consumer ring, 4 dwords per event.
 ; type 1 key: raw scan, ASCII (0 if none), flags (bit0 release, bit1 extended).
+; Stage 147: Tab with left Alt has bit2 set, bit3 for Shift+Alt+Tab.
 ; type 2 mouse: signed dx, signed dy (screen direction), buttons in bits 0..2.
 ; Stage 30: bits 8..15 = signed wheel delta, positive scrolls up.
 input_push:
@@ -90,6 +91,15 @@ input_key:
 .altgr_store: mov [input_altgr],al
  jmp .emit
 .nonextended:
+ cmp ebx,0x38
+ jne .not_left_alt
+ mov al,1
+ test edx,1
+ jz .left_alt_store
+ xor al,al
+.left_alt_store: mov [input_left_alt],al
+ jmp .emit
+.not_left_alt:
 %endif
  test edx,2
  jnz .emit
@@ -226,6 +236,18 @@ input_key:
  ja .plain
  sub cl,0x40
 .plain:
+ cmp ebx,0x0f
+ jne .not_task_tab
+ test edx,2
+ jnz .not_task_tab
+ cmp byte [input_left_alt],0
+ je .not_task_tab
+ or edx,4
+ xor ecx,ecx
+ cmp byte [input_shift],0
+ je .not_task_tab
+ or edx,8
+.not_task_tab:
 %endif
  mov eax,1
  call input_push
@@ -308,6 +330,7 @@ input_extended db 0
 %if STAGE >= 30
 input_caps db 0
 input_altgr db 0
+input_left_alt db 0
 input_ctrl db 0
 input_altchars db 123,91,93,125
 %endif

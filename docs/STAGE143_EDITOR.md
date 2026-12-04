@@ -1,0 +1,16 @@
+# Stage 143 - Dynamic editor and process memory
+
+The normal dBASE desktop uses EDIT.EXE with a dynamic gap buffer. There is no 1 MiB document ceiling. The old 8192-byte buffer remains for legacy/recovery and help, not for normal EDIT.EXE documents. Document offsets are signed 32-bit values with an overflow guard; the available memory, not that theoretical offset limit, normally determines capacity. Each process has a private virtual allocation window [0x68000000, 0x7e000000) (352 MiB), backed by actual free physical pages. There is no paging file. The editor also needs memory for undo history, its index, and temporary save/copy operations. MEM and MEM /P count the allocated pages through the existing page-table accounting.
+
+## Memory API
+KERNEL32.DLL exposes a Windows-shaped, project-specific cdecl subset: VirtualAlloc(NULL, size, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE), VirtualFree(base, 0, MEM_RELEASE), GetProcessHeap(), HeapAlloc(), HeapReAlloc(), HeapFree(). Allocations are page-backed and initially zeroed. VirtualFree requires the original base. The kernel prevents mapping over existing allocations, rolls back a partially failed allocation, and reclaims pages on process exit. This is not a full Win32 ABI implementation: no reserve-only, fixed-address, protection-change, or swap support. Non-PAE i386 paging cannot enforce NX. Heap blocks use the page allocator rather than a sub-page pooling allocator.
+
+## Editing
+The gap buffer supports insert/delete without moving the entire suffix at each keystroke. A line index records starts, display widths and incoming block-comment states; it uses binary search for offset-to-line lookup, direct line lookup, and incremental rebuilding after edits. If the index cannot be allocated, navigation falls back to scanning. The index may still require O(number of lines) work for suffix offset updates and maximum-width tracking. Very long individual lines may require linear scans. Visible syntax colors use the cached block-comment state. Search uses KMP across the full document. Open and save use the existing block I/O API; saves retain the existing temporary-file/350 ms guard. A delta-based per-editor undo/redo history tracks unique revisions; undoing back to the saved revision clears the dirty flag. Manual changes that recreate the exact bytes can still be marked dirty. A new edit after undo discards the redo branch. History has no fixed byte cap and consumes available memory. Failed allocation leaves the document intact. Clipboard data is dynamic and copied between process address spaces by the kernel; replacing it is transactional on allocation failure.
+
+Edit menu: Undo (Ctrl+Z), Redo (Ctrl+Y), separator, existing edit actions, Search. The separate Search menu is removed from the normal desktop. The legacy recovery menu is retained. GUI ABI 5 requires rebuilding all GUI applications and the kernel together. Operations remain cooperative; large synchronous I/O/search/copy can temporarily block the desktop. Existing FAT32 and cross-process file locking limitations remain.
+
+## Build
+python build.py --stage 30 --native
+python build_iso.py --stage 30
+Optional --pack-pe on build.py. For targeted Linux host tests: python -m unittest test_editor143. See STAGE143_TEST_RESULTS.txt for the regression command and limits of verification.

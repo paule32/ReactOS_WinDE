@@ -26,3 +26,19 @@ TV_API void TEditorInsert(unsigned char*d,int len,int pos,const unsigned char*p,
 TV_API void TEditorErase(unsigned char*d,int len,int a,int b){if(!d||a<0||b<a||len<b||len>8192)return;for(int i=b;i<len;i++)d[a+i-b]=d[i];}
 TV_API void TEditorCoords(const unsigned char*d,int p,int*r,int*c){if(!d||!r||!c||p<0||p>8192)return;utf59_coords(d,p,1,r,c);}
 #include "gadgets.inc"
+
+/* Stage 144: the FORM native base is a clipped Turbo Vision window. */
+TV_API void TWindowInit(TWindow*w,int x,int y,int width,int height,unsigned char attr){if(!w)return;w->bounds.w=width<4?4:width>80?80:width;w->bounds.h=height<3?3:height>23?23:height;w->attr=attr;TWindowMove(w,x,y);}
+TV_API void TWindowMove(TWindow*w,int x,int y){if(!w)return;int lo=2-w->bounds.w;w->bounds.x=x<lo?lo:x>78?78:x;w->bounds.y=y<1?1:y>23?23:y;}
+TV_API int TWindowContains(const TWindow*w,int x,int y){return w&&x>=w->bounds.x&&x<w->bounds.x+w->bounds.w&&y>=w->bounds.y&&y<w->bounds.y+w->bounds.h&&x>=0&&x<80&&y>=1&&y<24;}
+TV_API void TWindowDraw(tv_cell*f,const TWindow*w,const char*title){if(!w)return;tv_rect r=w->bounds;TFrame(f,r.x,r.y,r.w,r.h,w->attr,1);TText(f,r.x+1,r.y,"[x]",w->attr,r.x+4,1);TText(f,r.x+5,r.y,title,w->attr,r.x+r.w-1,1);}
+TV_API void TWindowPut(tv_cell*f,const TWindow*w,int x,int y,int c,int attr){if(!w||x<0||y<0||x>=w->bounds.w-2||y>=w->bounds.h-2)return;TCell(f,w->bounds.x+1+x,w->bounds.y+1+y,c,attr,1);}
+TV_API int TWindowChildBounds(const TWindow*w,int x,int y,int width,int height,tv_rect*out){if(!w||!out||x<0||y<0||width<=0||height<=0||x>=w->bounds.w-2||y>=w->bounds.h-2||width>w->bounds.w-2-x||height>w->bounds.h-2-y)return 0;*out=(tv_rect){w->bounds.x+1+x,w->bounds.y+1+y,width,height};return 1;}
+
+/* Stage 146: exact restore, including windows partially outside the desktop. */
+TV_API int TWindowToggleMaximize(TWindow*w,TWindowZoom*z){
+ if(!w||!z)return 0;
+ if(z->maximized){w->bounds=z->normal;z->maximized=0;}
+ else{z->normal=w->bounds;w->bounds=(tv_rect){0,1,80,23};z->maximized=1;}
+ return z->maximized;
+}

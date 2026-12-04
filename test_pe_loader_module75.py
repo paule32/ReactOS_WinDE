@@ -22,4 +22,4 @@ class LoaderModule75(unittest.TestCase):
             offset = len(image)-len(loader)
             self.assertEqual(image, core.ljust(offset,b'\0')+loader)
             self.assertIn(f'PE loader base: 0x{base+offset:08x}', (out/'pe_loader.kmod.map').read_text())
-            self.assertEqual(image[:8], b'ULB5\x02\0\0\0')
+            self.assertEqual(image[:8], b'ULB5\x03\0\0\0')

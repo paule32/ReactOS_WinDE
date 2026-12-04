@@ -11,7 +11,7 @@ except ImportError:
 ROOT=Path(__file__).resolve().parents[1]
 NAMES=('SHELL32.EXE','KERNEL32.DLL','TVISION.DLL')
 NET_APPS={'PING.EXE':'ping.c','IPCONFIG.EXE':'ipconfig.c','NETSTAT.EXE':'netstat.c','TELNET.EXE':'telnet.c','FTP.EXE':'ftp.c','FTPSRV.EXE':'ftpsrv.c','TRACERT.EXE':'tracert.c','ARP.EXE':'arp.c','ROUTE.EXE':'route.c','NSLOOKUP.EXE':'nslookup.c','NETDUMP.EXE':'netdump.c','DISKINFO.EXE':'diskinfo.c','CHKDSK.EXE':'chkdsk.c','MEM.EXE':'mem.c'}
-GUI_APPS={'DNSSET.EXE':1,'NICSET.EXE':2,'FTPSET.EXE':4,'TBLDSG.EXE':5,'TBLEDIT.EXE':6,'CONSOLE.EXE':7,'EDIT.EXE':8}
+GUI_APPS={'DNSSET.EXE':1,'NICSET.EXE':2,'FTPSET.EXE':4,'TBLDSG.EXE':5,'TBLEDIT.EXE':6,'CONSOLE.EXE':7,'EDIT.EXE':8,'DBASEC.EXE':9}
 GUI_NAMES=tuple(GUI_APPS)
 NET_NAMES=('WS2_32.DLL','CRYPTO.DLL','CABINET.DLL',*NET_APPS,*GUI_NAMES)
 def build(cc=None,link=None,out=None,pack=False):
@@ -36,9 +36,14 @@ def build(cc=None,link=None,out=None,pack=False):
         app=compile(src/'userland/netapps'/source,'netapp_'+name.split('.')[0])
         subprocess.run([*link,'/entry:app_entry','/subsystem:console','/machine:x86','/nodefaultlib','/safeseh:no','/dynamicbase:no','/base:'+hex(0x63000000+i*0x100000),'/stack:65536,65536','/out:'+str(out/name),app,rt,*([share_hash] if name=='FTPSRV.EXE' else []),str(out/'KERNEL32.lib'),str(out/'WS2_32.lib')],check=True)
     defs=('-DREDE_NETWORK70=1','-DREDE_SHELL54=1','-DREDE_TEXTUI_MODULE=1','-DREDE_FREESTANDING=1','-DREDE_EMBEDDED_HELP=1','-I'+str(out))
-    objs=[compile(src/'native/textui/textui.c','shell32',*defs,'-DREDE_GUI_EXTERNAL=1','-DREDE_EDIT_EXTERNAL=1','-Wno-unused-function','-Wno-unused-variable'),compile(shell/'fsproxy.c','fsproxy54',*defs),compile(src/'native/runtime.c','runtime54',*defs),share_hash]
+    objs=[compile(src/'native/textui/textui.c','shell32',*defs,'-DREDE_GUI_EXTERNAL=1','-DREDE_EDIT_EXTERNAL=1','-DREDE_DYNAMIC_CLIP=1','-Wno-unused-function','-Wno-unused-variable'),compile(shell/'fsproxy.c','fsproxy54',*defs),compile(src/'native/runtime.c','runtime54',*defs),share_hash]
     subprocess.run([*link,'/entry:shell_entry','/subsystem:console','/machine:x86','/nodefaultlib','/safeseh:no','/dynamicbase:no','/base:0x62000000','/stack:65536,65536','/out:'+str(out/'SHELL32.EXE'),*objs,str(out/'KERNEL32.lib'),str(out/'TVISION.lib')],check=True)
     for i,(name,role) in enumerate(GUI_APPS.items()):
+        if role==9:
+            app=compile(src/'userland/dbasec/main.c','dbasec_main')
+            parser=compile(src/'userland/dbasec/parser.c','dbasec_parser')
+            subprocess.run([*link,'/entry:gui_entry','/subsystem:console','/machine:x86','/nodefaultlib','/safeseh:no','/dynamicbase:no','/opt:ref','/base:'+hex(0x65000000+i*0x100000),'/stack:65536,65536','/out:'+str(out/name),app,parser,rt,str(out/'KERNEL32.lib'),str(out/'TVISION.lib')],check=True)
+            continue
         app=compile(src/'userland/edit/main.c' if role==8 else src/'native/textui/textui.c','gui_'+name.split('.')[0],*defs,'-DREDE_GUI_CHILD=1','-DGUI_ROLE='+str(role),'-ffunction-sections','-fdata-sections','-Wno-unused-function','-Wno-unused-variable','-Wno-unused-parameter')
         subprocess.run([*link,'/entry:gui_entry','/subsystem:console','/machine:x86','/nodefaultlib','/safeseh:no','/dynamicbase:no','/opt:ref','/base:'+hex(0x65000000+i*0x100000),'/stack:65536,65536','/out:'+str(out/name),app,*objs[1:],str(out/'KERNEL32.lib'),str(out/'TVISION.lib')],check=True)
     if pack:

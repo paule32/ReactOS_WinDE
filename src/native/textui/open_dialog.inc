@@ -152,7 +152,7 @@ static void of_accept(void){if(of.save){of_save_accept(0);return;}
 #endif
  }else if((dos_eq(path+n-3,"TXT")||dos_eq(path+n-3,"PRG"))){
 #ifdef REDE_EDIT_EXTERNAL
- if(!gui_launch(GUI_EDIT,'D',0,path)){of.msg="Cannot start EDIT.EXE or read file.";return;}
+ if(!gui_launch(GUI_EDIT,'D',0,path)){of.msg=gui_open_oom143()?"Not enough memory to open file.":"Cannot start EDIT.EXE or read file.";return;}
 #else
  static u8 buf[CAP];u32 size=r.size;if(size>CAP||s.count>=MAX_WINDOWS){of.msg="File too large or no editor slot.";return;}for(u32 at=0;at<size;){r.offset=at;r.length=min((int)(size-at),4096);r.buffer=(u32)(uintptr_t)(buf+at);if(RedeCdRead(&r)||r.result!=r.length){of.msg="D: File read error.";return;}at+=r.result;}new_doc();ed->prg=dos_eq(path+n-3,"PRG");for(u32 i=0;i<size;i++)ed->doc[ed->len++]=buf[i];
 #endif
@@ -171,7 +171,7 @@ char path[DOS_LINE];if(!of.input[0]||of_resolve(of.input,path,0)){of.msg="Invali
 #endif
  }else if((dos_eq(ext,"TXT")||dos_eq(ext,"PRG"))){
 #ifdef REDE_EDIT_EXTERNAL
- if(!gui_launch(GUI_EDIT,of_usb69?'E':'C',of_usb69?of_usbfs69.fat:0,path)){of.msg="Cannot start EDIT.EXE or read file.";return;}
+ if(!gui_launch(GUI_EDIT,of_usb69?'E':'C',of_usb69?of_usbfs69.fat:0,path)){of.msg=gui_open_oom143()?"Not enough memory to open file.":"Cannot start EDIT.EXE or read file.";return;}
 #else
  if(f.size>CAP||s.count>=MAX_WINDOWS){of.msg="File too large or no editor slot.";return;}static u8 buf[CAP];u32 n;if(fat_read(&f,buf,f.size,&n)||n!=f.size){of.msg="File read error.";return;}new_doc();ed->prg=dos_eq(ext,"PRG");for(u32 i=0;i<n;i++)ed->doc[ed->len++]=buf[i];
 #endif

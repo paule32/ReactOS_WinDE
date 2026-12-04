@@ -32,3 +32,34 @@ K32_API uint32_t RedeGuiCall(rede_gui*r){return trap(REDE_GUI,(uint32_t)(uintptr
 
 #include "../shell32/memory.h"
 K32_API uint32_t RedeMemoryInfo(rede_memory*r){return trap(REDE_MEMORY,(uint32_t)(uintptr_t)r,0);}
+
+#include "../shell32/heap.h"
+K32_API void *VirtualAlloc(void*address,uint32_t size,uint32_t type,uint32_t protect){
+ if(address||!size||type!=(MEM_RESERVE|MEM_COMMIT)||protect!=PAGE_READWRITE)return 0;
+ uint32_t r=trap(REDE_VM_ALLOC,size,0);return r==REDE54_ERR?0:(void*)(uintptr_t)r;
+}
+K32_API int VirtualFree(void*address,uint32_t size,uint32_t type){return address&&!size&&type==MEM_RELEASE&&trap(REDE_VM_FREE,(uint32_t)(uintptr_t)address,0)==0;}
+#define HEAP_HANDLE ((void*)(uintptr_t)1)
+#define HEAP_MAGIC 0x48454150u
+/* One page-backed allocation per block. The header belongs to the calling
+ * process; the kernel validates the base and owns the real extent. */
+typedef struct {uint32_t magic,size,reserved[2];} heap_block;
+K32_API void *GetProcessHeap(void){return HEAP_HANDLE;}
+K32_API void *HeapAlloc(void*h,uint32_t flags,uint32_t size){
+ if(h!=HEAP_HANDLE||(flags&~HEAP_ZERO_MEMORY)||size>0xffffffefu)return 0;
+ heap_block*b=VirtualAlloc(0,size+sizeof(*b),MEM_RESERVE|MEM_COMMIT,PAGE_READWRITE);if(!b)return 0;b->magic=HEAP_MAGIC;b->size=size;return b+1;
+}
+K32_API int HeapFree(void*h,uint32_t flags,void*ptr){if(h!=HEAP_HANDLE||flags||!ptr)return 0;heap_block*b=(heap_block*)ptr-1;return b->magic==HEAP_MAGIC&&VirtualFree(b,0,MEM_RELEASE);}
+K32_API void *HeapReAlloc(void*h,uint32_t flags,void*ptr,uint32_t size){
+ if(!ptr)return HeapAlloc(h,flags,size);if(h!=HEAP_HANDLE||(flags&~HEAP_ZERO_MEMORY))return 0;
+ heap_block*b=(heap_block*)ptr-1;if(b->magic!=HEAP_MAGIC)return 0;void*q=HeapAlloc(h,flags,size);if(!q)return 0;
+ uint32_t n=b->size<size?b->size:size;for(uint32_t i=0;i<n;i++)((uint8_t*)q)[i]=((uint8_t*)ptr)[i];
+ if(!HeapFree(h,0,ptr)){HeapFree(h,0,q);return 0;}return q;
+}
+
+K32_API uint32_t RedeClipboardSize(void){uint32_t r=trap(REDE_CLIP_SIZE,0,0);return r==REDE54_ERR?0:r;}
+K32_API int RedeClipboardSet(const void*p,uint32_t n){return trap(REDE_CLIP_SET,(uint32_t)(uintptr_t)p,n)==0;}
+K32_API int RedeClipboardGet(void*p,uint32_t n){return trap(REDE_CLIP_GET,(uint32_t)(uintptr_t)p,n)==0;}
+
+#include "../shell32/swap.h"
+K32_API uint32_t RedeSwapCall(rede_swap*r){return trap(REDE_SWAP,(uint32_t)(uintptr_t)r,0);}

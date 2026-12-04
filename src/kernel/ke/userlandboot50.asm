@@ -1,7 +1,7 @@
 ; Opt-in only. C module is linked at the aligned end of the raw NASM image.
 ; All work serialized with the existing kernel scheduler disabled.
 %ifdef SHELL54
-; C boot API v2: one persistent process, serialized calls from input_idle.
+; C boot API v3: one persistent process, serialized calls from input_idle.
 ul_shell_start54:
  mov eax,8
  mov edx,ul_boot_env50
@@ -15,7 +15,7 @@ ul_shell_call54:
  pushad
  cmp dword [ul_boot_module50],0x35424c55
  jne .bad
- cmp dword [ul_boot_module50+4],2
+ cmp dword [ul_boot_module50+4],3
  jne .bad
  mov ecx,[page_directory]
  mov [ul_boot_env50],ecx

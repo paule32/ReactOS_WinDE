@@ -7,6 +7,7 @@
 #include "../../userland/shell32/app.h"
 #include "../../userland/shell32/gui.h"
 #include "../../userland/shell32/memory.h"
+#include "../../userland/shell32/swap.h"
 #define NET117_OWNERS 224u
 typedef struct {ul32 space,handle;} net_owner117;
 /* All mutable filesystem and device state belongs to this supervisor object. */
@@ -26,7 +27,9 @@ typedef struct {
  int (*net_call70)(rede_net70*);
  int (*app_call70)(void*,rede_app70*);void *app_ctx70;ul32 shell_space70,app_caller141;
  int (*gui_call)(void*,rede_gui*);void *gui_ctx;ul32 gui_ftp_space,gui_console_space,gui_documents;rede_gui gui_wire;
+ ul32 clipboard_base143,clipboard_size143;
  int (*memory_info)(void*,rede_memory*);void *memory_ctx;
+ int (*swap_call144)(void*,rede_swap*);void *swap_ctx144;int swap_active144;
  const ata_diagnostic *(*ata_diag115)(void);
  unsigned (*dma_audit115)(void*,ul32*);void *dma_ctx115;
 } ul_shell54;

@@ -35,7 +35,7 @@ u32 RedeGuiCall(rede_gui*r){assert(r->version==GUI_ABI&&sizeof(*r)<=GUI_STACK_RE
 static void click(int x,int y){mouse(x*8-s.mx,y*16-s.my,0,0);mouse(0,0,1,0);mouse(0,0,0,0);}
 static void type(const char*t){while(*t)key(0,(u8)*t++,0);}
 static int contains(const u16*frame,const char*t){int n=length(t);for(int y=0;y<H;y++)for(int x=0;x+n<=W;x++){int k=0;while(k<n&&(frame[y*W+x+k]&255)==(u8)t[k])k++;if(k==n)return 1;}return 0;}
-static void select_search(void){click(11,0);assert(s.menu==1);click(13,7);assert(search140.open&&search140.focus);}
+static void select_search(void){click(11,0);assert(s.menu==1);int row=0;while(row<menus[1].count&&menus[1].items[row].action!=A_SEARCH140)row++;assert(row<menus[1].count);click(13,row+2);assert(search140.open&&search140.focus);}
 static void set_term(const char*t){assert(length(t)<128);strcpy(search140.term,t);search140.pos=length(t);search140.focus=1;}
 static void modal_ok(void){assert(s.modal);click(s.modalx+20,s.modaly+7);assert(!s.modal);}
 static void make_dbf(const char*path,int rows,const char*needle,int at){u8 b[97+70*17+1]={0};assert(rows<=70);b[0]=3;for(int i=0;i<4;i++)b[4+i]=(u8)((u32)rows>>(8*i));b[8]=97;b[10]=17;
@@ -51,7 +51,7 @@ int main(void){
  type("cd TEMP");key(0,13,0);assert(!strcmp(dos.cwd,"TEMP       "));
  type("ping 127.0.0.1");key(0,13,0);assert(gui_views[console].busy);u32 tick[4]={3,0,0,0};textui_event(tick);assert(ticks==1&&!gui_views[console].busy);assert(contains(gui_views[console].cells,"Ping complete."));
  type("exit");key(0,13,0);assert(!gui_views[console].id&&!strcmp(dos.cwd,"TEMP       "));
- click(4,0);click(8,2);render();assert(s.new_menu140&&contains(s.frame,"Table Designer"));click(23,2);assert(last_kind==GUI_DESIGN&&gui_focus>=0);assert(contains(gui_views[gui_focus].cells,"Tabellen Designer"));
+ click(4,0);click(8,2);render();assert(s.new_menu140&&contains(s.frame,"Table Designer"));click(menus[0].x-1+menu_width144(&menus[0])+2,2);assert(last_kind==GUI_DESIGN&&gui_focus>=0);assert(contains(gui_views[gui_focus].cells,"Tabellen Designer"));
  /* Close the designer with its own process callback. */
  gui_begin(gui_focus,GUI_CLOSE);gui_finish(gui_focus);assert(gui_focus==NONE);
  click(4,0);key(0x4d,0,0);key(0x50,0,0);key(0,13,0);assert(s.count==1&&ed->open);
@@ -60,7 +60,7 @@ int main(void){
  int oldlen=ed->len;key(0,'X',0);assert(ed->len==oldlen&&s.modal);int oldx=s.modalx,oldy=s.modaly;mouse((oldx+5)*8-s.mx,oldy*16-s.my,0,0);mouse(0,0,1,0);mouse(3*8,2*16,1,0);mouse(0,0,0,0);assert(s.modalx==oldx+3&&s.modaly==oldy+2);modal_ok();assert(search140.open);
  set_term("\xe4pfel");key(0,13,0);assert(!s.modal&&ed->anchor==6&&ed->pos==12&&search140.open&&!search140.focus);
  /* Modeless: another editor can be created while search remains open. */
- key(0x3c,0,0);assert(s.count==2&&s.active!=first&&search140.open);type("different");set_term("omega");search_run140();assert(s.active==first&&ed->pos==18);
+ key(0,14,0);assert(s.count==2&&s.active!=first&&search140.open);type("different");set_term("omega");search_run140();assert(s.active==first&&ed->pos==18);
  /* Multiple table processes, field selector and actual bounded FAT reads. */
  assert(gui_launch(GUI_TABLE,'C',0,"FIRST   DBF"));int a=gui_focus;assert(gui_launch(GUI_TABLE,'C',0,"SECOND  DBF"));int b=gui_focus;assert(a!=b);
  select_search();assert(search140.id==gui_views[b].id&&search140.nfields==2&&!strcmp(search140.fields[1],"CITY"));click(search140.x+20,search140.y+4);assert(search140.drop);click(search140.x+20,search140.y+6);assert(search140.field==1&&!search140.drop);

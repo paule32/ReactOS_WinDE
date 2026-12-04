@@ -63,8 +63,8 @@ def main():
                         raise ValueError('kernel lacks ISO-only shell startup')
                 else:
                     shell_files=parse_bundle(data[at:at+SHELL_BUNDLE_MAX])
-                if b'ULB5\x02\0\0\0' not in kernel_image or kernel_image[TEXTUI_OFFSET:TEXTUI_OFFSET+8]==b'TUI1\x04\0\0\0':
-                    raise ValueError('kernel lacks SHELL32 supervisor API v2 or contains legacy UI')
+                if b'ULB5\x03\0\0\0' not in kernel_image or kernel_image[TEXTUI_OFFSET:TEXTUI_OFFSET+8]==b'TUI1\x04\0\0\0':
+                    raise ValueError('kernel lacks SHELL32 supervisor API v3 or contains legacy UI')
             except (ValueError, OSError) as exc:
                 raise SystemExit(f'Stage 30 shell image invalid: {exc}; rebuild with build.py --stage 30') from exc
         elif kernel_image[TEXTUI_OFFSET:TEXTUI_OFFSET+8] != b'TUI1\x04\0\0\0':

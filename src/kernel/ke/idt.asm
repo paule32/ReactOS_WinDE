@@ -65,6 +65,40 @@ idt_common:
  mov es,ax
  mov fs,ax
  mov gs,ax
+%ifdef SHELL54
+ ; Stage 144: resume genuine swapped heap pages. The C callback runs on
+ ; kernel CR3; all other user exceptions keep the original abort path.
+ cmp dword [esp+32],14
+ jne .ul_abort
+ cmp dword [ul_boot_module50+4],3
+ jne .ul_abort
+ mov edx,[esp+36]
+ mov eax,edx
+ and eax,13
+ cmp eax,4
+ jne .ul_abort
+ mov ecx,cr2
+ mov ebx,cr3
+ mov eax,[page_directory]
+ mov cr3,eax
+ mov ebp,esp
+ and esp,-16
+ sub esp,8
+ push edx
+ push ecx
+ call [ul_boot_module50+20]
+ mov esp,ebp
+ mov cr3,ebx
+ test eax,eax
+ jz .ul_abort
+ mov ax,0x23
+ mov ds,ax
+ mov es,ax
+ mov fs,ax
+ mov gs,ax
+ jmp .resume
+.ul_abort:
+%endif
  mov eax,[esp+32]
  or eax,0xc0000000
  push eax

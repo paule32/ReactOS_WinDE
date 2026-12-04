@@ -9,6 +9,7 @@ static void raise63(int k){int i=0;while(i<count63&&order63[i]!=k)i++;if(i==coun
 static void close63(void){int k=g62.kind;g62.kind=0;g62.drag=0;g62.pressed=-1;capture63=0;for(int i=0;i<count63;i++)if(order63[i]==k){for(int j=i;j+1<count63;j++)order63[j]=order63[j+1];count63--;break;}focus63=count63?order63[count63-1]:0;select63(focus63);}
 TV_API void TGadgetBlur(void){if(capture63){select63(capture63);g62.drag=0;g62.pressed=-1;capture63=0;}focus63=0;select63(0);}
 TV_API int TGadgetCount(void){return count63;}
+TV_API int TGadgetFocus(int kind){if(kind<1||kind>4||!slots63[kind].kind)return 0;raise63(kind);return 1;}
 
 static int gw62(void){return g62.kind==1?36:g62.kind==2?26:g62.kind==3?25:25;}
 static int gh62(void){return g62.kind==1?13:g62.kind==2?15:g62.kind==3?12:12;}

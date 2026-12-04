@@ -154,14 +154,16 @@ static void child_draw(void){
 #endif
  work_clip=0;
 }
-int gui_entry(rede_gui*r){if(!r||r->version!=GUI_ABI||r->op<GUI_OPEN||r->op>GUI_SAVE_AS||!r->id)return -1;
+int gui_entry(rede_gui*r){if(!r||r->version!=GUI_ABI||r->op<GUI_OPEN||r->op>GUI_RUN||!r->id)return -1;
  if(r->kind!=GUI_ROLE&&!(GUI_ROLE==2&&r->kind==GUI_NIC_B))return -1;
  if(r->op==GUI_OPEN){if(child_started)return -1;child_started=1;child_id=r->id;child_kind=r->kind;ed=&s.windows[0];s.active=NONE;s.menu=NONE;s.button_capture=NONE;s.caret=NONE;mo_open(&s.catalog,embedded_help,(u32)sizeof(embedded_help));
   if(!child_open(r)){r->status=GUI_FAILED;return 0;}
  }else if(!child_started||r->id!=child_id||r->kind!=child_kind)return -1;
  gui_child_topic=0;
 #if GUI_ROLE==8
+ #ifndef REDE_DYNAMIC_EDITOR
  if(r->cliplen>GUI_CLIP_CAP)return -1;s.cliplen=(int)r->cliplen;for(int i=0;i<s.cliplen;i++)s.clip[i]=r->clip[i];
+#endif
 #endif
  if(r->op==GUI_KEY)child_key(r->scan,r->ch);
  else if(r->op==GUI_MOUSE){if(r->x<0||r->x>=W||r->y<0||r->y>=H)return -1;child_mouse(r);}
@@ -181,7 +183,14 @@ int gui_entry(rede_gui*r){if(!r||r->version!=GUI_ABI||r->op<GUI_OPEN||r->op>GUI_
  else if(r->op==GUI_FIND)r->search_result=edit_find141(r->path);
  else if(r->op==GUI_EDIT_ACTION)edit_action141(r->field);
  else if(r->op==GUI_SAVE||r->op==GUI_SAVE_AS)r->search_result=edit_save142(r);
+ else if(r->op==GUI_SOURCE){int off=r->field;r->cliplen=0;r->search_result=-1;
+  if(off>=0&&off<=ed->len){if(!off&&r->pressed){/* Leave six log rows plus its bottom shadow. */int y=clamp(ed->y,1,17-MINH);geometry(ed->x,y,ed->w,min(ed->h,17-y));}int n=min(ed->len-off,GUI_CLIP_CAP);const u8*data=edit_flat143();for(int i=0;i<n;i++)r->clip[i]=data[off+i];r->cliplen=(u32)n;r->search_result=off+n<ed->len?2:1;r->x=ed->x;r->y=ed->y;r->pressed=ed->w;r->held=ed->h;}}
+
+ #ifdef REDE_DYNAMIC_EDITOR
+ if(r->op!=GUI_SOURCE)r->cliplen=0;r->editor_flags=(selection()?GUI_EDIT_SELECTED:0)|(s.modal?GUI_EDIT_MODAL:0)|(ed->large.cursor?GUI_EDIT_UNDO:0)|(ed->large.cursor<ed->large.history_len?GUI_EDIT_REDO:0);
+#else
  r->cliplen=(u32)s.cliplen;for(int i=0;i<s.cliplen;i++)r->clip[i]=s.clip[i];r->editor_flags=(selection()?GUI_EDIT_SELECTED:0)|(s.modal?GUI_EDIT_MODAL:0);
+#endif
 #endif
 #if GUI_ROLE==6
  else if(r->op==GUI_FIELDS){r->field_count=db.fields;for(int i=0;i<db.fields;i++)for(int j=0;j<12;j++)r->fields[i][j]=db.f[i].name[j];r->field=db.col;}

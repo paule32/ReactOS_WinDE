@@ -3,6 +3,7 @@
  * application code is linked into this image. Serialized ring-3 event calls. */
 #include "../shell_service.h"
 #include "../memory_info.h"
+#include "pagefile.h"
 #include "../atapi.h"
 #include "../ahci.h"
 #include "../dma.h"
@@ -25,7 +26,7 @@ static ul8 in8(ul16);
 #include "vga_font.h"
 typedef struct {ul_loader50*loader;ul_invoker50 invoke;ul32 pid,owner141;int background;} app_slot117;
 typedef struct {app_slot117 app,command141;ul32 id,kind,drive,media,space141;int search_pending,save_pending;char path[GUI_PATH];} gui_slot;
-typedef struct {font59_state font;ul_shared50 shared;ul_processes processes;ul_loader50 loader;ul_invoker50 invoke;ul_shell54 service;ata_disk disk;iso_fs55 iso;atapi55 cd;ahci56 sata;boot_env50*env;ul32 pid,gate_lo,gate_hi;app_slot117 app70,ftp117;gui_slot gui[GUI_LIMIT];ul32 gui_next;} shell_state54;
+typedef struct {font59_state font;ul_shared50 shared;ul_processes processes;ul_loader50 loader;ul_invoker50 invoke;ul_shell54 service;ata_disk disk;iso_fs55 iso;atapi55 cd;ahci56 sata;boot_env50*env;ul32 pid,gate_lo,gate_hi;app_slot117 app70,ftp117;gui_slot gui[GUI_LIMIT];ul32 gui_next;ul_pagefile144 pagefile144;ul_swap144 swap144;ul8 swap_bitmap144[(PAGEFILE144_SLOTS+7)/8];} shell_state54;
 #ifdef REDE_USB_KERNEL69
 /* The experimental USB boot path owns UHCI exclusively; no HID DMA overlap. */
 static usb_media69 *usb_media;
@@ -80,6 +81,17 @@ static int memory_info142(void*ctx,rede_memory*r){
  if(!e->total_pages||!e->free_pages||!e->pmm_bitmap)return -1;
  return ul_memory_info142(&s->processes,&s->shared,e->pmm_bitmap,*e->total_pages,*e->free_pages,r);
 }
+static int swap_call144(void*ctx,rede_swap*r){shell_state54*s=ctx;int rc=0;
+ if(r->op==SWAP_ENABLE&&!s->service.swap_active144){
+  if(s->service.format_pending||s->service.locked||!s->service.mounted||!ul_pagefile_open144(&s->pagefile144,&s->service.fs,&s->shared.platform,PAGEFILE144_SLOTS))rc=-1;
+  else{s->swap144=(ul_swap144){.platform=&s->shared.platform,.processes=&s->processes,.ctx=&s->pagefile144,.read=ul_pagefile_read144,.write=ul_pagefile_write144,.bitmap=s->swap_bitmap144,.slots=PAGEFILE144_SLOTS,.free_pages=s->env->free_pages};
+   if(!ul_swap_bind144(&s->swap144)){ul_pagefile_close144(&s->pagefile144);rc=-1;}else{s->service.swap_active144=1;message("PAGEFILE144 ENABLED\n");}}
+ }else if(r->op==SWAP_DISABLE&&s->service.swap_active144){if(!ul_swap_unbind144(&s->swap144))rc=-1;else{ul_pagefile_close144(&s->pagefile144);s->service.swap_active144=0;message("PAGEFILE144 DISABLED\n");}}
+ r->active=s->service.swap_active144;r->slots=r->active?s->swap144.slots:0;r->used=s->swap144.used;r->page_in=s->swap144.page_in;r->page_out=s->swap144.page_out;r->io_errors=s->swap144.io_errors;return rc;
+}
+/* Called by the IDT on the kernel CR3, with the original user context
+ * suspended. Only a genuine not-present fault on an owned swap PTE resumes. */
+static int swap_fault144(ul32 address,ul32 error){if(!active||!active->service.swap_active144||!ul_cpu_current46||!ul_cpu_current46->active||(error&13u)!=4u)return 0;return ul_swap_pagein144(&active->shared.platform,ul_cpu_current46->user_cr3,address);}
 static int valid_env(boot_env50*e){ul16 tr;__asm__ volatile("str %0":"=r"(tr));return e&&e->directory&&e->esp0&&e->idt&&e->pa&&e->pf&&e->free_pages&&tr==0x28&&cr3()==(ul32)e->directory;}
 static void install_gate(shell_state54*s){ul32*idt=s->env->idt,handler=(ul32)ul_cpu_gate46;s->gate_lo=idt[0x80*2];s->gate_hi=idt[0x80*2+1];idt[0x80*2]=(handler&65535u)|(8u<<16);idt[0x80*2+1]=(handler&0xffff0000u)|0xee00u;}
 static void cleanup(shell_state54*s){boot_env50*e=s->env;gui_cleanup(s);app_cleanup70(s);if(s->pid){ul_process*p=ul_process_find(&s->processes,s->pid);if(p){if(p->state!=UL_EXITED)ul_process_exit(&s->processes,s->pid,0);(void)ul_loader_destroy50(&s->loader);(void)ul_process_reap(&s->processes,s->pid);}}
@@ -87,6 +99,7 @@ static void cleanup(shell_state54*s){boot_env50*e=s->env;gui_cleanup(s);app_clea
 #ifdef REDE_USB_KERNEL69
  if(usb_media){usb_media_stop69(usb_media);release(e,usb_media);usb_media=0;}usb_table_stop69();
 #endif
+ if(s->service.swap_active144){if(!ul_swap_unbind144(&s->swap144)){message("PAGEFILE144 CLEANUP FAILED\n");return;}ul_pagefile_close144(&s->pagefile144);s->service.swap_active144=0;}
  font59_restore(&s->font);e->idt[0x80*2]=s->gate_lo;e->idt[0x80*2+1]=s->gate_hi;active=0;if(s->sata.pa)ahci_release56(e,&s->sata);release(e,s);if(kmods_cleanup91(e))arena_stop(e);}
 static int call(shell_state54*s,ul32 op,const ul32*ev,ul32*out){ul_process*p=ul_process_find(&s->processes,s->pid);ul32 a[5]={op,0,0,0,0};if(!p)return 0;if(ev)for(unsigned i=0;i<4;i++)a[i+1]=ev[i];return ul_call_entry50(&s->invoke,p->pid,p->entry,a,5,0,out);}
 static int boot_main(boot_env50*e){if(active){message("SH54 SINGLE INSTANCE\n");return 1;}if(started||!valid_env(e))return 0;started=1;message("SH54 LOAD /DBASE/SHELL32.EXE\n");if(!arena_start(e))return 0;shell_state54*s=allocate(e,sizeof(*s));if(!s){arena_stop(e);return 0;}zero(s,sizeof(*s));s->env=e;install_gate(s);kmods_boot91(e);ul_platform43 raw={e,e->directory,e->pa,e->pf,phys,allocate,release};if(!ul_shared_init50(&s->shared,&raw)||!ul_process_init(&s->processes,&s->shared.backend))goto fail;
@@ -95,7 +108,7 @@ static int boot_main(boot_env50*e){if(active){message("SH54 SINGLE INSTANCE\n");
  if(native[0]==0x344e4452u&&native[1]==1&&native[0xa4/4]==REDE_NET70_MAGIC&&native[0xa8/4]>=NATIVE_LOAD_BASE&&native[0xa8/4]<NATIVE_CODE_END)s->service.net_call70=(int(*)(rede_net70*))(uintptr_t)native[0xa8/4];
  if(s->service.net_call70&&native[0xac/4]==NET92_NATIVE_MAGIC&&native[0xb0/4]>=NATIVE_LOAD_BASE&&native[0xb0/4]<NATIVE_CODE_END)net_bind_native92=(int(*)(const net_service91*))(uintptr_t)native[0xb0/4];
  if(s->service.net_call70&&native[0xb4/4]==NET105_NATIVE_MAGIC&&native[0xbc/4]>=NATIVE_LOAD_BASE&&native[0xbc/4]<NATIVE_CODE_END)rtl_bind_native105=(int(*)(const rtl_service105*))(uintptr_t)native[0xbc/4];
- s->service.memory_info=memory_info142;s->service.memory_ctx=s;
+ s->service.memory_info=memory_info142;s->service.memory_ctx=s;s->service.swap_call144=swap_call144;s->service.swap_ctx144=s;
  s->service.gui_call=gui_call;s->service.gui_ctx=s;s->gui_next=1;
  s->service.app_call70=app_call70;s->service.app_ctx70=s;s->service.net_tracking117=1;
  s->service.disk=&s->disk;s->service.read=ata_pio_read;s->service.write=ata_pio_write;s->service.probe=probe;s->service.ata_diag115=ata_pio_diagnostic;s->service.dma_audit115=dma115;s->service.dma_ctx115=s;s->service.date=date;s->service.present=present;s->service.beep=beep;
@@ -147,4 +160,4 @@ static int boot_event(const ul32*e){if(!active||!e)return -1;
  if(usb_media)usb_media_poll69(usb_media);
 #endif
  ul32 result;if(!call(active,REDE54_EVENT,e,&result)||result>3){message("SH54 EVENT FAILED\n");cleanup(active);return -1;}return (int)result;}
-__attribute__((section(".ul_api"),used)) const struct {ul32 magic,version;int (*entry)(boot_env50*);void (*fault)(ul32);int (*event)(const ul32*);} ul_boot_api={0x35424c55u,2,boot_main,ul_cpu_abort46,boot_event};
+__attribute__((section(".ul_api"),used)) const struct {ul32 magic,version;int (*entry)(boot_env50*);void (*fault)(ul32);int (*event)(const ul32*);int (*pagefault)(ul32,ul32);} ul_boot_api={0x35424c55u,3,boot_main,ul_cpu_abort46,boot_event,swap_fault144};

@@ -28,7 +28,9 @@ static int token(int slot,const char*t,int attr){const u16*f=gui_views[slot].cel
 int main(void){
  mock_init122();const char prg[]="class OF ENDCLASS\nprocedure FUNCTION return\n// grey && **\n/* block\nreturn */\n";assert(mock_binary122("SAMPLE  PRG",(const u8*)prg,sizeof(prg)-1));textui_init();
  assert(gui_launch(GUI_CONSOLE,'C',0,""));int a=gui_focus;assert(gui_launch(GUI_CONSOLE,'C',0,""));int b=gui_focus;assert(a!=b&&token(a,"DOS Prompt",-1)&&token(b,"DOS Prompt",-1));
+ key(0x0f,0,4);assert(gui_focus==a);key(0x0f,0,4);assert(gui_focus==b);key(0x0f,0,12);assert(gui_focus==a);
  gui_raise(a);type("edit SAMPLE.PRG");gui_key(0,13);int first_edit=gui_focus;assert(first_edit!=a&&gui_views[first_edit].kind==GUI_EDIT);
+ key(0x0f,0,4);assert(gui_focus==a);key(0x0f,0,4);assert(gui_focus==b);key(0x0f,0,4);assert(gui_focus==first_edit);
  gui_raise(a);type("ping 127.0.0.1");gui_key(0,13);gui_raise(b);type("ping 127.0.0.1");gui_key(0,13);assert(running[0]&&running[1]);gui_tick140();assert(steps[0]==1&&steps[1]==1);
  gui_begin(a,GUI_CLOSE);gui_finish(a);assert(!gui_views[a].id&&stopped[0]&&running[1]);gui_tick140();assert(steps[1]==2);gui_begin(b,GUI_CLOSE);gui_finish(b);assert(stopped[1]);
  a=first_edit;gui_raise(a);assert(token(a,"class",0x1f)&&token(a,"OF",0x1f)&&token(a,"procedure",0x16)&&token(a,"grey",0x17)&&token(a,"return */",0x17));
