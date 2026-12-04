@@ -13,7 +13,7 @@ def build(out=None,cc=None,link=None):
         d=Path(d);asm=d/'meta.s'
         asm.write_text('.section .kmod,"dr"\n.long 0x444f4d4b,52,3\n.short 1,0,1,0,5,0\n.long 0,9\n.rva _KmodInitialize\n.rva _KmodShutdown\n.rva modname\n.long 0,0\nmodname:\n.asciz "rtl8139.sys"\n')
         flags=['-DREDE_FREESTANDING=1','-DKMOD_KIND=9','-ffreestanding','-march=i386','-mno-stack-arg-probe','-fno-builtin','-fno-stack-protector','-Oz','-Wall','-Wextra','-Werror']
-        sources=[ROOT/'src'/p for p in ('drivers/network/rtl8139.c','drivers/network/pci92.c','kernel/kmod/subsystem91.c','native/runtime.c')]+[asm]
+        sources=[ROOT/'src'/p for p in ('drivers/network/rtl8139.c','drivers/network/pci.c','kernel/kmod/subsystem.c','native/runtime.c')]+[asm]
         objects=[]
         for i,src in enumerate(sources):
             obj=d/f'{i}.obj';subprocess.run([*cc,'--target=i686-pc-windows-msvc',*(flags if src.suffix=='.c' else []),'-c',str(src),'-o',str(obj)],check=True);objects.append(str(obj))

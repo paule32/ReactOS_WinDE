@@ -22,5 +22,5 @@ int main(void){
  }'''
   with tempfile.TemporaryDirectory() as d:
    p=pathlib.Path(d);(p/'t.c').write_text(source)
-   subprocess.run(['clang','-Wall','-Wextra','-Werror','-no-pie','-DREDE_SHELL54','-DREDE_TEXTUI_MODULE','-I',str(ROOT/'src/tests'),str(p/'t.c'),str(ROOT/'src/userland/tvision/tvision.c'),str(ROOT/'src/userland/shell32/fsproxy54.c'),'-o',str(p/'t')],check=True)
+   subprocess.run(['clang','-Wall','-Wextra','-Werror','-no-pie','-DREDE_SHELL54','-DREDE_TEXTUI_MODULE','-I',str(ROOT/'src/tests'),str(p/'t.c'),str(ROOT/'src/userland/tvision/tvision.c'),str(ROOT/'src/userland/shell32/fsproxy.c'),'-o',str(p/'t')],check=True)
    subprocess.run([str(p/'t')],check=True)

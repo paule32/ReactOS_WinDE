@@ -9,7 +9,7 @@ import unittest
 from pathlib import Path
 from boot_layout import embed_textui, pad_kernel, TEXTUI_BASE, TEXTUI_OFFSET, kernel_bytes
 ROOT=Path(__file__).resolve().parent
-SRC=ROOT/'src/native/textui/textui30.c'
+SRC=ROOT/'src/native/textui/textui.c'
 
 @unittest.skipUnless(shutil.which('gcc'),'GCC host compiler required')
 class TextUI(unittest.TestCase):

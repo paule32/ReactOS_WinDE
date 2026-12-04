@@ -1,4 +1,4 @@
-#include "atapi55.h"
+#include "atapi.h"
 #include <assert.h>
 #include <string.h>
 #include <stdio.h>

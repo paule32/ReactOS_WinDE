@@ -10,10 +10,10 @@ int main(void){tv_cell cells[80*25];tv_surface s={cells,80,25};tv_rect r={1,1,20
    d=ROOT/'src/userland/tvision';subprocess.run(['cc','-Wall','-Wextra','-Werror','-I',str(d),str(t/'test.c'),str(d/'tvision.c'),'-o',str(t/'test')],check=True);subprocess.run([str(t/'test')],check=True)
  def test_real_dll_exports(self):
   with tempfile.TemporaryDirectory() as td:
-   t=pathlib.Path(td);(t/'test.c').write_text(r'''#include "dll42.h"
+   t=pathlib.Path(td);(t/'test.c').write_text(r'''#include "dll.h"
 #include <assert.h>
 #include <stdio.h>
 #include <stdlib.h>
 static ul_modules mods;
 int main(int argc,char**argv){ul8 f[65536],m[65536];ul32 addr;ul_module*s;FILE*x;size_t n;assert(argc==2);x=fopen(argv[1],"rb");assert(x);n=fread(f,1,sizeof f,x);fclose(x);ul_modules_init(&mods);s=ul_module_load(&mods,"TVISION.DLL",f,(ul32)n,m,sizeof m,0);assert(s&&ul_module_export(s,"tv_input",0,&addr)&&addr>=s->base);assert(ul_module_export(s,"tv_frame",0,&addr));assert(ul_module_export(s,"tv_scrollbar",0,&addr));assert(ul_module_free(&mods,s));return 0;}''')
-   d=ROOT/'src/kernel/userland';subprocess.run(['cc','-Wall','-Wextra','-Werror','-I',str(d),str(t/'test.c'),str(d/'pe40.c'),str(d/'dll42.c'),'-o',str(t/'test')],check=True);subprocess.run([str(t/'test'),str(ROOT/'dist/userapps/TVISION.DLL')],check=True)
+   d=ROOT/'src/kernel/userland';subprocess.run(['cc','-Wall','-Wextra','-Werror','-I',str(d),str(t/'test.c'),str(d/'pe_image.c'),str(d/'dll.c'),'-o',str(t/'test')],check=True);subprocess.run([str(t/'test'),str(ROOT/'dist/userapps/TVISION.DLL')],check=True)

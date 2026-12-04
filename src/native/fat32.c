@@ -104,7 +104,7 @@ int fat_rename117(fat32*f,const char*from,const char*to,int replace){
  u32 dir,dst,l,o,dl=0,doff=0,old=0,first,last1,last2;const char*n,*dn;u8 a[32],z[32],b[512],db[512];
  if(!f->write||parent(f,from,&dir,&n)||parent(f,to,&dst,&dn)||dir!=dst||find117(f,dir,n,a,&l,&o)!=1||(a[11]&25))return -1;
  int found=find117(f,dir,dn,z,&dl,&doff);if(found<0)return -1;
- if(!replace){if(found||f->read(f->ctx,l,b))return -1;for(u32 j=0;j<11;j++)b[o+j]=(u8)dn[j];if(f->write(f->ctx,l,b)){f->write=0;return -1;}return 0;}
+ if(!replace){if(found||f->read(f->ctx,l,b))return -1;for(u32 j=0;j<11;j++){b[o+j]=(u8)dn[j];}if(f->write(f->ctx,l,b)){f->write=0;return -1;}return 0;}
  if(found!=1||(z[11]&25)||(l==dl&&o==doff))return -1;
  first=entry_cluster(a);old=entry_cluster(z);
  if((le(a+28)&&!first)||(le(z+28)&&!old)||tail117(f,first,&last1)||tail117(f,old,&last2)||(last1&&last1==last2))return -1;
@@ -114,6 +114,13 @@ int fat_rename117(fat32*f,const char*from,const char*to,int replace){
  b[o]=229;
  if(f->write(f->ctx,l,b)||(l!=dl&&f->write(f->ctx,dl,db))||free_chain(f,old)){f->write=0;return -1;}return 0;
 }
+int fat_remove_dir130(fat32*f,const char*p){return fat_rmdir(f,p);}
+int fat_rename_dir130(fat32*f,const char*from,const char*to){
+ u32 dir,dst,l,o;const char*n,*dn;u8 a[32],z[32],b[512];
+ if(!f->write||parent(f,from,&dir,&n)||parent(f,to,&dst,&dn)||dir!=dst||find117(f,dir,n,a,&l,&o)!=1||!(a[11]&16)||(a[11]&9)||!valid(f,entry_cluster(a))||entry_cluster(a)==f->root)return -1;
+ u32 dl,doff;if(find117(f,dir,dn,z,&dl,&doff)!=0||f->read(f->ctx,l,b))return -1;
+ for(u32 j=0;j<11;j++){b[o+j]=(u8)dn[j];}if(f->write(f->ctx,l,b)){f->write=0;return -1;}return 0;
+}
 static int directory_cluster(fat32*f,const char*path,u32*out){
  u32 c=f->root,l,o;u8 e[32];
  while(*path){if(!name_ok(path)||lookup(f,c,path,e,&l,&o)||!(e[11]&16))return -1;c=entry_cluster(e);if(!valid(f,c))return -1;path+=11;if(*path)path++;}
@@ -122,12 +129,12 @@ static int directory_cluster(fat32*f,const char*path,u32*out){
 int fat_dos_directory(fat32*f,const char*path){u32 c;return directory_cluster(f,path,&c);}
 /* Single forward traversal: each directory sector is read only once.
  * Brent cycle detection prevents a corrupt chain from repeating indefinitely. */
-int fat_dos_list(fat32*f,const char*path,fat_dos_visit visit,void*ctx){
+static int fat_list_common130(fat32*f,const char*path,fat_dos_visit visit,fat_visit130 extended,void*ctx){
  u32 c,anchor,power=1,span=0;u8 b[512];if(directory_cluster(f,path,&c))return -1;anchor=c;
  for(u32 hops=0;hops<f->clusters&&valid(f,c);hops++){
   for(u32 s=0;s<f->spc;s++){
    if(f->read(f->ctx,f->data+(c-2)*f->spc+s,b))return -1;
-   for(u32 i=0;i<512;i+=32){u8*p=b+i;if(!p[0])return 0;if(p[0]==229||p[0]=='.'||(p[11]&8))continue;visit(ctx,(const char*)p,p[11],(u16)s16(p+24),le(p+28));}
+   for(u32 i=0;i<512;i+=32){u8*p=b+i;if(!p[0])return 0;if(p[0]==229||p[0]=='.'||(p[11]&8))continue;if(extended)extended(ctx,(const char*)p,p[11],(u16)s16(p+16),(u16)s16(p+24),le(p+28));else visit(ctx,(const char*)p,p[11],(u16)s16(p+24),le(p+28));}
   }
   if(next(f,c,&c))return -1;
   if(c>=0xffffff8)return 0;
@@ -136,6 +143,8 @@ int fat_dos_list(fat32*f,const char*path,fat_dos_visit visit,void*ctx){
  }
  return -1;
 }
+int fat_dos_list(fat32*f,const char*p,fat_dos_visit v,void*c){return fat_list_common130(f,p,v,0,c);}
+int fat_list130(fat32*f,const char*p,fat_visit130 v,void*c){return fat_list_common130(f,p,0,v,c);}
 /* FSInfo can be stale or unknown. Count only real data-cluster FAT entries,
  * excluding reserved entries, padding, bad and allocated clusters. */
 int fat_free_clusters(fat32*f,u32*out){u8 b[512];u32 count=0,end=f->clusters+2;for(u32 c=2;c<end;){if(f->read(f->ctx,f->fat+c/128,b))return -1;do{if(!(le(b+(c%128)*4)&0xfffffff))count++;c++;}while(c<end&&c%128);}*out=count;return 0;}

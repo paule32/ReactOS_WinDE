@@ -7,7 +7,7 @@ Klicklogik und übrige Oberflächen bleiben unverändert.
 
 ## Darstellung
 
-`src/native/textui/textui30.c`, gemeinsame Funktion `button()`:
+`src/native/textui/textui.c`, gemeinsame Funktion `button()`:
 
 - Rechts neben dem hellgrauen Button, auf derselben Zeile: CP437 `0xDC`
   (unterer Halbblock, ▄).

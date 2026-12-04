@@ -29,6 +29,9 @@ TV_API void TMenuBar(tv_cell*);
 TV_API void TStatusBar(tv_cell*);
 TV_API void TFrame(tv_cell*,int,int,int,int,int,int);
 TV_API void TButton(tv_cell*,int,int,int,const char*,int,int,int);
+/* face = independent VGA text attribute; viewport background nibble is used
+ * for the black half-block shadow. The legacy TButton ABI is unchanged. */
+TV_API void TButtonEx(tv_cell*,int,int,int,const char*,int,int,int,int);
 TV_API void TEditorInsert(unsigned char*,int,int,const unsigned char*,int);
 TV_API void TEditorErase(unsigned char*,int,int,int);
 /* UTF-8 bytes before the caret -> zero-based row and visible cell column. */

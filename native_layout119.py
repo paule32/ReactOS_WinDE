@@ -50,7 +50,7 @@ SECTIONS {{
   /DISCARD/ : {{ *(.comment*) *(.note*) *(.eh_frame*) *(.llvm_addrsig) }}
 }}
 '''
-    return {'src/include/native_layout119.inc':inc,'src/include/native_layout119.h':h,'src/native/native.ld':ld}
+    return {'src/include/native_layout.inc':inc,'src/include/native_layout.h':h,'src/native/native.ld':ld}
 
 
 def validate_layout():

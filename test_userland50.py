@@ -2,7 +2,7 @@ import pathlib, subprocess, tempfile, unittest
 ROOT=pathlib.Path(__file__).parent
 class SharingTests(unittest.TestCase):
  def test_sharing_and_supervisor_pde(self):
-  source=r'''#include "shared50.h"
+  source=r'''#include "shared.h"
 #include <assert.h>
 #include <stdlib.h>
 #include <string.h>
@@ -15,11 +15,11 @@ static void mf(void*c,void*p){(void)c;free(p);}
 static ul32 get(ul32 sp,ul32 va){ul32*d=ph(0,sp),*pt=ph(0,d[va>>22]&~4095u);return pt[(va>>12)&1023];}
 int main(void){ul_shared50 s;ul_platform43 raw={0,kd,pa,pf,ph,ma,mf};ul32 a,b,c;ul32 base=0x61000000;ul8 code[4096]={42},other[4096]={43};ul_pe p={0};p.flags=UL_DLL;p.count=2;p.size=12288;p.sec[0]=(ul_section){4096,4096,0,4096,0x60000000};p.sec[1]=(ul_section){8192,4096,0,4096,0xc0000000};kd[0x50000000>>22]=0x123003;kd[0x55000000>>22]=0x456003;assert(ul_shared_init50(&s,&raw));ul_backend*o=&s.backend;assert(o->create(o->ctx,&a)&&o->create(o->ctx,&b)&&o->create(o->ctx,&c));assert(((ul32*)ph(0,a))[0x55000000>>22]==0x456003);assert(!o->map(o->ctx,a,0x55000000,code,4096,0x60000000));assert(!ul_user_range(&s.platform,a,0x55000000,1,0));assert(o->map(o->ctx,a,base+4096,code,4096,0x60000000)&&o->map(o->ctx,b,base+4096,code,4096,0x60000000)&&o->map(o->ctx,c,base+4096,other,4096,0x60000000));assert(o->map(o->ctx,a,base+8192,code,4096,0xc0000000)&&o->map(o->ctx,b,base+8192,code,4096,0xc0000000));assert(!ul_share_module50(&s,a,&p,base));ul32 phys=get(a,base+4096)&~4095u;ul32 old=get(b,base+4096)&~4095u;assert(phys!=old&&ul_share_module50(&s,b,&p,base)==1);assert(!used[old/4096]&&(get(b,base+4096)&~4095u)==phys);assert(!ul_share_module50(&s,c,&p,base));assert((get(c,base+4096)&~4095u)!=phys);assert((get(a,base+8192)&~4095u)!=(get(b,base+8192)&~4095u));assert(!ul_user_range(&s.platform,b,base+4096,1,1));o->destroy(o->ctx,a);assert(used[phys/4096]);o->destroy(o->ctx,c);o->destroy(o->ctx,b);for(unsigned i=1;i<64;i++)assert(!used[i]);for(unsigned i=0;i<UL_SHARED_LIMIT;i++)assert(!s.pages[i].refs);return 0;}'''
   with tempfile.TemporaryDirectory() as d:
-   t=pathlib.Path(d);(t/'test.c').write_text(source);k=ROOT/'src/kernel/userland';subprocess.run(['cc','-Wall','-Wextra','-Werror','-I',str(k),str(t/'test.c'),str(k/'shared50.c'),str(k/'platform43.c'),str(k/'process41.c'),str(k/'pe40.c'),str(ROOT/'src/native/fat32.c'),'-o',str(t/'test')],check=True);subprocess.run([str(t/'test')],check=True)
+   t=pathlib.Path(d);(t/'test.c').write_text(source);k=ROOT/'src/kernel/userland';subprocess.run(['cc','-Wall','-Wextra','-Werror','-I',str(k),str(t/'test.c'),str(k/'shared.c'),str(k/'platform.c'),str(k/'process.c'),str(k/'pe_image.c'),str(ROOT/'src/native/fat32.c'),'-o',str(t/'test')],check=True);subprocess.run([str(t/'test')],check=True)
 class LoaderTests(unittest.TestCase):
  def test_auto_load_and_dll_lifetime(self):
   from make_fat import volume
-  source=r'''#include "invoke50.h"
+  source=r'''#include "invoke.h"
 #include <assert.h>
 #include <stdlib.h>
 #include <stdio.h>

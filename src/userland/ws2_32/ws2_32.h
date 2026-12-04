@@ -1,6 +1,6 @@
 #ifndef REDE_WS2_32_H
 #define REDE_WS2_32_H
-#include "../shell32/net70.h"
+#include "../shell32/net.h"
 #if defined(_WIN32) && defined(REDE_WS2_BUILD)
 #define WS_API __declspec(dllexport)
 #elif defined(_WIN32)

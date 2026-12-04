@@ -1,6 +1,6 @@
 #include "hid_keyboard.h"
 #ifdef REDE_USB_STORAGE66
-#include "bulk66.h"
+#include "bulk.h"
 static usb_bulk66 mass66;
 static int storage_mode66,storage_poison69;
 #endif

@@ -11,7 +11,7 @@ def build(out,cc=None,link=None):
     src=ROOT/'src/kernel/kmod';out=Path(out).resolve();out.parent.mkdir(parents=True,exist_ok=True)
     with tempfile.TemporaryDirectory() as d:
         objects=[]
-        for name in ('pe32.c','peloader91.c','peloader91.s','../userland/pe40.c','../userland/dll42.c','../../native/runtime.c'):
+        for name in ('pe32.c','peloader.c','peloader.s','../userland/pe_image.c','../userland/dll.c','../../native/runtime.c'):
             obj=Path(d)/(Path(name).name+'.obj')
             flags=['-DREDE_FREESTANDING=1','-ffreestanding','-march=i386','-mno-stack-arg-probe','-fno-builtin','-fno-stack-protector','-Os','-Wall','-Wextra','-Werror'] if name.endswith('.c') else []
             subprocess.run([*cc,'--target=i686-pc-windows-msvc',*flags,'-c',str(src/name),'-o',str(obj)],check=True);objects.append(str(obj))

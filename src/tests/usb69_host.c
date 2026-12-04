@@ -1,7 +1,7 @@
 /* Exercise the actual FAT ABI dispatcher and media lifecycle with two
  * separate simulated removable disks, a private user address space, and C:. */
-#include "../kernel/userland/shell54.h"
-#include "../drivers/usb/media69.h"
+#include "../kernel/userland/shell_service.h"
+#include "../drivers/usb/media.h"
 #include <assert.h>
 #include <stdlib.h>
 #include <stdio.h>

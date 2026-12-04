@@ -14,7 +14,7 @@ static void access_ok(ul32 off){assert(irq_off&&off<sizeof plane&&seq[2]==4&&(se
 static ul8 font59_read(ul32 off){access_ok(off);return plane[off];}
 static void font59_write(ul32 off,ul8 v){access_ok(off);if(off!=bad_off)plane[off]=v;}
 #define REDE_FONT59_HOST 1
-#include "../kernel/userland/boot/vga_font59.h"
+#include "../kernel/userland/boot/vga_font.h"
 static void reset(unsigned map,unsigned height){memset(seq,0,sizeof seq);memset(gc,0,sizeof gc);memset(crt,0,sizeof crt);seq[2]=3;seq[3]=(ul8)map;seq[4]=2;gc[1]=5;gc[3]=3;gc[4]=0;gc[5]=16;gc[6]=14;gc[8]=0xf0;crt[9]=(ul8)(height-1);si=9;gi=7;ci=5;for(unsigned i=0;i<sizeof plane;i++)plane[i]=(ul8)(i*11u+37u);memcpy(original,plane,sizeof plane);}
 static void unchanged_regs(unsigned map,unsigned height){assert(!irq_off&&si==9&&gi==7&&ci==5&&seq[2]==3&&seq[3]==map&&seq[4]==2&&gc[1]==5&&gc[3]==3&&gc[4]==0&&gc[5]==16&&gc[6]==14&&gc[8]==0xf0&&crt[9]==height-1);}
 int main(void){

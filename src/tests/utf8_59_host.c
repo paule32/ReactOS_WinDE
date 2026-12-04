@@ -2,7 +2,7 @@
 #define main dialog57_original_main
 #include "dialog57_host.c"
 #undef main
-#include "../kernel/userland/boot/glyphbits59.h"
+#include "../kernel/userland/boot/glyphbits.h"
 static void verify_charset(void){
  unsigned char bytes[4],cells[10],seen[256]={0};
  for(unsigned cp=0;cp<=255;cp++){

@@ -1,8 +1,8 @@
 /* Exercise the real supervisor file service, with a sparse in-memory disk and
  * actual IPv4 stack in the same process. No privileged I/O, no writes. */
-#include "../kernel/userland/shell54.h"
-#include "../kernel/userland/dma115.h"
-#include "../native/network/net70.h"
+#include "../kernel/userland/shell_service.h"
+#include "../kernel/userland/dma.h"
+#include "../native/network/net.h"
 #include <assert.h>
 #include <stdlib.h>
 #include <string.h>

@@ -1,4 +1,4 @@
-#include "../userland/shell32/abi54.h"
+#include "../userland/shell32/abi.h"
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
@@ -19,5 +19,5 @@ static unsigned calls;
 uint32_t RedeCdStat(rede_cd56*r){calls++;if(!strcmp(r->path,"D:/")||!strcmp(r->path,"D:/DATA")){r->attr=17;r->size=2048;return 0;}if(!strcmp(r->path,"D:/DATA/EMPTY.TXT")){r->attr=1;r->size=0;return 0;}return REDE54_ERR;}
 uint32_t RedeCdNext(rede_cd56*r){assert(!strcmp(r->path,"D:/DATA"));calls++;r->attr=1;r->size=5;r->result=r->offset<2;if(r->result){strcpy(r->name,r->offset?"\xc3\xa4.TXT":"ONE.EXE");r->offset++;}return 0;}
 uint32_t RedeCdRead(rede_cd56*r){(void)r;assert(0);return REDE54_ERR;}
-#include "../native/textui/cd56.inc"
+#include "../native/textui/cd.inc"
 int main(void){char path[256],mask[256],display[256];assert(cd_command56("D:","")&&cd_active56);assert(cd_command56("CD","DATA")&&!strcmp(cd_cwd56,"D:/DATA"));assert(cd_command56("DIR","*.TXT")&&strstr(output,"\xe4.TXT")&&!strstr(output,"ONE.EXE"));assert(cd_glob56("?.TXT","\xe6\x9d\xb1.txt")&&!cd_glob56("?.TXT","AB.TXT")&&cd_glob56("*.*","README"));assert(cd_path56("\"D:\\DATA\\\xe4.txt\"",path,0)&&!strcmp(path,"D:/DATA/\xc3\xa4.txt"));assert(cd_path56("..\\*.TXT",path,mask)&&!strcmp(path,"D:/")&&!strcmp(mask,"*.TXT"));assert(!cd_path56("D:/DA*/FILE",path,mask));cd_display56(display,"D:/\xc3\xa4/\xe6\x9d\xb1");assert(!strcmp(display,"D:\\\xe4\\?"));unsigned old=calls;assert(cd_command56("DEL","FILE.TXT")&&calls==old&&strstr(output,"read-only"));assert(cd_command56("TYPE","EMPTY.TXT"));assert(!cd_command56("DIR","C:\\"));assert(cd_command56("C:","")&&!cd_active56);assert(cd_command56("DIR","D:/DATA"));puts("D: console path, wildcard, drive switching and read-only protection OK (API mock)");}

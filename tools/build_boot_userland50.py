@@ -40,15 +40,15 @@ def build(base,cc=None,ld=None,objcopy=None,out=None,shell=False,iso_only=False,
             a,b=name.split('.');rows.append(f'{{"{a:8s}{b:3s}",0x{h:08x}u,{len(data)}u}}')
         (out/'probe_hashes50.h').write_text('static const struct {char name[12];unsigned hash,size;} probe_hashes[]={'+','.join(rows)+'};\n')
     k=ROOT/'src/kernel/userland';native=ROOT/'src/native';objects=[]
-    sources=[*sorted(k.glob('*.c')),k/('boot/boot54.c' if shell else 'boot/boot50.c'),k/'context46r2.S',native/'fat32.c',native/'ata_pio.c',native/'runtime.c']
+    sources=[*sorted(k.glob('*.c')),k/('boot/boot_shell.c' if shell else 'boot/boot_probe.c'),k/'context.S',native/'fat32.c',native/'ata_pio.c',native/'runtime.c']
     if shell:
         sources.append(ROOT/'src/common/sha25675.c')
-        sources += [p for p in sorted((ROOT/'src/kernel/kmod').glob('*.c')) if p.name not in ('peloader91.c','subsystem91.c')]
+        sources += [p for p in sorted((ROOT/'src/kernel/kmod').glob('*.c')) if p.name not in ('peloader.c','subsystem.c')]
     if usb_boot:usb_storage=True
     if usb_storage:
         if not shell:raise ValueError("USB storage requires shell mode")
         usb=ROOT/"src/drivers/usb"
-        sources += [usb/name for name in ("uhci.c","hid_keyboard.c","storage65.c","bulk66.c","volume67.c","drives68.c","media69.c","ehci69.c","xhci69.c","manager70.c")]
+        sources += [usb/name for name in ("uhci.c","hid_keyboard.c","storage.c","bulk.c","volume.c","drives.c","media.c","ehci.c","xhci.c","manager.c")]
     for src in sources:
         obj=out/(src.stem+'.o');objects.append(str(obj));flags=['-m32','-march=i386','-ffreestanding','-fno-pic','-fno-pie','-fno-stack-protector']
         if src.suffix=='.c':flags+=['-DREDE_FREESTANDING=1','-DREDE_TEXTUI_MODULE=1','-I',str(out.resolve()),'-I',str(ROOT/'src/userland/tvision'),'-fno-builtin','-fno-asynchronous-unwind-tables','-fno-unwind-tables','-ffunction-sections','-fdata-sections','-Oz' if 'clang' in cc.lower() else '-Os','-Wall','-Wextra','-Werror']
@@ -60,7 +60,7 @@ def build(base,cc=None,ld=None,objcopy=None,out=None,shell=False,iso_only=False,
     # Keep the PE parser, import resolver and automatic loader in a separate
     # relocatable kernel component. Final addresses are resolved at boot-image
     # link time; no user-mode code is involved in loading this component.
-    loader_stems=('pe40','dll42','loader50')
+    loader_stems=('pe_image','dll','pe_loader')
     loader_objects=[str(out/(name+'.o')) for name in loader_stems]
     loader_module=out/'pe_loader.kmod.o'
     subprocess.run([*shlex.split(ld),'-m','elf_i386','-r',*loader_objects,'-o',str(loader_module)],check=True)

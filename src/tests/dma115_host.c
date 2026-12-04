@@ -1,5 +1,5 @@
-#include "../kernel/userland/dma115.h"
-#include "../userland/shell32/abi54.h"
+#include "../kernel/userland/dma.h"
+#include "../userland/shell32/abi.h"
 #include <assert.h>
 #include <string.h>
 #include <stdio.h>

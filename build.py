@@ -24,6 +24,14 @@ parser.add_argument('--usb-storage', action='store_true', help='Experimental exc
 parser.add_argument('--usb-boot', action='store_true', help='Stage 30 BIOS EDD boot payload for USB HDD image')
 parser.add_argument('--pack-pe', action='store_true', help='Stage 120: compress PE32 userland code and add CABINET loader wrappers')
 args = parser.parse_args()
+from tools.source_migration import require_clean_sources
+require_clean_sources(root)
+if args.stage >= 30:
+    from c64_asset import load_rom
+    try:
+        load_rom(root)
+    except ValueError as exc:
+        raise SystemExit(f"Required C64 character data missing or invalid: {exc}\nRestore the original 4096-byte character ROM before building.") from exc
 if args.usb_boot and (args.stage != 30 or args.iso_only or args.legacy_textui or args.userland_test or args.test_fault or args.test_pagefault):
     parser.error('--usb-boot requires normal Stage 30 shell build')
 if args.legacy_textui and (args.stage != 30 or args.userland_test or args.test_fault or args.test_pagefault):

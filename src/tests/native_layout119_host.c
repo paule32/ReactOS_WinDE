@@ -4,7 +4,7 @@
 #include <stdint.h>
 #include <string.h>
 #include <sys/mman.h>
-#include "native_layout119.h"
+#include "native_layout.h"
 #define CODE_BYTES (NATIVE_CODE_END-NATIVE_LOAD_BASE)
 #define HIGH_BYTES (NATIVE_BSS_END-NATIVE_LOAD_BASE)
 extern int relocate119(void), usable119(void);

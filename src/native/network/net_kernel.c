@@ -1,5 +1,5 @@
 #include "network.h"
-#include "net70.h"
+#include "net.h"
 #include "../../drivers/network/rtl8139.h"
 /* All adapters have independent NIC, DMA, IPv4, ARP and TCP state. One
  * application-selected interface is used by the serialized Ring-3 API. */
@@ -94,8 +94,23 @@ int native_net_start105(u32 now,u32(*alloc)(u32),int(*release)(u32,u32)){
  return count105?0:-1;
 }
 int native_net_poll(u32 now){int live=0;for(u32 i=0;i<count105;i++){adapter105*a=adapters105[i];if(!a->enabled)continue;net_state*n=&a->net;n->now=now;for(u32 j=0;j<16;j++){u32 len;int r=driver105?driver105->recv(&a->nic,receive,sizeof receive,&len):rtl8139_recv(&a->nic,receive,sizeof receive,&len);if(!r)break;if(r==-2){a->enabled=0;a->net.state=NET_DOWN;a->status=N92_NIC_LOST;log("NET30 DEVICE ERROR\n");break;}if(r==1)net_input92(n,receive,len);}if(!a->enabled)continue;live=1;net_tick92(n,now);if(a->echo_socket>0&&n->state==NET_BOUND){u32 peer;u16 port;int len=net_udp_recv(n,a->echo_socket,&peer,&port,echo,sizeof echo);if(len>=0&&((peer^n->ip)&n->mask)==0&&!net_udp_send(n,a->echo_socket,peer,port,echo,(u32)len))log("NET30 UDP ECHO OK\n");}}return live?0:-1;}
-/* FTP uses tagged TCP handles: high word = adapter index + 1.
- * Existing untagged Winsock clients still use the selected adapter. */
+/* For new TCP connections choose the NIC by local address, longest
+ * connected/static route, then the single default route. Loopback is
+ * delivered to an actual local listener; prefer the selected interface. */
+static int bound127(unsigned i){return i<count105&&adapters105[i]->enabled&&adapters105[i]->net.state==NET_BOUND;}
+static int listening127(net_state*n,u32 port){for(unsigned j=0;j<NET_TCP_LISTEN71;j++)if(n->listen71[j]&&n->listen71[j]==port)return 1;return 0;}
+static int adapter127(u32 ip,u32 port){
+ if(ip==0x7f000001u){if(bound127(selected105)&&listening127(&adapters105[selected105]->net,port))return (int)selected105;for(unsigned i=0;i<count105;i++)if(bound127(i)&&listening127(&adapters105[i]->net,port))return (int)i;if(bound127(selected105))return (int)selected105;for(unsigned i=0;i<count105;i++)if(bound127(i))return (int)i;return -1;}
+ for(unsigned i=0;i<count105;i++)if(bound127(i)&&adapters105[i]->net.ip==ip)return (int)i;
+ int best=-1;u32 mask=0;for(unsigned i=0;i<count105;i++)if(bound127(i)){net_state*n=&adapters105[i]->net;
+  if(!((ip^n->ip)&n->mask)&&(best<0||n->mask>mask||(n->mask==mask&&i==selected105))){best=(int)i;mask=n->mask;}
+  for(unsigned j=0;j<8;j++)if(n->routes105[j].gateway&&(ip&n->routes105[j].mask)==n->routes105[j].ip&&(best<0||n->routes105[j].mask>mask||(n->routes105[j].mask==mask&&i==selected105))){best=(int)i;mask=n->routes105[j].mask;}
+  if(best<0&&default_gateway121(adapters105[i]))best=(int)i;
+ }
+ return best;
+}
+/* TCP handles include their owning adapter. The supervisor validates the
+ * complete handle against the calling process on all subsequent requests. */
 int native_net_request70(rede_net70*r){adapter105*a=current105();
  if(!r||r->version!=REDE_NET70_ABI||r->length>REDE_NET70_DATA)return -1;
  if(r->op==N121_NIC_CONFIG)return nic_request121(r);
@@ -105,9 +120,14 @@ int native_net_request70(rede_net70*r){adapter105*a=current105();
   else return 0;
   r->state=selected105;r->local=driver105!=0;r->result=0;return 0;
  }
+ if(r->op==N127_TCP_DIAG){reply121(r,N70_OFFLINE);if(r->peer>=count105)return 0;adapter105*b=adapters105[r->peer];net_state*n=&b->net;
+  rede_tcp127 d={n->syn_rx127,n->synack_tx127,n->wire_established127,n->no_listener127,n->bad_tcp127,n->local_connect127,n->local_refused127,n->accept_count127,n->route_wait127,n->timeout127,n->rx,n->tx_count,n->dropped,b->nic.errors};r->ip=n->ip;r->length=sizeof d;for(unsigned j=0;j<sizeof d;j++)r->data[j]=((u8*)&d)[j];r->result=N70_OK;return 0;
+ }
+ if(r->op==N105_STATS&&(r->handle>>16)){u32 tag=r->handle>>16;r->handle&=65535u;return net_request92(tag<=count105&&adapters105[tag-1]->enabled?&adapters105[tag-1]->net:0,r);}
+ if(r->op==N70_TCP_CONNECT&&!r->handle){int i=adapter127(r->peer,r->port);if(i<0){reply121(r,N127_NO_ROUTE);return 0;}r->handle=((u32)i+1)<<16;}
  if(r->op==N70_RESET&&count105){for(u32 i=0;i<count105;i++)net_request92(&adapters105[i]->net,r);return 0;}
  if(r->op>=N70_TCP_CONNECT&&r->op<=N70_TCP_ABORT&&r->handle>65535u){u32 tag=r->handle>>16;r->handle&=65535u;
-  a=tag<=count105?adapters105[tag-1]:0;int rc=net_request92(a?&a->net:0,r);if(!rc&&!r->result&&(r->op==N70_TCP_LISTEN||r->op==N70_TCP_ACCEPT||r->op==N70_TCP_CONNECT))r->handle|=tag<<16;return rc;
+  a=tag<=count105?adapters105[tag-1]:0;int rc=net_request92(a&&(a->enabled||r->op==N70_TCP_ABORT)?&a->net:0,r);if(!rc&&!r->result&&(r->op==N70_TCP_LISTEN||r->op==N70_TCP_ACCEPT||r->op==N70_TCP_CONNECT))r->handle|=tag<<16;return rc;
  }
  /* The legacy IPCONFIG and ROUTE commands cannot bypass the policy. */
  if(a&&a->enabled&&r->handle==1&&r->gateway&&

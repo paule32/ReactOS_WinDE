@@ -19,10 +19,10 @@ def build(cc, ld, objcopy, out):
     src=ROOT/'src/native/textui'
     obj=out/'textui30.o'; elf=out/'textui30.elf'; binary=out/'textui30.bin'
     objects=[]
-    for source in [src/'textui30.c',src.parent/'fat32.c',src.parent/'ata_pio.c',src.parent/'runtime.c']:
+    for source in [src/'textui.c',src.parent/'fat32.c',src.parent/'ata_pio.c',src.parent/'runtime.c']:
         obj=out/(source.stem+'.o');objects.append(str(obj))
         subprocess.run([*shlex.split(cc),'-m32','-march=i386','-ffreestanding','-DREDE_TEXTUI_MODULE=1','-DREDE_FREESTANDING=1','-DREDE_EMBEDDED_HELP=1','-I',str(out.resolve()),'-fno-builtin','-fno-pic','-fno-pie','-fno-stack-protector','-fno-asynchronous-unwind-tables','-fno-unwind-tables','-Oz','-ffunction-sections','-fdata-sections','-Wall','-Wextra','-Werror','-c',str(source),'-o',str(obj)],check=True)
-    subprocess.run([*shlex.split(ld),'-m','elf_i386','--gc-sections','-T',str(src/'textui30.ld'),*objects,'-o',str(elf)],check=True)
+    subprocess.run([*shlex.split(ld),'-m','elf_i386','--gc-sections','-T',str(src/'textui.ld'),*objects,'-o',str(elf)],check=True)
     subprocess.run([*shlex.split(objcopy),'-O','binary',str(elf),str(binary)],check=True)
     data=binary.read_bytes()
     if len(data)<20 or len(data)>LIMIT-BASE or data[:8]!=b'TUI1\x04\0\0\0' or any(not BASE+20<=p<BASE+len(data) for p in struct.unpack_from('<3I',data,8)):

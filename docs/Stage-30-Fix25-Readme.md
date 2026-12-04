@@ -75,8 +75,8 @@ Umleitung mit Überschreiben, rekursives Löschen, CD oder Batch-Dateien.
 
 ## Integration
 
-`src/native/textui/dos30.inc` implementiert Konsole, Parser und Befehle,
-`format30.h` den Formatierer. Text-UI-Modul ABI 4; der vorhandene FAT32- und
+`src/native/textui/dos.inc` implementiert Konsole, Parser und Befehle,
+`format.h` den Formatierer. Text-UI-Modul ABI 4; der vorhandene FAT32- und
 ATA-Treiber sowie Freestanding-Runtime werden separat in das Textmodul gelinkt.
 In Bootziel 1 wird die native Registry-Mount-/Autosave-Initialisierung nach
 BSS-Löschung übersprungen; dadurch besitzt die Konsole exklusiven Zugriff auf C:.

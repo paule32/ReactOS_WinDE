@@ -54,7 +54,7 @@ class Iso56(unittest.TestCase):
     def test_invalid_continuation(self):self.run_image(fixture(True,True),'badrock')
     def test_invalid_joliet_surrogate(self):self.run_image(fixture(False,True),'badjoliet')
     def test_ahci_packet_dma(self):
-        exe=self.t/'ahci56';subprocess.run(['cc','-DREDE_AHCI56_HOST','-Wall','-Wextra','-Werror','-I',str(K),str(ROOT/'src/tests/ahci56_host.c'),str(K/'ahci56.c'),'-o',str(exe)],check=True);subprocess.run([str(exe)],check=True)
+        exe=self.t/'ahci56';subprocess.run(['cc','-DREDE_AHCI56_HOST','-Wall','-Wextra','-Werror','-I',str(K),str(ROOT/'src/tests/ahci56_host.c'),str(K/'ahci.c'),'-o',str(exe)],check=True);subprocess.run([str(exe)],check=True)
     def test_cd_console(self):
         exe=self.t/'cdconsole';subprocess.run(['cc','-Wall','-Wextra','-Werror',str(ROOT/'src/tests/cd56_console_host.c'),'-o',str(exe)],check=True);subprocess.run([str(exe)],check=True)
     def test_public_dll_exports(self):

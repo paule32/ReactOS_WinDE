@@ -1,4 +1,4 @@
-#include "app45.h"
+#include "app.h"
 static int parse(app45*a){unsigned char*b=a->data;tv_u32 h,r,n,i,j,sum=1;if(a->size<33||a->size>APP45_MAX_DBF||(b[0]!=3&&b[0]!=0x8b))return 0;h=a45_16(b+8);r=a45_16(b+10);n=a45_32(b+4);if(h<65||h>a->size||(h-33)%32||b[h-1]!=13||!r||n>(a->size-h)/r||(h-33)/32>APP45_MAX_FIELDS)return 0;a->field_count=(h-33)/32;for(i=0;i<a->field_count;i++){const unsigned char*d=b+32+i*32;app45_field*f=&a->fields[i];for(j=0;j<11;j++)f->name[j]=(char)d[j];f->name[11]=0;f->type=d[11];f->len=d[16];f->dec=d[17];f->index=d[31];if(!a45_field_valid(f))return 0;sum+=f->len;}return sum==r;}
 static unsigned char*record(app45*a,tv_u32 row){tv_u32 n=a45_32(a->data+4),h=a45_16(a->data+8),r=a45_16(a->data+10);return row<n?a->data+h+row*r:0;}
 static unsigned char*field(app45*a,unsigned char*r,tv_u32 col){if(!r||col>=a->field_count)return 0;r++;for(tv_u32 i=0;i<col;i++)r+=a->fields[i].len;return r;}

@@ -61,7 +61,7 @@ Turbo Vision oder dBASE-Laufzeitsystem.
 
 ## Technik
 
-`src/native/textui/textui30.c` verwaltet Dokument, Auswahl, Fenster und
+`src/native/textui/textui.c` verwaltet Dokument, Auswahl, Fenster und
 80×25-Zeichen-Backbuffer. `textui_present` veröffentlicht nur geänderte
 16-Bit-Zellen in VGA-RAM 0xB8000. Maus/Tastatur werden ausschließlich
 im Idle-Kontext verarbeitet; der Windows-Dispatcher wird bei Ziel 1

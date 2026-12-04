@@ -4,7 +4,7 @@ Authoritative source base: ReactOS_WinDE_stage113.zip.
 
 ## Open and save dialogs
 
-`src/native/textui/open36.inc` retains the existing shared open/save dialog,
+`src/native/textui/open_dialog.inc` retains the existing shared open/save dialog,
 including C:, D:, E: selection, TXT/DBF handling, read-only media checks,
 folder creation and overwrite confirmation. The bottom OK, Cancel and Help
 buttons and their hitboxes move up exactly one character row (21 -> 20 for
@@ -24,7 +24,7 @@ names; disabled horizontal bars are intentional for such names. No VFAT LFN
 filesystem implementation is included.
 
 `[x]` in the upper-left title bar closes open/save dialogs and the overwrite
-confirmation without accepting. The help viewer (`help30.inc`, `textui30.c`)
+confirmation without accepting. The help viewer (`help.inc`, `textui.c`)
 gets its own `[x]` capture target, distinct from the existing Close button,
 with normal press/release cancellation. Window moving, help links and scroll
 handling are retained.

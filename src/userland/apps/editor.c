@@ -1,4 +1,4 @@
-#include "app45.h"
+#include "app.h"
 /* Text editor session: raw LF/CRLF bytes retained, insertion/deletion and
  * horizontal/vertical position. Saving is requested via the caller ABI. */
 static void render(app45*a){tv_surface*s=&a->screen;int w=s->cols-2,h=s->rows-2,x=0,y=0;tv_u32 i;tv_frame(s,(tv_rect){0,1,w+2,h},"EDITOR.EXE",0x1f);for(i=0;i<a->size;i++){unsigned c=a->data[i];if(c=='\r'&&i+1<a->size&&a->data[i+1]=='\n')continue;if(c=='\n'){x=0;y++;continue;}if(y>=(int)a->top&&y-(int)a->top<h-3&&x>=(int)a->left&&x-(int)a->left<w)tv_put(s,1+x-(int)a->left,2+y-(int)a->top,(unsigned char)(c>=32?c:' '),i==a->pos?0x70:0x1f);x++;}tv_scrollbar(s,s->cols-1,2,h-2,1,y+1,h-3,(int)a->top,0x1f);a45_num(s,2,s->rows-2,a->pos,0x1f);}

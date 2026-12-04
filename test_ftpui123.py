@@ -11,6 +11,6 @@ class FTPUI123(unittest.TestCase):
             exe=path/'ftpui123'
             mock=path/'fatmock.o'
             subprocess.run(['clang','-Wall','-Wextra','-Werror','-c','tests/share122_fatmock.c','-o',str(mock)],cwd=ROOT,check=True)
-            subprocess.run(['clang','-Wall','-Wextra','-Werror','-no-pie','-DREDE_SHELL54','-DREDE_TEXTUI_MODULE','-I'+d,'src/tests/ftpui123_host.c',str(mock),'src/userland/tvision/tvision.c','src/userland/shell32/fsproxy54.c','src/common/sha25675.c','-o',str(exe)],cwd=ROOT,check=True)
+            subprocess.run(['clang','-Wall','-Wextra','-Werror','-no-pie','-DREDE_SHELL54','-DREDE_TEXTUI_MODULE','-I'+d,'src/tests/ftpui123_host.c',str(mock),'src/userland/tvision/tvision.c','src/userland/shell32/fsproxy.c','src/common/sha25675.c','-o',str(exe)],cwd=ROOT,check=True)
             subprocess.run([str(exe)],cwd=ROOT,check=True)
 if __name__=='__main__':unittest.main()

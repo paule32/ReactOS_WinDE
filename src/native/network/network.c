@@ -69,11 +69,17 @@ static int icmp_input(net_state*s,const u8*f,const u8*p,u32 n,u32 src){if(n<8||n
  if(p[1])return -1;
  if(p[0]==0&&src==s->gateway&&r16(p+4)==0x5245&&r16(p+6)==s->ping_seq&&n==16&&r32(p+12)==0x52454445){event(s,NET_EV_PING,src);return 0;}if(p[0]==0&&s->diag_pending&&src==s->diag_peer&&(u32)(s->now-s->diag_sent)<(s->diag_limit?s->diag_limit:100u)&&n==40&&r16(p+4)==0x5246&&r16(p+6)==s->diag_seq&&r32(p+8)==s->diag_sent&&r32(p+12)==0x52454445){for(u32 i=16;i<40;i++)if(p[i]!=(u8)i)return -1;s->diag_pending=0;s->diag_hop=0;s->diag_rx_count++;s->diag_reply=1;event(s,NET_EV_PING,src);s->diag_rtt=s->now-s->diag_sent;s->diag_ttl=f[22];return 0;}if(p[0]!=8)return -1;u8*q=s->frame+34;cp(q,p,n);q[0]=0;w16(q+2,0);w16(q+2,net_checksum(q,n));return ip_emit(s,f+6,s->ip,src,1,n);}
 static int tcp_input(net_state*s,const u8*p,u32 n,u32 src);
-int net_input(net_state*s,const u8*f,u32 n){int r=-1;s->rx++;capture105(s,f,n);if(!f||n<14||n>NET_FRAME||(!eq(f,s->mac,6)&&!eq(f,broadcast,6))||!mac_ok(f+6))goto end;u16 type=r16(f+12);if(type==0x0806){r=arp_input(s,f,n);goto end;}if(type!=0x0800||n<34)goto end;const u8*p=f+14;u32 h=(p[0]&15)*4,total=r16(p+2);if((p[0]>>4)!=4||h<20||h>total||total>n-14||net_checksum(p,h)||!p[8]||(r16(p+6)&0xbfff))goto end;u32 src=r32(p+12),dst=r32(p+16);if(s->state==NET_BOUND&&dst!=s->ip&&dst!=0xffffffffu)goto end;if(p[9]==17)r=udp_input(s,p+h,total-h,src,dst);else if(p[9]==1&&s->state==NET_BOUND&&dst==s->ip)r=icmp_input(s,f,p+h,total-h,src);else if(p[9]==6&&s->state==NET_BOUND&&dst==s->ip)r=tcp_input(s,p+h,total-h,src);end:if(r)s->dropped++;return r;}
+int net_input(net_state*s,const u8*f,u32 n){int r=-1;s->rx++;capture105(s,f,n);if(!f||n<14||n>NET_FRAME||(!eq(f,s->mac,6)&&!eq(f,broadcast,6))||!mac_ok(f+6))goto end;u16 type=r16(f+12);if(type==0x0806){r=arp_input(s,f,n);goto end;}if(type!=0x0800||n<34)goto end;const u8*p=f+14;u32 h=(p[0]&15)*4,total=r16(p+2);if((p[0]>>4)!=4||h<20||h>total||total>n-14||net_checksum(p,h)||!p[8]||(r16(p+6)&0xbfff))goto end;u32 src=r32(p+12),dst=r32(p+16);if(s->state==NET_BOUND&&dst!=s->ip&&dst!=0xffffffffu)goto end;if(p[9]==17)r=udp_input(s,p+h,total-h,src,dst);else if(p[9]==1&&s->state==NET_BOUND&&dst==s->ip)r=icmp_input(s,f,p+h,total-h,src);else if(p[9]==6&&s->state==NET_BOUND&&dst==s->ip){r=tcp_input(s,p+h,total-h,src);if(r)s->bad_tcp127++;}end:if(r)s->dropped++;return r;}
 static net_socket* sock(net_state*s,int h){return h>=1&&(u32)h<=NET_SOCKETS&&s->sockets[h-1].port?&s->sockets[h-1]:0;}
 int net_udp_bind(net_state*s,u16 port){if(!port||port==67||port==68)return -1;int slot=-1;for(u32 i=0;i<NET_SOCKETS;i++){if(s->sockets[i].port==port)return -1;if(!s->sockets[i].port&&slot<0)slot=(int)i;}if(slot<0)return -1;zero(&s->sockets[slot],sizeof(net_socket));s->sockets[slot].port=port;return slot+1;}
 int net_udp_close(net_state*s,int h){net_socket*q=sock(s,h);if(!q)return -1;zero(q,sizeof *q);return 0;}
-int net_udp_send(net_state*s,int h,u32 ip,u16 port,const void*p,u32 n){net_socket*q=sock(s,h);if(!q||!port||n>1472||(!p&&n))return -1;u8 mac[6];int r=route(s,ip,mac);if(r)return r;cp(s->frame+42,p,n);return udp_emit(s,mac,s->ip,ip,q->port,port,n);}
+int net_udp_send(net_state*s,int h,u32 ip,u16 port,const void*p,u32 n){net_socket*q=sock(s,h);if(!q||!port||n>1472||(!p&&n))return -1;
+ if(ip==0x7f000001u||(s->state==NET_BOUND&&ip==s->ip)){
+  if(n>NET_UDP_MAX)return -1;
+  for(u32 i=0;i<NET_SOCKETS;i++){net_socket*d=&s->sockets[i];if(d->port!=port)continue;if(d->pending)return -2;cp(d->data,p,n);d->peer=ip;d->peer_port=q->port;d->len=(u16)n;d->pending=1;return 0;}
+  return -1;
+ }
+ u8 mac[6];int r=route(s,ip,mac);if(r)return r;cp(s->frame+42,p,n);return udp_emit(s,mac,s->ip,ip,q->port,port,n);}
 int net_udp_recv(net_state*s,int h,u32*ip,u16*port,void*p,u32 cap){net_socket*q=sock(s,h);if(!q)return -1;if(!q->pending)return -2;if(cap<q->len||(!p&&q->len))return -1;if(ip)*ip=q->peer;if(port)*port=q->peer_port;cp(p,q->data,q->len);q->pending=0;return q->len;}
 
 /* TCP stop-and-wait prototype. Per connection one outstanding segment,
@@ -84,24 +90,45 @@ int net_udp_recv(net_state*s,int h,u32*ip,u16*port,void*p,u32 cap){net_socket*q=
 #define TF_RST 4u
 #define TF_PSH 8u
 #define TF_ACK 16u
-static int tcp_packet(net_state*s,net_tcp*t,u8 flags,u32 seq,const u8*data,u32 len){u8 mac[6];int r=route(s,t->peer,mac);if(r)return r;u8*p=s->frame+34;u32 h=(flags&TF_SYN)?24:20;zero(p,h);w16(p,t->local);w16(p+2,t->remote);w32(p+4,seq);if(flags&TF_ACK)w32(p+8,t->rcv);p[12]=(u8)((h/4)<<4);p[13]=flags;w16(p+14,t->rx_pending?0:NET_UDP_MAX);if(h==24){p[20]=2;p[21]=4;w16(p+22,NET_UDP_MAX);}cp(p+h,data,len);w16(p+16,transport(s->ip,t->peer,6,p,h+len));return ip_emit(s,mac,s->ip,t->peer,6,h+len);}
+static int tcp_packet(net_state*s,net_tcp*t,u8 flags,u32 seq,const u8*data,u32 len){u8 mac[6];int r=route(s,t->peer,mac);if(r){s->route_wait127++;return r;}u8*p=s->frame+34;u32 h=(flags&TF_SYN)?24:20;zero(p,h);w16(p,t->local);w16(p+2,t->remote);w32(p+4,seq);if(flags&TF_ACK)w32(p+8,t->rcv);p[12]=(u8)((h/4)<<4);p[13]=flags;w16(p+14,t->rx_pending?0:NET_UDP_MAX);if(h==24){p[20]=2;p[21]=4;w16(p+22,NET_UDP_MAX);}cp(p+h,data,len);w16(p+16,transport(s->ip,t->peer,6,p,h+len));r=ip_emit(s,mac,s->ip,t->peer,6,h+len);if(!r&&(flags&(TF_SYN|TF_ACK))==(TF_SYN|TF_ACK))s->synack_tx127++;return r;}
 static void tcp_pending(net_state*s,net_tcp*t,u8 flags,u32 len){t->flags=flags;t->tx_len=(u16)len;t->next+=len+((flags&(TF_SYN|TF_FIN))?1u:0u);t->deadline=s->now;t->retries=0;}
-static void tcp_tick(net_state*s,net_tcp*t){if(t->state==TCP_CLOSED||t->state==TCP_ERROR||s->state!=NET_BOUND)return;if((t->state==TCP_TIME_WAIT||t->state==TCP_FIN_WAIT2)&&due(s->now,t->linger)){t->state=t->state==TCP_TIME_WAIT?TCP_CLOSED:TCP_ERROR;return;}if(t->flags&&due(s->now,t->deadline)){if(t->retries++>=12){t->state=TCP_ERROR;return;}u32 seq=t->next-t->tx_len-((t->flags&(TF_SYN|TF_FIN))?1u:0u);int r=tcp_packet(s,t,t->flags,seq,t->tx_data,t->tx_len);t->deadline=s->now+(r?100:200);if(!r&&(t->flags&TF_ACK))t->ack_needed=0;}if(t->ack_needed&&!tcp_packet(s,t,TF_ACK,t->next,0,0))t->ack_needed=0;}
-static int connect71(net_state*s,net_tcp*t,u16 local,u32 peer,u16 remote){if(s->state!=NET_BOUND||!local||!remote||!unicast(peer)||peer==s->ip||(t->state!=TCP_CLOSED&&t->state!=TCP_ERROR))return -1;zero(t,sizeof *t);t->local=local;t->remote=remote;t->peer=peer;t->una=t->next=s->xid^s->now^((u32)local<<16)^peer^(++s->sequence71*0x9e3779b9u);t->state=TCP_SYN_SENT;tcp_pending(s,t,TF_SYN,0);tcp_tick(s,t);return 0;}
+/* Stage127: local endpoints use the same bounded socket table, but never
+ * enter Ethernet/ARP or the wire TCP state machine. A reciprocal slot
+ * reference is cleared before reuse, so a stale peer cannot attach to a
+ * newly allocated stream. Both sides still have independent owners. */
+#define LEGACY127 (NET_TCP_EXTRA71+1u)
+static unsigned slot127(net_state*s,net_tcp*t){return t==&s->tcp?LEGACY127:(unsigned)(t-s->tcp_extra71)+1;}
+static net_tcp* endpoint127(net_state*s,unsigned slot){return slot==LEGACY127?&s->tcp:slot&&slot<=NET_TCP_EXTRA71?&s->tcp_extra71[slot-1]:0;}
+static net_tcp* partner127(net_state*s,net_tcp*t){net_tcp*p=endpoint127(s,t->pair127);return t->local127&&p&&p->local127&&p->pair127==slot127(s,t)?p:0;}
+static void detach127(net_state*s,net_tcp*t){net_tcp*p=partner127(s,t);t->pair127=0;if(!p)return;p->pair127=0;if(p->state!=TCP_CLOSED&&p->state!=TCP_TIME_WAIT)p->state=TCP_ERROR;}
+static int local_dest127(net_state*s,u32 ip){return ip==0x7f000001u||(s->state==NET_BOUND&&ip==s->ip);}
+static int local_connect127(net_state*s,net_tcp*t,u16 local,u32 peer,u16 remote){
+ if(s->state!=NET_BOUND||!local||!remote||local==remote)return -1;
+ int listening=0;for(u32 i=0;i<NET_TCP_LISTEN71;i++)if(s->listen71[i]==remote)listening=1;
+ if(!listening){s->local_refused127++;return NET_REFUSED127;}
+ net_tcp*p=0;for(u32 i=0;i<NET_TCP_EXTRA71;i++)if(&s->tcp_extra71[i]!=t&&!s->tcp_extra71[i].local){p=&s->tcp_extra71[i];break;}
+ if(!p)return NET_NO_SLOTS127;
+ detach127(s,t);zero(t,sizeof *t);zero(p,sizeof *p);
+ t->local=local;t->remote=remote;p->local=remote;p->remote=local;t->peer=p->peer=peer;
+ t->state=p->state=TCP_ESTABLISHED;t->window=p->window=NET_UDP_MAX;
+ t->local127=p->local127=1;t->pair127=(u8)slot127(s,p);p->pair127=(u8)slot127(s,t);p->accept_pending=1;s->local_connect127++;return 0;
+}
+static void tcp_tick(net_state*s,net_tcp*t){if(t->state==TCP_CLOSED||t->state==TCP_ERROR||s->state!=NET_BOUND)return;if((t->state==TCP_TIME_WAIT||t->state==TCP_FIN_WAIT2)&&due(s->now,t->linger)){t->state=t->state==TCP_TIME_WAIT?TCP_CLOSED:TCP_ERROR;if(t->state==TCP_ERROR){s->timeout127++;if(t->local127)detach127(s,t);}return;}if(t->local127)return;if(t->flags&&due(s->now,t->deadline)){if(t->retries++>=12){t->state=TCP_ERROR;s->timeout127++;return;}u32 seq=t->next-t->tx_len-((t->flags&(TF_SYN|TF_FIN))?1u:0u);int r=tcp_packet(s,t,t->flags,seq,t->tx_data,t->tx_len);t->deadline=s->now+(r?100:200);if(!r&&(t->flags&TF_ACK))t->ack_needed=0;}if(t->ack_needed&&!tcp_packet(s,t,TF_ACK,t->next,0,0))t->ack_needed=0;}
+static int connect71(net_state*s,net_tcp*t,u16 local,u32 peer,u16 remote){if(s->state!=NET_BOUND||!local||!remote||(t->state!=TCP_CLOSED&&t->state!=TCP_ERROR))return -1;if(local_dest127(s,peer))return local_connect127(s,t,local,peer,remote);if(!unicast(peer))return -1;detach127(s,t);zero(t,sizeof *t);t->local=local;t->remote=remote;t->peer=peer;t->una=t->next=s->xid^s->now^((u32)local<<16)^peer^(++s->sequence71*0x9e3779b9u);t->state=TCP_SYN_SENT;tcp_pending(s,t,TF_SYN,0);tcp_tick(s,t);return 0;}
 int net_tcp_status(const net_state*s){return s->tcp.state;}
-static int send71(net_state*s,net_tcp*t,const void*p,u32 n){if((t->state!=TCP_ESTABLISHED&&t->state!=TCP_CLOSE_WAIT)||!p||!n||n>NET_UDP_MAX)return -1;if(t->flags||n>t->window)return -2;cp(t->tx_data,p,n);tcp_pending(s,t,TF_ACK|TF_PSH,n);tcp_tick(s,t);return (int)n;}
-static int recv71(net_state*s,net_tcp*t,void*p,u32 n){if(t->state==TCP_ERROR)return -1;if(!t->rx_pending)return (t->state==TCP_CLOSE_WAIT||t->state==TCP_TIME_WAIT||t->state==TCP_CLOSED)?0:-2;if(!p||n<t->rx_len)return -1;cp(p,t->rx_data,t->rx_len);t->rx_pending=0;t->ack_needed=1;tcp_tick(s,t);return t->rx_len;}
-static int close71(net_state*s,net_tcp*t){if(t->state!=TCP_ESTABLISHED&&t->state!=TCP_CLOSE_WAIT)return -1;if(t->flags)return -2;t->state=t->state==TCP_CLOSE_WAIT?TCP_LAST_ACK:TCP_FIN_WAIT1;tcp_pending(s,t,TF_FIN|TF_ACK,0);tcp_tick(s,t);return 0;}
+static int send71(net_state*s,net_tcp*t,const void*p,u32 n){if((t->state!=TCP_ESTABLISHED&&t->state!=TCP_CLOSE_WAIT)||!p||!n||n>NET_UDP_MAX)return -1;if(t->local127){net_tcp*d=partner127(s,t);if(!d||d->state==TCP_ERROR||d->state==TCP_CLOSED||d->state==TCP_TIME_WAIT)return -1;if(d->rx_pending)return -2;cp(d->rx_data,p,n);d->rx_len=(u16)n;d->rx_pending=1;return (int)n;}if(t->flags||n>t->window)return -2;cp(t->tx_data,p,n);tcp_pending(s,t,TF_ACK|TF_PSH,n);tcp_tick(s,t);return (int)n;}
+static int recv71(net_state*s,net_tcp*t,void*p,u32 n){if(t->state==TCP_ERROR)return -1;if(!t->rx_pending)return (t->state==TCP_CLOSE_WAIT||t->state==TCP_TIME_WAIT||t->state==TCP_CLOSED)?0:-2;if(!p||n<t->rx_len)return -1;cp(p,t->rx_data,t->rx_len);t->rx_pending=0;if(!t->local127){t->ack_needed=1;tcp_tick(s,t);}return t->rx_len;}
+static int close71(net_state*s,net_tcp*t){if(t->state!=TCP_ESTABLISHED&&t->state!=TCP_CLOSE_WAIT)return -1;if(t->local127){net_tcp*d=partner127(s,t);if(!d)return -1;if(t->state==TCP_ESTABLISHED&&d->state==TCP_ESTABLISHED){t->state=TCP_FIN_WAIT2;t->linger=s->now+6000;d->state=TCP_CLOSE_WAIT;return 0;}if(t->state==TCP_CLOSE_WAIT&&d->state==TCP_FIN_WAIT2){t->state=TCP_CLOSED;d->state=TCP_TIME_WAIT;d->linger=s->now+6000;return 0;}return -1;}if(t->flags)return -2;t->state=t->state==TCP_CLOSE_WAIT?TCP_LAST_ACK:TCP_FIN_WAIT1;tcp_pending(s,t,TF_FIN|TF_ACK,0);tcp_tick(s,t);return 0;}
 static void timewait(net_state*s,net_tcp*t){t->state=TCP_TIME_WAIT;t->linger=s->now+6000;}
-static int tcp_match71(net_tcp*t,u32 peer,u16 local,u16 remote){return t->state!=TCP_CLOSED&&t->state!=TCP_ERROR&&t->peer==peer&&t->local==local&&t->remote==remote;}
-static int tcp_input(net_state*s,const u8*p,u32 n,u32 src){if(n<20||!unicast(src)||transport(src,s->ip,6,p,n))return -1;u32 h=(p[12]>>4)*4;if(h<20||h>n)return -1;u32 seq=r32(p+4),ack=r32(p+8),len=n-h;u8 flags=p[13];u16 remote=r16(p),local=r16(p+2);if(!remote||!local)return -1;
+static int tcp_match71(net_tcp*t,u32 peer,u16 local,u16 remote){return !t->local127&&t->state!=TCP_CLOSED&&t->state!=TCP_ERROR&&t->peer==peer&&t->local==local&&t->remote==remote;}
+static int tcp_input(net_state*s,const u8*p,u32 n,u32 src){if(n<20||!unicast(src)||src==s->ip||transport(src,s->ip,6,p,n))return -1;u32 h=(p[12]>>4)*4;if(h<20||h>n)return -1;u32 seq=r32(p+4),ack=r32(p+8),len=n-h;u8 flags=p[13];u16 remote=r16(p),local=r16(p+2);if(!remote||!local)return -1;
  net_tcp*t=tcp_match71(&s->tcp,src,local,remote)?&s->tcp:0;
  for(u32 k=0;!t&&k<NET_TCP_EXTRA71;k++)if(tcp_match71(&s->tcp_extra71[k],src,local,remote))t=&s->tcp_extra71[k];
- if(!t){if((flags&(TF_FIN|TF_SYN|TF_RST|TF_ACK))!=TF_SYN||len)return -1;int listening=0;for(u32 k=0;k<NET_TCP_LISTEN71;k++)if(s->listen71[k]==local)listening=1;if(!listening)return -1;
+ if(!t){if((flags&(TF_FIN|TF_SYN|TF_RST|TF_ACK))!=TF_SYN||len)return -1;s->syn_rx127++;int listening=0;for(u32 k=0;k<NET_TCP_LISTEN71;k++)if(s->listen71[k]==local)listening=1;if(!listening){s->no_listener127++;return -1;}
   for(u32 k=0;k<NET_TCP_EXTRA71;k++)if(!s->tcp_extra71[k].local){t=&s->tcp_extra71[k];break;}
   if(!t)return -1;
   zero(t,sizeof *t);t->peer=src;t->local=local;t->remote=remote;t->rcv=seq+1;t->window=r16(p+14);t->una=t->next=s->xid^s->now^src^(++s->sequence71*0x9e3779b9u);t->state=TCP_SYN_RECEIVED;t->accept_pending=1;tcp_pending(s,t,TF_SYN|TF_ACK,0);tcp_tick(s,t);return 0;}
- if(t->state==TCP_SYN_RECEIVED){if(flags==TF_SYN&&seq+1==t->rcv&&!len){t->deadline=s->now;tcp_tick(s,t);return 0;}if((flags&TF_RST)&&seq==t->rcv){zero(t,sizeof *t);return 0;}if((flags&(TF_SYN|TF_FIN|TF_RST|TF_ACK))!=TF_ACK||ack!=t->next||seq!=t->rcv)return -1;t->state=TCP_ESTABLISHED;}
+ if(t->state==TCP_SYN_RECEIVED){if(flags==TF_SYN&&seq+1==t->rcv&&!len){t->deadline=s->now;tcp_tick(s,t);return 0;}if((flags&TF_RST)&&seq==t->rcv){zero(t,sizeof *t);return 0;}if((flags&(TF_SYN|TF_FIN|TF_RST|TF_ACK))!=TF_ACK||ack!=t->next||seq!=t->rcv)return -1;t->state=TCP_ESTABLISHED;s->wire_established127++;}
  if(t->state==TCP_SYN_SENT){if((flags&TF_ACK)&&ack==t->next&&(flags&TF_RST)){t->state=TCP_ERROR;return 0;}if((flags&(TF_SYN|TF_ACK|TF_RST|TF_FIN))!=(TF_SYN|TF_ACK)||ack!=t->next||len)return -1;t->una=ack;t->flags=0;t->rcv=seq+1;t->window=r16(p+14);t->state=TCP_ESTABLISHED;t->ack_needed=1;tcp_tick(s,t);return 0;}
  if(seq!=t->rcv){t->ack_needed=1;tcp_tick(s,t);return -1;}
  if(flags&TF_RST){t->state=TCP_ERROR;return 0;}if((flags&TF_SYN)||!(flags&TF_ACK)||(ack!=t->una&&ack!=t->next))return -1;
@@ -119,12 +146,12 @@ int net_tcp_connect(net_state*s,u16 local,u32 peer,u16 remote){return usedport71
 int net_tcp_send(net_state*s,const void*p,u32 n){return send71(s,&s->tcp,p,n);}
 int net_tcp_recv(net_state*s,void*p,u32 n){return recv71(s,&s->tcp,p,n);}
 int net_tcp_close(net_state*s){return close71(s,&s->tcp);}
-int net_tcp_connect71(net_state*s,u16 local,u32 peer,u16 remote){if(!local||usedport71(s,local))return -1;for(u32 i=0;i<NET_TCP_EXTRA71;i++)if(!s->tcp_extra71[i].local)return connect71(s,&s->tcp_extra71[i],local,peer,remote)?-1:(int)i+1;return -1;}
+int net_tcp_connect71(net_state*s,u16 local,u32 peer,u16 remote){if(!local||usedport71(s,local))return -1;for(u32 i=0;i<NET_TCP_EXTRA71;i++)if(!s->tcp_extra71[i].local){int rc=connect71(s,&s->tcp_extra71[i],local,peer,remote);return rc?rc:(int)i+1;}return NET_NO_SLOTS127;}
 int net_tcp_listen71(net_state*s,u16 port){if(s->state!=NET_BOUND||!port||usedport71(s,port))return -1;for(u32 i=0;i<NET_TCP_LISTEN71;i++)if(!s->listen71[i]){s->listen71[i]=port;return (int)i+0x101;}return -1;}
 static u16 listener71(net_state*s,int h){return h>=0x101&&(u32)(h-0x101)<NET_TCP_LISTEN71?s->listen71[h-0x101]:0;}
-int net_tcp_accept71(net_state*s,int h,u32*peer,u16*port){u16 p=listener71(s,h);if(!p)return -1;for(u32 i=0;i<NET_TCP_EXTRA71;i++){net_tcp*t=&s->tcp_extra71[i];if(t->local==p&&t->accept_pending){if(t->state==TCP_ERROR||t->state==TCP_CLOSED){zero(t,sizeof *t);continue;}if(t->state==TCP_ESTABLISHED||t->state==TCP_CLOSE_WAIT){t->accept_pending=0;if(peer)*peer=t->peer;if(port)*port=t->remote;return (int)i+1;}}}return -2;}
+int net_tcp_accept71(net_state*s,int h,u32*peer,u16*port){u16 p=listener71(s,h);if(!p)return -1;for(u32 i=0;i<NET_TCP_EXTRA71;i++){net_tcp*t=&s->tcp_extra71[i];if(t->local==p&&t->accept_pending){if(t->state==TCP_ERROR||t->state==TCP_CLOSED){detach127(s,t);zero(t,sizeof *t);continue;}if(t->state==TCP_ESTABLISHED||t->state==TCP_CLOSE_WAIT){t->accept_pending=0;s->accept_count127++;if(peer)*peer=t->peer;if(port)*port=t->remote;return (int)i+1;}}}return -2;}
 int net_tcp_status71(net_state*s,int h){net_tcp*t=stream71(s,h);return t?t->state:-1;}
 int net_tcp_send71(net_state*s,int h,const void*p,u32 n){net_tcp*t=stream71(s,h);return t?send71(s,t,p,n):-1;}
 int net_tcp_recv71(net_state*s,int h,void*p,u32 n){net_tcp*t=stream71(s,h);return t?recv71(s,t,p,n):-1;}
 int net_tcp_close71(net_state*s,int h){net_tcp*t=stream71(s,h);return t?close71(s,t):-1;}
-int net_tcp_abort71(net_state*s,int h){net_tcp*t=stream71(s,h);if(t){zero(t,sizeof *t);return 0;}u16 p=listener71(s,h);if(!p)return -1;s->listen71[h-0x101]=0;for(u32 i=0;i<NET_TCP_EXTRA71;i++)if(s->tcp_extra71[i].local==p&&s->tcp_extra71[i].accept_pending)zero(&s->tcp_extra71[i],sizeof(net_tcp));return 0;}
+int net_tcp_abort71(net_state*s,int h){net_tcp*t=stream71(s,h);if(t){detach127(s,t);zero(t,sizeof *t);return 0;}u16 p=listener71(s,h);if(!p)return -1;s->listen71[h-0x101]=0;for(u32 i=0;i<NET_TCP_EXTRA71;i++)if(s->tcp_extra71[i].local==p&&s->tcp_extra71[i].accept_pending){detach127(s,&s->tcp_extra71[i]);zero(&s->tcp_extra71[i],sizeof(net_tcp));}return 0;}

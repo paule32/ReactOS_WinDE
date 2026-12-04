@@ -1,7 +1,7 @@
 # Stage 116 - FTP server in C
 
 Base: Stage 115. The existing FTPSRV.EXE is rebuilt from
-src/userland/netapps/ftpsrv116.c using the existing PE32 toolchain.
+src/userland/netapps/ftpsrv_single.c using the existing PE32 toolchain.
 No kernel ABI changes. The server runs cooperatively in the DOS console.
 
 ## Start

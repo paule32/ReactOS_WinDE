@@ -6,11 +6,11 @@ class Storage115(unittest.TestCase):
  def test_real_supervisor_and_network(self):
   with tempfile.TemporaryDirectory() as d:
    k=ROOT/'src/kernel/userland';n=ROOT/'src/native';exe=pathlib.Path(d)/'storage115'
-   subprocess.run(['gcc','-DREDE_DOS_HOST','-O2','-Wall','-Wextra','-Werror','-Wno-misleading-indentation',str(ROOT/'src/tests/storage115_host.c'),*map(str,sorted(k.glob('*.c'))),str(n/'fat32.c'),*[str(n/'network'/f) for f in ('network.c','dns.c','net70.c')],'-o',str(exe)],check=True)
+   subprocess.run(['gcc','-DREDE_DOS_HOST','-O2','-Wall','-Wextra','-Werror','-Wno-misleading-indentation',str(ROOT/'src/tests/storage115_host.c'),*map(str,sorted(k.glob('*.c'))),str(n/'fat32.c'),*[str(n/'network'/f) for f in ('network.c','dns.c','net.c')],'-o',str(exe)],check=True)
    subprocess.run([str(exe)],check=True)
  def test_dma_audit(self):
   with tempfile.TemporaryDirectory() as d:
-   exe=pathlib.Path(d)/'dma115';subprocess.run(['gcc','-Wall','-Wextra','-Werror',str(ROOT/'src/tests/dma115_host.c'),str(ROOT/'src/kernel/userland/dma115.c'),'-o',str(exe)],check=True);subprocess.run([str(exe)],check=True)
+   exe=pathlib.Path(d)/'dma115';subprocess.run(['gcc','-Wall','-Wextra','-Werror',str(ROOT/'src/tests/dma115_host.c'),str(ROOT/'src/kernel/userland/dma.c'),'-o',str(exe)],check=True);subprocess.run([str(exe)],check=True)
  def test_pe_and_manifest(self):
   from tools.net_manifest70 import files,header
   directory=ROOT/'dist/shell54';images=files(directory);manifest=header(directory)
@@ -33,5 +33,5 @@ class Storage115(unittest.TestCase):
     g=Geometry.read(f);f.seek(g.fat_offset(2)+8);f.write(struct.pack('<I',3))
    before=digest();lines=[];self.assertFalse(inspect_image(image,lines.append));self.assertIn('FAT mirror mismatch',lines[-1]);self.assertEqual(digest(),before)
  def test_layout_constants_match_asm(self):
-  asm=(ROOT/'src/include/bootlayout.inc').read_text();c=(ROOT/'src/kernel/userland/dma115.h').read_text();self.assertIn('PMM_BITMAP_BASE 0x32000',asm);self.assertIn('PMM_OWNED_BASE 0x34000',asm);self.assertIn('DMA115_BITMAP_BASE 0x32000u',c);self.assertIn('DMA115_OWNED_BASE 0x34000u',c)
+  asm=(ROOT/'src/include/bootlayout.inc').read_text();c=(ROOT/'src/kernel/userland/dma.h').read_text();self.assertIn('PMM_BITMAP_BASE 0x32000',asm);self.assertIn('PMM_OWNED_BASE 0x34000',asm);self.assertIn('DMA115_BITMAP_BASE 0x32000u',c);self.assertIn('DMA115_OWNED_BASE 0x34000u',c)
 if __name__=='__main__':unittest.main()

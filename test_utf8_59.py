@@ -9,7 +9,7 @@ class Utf8Editor59(unittest.TestCase):
             subprocess.run(['clang','-Wall','-Wextra','-Werror','-no-pie','-DREDE_SHELL54','-DREDE_TEXTUI_MODULE',str(ROOT/source),*(str(ROOT/p) for p in more),'-o',str(exe)],check=True)
             subprocess.run([str(exe)],check=True)
     def test_shell_editor(self):
-        self.run_c('src/tests/utf8_59_host.c','src/userland/tvision/tvision.c','src/userland/shell32/fsproxy54.c')
+        self.run_c('src/tests/utf8_59_host.c','src/userland/tvision/tvision.c','src/userland/shell32/fsproxy.c')
     def test_vga_registers(self):
         self.run_c('src/tests/vga_font59_host.c')
     def test_iso_fixture(self):

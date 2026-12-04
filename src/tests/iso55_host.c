@@ -1,5 +1,5 @@
 #include "iso9660.h"
-#include "loader50.h"
+#include "pe_loader.h"
 #include <assert.h>
 #include <stdio.h>
 #include <stdlib.h>

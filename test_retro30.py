@@ -66,7 +66,7 @@ class Renderers(unittest.TestCase):
     def setUpClass(cls):
         cls.tmp=tempfile.TemporaryDirectory()
         dst=Path(cls.tmp.name)/'retro.so'
-        subprocess.run(['gcc','-shared','-fPIC','-O2','-Wall','-Wextra','-Werror',str(ROOT/'src/native/retro/retro30.c'),str(ROOT/'src/drivers/usb/hid_keyboard.c'),'-o',str(dst)],check=True)
+        subprocess.run(['gcc','-shared','-fPIC','-O2','-Wall','-Wextra','-Werror',str(ROOT/'src/native/retro/retro.c'),str(ROOT/'src/drivers/usb/hid_keyboard.c'),'-o',str(dst)],check=True)
         cls.lib=C.CDLL(str(dst))
         cls.lib.retro_c64_draw.argtypes=[C.c_void_p,C.POINTER(C.c_uint16)];cls.lib.retro_c64_draw.restype=None
         cls.lib.retro_wb_start.argtypes=[C.POINTER(C.c_uint16),C.POINTER(C.c_uint16),C.c_uint32,C.c_void_p,C.c_void_p,C.c_uint32]

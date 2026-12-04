@@ -109,7 +109,7 @@ class Iso55(unittest.TestCase):
     def test_atapi_port_state_machine(self):
         exe=self.t/'atapi-test'
         subprocess.run(['cc','-DREDE_ATAPI55_HOST','-Wall','-Wextra','-Werror','-I',str(K),
-                        str(ROOT/'src/tests/atapi55_host.c'),str(K/'atapi55.c'),'-o',str(exe)],check=True)
+                        str(ROOT/'src/tests/atapi55_host.c'),str(K/'atapi.c'),'-o',str(exe)],check=True)
         subprocess.run([str(exe)],check=True)
     def test_iso_only_manifest(self):
         d=self.t/'PE';d.mkdir()

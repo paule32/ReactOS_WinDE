@@ -23,6 +23,7 @@ enum { TCP_CLOSED, TCP_SYN_SENT, TCP_ESTABLISHED, TCP_FIN_WAIT1,
 typedef struct {
  u32 peer,una,next,rcv,deadline,linger;u16 local,remote,tx_len,rx_len,window;
  u8 state,flags,retries,ack_needed,rx_pending,accept_pending;
+ u8 local127,pair127; /* local channel, reciprocal slot+1; legacy slot=69 */
  u8 tx_data[NET_UDP_MAX],rx_data[NET_UDP_MAX];
 } net_tcp;
 typedef struct {u8 frames[8][NET_FRAME];u32 len[8],time[8],count;u8 enabled;} net_capture105;
@@ -40,6 +41,8 @@ typedef struct {
  net_capture105 *capture105;
  u32 dns_secondary113;
  u32 dns_wire_rx113,dns_wire_drop113,dns_wire_checksum113,dns_wire_oversize113;
+ u32 syn_rx127,synack_tx127,wire_established127,no_listener127,bad_tcp127;
+ u32 local_connect127,local_refused127,accept_count127,route_wait127,timeout127;
 } net_state;
 u16 net_checksum(const void*,u32);
 void net_init(net_state*,const u8 mac[6],net_tx_fn,net_event_fn,void*,u32 now);
@@ -69,6 +72,9 @@ int net_tcp_close(net_state*);
 int net_tcp_status(const net_state*);
 /* Additional bounded streams; legacy TCP APIs retain their own slot.
  * Handles 1..68 denote streams; 0x101..0x123 listeners. -2 means retry. */
+/* Internal error values match the Stage127 request ABI. */
+#define NET_REFUSED127 (-15)
+#define NET_NO_SLOTS127 (-17)
 int net_tcp_connect71(net_state*,u16,u32,u16);
 int net_tcp_listen71(net_state*,u16);
 int net_tcp_accept71(net_state*,int,u32*,u16*);

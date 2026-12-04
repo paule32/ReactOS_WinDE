@@ -13,7 +13,7 @@ from tools.build_shell54 import NAMES,NET_NAMES,build as build_shell
 ROOT=pathlib.Path(__file__).resolve().parent
 PLAIN=ROOT/'dist/shell54'
 K=ROOT/'src/kernel/userland'
-CAB=ROOT/'src/userland/cabinet/cabinet120.c'
+CAB=ROOT/'src/userland/cabinet/cabinet.c'
 
 class Cabinet120(unittest.TestCase):
  @classmethod

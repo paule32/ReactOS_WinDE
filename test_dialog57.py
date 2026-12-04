@@ -6,5 +6,5 @@ class Dialog57(unittest.TestCase):
     def test_drive_dialogs(self):
         with tempfile.TemporaryDirectory() as d:
             exe=pathlib.Path(d)/'dialog57'
-            subprocess.run(['clang','-Wall','-Wextra','-Werror','-no-pie','-DREDE_SHELL54','-DREDE_TEXTUI_MODULE',str(ROOT/'src/tests/dialog57_host.c'),str(ROOT/'src/userland/tvision/tvision.c'),str(ROOT/'src/userland/shell32/fsproxy54.c'),'-o',str(exe)],check=True)
+            subprocess.run(['clang','-Wall','-Wextra','-Werror','-no-pie','-DREDE_SHELL54','-DREDE_TEXTUI_MODULE',str(ROOT/'src/tests/dialog57_host.c'),str(ROOT/'src/userland/tvision/tvision.c'),str(ROOT/'src/userland/shell32/fsproxy.c'),'-o',str(exe)],check=True)
             subprocess.run([str(exe)],check=True)

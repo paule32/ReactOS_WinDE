@@ -1,0 +1,26 @@
+Stage 128 validation
+
+PASS: python -m unittest -v test_ftp122 test_network127 test_ftp117 test_network30 test_network_ui121 test_dns113 test_ftpui123
+48 unittest cases, no failures or skips (16.129 seconds in recorded run).
+
+Extended test_ftp122:
+- exact PWD/XPWD, MKD, SYST, FEAT, MLST control replies
+- OPTS MLST selection/unknown facts, invalid syntax, isolation of selections
+- MLSD/LIST/NLST data records, permissions, rejection of foreign paths, public read-only
+- PASV address override, EPSV/IPv4, explicit refusal of unsupported MDTM
+- previous Stage 122 account database, credential, 32-client and filesystem tests
+
+Extended test_network127:
+- FileZilla-like raw TCP transcript on actual guest local socket stack: USER/PASS, SYST, FEAT, OPTS, PWD, TYPE, MLST, EPSV and PASV MLSD, data EOF/226, public read-only, denial of foreign root
+- previous real FTP client/server tests on localhost and both own NIC addresses, including download/upload and actual FAT32 driver on simulated storage
+- previous simulated external Ethernet SYN/SYN-ACK/ACK and greeting (not external full listing)
+
+PASS: python tools/build_shell54.py --output /mnt/data/st128-build/plain
+PASS: python tools/build_shell54.py --pack-pe --output /mnt/data/st128-build/packed
+PE32 sizes, bytes:
+  FTPSRV.EXE: 23552 plain, 21504 packed
+  SHELL32.EXE: 104448 plain, 92160 packed
+  boot fallback bundle: 118868 plain, 110700 packed, limit 131072
+
+NOT RUN: full ISO build, actual QEMU boot, FileZilla Windows integration, antivirus scan.
+MDTM and UTC Modify fact intentionally not advertised: current FAT ABI exposes date only.

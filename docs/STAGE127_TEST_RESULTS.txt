@@ -1,0 +1,17 @@
+Stage 127 host validation
+
+PASS: python -m unittest -v test_network127 (1 integration test, 6 reported scenario groups)
+- FTP argument forms, ports, invalid URLs, no inline password
+- Local TCP refusal, per-process tagged handles, backpressure, half-close, abort, stale-pair cleanup, no wire traffic
+- Native UDP local delivery
+- Real FTP client/server on localhost and both NIC IPs; manual/automatic login; UTF8 umlauts; passive LIST/GET/PUT on actual FAT32 code using mock storage; session isolation
+- Simulated external Ethernet SYN, SYN-ACK, ACK and FTP 220 via NIC A
+- NETSTAT -a and -tcp on both adapters
+PASS: 46 tests: test_network30 test_network_ui121 test_ftp122 test_ftp117 test_dns113 (initial regression run)
+PASS: normal and packed PE32 shell builds; bundle sizes 118868 and 110700, limit 131072
+PASS: native GCC build: 69660/196608 image bytes; 120612/196608 BSS bytes
+PASS: boot userland shell bundle at 0x110000; network.kmod built
+NOTE: bootstrap linker emits RWX LOAD segment warning
+INCOMPLETE: expanded combined regression invocation reached execution timeout; no final suite result obtained
+NOT RUN: full ISO build or actual QEMU network test; Windows host forwarding and external connection failure not confirmed fixed
+NOT RUN: antivirus scan

@@ -1,7 +1,7 @@
 #include <assert.h>
 #include <string.h>
 #include <stdio.h>
-#include "../src/userland/netapps/ftpsrv116.c"
+#include "../src/userland/netapps/ftpsrv_single.c"
 static int exists,dir_exists,write_fail,create_count,delete_count,rxstep,stat=WS_ESTABLISHED;static unsigned written;static unsigned char contents[32];static int foreign;
 uint32_t RedeFsCall(rede_request54 *r){switch(r->op){case R54_OPEN:return exists?0:REDE54_ERR;case R54_DIR:return dir_exists?0:REDE54_ERR;case R54_CREATE:if(exists||dir_exists)return REDE54_ERR;exists=1;create_count++;written=0;return 0;case R54_EXTEND:if(write_fail)return REDE54_ERR;assert(r->offset==written);memcpy(contents+written,(void*)(uintptr_t)r->buffer,r->length);written+=r->length;r->result=r->length;return 0;case R54_DELETE:if(!exists)return REDE54_ERR;exists=0;delete_count++;return 0;case R54_MKDIR:dir_exists=1;return 0;case R54_RMDIR:dir_exists=0;return 0;default:return 0;}}
 int RedeNetInfo(rede_net70*r){memset(r,0,sizeof *r);r->ip=0x0a00020f;r->now=10;return 0;}

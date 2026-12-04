@@ -89,7 +89,7 @@ ul_boot_pf50:
  ret
 align 4
 ul_boot_env50:
- dd 0,U_TSS+4,idt_table,ul_boot_pa50,ul_boot_pf50,pmm_free
+ dd 0,U_TSS+4,idt_table,ul_boot_pa50,ul_boot_pf50,pmm_free,pmm_total,timer_ticks,PMM_BITMAP_BASE
 ul_boot_active50 db 0
 ul_boot_saved_scheduler50 db 0
 ul_boot_error50 db 'UL50 BOOT TEST ERROR',10,0

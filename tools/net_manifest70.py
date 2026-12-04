@@ -6,7 +6,7 @@ from tools.build_shell54 import NET_APPS,NET_NAMES
 
 def files(directory):
     out={}
-    for name in ('KERNEL32.DLL',*NET_NAMES):
+    for name in ('KERNEL32.DLL','TVISION.DLL',*NET_NAMES):
         data=(Path(directory)/name).read_bytes()
         if not 64<=len(data)<=1024*1024 or data[:2]!=b'MZ':
             raise ValueError(f'Invalid network PE: {name}')

@@ -24,14 +24,14 @@ reactos-de/dist/shell54/TVISION.DLL
 reactos-de/dist/shell54/WS2_32.DLL
 reactos-de/dist/shell54/WS2_32.lib
 reactos-de/src/native/network/dns.c
-reactos-de/src/native/network/net70.c
-reactos-de/src/native/network/net70.h
+reactos-de/src/native/network/net.c
+reactos-de/src/native/network/net.h
 reactos-de/src/native/network/network.c
 reactos-de/src/native/network/network.h
-reactos-de/src/userland/netapps/common70.h
-reactos-de/src/userland/netapps/ipconfig70.c
-reactos-de/src/userland/netapps/ping70.c
-reactos-de/src/userland/shell32/net70.h
+reactos-de/src/userland/netapps/common.h
+reactos-de/src/userland/netapps/ipconfig.c
+reactos-de/src/userland/netapps/ping.c
+reactos-de/src/userland/shell32/net.h
 reactos-de/src/userland/ws2_32/ws2_32.c
 reactos-de/src/userland/ws2_32/ws2_32.h
 reactos-de/dist/native/net_dispatch92.o
@@ -41,10 +41,10 @@ reactos-de/dist/shell54/NETDUMP.EXE
 reactos-de/dist/shell54/NSLOOKUP.EXE
 reactos-de/dist/shell54/ROUTE.EXE
 reactos-de/dist/shell54/TRACERT.EXE
-reactos-de/src/userland/netapps/nslookup105.c
+reactos-de/src/userland/netapps/nslookup.c
 
 Added:
-reactos-de/src/native/network/dns113.inc
+reactos-de/src/native/network/dns.inc
 reactos-de/test_dns113.py
 reactos-de/docs/STAGE106_113_DNS.md
 reactos-de/docs/STAGE113_TEST_RESULTS.txt

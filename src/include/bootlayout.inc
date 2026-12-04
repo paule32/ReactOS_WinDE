@@ -12,7 +12,7 @@
  %define TEXTUI_STATE_BASE 0x55000000
  %define TEXTUI_STATE_END 0x55064000
  %define KERNEL_STAGE_BASE 0x10000
- %include "native_layout119.inc"
+ %include "native_layout.inc"
  %define PMM_BITMAP_BASE 0x32000
  %define PMM_OWNED_BASE 0x34000
 %elif STAGE >= 28

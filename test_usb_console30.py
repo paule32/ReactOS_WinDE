@@ -39,7 +39,7 @@ class USBConsole(unittest.TestCase):
         cls.tmp=tempfile.TemporaryDirectory()
         dst=pathlib.Path(cls.tmp.name)/'console.so'
         subprocess.run(['gcc','-shared','-fPIC','-O2','-Wall','-Wextra','-Werror',
-                        str(ROOT/'src/drivers/usb/hid_keyboard.c'),str(ROOT/'src/native/console30.c'),str(ROOT/'src/native/fat32.c'),'-o',str(dst)],check=True)
+                        str(ROOT/'src/drivers/usb/hid_keyboard.c'),str(ROOT/'src/native/console.c'),str(ROOT/'src/native/fat32.c'),'-o',str(dst)],check=True)
         cls.lib=C.CDLL(str(dst))
         cls.lib.hid_find_boot.argtypes=[C.c_void_p,U32,C.POINTER(Interface)]
         cls.lib.hid_report.argtypes=[C.POINTER(HID),C.POINTER(U8),U32]

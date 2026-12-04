@@ -76,7 +76,7 @@ not supported on the CD. Existing C: GUI dialogs remain unchanged.
 
 ## Public KERNEL32.DLL interface
 
-Header: `src/userland/shell32/abi54.h`. Import library (MSVC COFF):
+Header: `src/userland/shell32/abi.h`. Import library (MSVC COFF):
 `dist/shell54/KERNEL32.lib`. The PE32 DLL exports these C-callable functions:
 
 ```c
@@ -113,7 +113,7 @@ are exposed to applications.
 Example (freestanding i386 PE32 C application):
 
 ```c
-#include "abi54.h"
+#include "abi.h"
 
 uint32_t read_shell_header(unsigned char header[64])
 {

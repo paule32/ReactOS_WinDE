@@ -15,7 +15,7 @@ Verbindliche Basis: `ReactOS_WinDE_stage105.zip`. Die gemeldete QEMU-Beobachtung
 | 112 | NSLOOKUP mit explizitem Server, /debug, /tcp und /cache; standardmäßig echte neue DNS-Anfrage |
 | 113 | IPCONFIG /DISPLAYDNS, /FLUSHDNS, /DNS; seitenweise Konsolenausgabe; /ALL zeigt den effektiven primären DNS-Server |
 
-Der volle Resolver befindet sich bewusst weiterhin im bestehenden echten PE32-`network.kmod` (Quelle `src/native/network/dns113.inc`, Parser in `dns.c`). Ein separates `dns.kmod` wurde in diesem Schritt nicht eingeführt: UDP/TCP-Sockets und Adapterzustände bleiben in derselben dynamischen Service-Instanz. Die feste 64-KiB-native Rückfallimplementierung bleibt erhalten, bietet aber nur die bisherige DNS-Grundfunktion. Das neue Service-ABI hat Version 5 (mit neuer net_state-Größe). Kernel und KMOD müssen zusammen gebaut werden. Die private nichtblockierende WS2_32-Schnittstelle erhält RedeDnsStartEx/RedeDnsPollEx; sie ist noch keine vollständige Winsock-kompatible getaddrinfo-Implementierung.
+Der volle Resolver befindet sich bewusst weiterhin im bestehenden echten PE32-`network.kmod` (Quelle `src/native/network/dns.inc`, Parser in `dns.c`). Ein separates `dns.kmod` wurde in diesem Schritt nicht eingeführt: UDP/TCP-Sockets und Adapterzustände bleiben in derselben dynamischen Service-Instanz. Die feste 64-KiB-native Rückfallimplementierung bleibt erhalten, bietet aber nur die bisherige DNS-Grundfunktion. Das neue Service-ABI hat Version 5 (mit neuer net_state-Größe). Kernel und KMOD müssen zusammen gebaut werden. Die private nichtblockierende WS2_32-Schnittstelle erhält RedeDnsStartEx/RedeDnsPollEx; sie ist noch keine vollständige Winsock-kompatible getaddrinfo-Implementierung.
 
 ## Gasttests
 

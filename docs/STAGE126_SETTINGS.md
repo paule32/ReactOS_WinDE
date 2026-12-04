@@ -1,0 +1,1 @@
+Stage 126: independent modeless NIC A/B windows, clipped drawing and translated mouse targets. Close after Help in DNS, NIC and FTP settings; unsaved drafts discarded. Window bounds: two columns visible, one row above status. DNS Help uses network help topic. Host tests: python -m unittest test_network_ui121 test_ftpui123 -q (4 passed). QEMU runtime not tested.

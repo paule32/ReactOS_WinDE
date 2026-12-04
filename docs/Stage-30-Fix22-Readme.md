@@ -18,7 +18,7 @@ CRTC-Textcursor bleibt unabhängig davon erhalten.
 
 ## TScrollBar
 
-In `src/native/textui/textui30.c` teilen Zeichnung und Hit-Tests die
+In `src/native/textui/textui.c` teilen Zeichnung und Hit-Tests die
 native `TScrollBar`-Geometrie. Der horizontale Scrollbar beginnt nach
 16 reservierten Zeichenzellen für die Zeilen-/Spaltenanzeige auf der
 unteren Rahmenzeile. Der vertikale Scrollbar befindet sich auf der

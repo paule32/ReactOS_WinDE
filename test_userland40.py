@@ -7,7 +7,7 @@ class Tests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.tmp=tempfile.TemporaryDirectory(); path=pathlib.Path(cls.tmp.name)/'pe.so'
-        subprocess.run(['cc','-shared','-fPIC','-Wall','-Wextra','-Werror',str(ROOT/'src/kernel/userland/pe40.c'),'-o',str(path)],check=True)
+        subprocess.run(['cc','-shared','-fPIC','-Wall','-Wextra','-Werror',str(ROOT/'src/kernel/userland/pe_image.c'),'-o',str(path)],check=True)
         cls.lib=c.CDLL(str(path));cls.lib.ul_pe_parse.argtypes=[c.c_void_p,c.c_uint32,c.POINTER(PE)];cls.lib.ul_pe_map.argtypes=[c.c_void_p,c.c_uint32,c.POINTER(PE),c.c_void_p,c.c_uint32,c.c_uint32]
     @classmethod
     def tearDownClass(cls):cls.tmp.cleanup()

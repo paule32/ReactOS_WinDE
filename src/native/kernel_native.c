@@ -1,12 +1,12 @@
 #ifdef REDE_RETRO30
-#include "retro/retro30.h"
+#include "retro/retro.h"
 #endif
 #include "native.h"
 #ifdef REDE_PNG30
 #include "image/png.h"
 #endif
 #ifdef REDE_PING_PE
-#include "ping_pe30.h"
+#include "ping_pe.h"
 #endif
 /* Private Stage 28 module, all calls serialized by the kernel idle loop. */
 #define CM_BYTES (32u*40u+32u*108u)
@@ -168,8 +168,8 @@ int native_exp_select(u32 i){if(i>=exp_count)return -1;char path[205];exp_join(p
 int native_exp_preview(u32 row,char*out){if(!exp_selected||!out||row>9)return -1;if(!row){exp_short(out,exp_selected_name);return 0;}if(row==1){copy(out,"BYTES ",6);exp_decimal(out+6,exp_file.size);return 0;}u8 b[12];u32 got=0,pos=(row-2)*12;static const char hex[]="0123456789ABCDEF";if(pos>=exp_file.size){out[0]=0;return 0;}if(fat_seek(&exp_file,pos)||fat_read(&exp_file,b,12,&got))return -1;u32 j=0;for(u32 k=0;k<got;k++){out[j++]=hex[b[k]>>4];out[j++]=hex[b[k]&15];out[j++]=' ';}out[j++]=' ';for(u32 k=0;k<got;k++)out[j++]=(b[k]>=32&&b[k]<=126)?(char)b[k]:'.';out[j]=0;return 0;}
 #ifdef REDE_NETWORK30
 #include "network/network.h"
-#include "network/net70.h"
-#include "console30.h"
+#include "network/net.h"
+#include "console.h"
 #include "../drivers/usb/hid_keyboard.h"
 int native_con_key(con_state*s,u32 key,const u8*rtc){return con_key(s,key,rtc,mounted?&volume:0);}
 int native_con_tick(con_state*s,u32 now){return con_net_tick(s,native_net_state(),now);}

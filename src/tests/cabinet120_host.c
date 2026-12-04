@@ -1,8 +1,8 @@
 /* Exercise the actual PE mapper, automatic loader, system-call gate,
  * shared-page management and native build of the cabinet C decoder.
  * Ring-3 execution is represented by a callback, not a CPU emulator. */
-#include "../kernel/userland/invoke50.h"
-#include "../kernel/userland/shell54.h"
+#include "../kernel/userland/invoke.h"
+#include "../kernel/userland/shell_service.h"
 #include <assert.h>
 #include <stdio.h>
 #include <stdlib.h>

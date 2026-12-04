@@ -1,7 +1,7 @@
 /* Linux i386 test harness: actually execute the generated PE32 machine code
  * after mapping/binding via the new loader. No Windows or guest kernel ABI. */
-#include "dll42.h"
-#include "app45.h"
+#include "dll.h"
+#include "app.h"
 #include "pe_fixtures45.h"
 static ul_modules modules;
 static app45 a;

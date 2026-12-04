@@ -41,7 +41,7 @@ C:\>
 
 ## Dateien und Testnachweise
 
-- `src/native/textui/dos30.inc`: Textverlauf, Eingabe, Befehlshistorie,
+- `src/native/textui/dos.inc`: Textverlauf, Eingabe, Befehlshistorie,
   Cursorposition, ESC, CLS, Statusleiste und FORMAT-Fortschrittsdarstellung.
 - `test_dos30.py`: bestehende Tests an die dynamische Promptposition
   angepasst; drei zusaetzliche Tests fuer Cursor/CLS/ESC, exakt 32 Befehle

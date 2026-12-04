@@ -97,10 +97,10 @@ class Driver105(unittest.TestCase):
         import hashlib
         with tempfile.TemporaryDirectory() as d:
             p=pathlib.Path(d);out=build(p/'rtl8139.sys');raw=out.read_bytes()
-            inc=ROOT/'src/kernel/kmod';shim=p/'t.c';shim.write_text('''#include "runtime91.h"
+            inc=ROOT/'src/kernel/kmod';shim=p/'t.c';shim.write_text('''#include "module_runtime.h"
 static void *a(void*c,size_t n){(void)c;(void)n;return 0;}static void f(void*c,void*p,size_t n){(void)c;(void)p;(void)n;}static int pr(void*c,void*p,size_t n,unsigned x){(void)c;(void)p;(void)n;(void)x;return 0;}int reg105(const void*p,size_t n){static kmod_runtime91 r;r.memory=(kmod_memory91){0,a,f,pr};return kmod_image_register91(&r,p,n);}
 ''')
-            so=p/'pe.so';subprocess.run(['gcc','-shared','-fPIC','-Wall','-Wextra','-Werror','-I',str(inc),str(shim),*[str(inc/x) for x in ('runtime91.c','manager91.c','pe32.c')],'-o',str(so)],check=True)
+            so=p/'pe.so';subprocess.run(['gcc','-shared','-fPIC','-Wall','-Wextra','-Werror','-I',str(inc),str(shim),*[str(inc/x) for x in ('module_runtime.c','module_manager.c','pe32.c')],'-o',str(so)],check=True)
             api=C.CDLL(str(so));api.pe_inspect.argtypes=[C.c_void_p,C.c_size_t,C.c_void_p];api.pe_map.argtypes=[C.c_void_p,C.c_size_t,C.c_void_p,C.c_size_t,C.c_uint32];api.reg105.argtypes=[C.c_void_p,C.c_size_t]
             info=(C.c_uint32*10)();self.assertEqual(api.pe_inspect(raw,len(raw),info),0);self.assertEqual(info[8],3);self.assertEqual(api.reg105(raw,len(raw)),0)
             image=C.create_string_buffer(info[1]);self.assertEqual(api.pe_map(raw,len(raw),image,len(image),0x20000000),0)

@@ -22,6 +22,10 @@ int fat_open(fat32*,const char*,fatfile*);
 int fat_enum(fat32*,const char*,u32*,char[12],u8*);
 #if defined(REDE_TEXTUI_MODULE) || defined(REDE_DOS_HOST)
 typedef void (*fat_dos_visit)(void*,const char*,u8,u16,u32);
+typedef void (*fat_visit130)(void*,const char*,u8,u16,u16,u32);
+int fat_list130(fat32*,const char*,fat_visit130,void*);
+int fat_remove_dir130(fat32*,const char*);
+int fat_rename_dir130(fat32*,const char*,const char*);
 int fat_dos_list(fat32*,const char*,fat_dos_visit,void*);
 int fat_free_clusters(fat32*,u32*);
 int fat_check115(fat32*,u32*,u32*);

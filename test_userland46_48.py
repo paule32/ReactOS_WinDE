@@ -5,8 +5,8 @@ class RuntimeTests(unittest.TestCase):
  def test_execution_io_modules_ipc(self):
   with tempfile.TemporaryDirectory() as td:
    t=pathlib.Path(td); (t/'disk').write_bytes(volume(32))
-   (t/'test.c').write_text(r'''#include "module47.h"
-#include "ipc48.h"
+   (t/'test.c').write_text(r'''#include "module.h"
+#include "ipc.h"
 #include <assert.h>
 #include <stdlib.h>
 #include <stdio.h>

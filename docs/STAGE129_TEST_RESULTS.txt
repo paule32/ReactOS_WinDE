@@ -1,0 +1,39 @@
+Stage 129 validation
+
+PASS: python -m unittest -v test_ftp122 test_network127 test_ftp117 test_network30 test_network_ui121 test_dns113 test_ftpui123
+48 unittest cases, no failures or skips (18.043 seconds in recorded run).
+
+Extended test_ftpui123:
+- scroll through Add/Del, separator, each new field and NAT checkbox
+- two-column separator margins; no footer overlap; correct mouse and Tab focus
+- validation before server restart; malformed address, range and timeout
+- actual FAT32 INI save/load, Apply start and Cancel; saved settings survive reopen
+- prior dragging, modeless Help, existing user management and restart error tests
+
+Extended test_ftp122:
+- legacy INI without NAT keys, passwords and user IDs retained
+- strict new key block, range/overlap/timeout/address validation
+- persistent PASV address, NAT on/off, command-line override
+- wider passive range divided into disjoint lanes for all 32 clients
+- configured timeout releases pending listener and retains control session
+
+Extended test_network127:
+- actual local TCP and FAT32: configured passive ports 30000-30031
+- both PASV and EPSV MLSD data transfer; local address precedence
+- configured 1-second deadlines for 425 (not connected) and 426 (idle connected)
+- control connection remains available after data timeout
+- previous FTP client/server, external simulated SYN/SYN-ACK/ACK and greeting
+
+PASS: python tools/build_shell54.py --output /mnt/data/st129-build/plain
+PASS: python tools/build_shell54.py --pack-pe --output /mnt/data/st129-build/packed
+PE32 sizes, bytes:
+  FTPSRV.EXE: 24576 plain, 22528 packed
+  SHELL32.EXE: 108032 plain, 95232 packed
+  boot fallback bundle: 122452 plain, 113772 packed, limit 131072
+Both boot fallback bundles successfully built and parsed.
+
+PASS: python tools/build_native.py --stage 30 (GCC)
+  native image: 69660 / 196608 bytes
+  native BSS: 120612 / 196608 bytes
+
+NOT RUN: full ISO build (NASM and xorriso absent), actual QEMU boot, FileZilla Windows integration, antivirus scan.

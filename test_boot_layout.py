@@ -37,7 +37,7 @@ class BootLayout(unittest.TestCase):
     def test_stage30_physical_ranges(self):
         # Read the Stage 30 constants from the actual NASM include.
         text = INC.read_text().split('%if STAGE >= 30', 1)[1].split('%elif', 1)[0]
-        text += (ROOT/'src/include/native_layout119.inc').read_text()
+        text += (ROOT/'src/include/native_layout.inc').read_text()
         defs = dict((line.split()[1], int(line.split()[2], 0))
                     for line in text.splitlines() if line.strip().startswith('%define '))
         self.assertEqual(defs['KERNEL_SECTORS'], kernel_sectors(30))

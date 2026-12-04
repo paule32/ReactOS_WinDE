@@ -1,0 +1,59 @@
+/* Trusted build-embedded PE32 modules. No user-supplied Ring-0 code. */
+#include "../../kmod/module_runtime.h"
+#include "../../kmod/broker.h"
+#include "../../kmod/dispatch.h"
+#include "kmod_images91.h"
+#include "kmod_files91.h"
+typedef struct {kmod_runtime91 runtime;kmod_broker91 broker;} boot_kmods91;
+static boot_kmods91 *boot_kmods;
+static int (*net_bind_native92)(const net_service91*);
+static const net_service91 *net_bound92;
+static int (*rtl_bind_native105)(const rtl_service105*);
+static const rtl_service105 *rtl_bound105;
+static int rtl_attach105(void){if(rtl_bound105)return 0;if(!boot_kmods||!rtl_bind_native105)return -1;const rtl_service105*d=kmod_service_acquire91(&boot_kmods->broker,KMOD_SERVICE_RTL105);if(!d)return -1;if(rtl_bind_native105(d)){(void)kmod_service_release91(&boot_kmods->broker,KMOD_SERVICE_RTL105);return -1;}rtl_bound105=d;message("NET105 RTL8139.SYS ACTIVE\n");return 0;}
+static int rtl_detach105(void){if(!rtl_bound105)return 0;if(rtl_bind_native105(0))return -1;rtl_bound105=0;return kmod_service_release91(&boot_kmods->broker,KMOD_SERVICE_RTL105);}
+
+static int net_attach92(void){
+ if(net_bound92)return 0;
+ if(!boot_kmods||!net_bind_native92)return -1;
+ const net_service91*s=kmod_service_acquire91(&boot_kmods->broker,KMOD_SERVICE_NET91);
+ if(!s)return -1;
+ if(net_bind_native92(s)){(void)kmod_service_release91(&boot_kmods->broker,KMOD_SERVICE_NET91);return -1;}
+ net_bound92=s;message("NET92 NETWORK.KMOD ACTIVE\n");return 0;
+}
+static int net_detach92(void){
+ if(!net_bound92)return 0;
+ if(net_bind_native92(0))return -1;
+ net_bound92=0;
+ if(kmod_service_release91(&boot_kmods->broker,KMOD_SERVICE_NET91))return -1;
+ message("NET92 STATIC FALLBACK\n");return 0;
+}
+static int net_eq92(const char*a,const char*b){while(*a&&*b){char x=*a++,y=*b++;if(x>='A'&&x<='Z')x+=32;if(y>='A'&&y<='Z')y+=32;if(x!=y)return 0;}return !*a&&!*b;}
+static int kprotect91(void*c,void*p,size_t n,unsigned flags){boot_env50*e=c;ul32 a=(ul32)(uintptr_t)p; if((a&4095)||a<ARENA||a>=ARENA+ARENA_SIZE||!n||n>ARENA+ARENA_SIZE-a)return -1;ul32*pt=phys(e,e->directory[ARENA>>22]&PTE_ADDR);if(!pt)return -1;for(ul32 i=0;i<n;i+=4096){ul32 j=(a+i-ARENA)>>12;pt[j]=(pt[j]&PTE_ADDR)|(flags?1u:0u)|(flags&2?2u:0u);}flush();return 0;}
+/* The prefix and allocator metadata are outside all protected image pages. */
+static void *kalloc91(void*c,size_t n){if(!n||n>ARENA_SIZE-8192)return 0;void*raw=allocate(c,(ul32)n+8192);if(!raw)return 0;ul32 a=((ul32)(uintptr_t)raw+4099u)&~4095u;((void**)a)[-1]=raw;return (void*)a;}
+static void kfree91(void*c,void*p,size_t n){void*raw=((void**)p)[-1];if(!kprotect91(c,p,n,3))release(c,raw);}
+static void kmods_boot91(boot_env50*e){boot_kmods=allocate(e,sizeof(*boot_kmods));if(!boot_kmods)return;zero(boot_kmods,sizeof(*boot_kmods));kmod_runtime91*r=&boot_kmods->runtime;r->memory=(kmod_memory91){e,kalloc91,kfree91,kprotect91};kmod_broker_init91(&boot_kmods->broker,r);pe_dispatch91_set(&boot_kmods->broker);int id=kmod_image_register91(r,kmod_peloader91,sizeof kmod_peloader91);if(id>=0&&!kmod_load91(&r->manager,(unsigned)id))message("KMOD91 PELOADER RUNNING\n");else message("KMOD91 PELOADER UNAVAILABLE - STATIC FALLBACK\n");if(kmod_image_register91(r,kmod_probe91,sizeof kmod_probe91)<0)message("KMOD91 PROBE REGISTER FAILED\n");}
+static void kmods_iso91(boot_env50*e,iso_fs55*fs){if(!boot_kmods)return;message(kmod_marker91);message("\n");for(unsigned i=0;i<sizeof kmod_files91/sizeof kmod_files91[0];i++){iso_node55 n;if(!iso_lookup55(fs,kmod_files91[i].path,&n)||n.size!=kmod_files91[i].size||(n.flags&2))continue;ul8*p=allocate(e,n.size);if(!p)continue;if(!iso_read55(fs,&n,0,p,n.size)){release(e,p);continue;}ul8 hash[32];sha256_sum75(p,n.size,hash);unsigned diff=0;for(unsigned j=0;j<32;j++)diff|=hash[j]^kmod_files91[i].hash[j];if(diff||kmod_image_register91(&boot_kmods->runtime,p,n.size)<0){release(e,p);message("KMOD91 MEDIA REJECTED\n");}else message("KMOD91 MEDIA REGISTERED\n");}
+ /* Optional module; all DHCP/ARP state stays in the native NIC owner. */
+ int driver=kmod_find91(&boot_kmods->runtime.manager,"rtl8139.sys");
+ if(driver>=0&&!kmod_load91(&boot_kmods->runtime.manager,(unsigned)driver)&&rtl_attach105()){(void)kmod_unload91(&boot_kmods->runtime.manager,(unsigned)driver);message("NET105 RTL8139 STATIC FALLBACK\n");}
+ int id=kmod_find91(&boot_kmods->runtime.manager,"network.kmod");
+ if(id>=0&&!kmod_load91(&boot_kmods->runtime.manager,(unsigned)id)){
+  if(net_attach92()){(void)kmod_unload91(&boot_kmods->runtime.manager,(unsigned)id);message("NET92 STATIC FALLBACK\n");}
+ }
+}
+static int kmods_cleanup91(boot_env50*e){if(!boot_kmods)return 1;if(net_detach92()||rtl_detach105())return 0;net_bind_native92=0;rtl_bind_native105=0;pe_dispatch91_set(0);kmod_manager91*m=&boot_kmods->runtime.manager;for(unsigned i=m->count;i>0;i--)while(m->slots[i-1].owners){if(kmod_unload91(m,i-1)){message("KMOD91 STOP FAILED - ARENA RETAINED\n");return 0;}}release(e,boot_kmods);boot_kmods=0;return 1;}
+static void kmod_output91(void*c,const char*s){rede_app70*r=c;while(*s&&r->length<sizeof r->output-1)r->output[r->length++]=(ul8)*s++;if(r->length<sizeof r->output)r->output[r->length++]='\n';}
+static int kmod_app91(rede_app70*r){if(r->op!=APP70_START||!boot_kmods)return 0;r->length=0;
+ int netcmd=net_eq92(r->input,"network.kmod"),rtlcmd=net_eq92(r->input,"rtl8139.sys");
+ int rtl_unload=rtlcmd&&(net_eq92(r->program,"modunload")||net_eq92(r->program,"modstop"));
+ int rtl_load=rtlcmd&&(net_eq92(r->program,"modload")||net_eq92(r->program,"modstart"));
+ if(rtl_unload&&rtl_detach105()){kmod_output91(r,"Driver still in use");r->status=APP70_FAILED;return 1;}
+ int unloading=netcmd&&(net_eq92(r->program,"modunload")||net_eq92(r->program,"modstop"));
+ int loading=netcmd&&(net_eq92(r->program,"modload")||net_eq92(r->program,"modstart"));
+ if(unloading&&net_detach92()){kmod_output91(r,"Network service still in use");r->status=APP70_FAILED;return 1;}
+ if(!kmod_command91(&boot_kmods->runtime,r->program,r->input,kmod_output91,r))return 0;
+ if(loading||unloading){int id=kmod_find91(&boot_kmods->runtime.manager,"network.kmod");if(id>=0&&boot_kmods->runtime.manager.slots[id].state==2&&net_attach92())kmod_output91(r,"Network service not attached; static fallback");}
+ if(rtl_load||rtl_unload){int id=kmod_find91(&boot_kmods->runtime.manager,"rtl8139.sys");if(id>=0&&boot_kmods->runtime.manager.slots[id].state==2&&rtl_attach105())kmod_output91(r,"Driver service not attached; static fallback");}
+ r->status=APP70_DONE;return 1;}

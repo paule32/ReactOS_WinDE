@@ -1,7 +1,7 @@
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
-#include "../src/userland/netapps/ftpsrv117.c"
+#include "../src/userland/netapps/ftpsrv_multi.c"
 static int remaining[2],nextsock[2],last421,old_exists=1,temp_exists,commit,write_count,rxstep,stat=WS_ESTABLISHED;
 static unsigned char filedata[32];
 static char temp_name[256];

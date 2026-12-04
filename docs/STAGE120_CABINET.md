@@ -75,17 +75,17 @@ ReactOS-DE-ABI; sie werden nicht als Windows-kompatibel versprochen.
 
 ## Schnittstelle und Dateien
 
-- `src/common/cabinet120.h`: Metadaten und private Systemaufruf-ABI.
-- `src/userland/cabinet/cabinet120.c`: C-Entpacker und exports
+- `src/common/cabinet.h`: Metadaten und private Systemaufruf-ABI.
+- `src/userland/cabinet/cabinet.c`: C-Entpacker und exports
   RedeCabinetDecompress, RedeCabinetExpandImage, RedeCabinetUnpackImage,
   RedeCabinetVersion. Eingabe- und Ausgabepuffer des Low-Level-Decoders muessen
   getrennt sein.
 - `tools/pack_pe120.py`: PE-Packer in Python, Wrapper-Emitter, Ueberpruefung des
   LZSS-Roundtrips, kein eigenes ausfuehrbares Dateiformat.
-- `src/kernel/userland/pack120.c/.h`: Formatpruefung und einmalige Commit-Operation.
-- `loader50.c/.h`, `service49.c`: Prozess-/Modul-Integration.
-- `dll42.c`, `launch45.c`, `pe40.h`: Ablehnung in alten Ladepfaden.
-- `tools/shell_bundle54.py`, `shell54.c`: bisheriger 3-Dateien- und neuer
+- `src/kernel/userland/pack.c/.h`: Formatpruefung und einmalige Commit-Operation.
+- `pe_loader.c/.h`, `service.c`: Prozess-/Modul-Integration.
+- `dll.c`, `launch.c`, `pe_image.h`: Ablehnung in alten Ladepfaden.
+- `tools/shell_bundle54.py`, `shell_service.c`: bisheriger 3-Dateien- und neuer
   4-Dateien-Fallback (zusaetzlich CABINET.DLL). ISO und USB nutzen die vorhandene
   Liste der SHA-256-gebundenen PE-Dateien, nun inklusive CABINET.
 

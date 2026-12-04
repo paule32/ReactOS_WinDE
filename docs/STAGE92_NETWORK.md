@@ -15,7 +15,7 @@ Gasttest noch nicht bewiesen.
 
 ## Korrekturen
 
-- `src/userland/shell32/net70.h`: Erweiterung des bestehenden Requests ohne
+- `src/userland/shell32/net.h`: Erweiterung des bestehenden Requests ohne
   Aenderung der Strukturlaenge. Die beiden bisher reservierten Bytes dienen
   als Antwortquittung (N92_ACK0/N92_ACK1); PING_POLL liefert SENT, REPLY,
   LOCAL und die Zieladresse. INFO enthaelt Adapterstatus und Diagnosezaehler.
@@ -24,19 +24,19 @@ Gasttest noch nicht bewiesen.
   Echo Replies akzeptieren. `RedePingPollEx` ergaenzt die vorhandene API;
   `RedePingPoll` bleibt als Wrapper erhalten. Lokale Erfolge ausserhalb
   127.0.0.1 erfordern die aktuelle eigene konfigurierte IPv4-Adresse.
-- `src/native/network/net70.c`: getrennte Start-, Sende- und Antwortphase,
+- `src/native/network/net.c`: getrennte Start-, Sende- und Antwortphase,
   kein externer Erfolg ohne `net_ping_result_for`, kein Erfolg bei leerem
   Poll. Lokale Antworten werden explizit gekennzeichnet.
 - `src/native/network/network.c`: nur passende, innerhalb der Antwortfrist
   empfangene Echo Replies werden gezaehlt. Pruefung von IPv4/ICMP-Pruefsumme,
   Ziel und Quelle, Echo-ID, Sequenznummer, Zeitstempel und Nutzdaten bleibt
   bestehen. Doppelte und verspaetete Antworten werden abgelehnt.
-- `src/userland/netapps/ping70.c`: Sendeversuche und angenommene Sendungen
+- `src/userland/netapps/ping.c`: Sendeversuche und angenommene Sendungen
   getrennt; keine Null-Prozent-Verlustmeldung bei null Sendungen; ungueltige
   numerische Adressen, ARP-Timeout, Sendefehler, ICMP-Timeout und Linkverlust
   unterscheiden; lokale Antworten markieren. Die Recovery-Konsole bleibt
   erhalten, nutzt denselben validierenden ICMP-Kern und Peer-Abgleich.
-- `src/drivers/network/pci92.c`: alle 256 PCI-Busse, 32 Slots und die
+- `src/drivers/network/pci.c`: alle 256 PCI-Busse, 32 Slots und die
   deklarierten Multifunktionsfunktionen, keine BAR-Probe durch Schreiben.
   RTL8139 (10EC:8139) und gueltigen 16-Bit-I/O-BAR getrennt erkennen.
 - `src/native/network/net_kernel.c`: Initialisierungs-/DMA-/BAR-/Laufzeit-

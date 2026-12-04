@@ -31,7 +31,7 @@ for c,slot in list(custom.items()):
  if 192<=slot<=223:
   custom[c],custom[0x2018]=custom[0x2018],slot
 mapped={**known,**{c:256|b for c,b in custom.items()}}
-p=root/'src/userland/tvision/glyphmap59.h'
+p=root/'src/userland/tvision/glyphmap.h'
 latin=[mapped.get(c,0) for c in range(160,256)]
 p.write_text('/* Fix 59: CP437-compatible subset plus private VGA glyph slots. */\nstatic const unsigned short latin59[96]={\n'+''.join(' '+','.join('0x%03x'%v for v in latin[i:i+12])+',\n' for i in range(0,96,12))+'};\nstatic const unsigned short ansi59[32]={\n '+','.join('0x%x'%v for v in ansi)+'\n};\nstatic const struct {unsigned short cp,glyph;} extra59[]={\n'+''.join(' {0x%x,0x%x},\n'%(c,mapped[c]) for c in sorted(points) if c>255)+'};\n')
 font=ImageFont.truetype(str(args.font),13)
@@ -41,5 +41,5 @@ for c,slot in sorted(custom.items()):
  bitmap=[sum((1<<(7-x)) for x in range(8) if im.getpixel((x,y))>=100) for y in range(16)]
  assert any(bitmap),(hex(c),slot)
  rows.append(' {0x%02x,{%s}}, /* U+%04X */\n'%(slot,','.join('0x%02x'%v for v in bitmap),c))
-(root/'src/kernel/userland/boot/glyphbits59.h').write_text('/* Rede Latin 59: 8x16 glyph bitmaps derived from DejaVu Sans Mono.\n * License: docs/licenses/rede-latin59.txt. Not a TrueType font file. */\nstatic const struct {unsigned char slot,bits[16];} glyphbits59[]={\n'+''.join(rows)+'};\n')
+(root/'src/kernel/userland/boot/glyphbits.h').write_text('/* Rede Latin 59: 8x16 glyph bitmaps derived from DejaVu Sans Mono.\n * License: docs/licenses/rede-latin59.txt. Not a TrueType font file. */\nstatic const struct {unsigned char slot,bits[16];} glyphbits59[]={\n'+''.join(rows)+'};\n')
 print('custom glyphs',len(custom),'slots',list(custom.values()))

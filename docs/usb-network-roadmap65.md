@@ -4,7 +4,7 @@ The active editor is composited above desktop accessories when raised. Opening a
 
 ## USB storage
 
-`src/drivers/usb/storage65.c` implements synchronous USB mass storage Bulk-Only Transport CBW/data/CSW framing and SCSI READ CAPACITY(10), READ(10), WRITE(10). It requires a backend that transfers exactly the requested bytes or returns an error and implements BOT reset recovery. Only 512-byte logical sectors and 32-bit LBA are supported, with 1-128 blocks per transfer. Failed commands invalidate the ready state; writes are not blindly retried. No physical UHCI bulk backend or filesystem registration is provided yet. Do not use this as a bootable or hardware-tested storage driver.
+`src/drivers/usb/storage.c` implements synchronous USB mass storage Bulk-Only Transport CBW/data/CSW framing and SCSI READ CAPACITY(10), READ(10), WRITE(10). It requires a backend that transfers exactly the requested bytes or returns an error and implements BOT reset recovery. Only 512-byte logical sectors and 32-bit LBA are supported, with 1-128 blocks per transfer. Failed commands invalidate the ready state; writes are not blindly retried. No physical UHCI bulk backend or filesystem registration is provided yet. Do not use this as a bootable or hardware-tested storage driver.
 
 Next: enumerate class 08/subclass 06/protocol 50, discover bulk endpoints, GET MAX LUN, reset recovery and endpoint toggles; integrate a generic block device into FAT32; test a separate USB image in QEMU; add BIOS USB boot media image layout (El Torito alone is not sufficient). Later add EHCI/xHCI support. Keep the existing IDE C: and optical D: paths intact.
 

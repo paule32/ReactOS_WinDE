@@ -1,6 +1,6 @@
 # Stage 117 - resident multi-client FTP server
 
-Stage 116 is the source baseline. `FTPSRV.EXE` is built from `src/userland/netapps/ftpsrv117.c` (C, i386 PE32); the old sources are retained.
+Stage 116 is the source baseline. `FTPSRV.EXE` is built from `src/userland/netapps/ftpsrv_multi.c` (C, i386 PE32); the old sources are retained.
 
 ## Start and stop
 

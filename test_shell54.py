@@ -16,7 +16,7 @@ class Shell54(unittest.TestCase):
   with self.assertRaises(ValueError):parse_bundle(damaged)
   with self.assertRaises(ValueError):parse_bundle(bundle[:-1])
  def test_actual_pe_mapping_and_kernel_file_service(self):
-  source=r'''#include "shell54.h"
+  source=r'''#include "shell_service.h"
 #include <assert.h>
 #include <stdlib.h>
 #include <stdio.h>

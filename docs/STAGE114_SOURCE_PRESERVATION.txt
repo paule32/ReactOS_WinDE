@@ -11,14 +11,14 @@ reactos-de/dist/textui/runtime.o
 reactos-de/dist/textui/textui30.bin
 reactos-de/dist/textui/textui30.elf
 reactos-de/dist/textui/textui30.o
-reactos-de/src/native/textui/help30.inc
-reactos-de/src/native/textui/open36.inc
-reactos-de/src/native/textui/textui30.c
+reactos-de/src/native/textui/help.inc
+reactos-de/src/native/textui/open_dialog.inc
+reactos-de/src/native/textui/textui.c
 reactos-de/test_open36.py
 reactos-de/test_table35.py
 reactos-de/tools/build_textui.py
 Added files:
-reactos-de/src/native/textui/dns114.inc
+reactos-de/src/native/textui/dns_settings.inc
 reactos-de/src/tests/ui114_host.c
 reactos-de/test_ui114.py
 reactos-de/docs/STAGE114_UI_DNS.md

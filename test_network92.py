@@ -31,9 +31,9 @@ class Network92(unittest.TestCase):
         cls.tmp = tempfile.TemporaryDirectory()
         p = pathlib.Path(cls.tmp.name)
         shim = p/'shim.c'
-        shim.write_text('''#include "src/native/network/net70.h"
+        shim.write_text('''#include "src/native/network/net.h"
 #include "src/userland/ws2_32/ws2_32.h"
-#include "src/userland/shell32/app70.h"
+#include "src/userland/shell32/app.h"
 static net_state s, other105;
 static net_capture105 cap105;
 net_state* other_state105(void){return &other105;}
@@ -65,18 +65,18 @@ uint32_t RedeNetCall(rede_net70*r){
  int rc=net_request70(native_net_state(),r);if(!rc&&r->op==N70_INFO){if(!online)r->handle=adapter;rede_net_diag92 d={N92_DIAG_VERSION,online?0x039200u:N92_PCI_NONE,0xc001,0,1};r->length=sizeof d;for(unsigned i=0;i<sizeof d;i++)r->data[i]=((const u8*)&d)[i];}return rc?0xffffffffu:0;
 }
 #define app_entry ping_app92
-#include "src/userland/netapps/ping70.c"
+#include "src/userland/netapps/ping.c"
 #undef app_entry
 #define app_entry ipconfig_app92
-#include "src/userland/netapps/ipconfig70.c"
+#include "src/userland/netapps/ipconfig.c"
 #undef app_entry
 #define app_entry nslookup_app113
-#include "src/userland/netapps/nslookup105.c"
+#include "src/userland/netapps/nslookup.c"
 #undef app_entry
 ''')
         src=ROOT/'src/native/network'
         so=p/('network92.dll' if os.name=='nt' else 'network92.so')
-        subprocess.run(['gcc','-shared','-fPIC','-O2','-Wall','-Wextra','-Werror','-Wno-misleading-indentation','-I',str(ROOT),str(shim),str(src/'network.c'),str(src/'dns.c'),str(src/'net70.c'),str(src/'net_dispatch92.c'),str(ROOT/'src/drivers/network/pci92.c'),str(ROOT/'src/userland/ws2_32/ws2_32.c'),'-o',str(so)],check=True)
+        subprocess.run(['gcc','-shared','-fPIC','-O2','-Wall','-Wextra','-Werror','-Wno-misleading-indentation','-I',str(ROOT),str(shim),str(src/'network.c'),str(src/'dns.c'),str(src/'net.c'),str(src/'net_dispatch.c'),str(ROOT/'src/drivers/network/pci.c'),str(ROOT/'src/userland/ws2_32/ws2_32.c'),'-o',str(so)],check=True)
         cls.lib=C.CDLL(str(so));L=cls.lib
         specs={'state':(P,[]),'bind_test':(I,[I]),'calls_test':(U,[U]),'net_tick92':(None,[P,U]),'net_input92':(I,[P,P,U]),'net_request92':(I,[P,C.POINTER(Request)]),'net_module_active92':(I,[]),'rtl8139_find_pci92':(I,[P,C.POINTER(U),C.POINTER(U)]),'info':(U,[I]),'init92':(None,[P,old.TX,old.EV,U]),'net_tick':(None,[P,U]),'net_input':(I,[P,P,U]),'set_online':(None,[I]),'set_mode':(None,[I]),'set_tx_fail':(None,[I]),'set_adapter':(None,[I]),'net_request70':(I,[P,C.POINTER(Request)]),'RedeNetInfo':(I,[C.POINTER(Request)]),'RedePingStart':(I,[U]),'RedePingPollEx':(I,[C.POINTER(U),C.POINTER(U),C.POINTER(U)]),'RedePingCancel':(I,[]),'ping_app92':(I,[C.POINTER(App)]),'ipconfig_app92':(I,[C.POINTER(App)]),'nslookup_app113':(I,[C.POINTER(App)]),'RedeDnsStart':(I,[C.c_char_p]),'RedeDnsStartEx':(I,[C.c_char_p,U,U]),'RedeDnsPollEx':(I,[C.POINTER(U),C.POINTER(U),C.POINTER(U),C.POINTER(U)]),'RedeDnsCancel':(I,[])}
         for name,(result,args) in specs.items():

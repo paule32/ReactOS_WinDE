@@ -1,7 +1,7 @@
 /* Exercise the actual PE shell UI code with mocked KERNEL32 services. */
 #define REDE_SHELL54 1
 #define REDE_TEXTUI_MODULE 1
-#include "../native/textui/textui30.c"
+#include "../native/textui/textui.c"
 #include <assert.h>
 #include <string.h>
 #include <stdio.h>

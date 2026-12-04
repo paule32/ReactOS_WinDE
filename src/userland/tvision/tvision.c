@@ -1,5 +1,5 @@
 #include "tvision.h"
-#include "utf8_59.h"
+#include "utf8.h"
 TV_API void tv_put(tv_surface*s,int x,int y,unsigned char ch,unsigned char a){if(s&&s->cells&&x>=0&&y>=1&&x<s->cols&&y<s->rows-1)s->cells[y*s->cols+x]=(tv_cell)(ch|((unsigned)a<<8));}
 TV_API void tv_text(tv_surface*s,int x,int y,const char*t,unsigned char a,int n){if(!t)return;for(int i=0;i<n&&t[i];i++)tv_put(s,x+i,y,(unsigned char)t[i],a);}
 TV_API void tv_frame(tv_surface*s,tv_rect r,const char*title,unsigned char a){if(!s||r.w<4||r.h<3||r.w>1024||r.h>1024||r.x<0||r.y<1||r.x>s->cols||r.y>=s->rows)return;for(int y=0;y<r.h;y++)for(int x=0;x<r.w;x++){unsigned char c=' ';if(y==0||y==r.h-1)c=x==0?(y==0?218:192):x==r.w-1?(y==0?191:217):196;else if(x==0||x==r.w-1)c=179;tv_put(s,r.x+x,r.y+y,c,a);}tv_text(s,r.x+1,r.y,"[X]",a,3);tv_text(s,r.x+5,r.y,title,a,r.w-6);tv_put(s,r.x+r.w-1,r.y+r.h-1,217,a);}
@@ -20,8 +20,9 @@ TV_API void TText(tv_cell*f,int x,int y,const char*p,int a,int end,int clip){if(
 TV_API void TMenuBar(tv_cell*f){TFill(f,0,0,80,1,' ',0x70,0);}
 TV_API void TStatusBar(tv_cell*f){TFill(f,0,24,80,1,' ',0x30,0);}
 TV_API void TFrame(tv_cell*f,int x,int y,int w,int h,int a,int clip){if(w<2||h<2||w>1024||h>1024)return;TFill(f,x,y,w,h,' ',a,clip);for(int i=1;i<w-1;i++){TCell(f,x+i,y,196,a,clip);TCell(f,x+i,y+h-1,196,a,clip);}for(int j=1;j<h-1;j++){TCell(f,x,y+j,179,a,clip);TCell(f,x+w-1,y+j,179,a,clip);}TCell(f,x,y,218,a,clip);TCell(f,x+w-1,y,191,a,clip);TCell(f,x,y+h-1,192,a,clip);TCell(f,x+w-1,y+h-1,217,a,clip);}
-TV_API void TButton(tv_cell*f,int x,int y,int w,const char*label,int pressed,int bg,int clip){if(w<1||w>80)return;if(pressed)x++;else{TCell(f,x+w,y,0xdc,bg,clip);for(int i=1;i<=w;i++)TCell(f,x+i,y+1,0xdf,bg,clip);}TFill(f,x,y,w,1,' ',0x70,clip);TText(f,x,y,label,0x70,x+w,clip);}
+TV_API void TButtonEx(tv_cell*f,int x,int y,int w,const char*label,int pressed,int face,int viewport,int clip){if(w<1||w>80)return;int shadow=viewport&0xf0;if(pressed)x++;else{TCell(f,x+w,y,0xdc,shadow,clip);for(int i=1;i<=w;i++)TCell(f,x+i,y+1,0xdf,shadow,clip);}TFill(f,x,y,w,1,' ',face,clip);TText(f,x,y,label,face,x+w,clip);}
+TV_API void TButton(tv_cell*f,int x,int y,int w,const char*label,int pressed,int bg,int clip){TButtonEx(f,x,y,w,label,pressed,0x70,bg,clip);}
 TV_API void TEditorInsert(unsigned char*d,int len,int pos,const unsigned char*p,int n){if(!d||!p||len<0||pos<0||pos>len||n<0||len>8192||n>8192-len)return;for(int i=len;i>pos;i--)d[i+n-1]=d[i-1];for(int i=0;i<n;i++)d[pos+i]=p[i];}
 TV_API void TEditorErase(unsigned char*d,int len,int a,int b){if(!d||a<0||b<a||len<b||len>8192)return;for(int i=b;i<len;i++)d[a+i-b]=d[i];}
 TV_API void TEditorCoords(const unsigned char*d,int p,int*r,int*c){if(!d||!r||!c||p<0||p>8192)return;utf59_coords(d,p,1,r,c);}
-#include "gadgets62.inc"
+#include "gadgets.inc"

@@ -10,7 +10,7 @@ C64- und Amiga-Pfade, der Bootloader und FAT32 bleiben unverändert.
 `index`, `navigation` und dem Anker `verweise`; zusätzlich ist ein Thema
 `editor` für die bisherigen Tastenkürzel enthalten. Die zugehörige
 `src/apps/dbase/help.mo` ist bereits mitgeliefert. Der native Parser in
-`src/native/textui/mo30.h` prüft die GNU-MO-Signatur (0x950412de),
+`src/native/textui/mo.h` prüft die GNU-MO-Signatur (0x950412de),
 Revision 0, beide Byte-Reihenfolgen, Tabellen-, Hashbereichs-, Stringgrenzen
 und NUL-Terminierung aller Einträge. Lookup erfolgt anhand des exakten
 msgid, nicht anhand der Reihenfolge oder eines vorausgesetzten Hashes.
@@ -35,7 +35,7 @@ Das Build-Script kompiliert die PO-Datei nicht eigenmächtig erneut. Das
 mitgelieferte `help_default.inc` ist der feste Beispielkatalog für den
 Standalone-Hosttest, nicht die Quelle des produktiven Builds.
 
-Unterstützte Hilfe-Auszeichnungen (`src/native/textui/help30.inc`):
+Unterstützte Hilfe-Auszeichnungen (`src/native/textui/help.inc`):
 
 | Markup | Funktion |
 | --- | --- |

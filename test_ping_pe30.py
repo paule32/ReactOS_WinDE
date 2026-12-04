@@ -24,7 +24,7 @@ class PingPE30(unittest.TestCase):
         cls.tmp=tempfile.TemporaryDirectory();p=pathlib.Path(cls.tmp.name)
         cls.data=build('gcc','ld','objcopy',p/'ping.exe',p/'ping_image_generated.h')
         shim=p/'shim.c';shim.write_text('#include "network.h"\nnet_state* native_net_state(void){return 0;}\n')
-        native=ROOT/'src/native';src=[native/'ping_pe30.c',native/'console30.c',native/'console_net30.c',native/'fat32.c',native/'network/network.c',native/'network/dns.c',ROOT/'src/apps/ping/ping.c',shim]
+        native=ROOT/'src/native';src=[native/'ping_pe.c',native/'console.c',native/'console_net.c',native/'fat32.c',native/'network/network.c',native/'network/dns.c',ROOT/'src/apps/ping/ping.c',shim]
         so=p/'ping.so'
         subprocess.run(['gcc','-shared','-fPIC','-O2','-Wall','-Wextra','-Werror','-DREDE_NETWORK30=1','-DREDE_PING_PE=1','-DREDE_PING_PE_HOST_TEST=1','-I',str(p),'-I',str(native/'network'),*map(str,src),'-o',str(so)],check=True)
         cls.L=C.CDLL(str(so));L=cls.L

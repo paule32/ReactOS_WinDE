@@ -268,4 +268,4 @@ class DosUI(unittest.TestCase):
         out=self.fresh_dir();self.assertIn('total unavailable',out);self.assertNotIn('Directory used:',out)
     def test_registry_exclusion_and_target(self):
         src=(tui.ROOT/'src/kernel/wm/nativebridge.asm').read_text();boot=src[src.index('native_boot:'):src.index('native_save:')];self.assertLess(boot.index('rep stosd'),boot.index('cmp dword [BI+BI_TARGET],BOOT_TARGET_TEXTUI'));self.assertLess(boot.index('je .done'),boot.index('call [NATIVE_BASE+8]'))
-        dos=(tui.ROOT/'src/native/textui/dos30.inc').read_text();self.assertIn('(ata_disk){0x1f0,0x3f6,1,1,0}',dos)
+        dos=(tui.ROOT/'src/native/textui/dos.inc').read_text();self.assertIn('(ata_disk){0x1f0,0x3f6,1,1,0}',dos)
