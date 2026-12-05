@@ -1,0 +1,57 @@
+#define REDE_SHELL54 1
+#define REDE_NETWORK70 1
+#define REDE_TEXTUI_MODULE 1
+#define REDE_GUI_EXTERNAL 1
+#define REDE_EDIT_EXTERNAL 1
+#define REDE_EMBEDDED_HELP 1
+#include "../native/textui/textui.c"
+#include "../native/textui/prg_highlight.h"
+#include "../../tests/share122_fatmock.h"
+#include <assert.h>
+#include <stdio.h>
+#include <string.h>
+int console_a_entry(rede_gui*),console_b_entry(rede_gui*),edit_a_entry(rede_gui*),edit_b_entry(rede_gui*);
+static int active=-1,live[4],running[4],stopped[4],steps[4];
+static u32 host_tick142=100;
+static int (*const entries[4])(rede_gui*)={console_a_entry,console_b_entry,edit_a_entry,edit_b_entry};
+u32 RedePresent(const uint16_t*p,int c){(void)p;(void)c;return 0;}
+u32 RedeGetDate(void){return 0x5d83;}
+u32 RedeBeep(void){return 0;}
+u32 RedeCdStat(rede_cd56*r){(void)r;return REDE54_ERR;}
+u32 RedeCdNext(rede_cd56*r){(void)r;return REDE54_ERR;}
+u32 RedeCdRead(rede_cd56*r){(void)r;return REDE54_ERR;}
+u32 RedeNetCall(rede_net70*r){(void)r;return 1;}
+u32 RedeAppCall(rede_app70*r){assert(active>=0&&active<2);r->length=0;if(r->op==APP70_START){running[active]=1;r->status=APP70_RUNNING;}else if(r->op==APP70_STEP){assert(running[active]);steps[active]++;r->status=APP70_RUNNING;}else if(r->op==APP70_STOP){running[active]=0;stopped[active]++;r->status=APP70_DONE;}else assert(0);return 0;}
+u32 RedeGuiCall(rede_gui*r){int i=-1;rede_gui copy=*r;if(r->op==GUI_OPEN){int base=r->kind==GUI_CONSOLE?0:2;for(int j=base;j<base+2;j++)if(!live[j]){i=j;break;}assert(i>=0);live[i]=1;copy.id=100+i;}else i=(int)r->id-100;assert(i>=0&&i<4&&live[i]); copy.kind=i<2?GUI_CONSOLE:GUI_EDIT;copy.tick=host_tick142;active=i;int rc=entries[i](&copy);if(rc)fprintf(stderr,"child %d op %u rc %d\n",i,copy.op,rc);assert(rc==0);active=-1;*r=copy;if(r->status!=GUI_LIVE)live[i]=0;return 0;}
+static void type(const char*t){while(*t)gui_key(0,(u8)*t++);}
+static int token(int slot,const char*t,int attr){const u16*f=gui_views[slot].cells;int n=length(t);for(int y=1;y<H-1;y++)for(int x=0;x+n<=W;x++){int k=0;while(k<n&&(f[y*W+x+k]&255)==(u8)t[k]&&(attr<0||(f[y*W+x+k]>>8)==attr))k++;if(k==n)return 1;}return 0;}
+int main(void){
+ mock_init122();const char prg[]="class OF ENDCLASS\nprocedure FUNCTION return\n// grey && **\n/* block\nreturn */\n";assert(mock_binary122("SAMPLE  PRG",(const u8*)prg,sizeof(prg)-1));textui_init();
+ assert(gui_launch(GUI_CONSOLE,'C',0,""));int a=gui_focus;assert(gui_launch(GUI_CONSOLE,'C',0,""));int b=gui_focus;assert(a!=b&&token(a,"DOS Prompt",-1)&&token(b,"DOS Prompt",-1));
+ key(0x0f,0,4);assert(gui_focus==a);key(0x0f,0,4);assert(gui_focus==b);key(0x0f,0,12);assert(gui_focus==a);
+ gui_raise(a);type("edit SAMPLE.PRG");gui_key(0,13);int first_edit=gui_focus;assert(first_edit!=a&&gui_views[first_edit].kind==GUI_EDIT);
+ key(0x0f,0,4);assert(gui_focus==a);key(0x0f,0,4);assert(gui_focus==b);key(0x0f,0,4);assert(gui_focus==first_edit);
+ gui_raise(a);type("ping 127.0.0.1");gui_key(0,13);gui_raise(b);type("ping 127.0.0.1");gui_key(0,13);assert(running[0]&&running[1]);gui_tick140();assert(steps[0]==1&&steps[1]==1);
+ gui_begin(a,GUI_CLOSE);gui_finish(a);assert(!gui_views[a].id&&stopped[0]&&running[1]);gui_tick140();assert(steps[1]==2);gui_begin(b,GUI_CLOSE);gui_finish(b);assert(stopped[1]);
+ a=first_edit;gui_raise(a);assert(token(a,"class",0x1f)&&token(a,"OF",0x1f)&&token(a,"procedure",0x16)&&token(a,"grey",0x17)&&token(a,"return */",0x17));
+ gui_edit_action141(a,GUI_ED_ALL);gui_edit_action141(a,GUI_ED_COPY);assert(s.cliplen==(int)sizeof(prg)-1);
+ assert(gui_launch(GUI_EDIT,'C',0,""));b=gui_focus;assert(a!=b);gui_edit_action141(b,GUI_ED_PASTE);assert(token(b,"class",0x1f));gui_key(0,'X');assert(token(a,"class",0x70));
+ gui_begin(b,GUI_FIND);strcpy(gui_request.path,"FUNCTION");gui_finish(b);assert(token(b,"FUNCTION",0x70));
+ const unsigned char code[]="CLASS // OF ** &&\n** && RETURN\n/* /* */ FUNCTION\n\"//\" OF";unsigned char colors[sizeof code];prg_highlight141(code,sizeof code-1,colors);assert(colors[0]==0x1f&&colors[6]==0x17&&colors[18]==0x17);assert(colors[strstr((const char*)code,"FUNCTION")-(const char*)code]==0x16);assert(colors[sizeof code-3]==0x1f);
+ /* Stage 142: Save As belongs to b; Ctrl+S belongs to a. Real FAT contents. */
+ gui_raise(b);key(0,19,0);assert(of.open&&of.save==2&&of_editor_id142==gui_views[b].id);
+ assert(of_w130(1)==45&&of_w130(0)==17);strcpy(of.input,"COPY.PRG");of_accept();assert(!of.open&&!strcmp(gui_views[b].path,"COPY    PRG"));
+ char data[CAP+1];int n=mock_read122("COPY    PRG",data,sizeof data);assert(n==(int)sizeof(prg)&&data[n-1]=='X');
+ assert(mock_read122("SAMPLE  PRG",data,sizeof data)==(int)sizeof(prg)-1&&!memcmp(data,prg,sizeof(prg)-1));
+ gui_raise(a);gui_edit_action141(a,GUI_ED_ALL);gui_key(0,'A');key(0,19,0);assert(mock_read122("SAMPLE  PRG",data,sizeof data)==1&&data[0]=='A');
+ /* No repeated write; new modification within 35 ticks is queued. */
+ key(0,19,0);assert(!gui_views[a].save_pending);gui_key(0,'B');key(0,19,0);assert(gui_views[a].save_pending);assert(mock_read122("SAMPLE  PRG",data,sizeof data)==1);
+ host_tick142+=35;gui_tick140();assert(!gui_views[a].save_pending&&mock_read122("SAMPLE  PRG",data,sizeof data)==2&&!strcmp(data,"AB"));
+ /* Failure before replacement leaves original content and retains dirty buffer. */
+ host_tick142+=35;gui_key(0,'C');mock_fail_next122(R54_EXTEND);key(0,19,0);assert(s.modal==M_SAVE_ERROR142);assert(mock_read122("SAMPLE  PRG",data,sizeof data)==2&&!strcmp(data,"AB"));modal_accept(0);
+ host_tick142+=35;key(0,19,0);assert(mock_read122("SAMPLE  PRG",data,sizeof data)==3&&!strcmp(data,"ABC"));
+ gui_raise(b);action(A_SAVE_AS142);assert(of.open&&of.save==2&&!strcmp(of.input,"COPY.PRG"));strcpy(of.input,"OTHER.PRG");of_accept();assert(!of.open&&!strcmp(gui_views[b].path,"OTHER   PRG"));assert(mock_read122("OTHER   PRG",data,sizeof data)==n);
+ assert(mock_read122("COPY    PRG",data,sizeof data)==n);action(A_SAVE_AS142);strcpy(of.input,"COPY.PRG");of_accept();assert(of.confirm==1);of_confirm_action(1);assert(of.open&&!of.confirm);of.open=0;
+ puts("Stage142: DOS EDIT launch, targeted Ctrl+S, Save As, overwrite cancellation, deferred save and failed-write preservation OK");
+ puts("Stage141: two independent console/editor states, cooperative ticks, targeted stop, clipboard, search and PRG colors OK");return 0;
+}
