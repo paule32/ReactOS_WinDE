@@ -2,6 +2,9 @@
 
 Experimentelles IA-32-Betriebssystem in NASM mit langfristigem Ziel der Windows-XP-Treiberkompatibilität.
 
+Preview dBASE Umgebung 1.0
+![December 2026-12-05](img/screen0003.png)
+
 Preview ReactOS DE 1.0
 ![December 2026-12-01](img/screen0001.png)
 
