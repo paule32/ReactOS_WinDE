@@ -25,7 +25,11 @@ static int swap_evict(ul_platform43*t,int for_pagein){ul_swap144*s=swap144;if(!s
  ul32 at=s->cursor%limit,scanned=0;while(scanned<limit){ul32 proc=at/pages,idx=at%pages,va=UL_VM_LOW+idx*4096;ul_process*p=&s->processes->slots[proc];ul32 advance=1,*e=0;
   if(!p->pid||p->state==UL_EXITED)advance=pages-idx;else{ul32*d=t->phys(t->ctx,p->space);ul32 de=d?d[va>>22]:0;if((de&7u)==7u&&!(de&128u)){ul32*pt=t->phys(t->ctx,de&ADDR);if(pt)e=&pt[(va>>12)&1023];}else advance=1024u-((va>>12)&1023u);}
   if(e&&(*e&(P|W|U|VM_OWN))==(P|W|U|VM_OWN)){ul32 pa=*e&ADDR;void*data=t->phys(t->ctx,pa);if(data){s->busy=1;int ok=s->write(s->ctx,slot,data);s->busy=0;if(!ok){s->io_errors++;return 0;}swap_mark(s,slot,1);*e=((slot+1)<<12)|(*e&(W|U|VM_OWN|VM_FIRST|VM_LAST));t->page_free(t->ctx,pa);s->page_out++;s->cursor=(at+1)%limit;return 1;}}
-  if(advance>limit-scanned)advance=limit-scanned;scanned+=advance;at=(at+advance)%limit;
+  if (advance > limit - scanned) {
+   advance = limit - scanned;
+  }
+  scanned += advance;
+  at = (at + advance) % limit;
  }return 0;}
 static ul32 page(ul_platform43*t){ul_swap144*s=swap144;if(s&&s->platform==t&&s->free_pages&&*s->free_pages<32u)(void)swap_evict(t,0);ul32 pa=page_raw(t);if(!pa&&swap_evict(t,0))pa=page_raw(t);return pa;}
 static void page_drop(ul_platform43*t,ul32 e){ul32 slot;if(e&P)t->page_free(t->ctx,e&ADDR);else if(swap_slot(t,e,&slot))swap_mark(swap144,slot,0);}
