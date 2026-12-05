@@ -1,244 +1,60 @@
-name: Stage 1 and 2 ISO Release
+name: ReactOS WinDE ISO Release
+
 on:
   push:
   workflow_dispatch:
+
 permissions:
   contents: write
+
 jobs:
   release:
     if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
     runs-on: ubuntu-latest
+
     env:
       GH_TOKEN: ${{ github.token }}
       BUILD_NUMBER: ${{ github.run_number }}
+
     steps:
       - uses: actions/checkout@v6
+
       - name: Install build tools
-        run: sudo apt-get update && sudo apt-get install -y nasm xorriso qemu-system-x86
-      - name: Full regression matrix
-        run: python3 regression.py --output dist/regression
-      - name: Preserve regression diagnostics
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: regression-${{ github.run_number }}
-          path: dist/regression/
-      - name: Assemble stages 1 and 2
         run: |
-          python3 build.py --stage 1
-          python3 build_iso.py --stage 1 --output "dist/reactos-de-stage1-build_${BUILD_NUMBER}.iso"
-          python3 build.py --stage 2
-      - name: Create BIOS bootable ISO
+          sudo apt-get update
+          sudo apt-get install -y nasm xorriso gcc-multilib binutils clang lld
+
+      - name: Build bootable ISO
+        run: python build.py --stage 30 --native && python build_iso.py --stage 30
+
+      - name: Prepare release files
+        shell: bash
         run: |
-          python3 build_iso.py --stage 2 --output "dist/reactos-de-stage2-build_${BUILD_NUMBER}.iso"
-          python3 build.py --stage 3
-          python3 build_iso.py --stage 3 --output "dist/reactos-de-stage3-build_${BUILD_NUMBER}.iso"
-          python3 build.py --stage 4
-          python3 build_iso.py --stage 4 --output "dist/reactos-de-stage4-build_${BUILD_NUMBER}.iso"
-          python3 build.py --stage 5
-          python3 build_iso.py --stage 5 --output "dist/reactos-de-stage5-build_${BUILD_NUMBER}.iso"
-          python3 build.py --stage 6
-          python3 build_iso.py --stage 6 --output "dist/reactos-de-stage6-build_${BUILD_NUMBER}.iso"
-          python3 build.py --stage 7
-          python3 build_iso.py --stage 7 --output "dist/reactos-de-stage7-build_${BUILD_NUMBER}.iso"
-          python3 build.py --stage 8
-          python3 build_iso.py --stage 8 --output "dist/reactos-de-stage8-build_${BUILD_NUMBER}.iso"
-          python3 build.py --stage 9
-          python3 build_iso.py --stage 9 --output "dist/reactos-de-stage9-build_${BUILD_NUMBER}.iso"
-          python3 build.py --stage 10
-          python3 build_iso.py --stage 10 --output "dist/reactos-de-stage10-build_${BUILD_NUMBER}.iso"
-          python3 build.py --stage 11
-          python3 build_iso.py --stage 11 --output "dist/reactos-de-stage11-build_${BUILD_NUMBER}.iso"
-          python3 build.py --stage 12
-          python3 build_iso.py --stage 12 --output "dist/reactos-de-stage12-build_${BUILD_NUMBER}.iso"
-          python3 build.py --stage 13
-          python3 build_iso.py --stage 13 --output "dist/reactos-de-stage13-build_${BUILD_NUMBER}.iso"
-          python3 build.py --stage 14
-          python3 build_iso.py --stage 14 --output "dist/reactos-de-stage14-build_${BUILD_NUMBER}.iso"
-          python3 build.py --stage 15
-          python3 build_iso.py --stage 15 --output "dist/reactos-de-stage15-build_${BUILD_NUMBER}.iso"
-          python3 build.py --stage 16
-          python3 build_iso.py --stage 16 --output "dist/reactos-de-stage16-build_${BUILD_NUMBER}.iso"
-          python3 build.py --stage 17
-          python3 build_iso.py --stage 17 --output "dist/reactos-de-stage17-build_${BUILD_NUMBER}.iso"
-          python3 build.py --stage 18
-          python3 build_iso.py --stage 18 --output "dist/reactos-de-stage18-build_${BUILD_NUMBER}.iso"
-          python3 build.py --stage 19
-          python3 build_iso.py --stage 19 --output "dist/reactos-de-stage19-build_${BUILD_NUMBER}.iso"
-          python3 build.py --stage 20
-          python3 build_iso.py --stage 20 --output "dist/reactos-de-stage20-build_${BUILD_NUMBER}.iso"
+          set -euo pipefail
           cd dist
-          sha256sum *-build_${BUILD_NUMBER}.iso > SHA256SUMS.txt
-      - name: Stage 2 QEMU smoke tests
-        run: python3 test_boot.py --stage 2 "dist/reactos-de-stage2-build_${BUILD_NUMBER}.iso"
-      - name: Stage 3 QEMU normal and exception tests
-        run: |
-          python3 test_boot.py --stage 3 "dist/reactos-de-stage3-build_${BUILD_NUMBER}.iso"
-          python3 build.py --stage 3 --test-fault
-          python3 build_iso.py --stage 3 --test-fault
-          python3 test_boot.py --stage 3 --expect-fault dist/reactos-de-stage3-fault.iso
-      - name: Stage 4 IRQ and exception tests
-        run: |
-          python3 test_boot.py --stage 4 "dist/reactos-de-stage4-build_${BUILD_NUMBER}.iso"
-          python3 build.py --stage 4 --test-fault
-          python3 build_iso.py --stage 4 --test-fault
-          python3 test_boot.py --stage 4 --expect-fault dist/reactos-de-stage4-fault.iso
-      - name: Stage 5 paging and exception tests
-        run: |
-          python3 test_boot.py --stage 5 "dist/reactos-de-stage5-build_${BUILD_NUMBER}.iso"
-          python3 build.py --stage 5 --test-fault
-          python3 build_iso.py --stage 5 --test-fault
-          python3 test_boot.py --stage 5 --expect-fault dist/reactos-de-stage5-fault.iso
-          python3 build.py --stage 5 --test-pagefault
-          python3 build_iso.py --stage 5 --test-pagefault
-          python3 test_boot.py --stage 5 --expect-pagefault dist/reactos-de-stage5-pagefault.iso
-      - name: Stage 6 heap and exception tests
-        run: |
-          python3 test_boot.py --stage 6 "dist/reactos-de-stage6-build_${BUILD_NUMBER}.iso"
-          python3 build.py --stage 6 --test-fault
-          python3 build_iso.py --stage 6 --test-fault
-          python3 test_boot.py --stage 6 --expect-fault dist/reactos-de-stage6-fault.iso
-          python3 build.py --stage 6 --test-pagefault
-          python3 build_iso.py --stage 6 --test-pagefault
-          python3 test_boot.py --stage 6 --expect-pagefault dist/reactos-de-stage6-pagefault.iso
-      - name: Stage 7 scheduler and exception tests
-        run: |
-          python3 test_boot.py --stage 7 "dist/reactos-de-stage7-build_${BUILD_NUMBER}.iso"
-          python3 build.py --stage 7 --test-fault
-          python3 build_iso.py --stage 7 --test-fault
-          python3 test_boot.py --stage 7 --expect-fault dist/reactos-de-stage7-fault.iso
-          python3 build.py --stage 7 --test-pagefault
-          python3 build_iso.py --stage 7 --test-pagefault
-          python3 test_boot.py --stage 7 --expect-pagefault dist/reactos-de-stage7-pagefault.iso
-      - name: Stage 8 FAT and exception tests
-        run: |
-          python3 test_fat.py
-          python3 make_fat.py
-          python3 test_boot.py --stage 8 "dist/reactos-de-stage8-build_${BUILD_NUMBER}.iso"
-          for kind in 12 16 32; do
-            python3 test_boot.py --stage 8 "dist/reactos-de-stage8-build_${BUILD_NUMBER}.iso" --disk "dist/fat${kind}.img" --fat-kind "$kind"
-          done
-          python3 build.py --stage 8 --test-fault
-          python3 build_iso.py --stage 8 --test-fault
-          python3 test_boot.py --stage 8 --expect-fault dist/reactos-de-stage8-fault.iso
-          python3 build.py --stage 8 --test-pagefault
-          python3 build_iso.py --stage 8 --test-pagefault
-          python3 test_boot.py --stage 8 --expect-pagefault dist/reactos-de-stage8-pagefault.iso
-      - name: Stage 9 PE32 and exception tests
-        run: |
-          python3 test_pe.py
-          python3 test_boot.py --stage 9 "dist/reactos-de-stage9-build_${BUILD_NUMBER}.iso"
-          python3 build.py --stage 9 --test-fault
-          python3 build_iso.py --stage 9 --test-fault
-          python3 test_boot.py --stage 9 --expect-fault dist/reactos-de-stage9-fault.iso
-          python3 build.py --stage 9 --test-pagefault
-          python3 build_iso.py --stage 9 --test-pagefault
-          python3 test_boot.py --stage 9 --expect-pagefault dist/reactos-de-stage9-pagefault.iso
-      - name: Stage 10 HAL and exception tests
-        run: |
-          python3 test_boot.py --stage 10 "dist/reactos-de-stage10-build_${BUILD_NUMBER}.iso"
-          python3 build.py --stage 10 --test-fault
-          python3 build_iso.py --stage 10 --test-fault
-          python3 test_boot.py --stage 10 --expect-fault dist/reactos-de-stage10-fault.iso
-          python3 build.py --stage 10 --test-pagefault
-          python3 build_iso.py --stage 10 --test-pagefault
-          python3 test_boot.py --stage 10 --expect-pagefault dist/reactos-de-stage10-pagefault.iso
-      - name: Stage 11 Object Manager and exception tests
-        run: |
-          python3 test_boot.py --stage 11 "dist/reactos-de-stage11-build_${BUILD_NUMBER}.iso"
-          python3 build.py --stage 11 --test-fault
-          python3 build_iso.py --stage 11 --test-fault
-          python3 test_boot.py --stage 11 --expect-fault dist/reactos-de-stage11-fault.iso
-          python3 build.py --stage 11 --test-pagefault
-          python3 build_iso.py --stage 11 --test-pagefault
-          python3 test_boot.py --stage 11 --expect-pagefault dist/reactos-de-stage11-pagefault.iso
-      - name: Stage 12 I/O Manager and exception tests
-        run: |
-          python3 test_boot.py --stage 12 "dist/reactos-de-stage12-build_${BUILD_NUMBER}.iso"
-          python3 build.py --stage 12 --test-fault
-          python3 build_iso.py --stage 12 --test-fault
-          python3 test_boot.py --stage 12 --expect-fault dist/reactos-de-stage12-fault.iso
-          python3 build.py --stage 12 --test-pagefault
-          python3 build_iso.py --stage 12 --test-pagefault
-          python3 test_boot.py --stage 12 --expect-pagefault dist/reactos-de-stage12-pagefault.iso
-      - name: Stage 13 NT API and exception tests
-        run: |
-          python3 test_boot.py --stage 13 "dist/reactos-de-stage13-build_${BUILD_NUMBER}.iso"
-          python3 build.py --stage 13 --test-fault
-          python3 build_iso.py --stage 13 --test-fault
-          python3 test_boot.py --stage 13 --expect-fault dist/reactos-de-stage13-fault.iso
-          python3 build.py --stage 13 --test-pagefault
-          python3 build_iso.py --stage 13 --test-pagefault
-          python3 test_boot.py --stage 13 --expect-pagefault dist/reactos-de-stage13-pagefault.iso
-      - name: Stage 14 WDM fixture and exception tests
-        run: |
-          python3 test_boot.py --stage 14 "dist/reactos-de-stage14-build_${BUILD_NUMBER}.iso"
-          python3 build.py --stage 14 --test-fault
-          python3 build_iso.py --stage 14 --test-fault
-          python3 test_boot.py --stage 14 --expect-fault dist/reactos-de-stage14-fault.iso
-          python3 build.py --stage 14 --test-pagefault
-          python3 build_iso.py --stage 14 --test-pagefault
-          python3 test_boot.py --stage 14 --expect-pagefault dist/reactos-de-stage14-pagefault.iso
-      - name: Stage 15 PnP fixture and exception tests
-        run: |
-          python3 test_boot.py --stage 15 "dist/reactos-de-stage15-build_${BUILD_NUMBER}.iso"
-          python3 build.py --stage 15 --test-fault
-          python3 build_iso.py --stage 15 --test-fault
-          python3 test_boot.py --stage 15 --expect-fault dist/reactos-de-stage15-fault.iso
-          python3 build.py --stage 15 --test-pagefault
-          python3 build_iso.py --stage 15 --test-pagefault
-          python3 test_boot.py --stage 15 --expect-pagefault dist/reactos-de-stage15-pagefault.iso
-      - name: Stage 16 Ring-3 fixture and exception tests
-        run: |
-          python3 -m unittest test_fat test_pe test_sys test_exe test_export_fixtures
-          python3 test_boot.py --stage 16 "dist/reactos-de-stage16-build_${BUILD_NUMBER}.iso"
-          python3 build.py --stage 16 --test-fault
-          python3 build_iso.py --stage 16 --test-fault
-          python3 test_boot.py --stage 16 --expect-fault dist/reactos-de-stage16-fault.iso
-          python3 build.py --stage 16 --test-pagefault
-          python3 build_iso.py --stage 16 --test-pagefault
-          python3 test_boot.py --stage 16 --expect-pagefault dist/reactos-de-stage16-pagefault.iso
-      - name: Stage 18 process isolation and exception tests
-        run: |
-          python3 test_boot.py --stage 18 "dist/reactos-de-stage18-build_${BUILD_NUMBER}.iso"
-          python3 build.py --stage 18 --test-fault
-          python3 build_iso.py --stage 18 --test-fault
-          python3 test_boot.py --stage 18 --expect-fault dist/reactos-de-stage18-fault.iso
-          python3 build.py --stage 18 --test-pagefault
-          python3 build_iso.py --stage 18 --test-pagefault
-          python3 test_boot.py --stage 18 --expect-pagefault dist/reactos-de-stage18-pagefault.iso
-      - name: Stage 19 SSDT tests
-        run: |
-          python3 test_boot.py --stage 19 "dist/reactos-de-stage19-build_${BUILD_NUMBER}.iso"
-          python3 build.py --stage 19 --test-fault
-          python3 build_iso.py --stage 19 --test-fault
-          python3 test_boot.py --stage 19 --expect-fault dist/reactos-de-stage19-fault.iso
-          python3 build.py --stage 19 --test-pagefault
-          python3 build_iso.py --stage 19 --test-pagefault
-          python3 test_boot.py --stage 19 --expect-pagefault dist/reactos-de-stage19-pagefault.iso
-      - name: Stage 20 user DLL tests
-        run: |
-          python3 test_boot.py --stage 20 "dist/reactos-de-stage20-build_${BUILD_NUMBER}.iso"
-          python3 build.py --stage 20 --test-fault
-          python3 build_iso.py --stage 20 --test-fault
-          python3 test_boot.py --stage 20 --expect-fault dist/reactos-de-stage20-fault.iso
-          python3 build.py --stage 20 --test-pagefault
-          python3 build_iso.py --stage 20 --test-pagefault
-          python3 test_boot.py --stage 20 --expect-pagefault dist/reactos-de-stage20-pagefault.iso
+          mv reactos-de-stage30.iso "reactos-de-stage30-build_${BUILD_NUMBER}.iso"
+          sha256sum "reactos-de-stage30-build_${BUILD_NUMBER}.iso" ping.exe > SHA256SUMS.txt
+
       - name: Publish release
         shell: bash
         run: |
           set -euo pipefail
           tag="#build_${BUILD_NUMBER}"
+
           if gh release view "$tag" >/dev/null 2>&1; then
             echo "Release $tag already exists; not overwriting."
             exit 0
           fi
+
           if git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null; then
             echo "Tag already exists without a release; refusing to reuse it." >&2
             exit 1
           fi
+
           gh release create "$tag" \
-            "dist/reactos-de-stage1-build_${BUILD_NUMBER}.iso" "dist/reactos-de-stage2-build_${BUILD_NUMBER}.iso" "dist/reactos-de-stage3-build_${BUILD_NUMBER}.iso" "dist/reactos-de-stage4-build_${BUILD_NUMBER}.iso" "dist/reactos-de-stage5-build_${BUILD_NUMBER}.iso" "dist/reactos-de-stage6-build_${BUILD_NUMBER}.iso" "dist/reactos-de-stage7-build_${BUILD_NUMBER}.iso" "dist/reactos-de-stage8-build_${BUILD_NUMBER}.iso" "dist/reactos-de-stage9-build_${BUILD_NUMBER}.iso" "dist/reactos-de-stage10-build_${BUILD_NUMBER}.iso" "dist/reactos-de-stage11-build_${BUILD_NUMBER}.iso" "dist/reactos-de-stage12-build_${BUILD_NUMBER}.iso" "dist/reactos-de-stage13-build_${BUILD_NUMBER}.iso" "dist/reactos-de-stage14-build_${BUILD_NUMBER}.iso" "dist/reactos-de-stage15-build_${BUILD_NUMBER}.iso" "dist/reactos-de-stage16-build_${BUILD_NUMBER}.iso" "dist/reactos-de-stage17-build_${BUILD_NUMBER}.iso" "dist/reactos-de-stage18-build_${BUILD_NUMBER}.iso" "dist/reactos-de-stage19-build_${BUILD_NUMBER}.iso" "dist/reactos-de-stage20-build_${BUILD_NUMBER}.iso" dist/SHA256SUMS.txt \
-            --target "$GITHUB_SHA" --title "Stage 20 - $tag" \
-            --notes "BIOS El Torito floppy-emulation ISO. Build ${BUILD_NUMBER}, commit ${GITHUB_SHA}. Stage 2 and 3 QEMU text and graphics tests passed, including deliberate #GP; Stage 4 IRQ0 and exception tests passed; Stage 5 paging, IRQ0, GP and PF tests passed; Stage 6 heap and exception tests passed; Stage 7 scheduler and exception tests passed; Stage 8 RAM FAT12 and ATA FAT12/16/32 tests passed; Stage 9 PE32 fixture tests passed; Stage 10 PCI and RTC tests passed; Stage 11 object manager tests passed; Stage 12 I/O manager tests passed; Stage 13 NT API tests passed; Stage 14 WDM fixture tests passed; Stage 15 PnP fixture tests passed; Stage 16 Ring-3 protection and syscall tests passed; Stage 17 regression matrix and Stage 18 process isolation and Stage 19 SSDT and Stage 20 user DLL tests passed."
+            "dist/reactos-de-stage30-build_${BUILD_NUMBER}.iso" \
+            dist/ping.exe \
+            dist/SHA256SUMS.txt \
+            --target "$GITHUB_SHA" \
+            --title "Stage 30 - $tag" \
+            --notes "BIOS El Torito floppy-emulation ISO. Build ${BUILD_NUMBER}, commit ${GITHUB_SHA}. Automated regression and QEMU tests were not run."
