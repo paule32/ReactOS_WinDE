@@ -149,6 +149,8 @@ Zwei getrennte CR3-Verzeichnisse, private User-Seiten und je ein sequenziell aus
 ### Stage 17
 `python regression.py --host-only` oder `python regression.py` (NASM, xorriso, QEMU erforderlich). Diagnose unter `dist/regression/`.
 
+Externe Python- und C/ASM-Host-Tests befinden sich in `tests/`. Aus dem Repository-Hauptverzeichnis: `python -m unittest discover -s tests -t . -v` oder gezielt `python -m unittest -v tests.test_stage144`. Die Image- und Gast-Testfixtures bleiben in `src/tests/`; der ISO-Release-Workflow startet keine Regressionstests.
+
 ### Stage 19
 Private SSDT und statische NTDLL-Stubs. Siehe [Stage 19](docs/Stage-19-Readme.md).
 
