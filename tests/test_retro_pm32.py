@@ -3,12 +3,6 @@
 The host cannot read CR0 or execute the guest's GDT transition in user mode.
 The real privileged snapshot is tested by test_boot.py in QEMU.
 """
-# Support direct execution as well as package-based unittest discovery.
-if not __package__:
-    import sys as _sys
-    from pathlib import Path as _Path
-    _sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))
-
 from pathlib import Path
 import platform
 import re
@@ -16,9 +10,9 @@ import shutil
 import subprocess
 import tempfile
 import unittest
-from tests.test_resize_cursor import gas
+from test_resize_cursor import gas
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parent
 ASM = (ROOT/'src/kernel/wm/retro_pm32.asm').read_text()
 
 

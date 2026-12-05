@@ -124,6 +124,20 @@ int native_ui_prepare(u8*atlas){
  result=font_io_error?-1:1;
  done:cache_reset();return result;
 }
+/* ISO resource bytes are borrowed only during this call. No retained pointer. */
+typedef struct {const u8*data;u32 size;} ui_blob156;
+static int ui_memory156(void*ctx,u32 pos,void*out,u32 n){ui_blob156*b=ctx;if(pos>b->size||n>b->size-pos)return -1;copy(out,b->data+pos,n);return 0;}
+int native_ui_prepare156(u8*atlas,const u8*data,u32 size){
+ ttf face;ui_blob156 blob={data,size};
+ if(!atlas||!data||size<12||size>1024u*1024u||ttf_open(&face,&blob,ui_memory156,size))return -1;
+ ui_atlas(&face,atlas+2*UI_STYLE,12,0);
+ ui_atlas(&face,atlas,13,1);
+ ui_atlas(&face,atlas+UI_STYLE,12,1);
+ /* Avoid selecting a broken face or a face without ordinary Latin glyphs. */
+ for(u32 style=0;style<3;style++)for(u32 c=32;c<127;c++)
+  if(!atlas[style*UI_STYLE+(c-32)*UI_STRIDE])return -1;
+ return 1;
+}
  #endif
 /* Root short-name chooser and persistent installed-font directory. */
 static char choices[10][12], selected_path[24];
@@ -185,7 +199,7 @@ u32 con6_magic;int (*con_tick)(con_state*,u32);void (*con_select)(con_state*,u32
 #ifdef REDE_PNG30
 u32 png_magic; int (*png_render)(const u8*,u32,u16*,u32,u32,void*,u32);
 #ifdef REDE_RETRO30
-u32 retro_magic; void (*c64_draw)(const u8*,u16*); int (*wb_start)(u16*,volatile u16*,u32,const u8*,const u8*,u32); void (*wb_mouse)(int,int,u32,u32);u32 ui_magic;int (*ui_prepare)(u8*);
+u32 retro_magic; void (*c64_draw)(const u8*,u16*); int (*wb_start)(u16*,volatile u16*,u32,const u8*,const u8*,u32); void (*wb_mouse)(int,int,u32,u32);u32 ui_magic;int (*ui_prepare)(u8*,const u8*,u32);
 u32 net70_magic;int (*net70_call)(rede_net70*);
 u32 net92_magic;int (*net92_bind)(const net_service91*);
 u32 net105_magic;int (*net105_start)(u32,u32(*)(u32),int(*)(u32,u32));int (*net105_driver)(const rtl_service105*);
@@ -199,7 +213,7 @@ __attribute__((used,section(".native_api"))) const struct native_exports rede_na
 #ifdef REDE_PNG30
 ,0x31474e50u,png_render_rgb565
 #ifdef REDE_RETRO30
-,0x31544552u,retro_c64_draw,retro_wb_start,retro_wb_mouse,0x31464e55u,native_ui_prepare,REDE_NET70_MAGIC,native_net_request70,NET92_NATIVE_MAGIC,native_net_bind92,NET105_NATIVE_MAGIC,native_net_start105,native_net_bind_driver105
+,0x31544552u,retro_c64_draw,retro_wb_start,retro_wb_mouse,0x36464e55u,native_ui_prepare156,REDE_NET70_MAGIC,native_net_request70,NET92_NATIVE_MAGIC,native_net_bind92,NET105_NATIVE_MAGIC,native_net_start105,native_net_bind_driver105
 #endif
 #endif
 #endif

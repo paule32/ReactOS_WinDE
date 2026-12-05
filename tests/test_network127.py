@@ -1,14 +1,8 @@
 """Stage127 integration of the real FTP client, server, socket owner and FAT32.
 Host simulation: no QEMU or physical NIC required."""
-# Support direct execution as well as package-based unittest discovery.
-if not __package__:
-    import sys as _sys
-    from pathlib import Path as _Path
-    _sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))
-
 from pathlib import Path
 import subprocess, tempfile, shutil, unittest
-ROOT=Path(__file__).resolve().parents[1]
+ROOT=Path(__file__).resolve().parent
 @unittest.skipUnless(shutil.which('gcc'),'GCC required')
 class Network127(unittest.TestCase):
     def test_integration(self):

@@ -19,10 +19,12 @@ COMP_WIN3 equ COMP_BASE+0x500000
 COMP_CON_STATE equ COMP_BASE+0x600000
 COMP_CON_VIEW equ COMP_CON_STATE+0x10000
 COMP_CLIPBOARD equ COMP_CON_VIEW+0x2000 ; guest clipboard (length + bounded ASCII text)
+COMP_CON_CELLS equ COMP_BASE+0x615000 ; 64 rows * 128 VGA-like words (16 KiB)
 COMP_PING_IMAGE equ COMP_BASE+0x620000 ; 8 KiB trusted PE32 image
 COMP_MOVE_BG equ COMP_BASE+0x622000 ; 1 MiB drag background, no dragged window
-COMP_UI_ATLAS equ COMP_BASE+0x722000 ; 3 cached Arial styles, 73245 bytes
-COMP_EXT_BYTES equ 0x735000
+COMP_UI_ATLAS equ COMP_BASE+0x722000 ; 3 cached Microsoft Sans Serif styles + ready flag
+COMP_EXTRA155 equ COMP_BASE+0x735000 ; shared 1 MiB scratch for generic windows
+COMP_EXT_BYTES equ 0x835000
 ; Boot-only scanout for destructive GUI selftests. Released before reveal.
 COMP_BOOT_FB equ COMP_BASE+COMP_EXT_BYTES
 COMP_BOOT_END equ COMP_BOOT_FB+0x100000
@@ -130,9 +132,17 @@ comp_window:
  je .buffer
 %if STAGE >= 30
  mov ebx,COMP_BIG_WIN2
- cmp eax,3
- jne .buffer
+ cmp eax,2
+ je .buffer
  mov ebx,COMP_WIN3
+ cmp eax,3
+ je .buffer
+ ; Shared surface only valid for its current owner, never for another task.
+ mov ebx,COMP_EXTRA155
+ cmp eax,[comp_extra_owner155]
+ je .buffer
+ mov [comp_extra_owner155],eax
+ mov byte [comp_valid+eax-1],0
 %else
  mov ebx,COMP_WIN2
 %endif
@@ -257,6 +267,9 @@ comp_publish:
  mov ebp,[comp_hw_base]
  xor edx,edx
  mov dword [comp_changed],0
+%if STAGE >= 30
+ mov dword [comp_written_bytes152],0
+%endif
  cld
 .row:
  cmp byte [comp_only_cursor],0
@@ -337,8 +350,49 @@ comp_publish:
  repe cmpsd
  pop esi
  je .row_done
+%if STAGE >= 30
+ ; Compare the clean/cursor-composed row once, then publish only the
+ ; changed DWORD span. Unchanged left/right pixels never hit the LFB.
+ ; REPE stopped after the first mismatch: its index is 399-ECX.
+ neg ecx
+ add ecx,399
+ push eax
+ mov eax,399
+.last_difference152:
+ cmp eax,ecx
+ jbe .span152
+ mov edi,[esi+eax*4]
+ cmp edi,[ebx+eax*4]
+ jne .span152
+ dec eax
+ jmp .last_difference152
+.span152:
+ sub eax,ecx
+ inc eax
+ inc dword [comp_changed]
+ lea edi,[eax*4]
+ add [comp_written_bytes152],edi
+ push esi
+ lea esi,[esi+ecx*4]
+ lea edi,[ebp+ecx*4]
+ push esi
+ push ecx
+ mov ecx,eax
+ rep movsd
+ pop ecx
+ pop esi
+ lea edi,[ebx+ecx*4]
+ mov ecx,eax
+ rep movsd
+ pop esi
+ pop eax
+ jmp .row_done
+%endif
 .copy:
  inc dword [comp_changed]
+%if STAGE >= 30
+ add dword [comp_written_bytes152],1600
+%endif
  push esi
  mov edi,ebp
  mov ecx,400
@@ -486,7 +540,12 @@ comp_label:
  mov dx,WIN95_HIGHLIGHT
  jmp .text
 .black: xor edx,edx
-.text: call gfx_textout
+.text:
+%if STAGE >= 30
+ call ui_control_text156
+%else
+ call gfx_textout
+%endif
  pop ebx
  pop eax
  call comp_element_end
@@ -570,6 +629,15 @@ comp_decor:
  mov eax,11
  mov ecx,4
  call gfx_line
+ ; Adjacent stroke on each diagonal (same 16x16 button).
+ mov eax,5
+ mov ebx,4
+ mov ecx,12
+ mov esi,11
+ call gfx_line
+ mov eax,12
+ mov ecx,5
+ call gfx_line
  mov eax,[edi+WM_W]
  sub eax,20
 %else
@@ -601,7 +669,11 @@ comp_decor:
 %else
  mov ebx,36
 %endif
+%if STAGE >= 30
+ mov esi,16
+%else
  mov esi,9
+%endif
  mov dx,WIN95_HIGHLIGHT
  cmp ebp,1
  je .label1
@@ -671,20 +743,34 @@ comp_selftest:
  ; Check the actual rotated menu output and its full-height navy strip.
  mov byte [sh_menu],1
  call wm_paint
+%if STAGE >= 30
+ mov eax,8
+ mov ebx,SM155_Y+3
+%else
  mov eax,6
  mov ebx,SH_MENU+2
+%endif
  call gfx_getpixel
  jc .bad
  cmp eax,WIN95_ACTIVE_TITLE
  jne .bad
+%if STAGE >= 30
+ mov eax,8
+%else
  mov eax,6
+%endif
  mov ebx,SH_BAR-3
  call gfx_getpixel
  jc .bad
  cmp eax,WIN95_ACTIVE_TITLE
  jne .bad
+%if STAGE >= 30
+ mov eax,SM155_BRAND_X+0
+ mov ebx,SM155_BRAND_Y
+%else
  mov eax,14
  mov ebx,SH_MENU+100
+%endif
  call gfx_getpixel
  jc .bad
  cmp eax,0xffe0
@@ -751,8 +837,14 @@ comp_hw_base dd 0
 comp_hw_pitch dd 0
 comp_ready db 0
 comp_first db 0
+%if STAGE >= 30
+comp_valid times WM_MAX155 db 0
+comp_focus times WM_MAX155 dd 0
+comp_extra_owner155 dd 0
+%else
 comp_valid db 0,0,0
 comp_focus dd 0,0,0
+%endif
 comp_clicks dd 0
 comp_checked db 0
 comp_ok db 'COMPOSITOR INIT OK',10,0
@@ -760,6 +852,9 @@ comp_error db 'COMPOSITOR INIT ERROR',10,0
 comp_saved_target times 4 dd 0
 comp_render_count dd 0
 comp_changed dd 0
+%if STAGE >= 30
+comp_written_bytes152 dd 0
+%endif
 comp_only_cursor db 0
 comp_dirty db 0
 comp_cursor_dirty db 0
@@ -768,5 +863,6 @@ comp_test_error db 'COMPOSITOR SELFTEST ERROR',10,0
 
 %if STAGE >= 30
 %include "move30.asm"
+%include "consolepaint152.asm"
 %include "bootvideo30.asm"
 %endif

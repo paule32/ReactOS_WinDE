@@ -1,11 +1,5 @@
-# Support direct execution as well as package-based unittest discovery.
-if not __package__:
-    import sys as _sys
-    from pathlib import Path as _Path
-    _sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))
-
 import pathlib, subprocess, tempfile, unittest
-ROOT=pathlib.Path(__file__).resolve().parents[1]
+ROOT=pathlib.Path(__file__).parent
 class Tests(unittest.TestCase):
  def test_page_tables_and_cleanup(self):
   with tempfile.TemporaryDirectory() as td:

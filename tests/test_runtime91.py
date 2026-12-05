@@ -1,11 +1,5 @@
-# Support direct execution as well as package-based unittest discovery.
-if not __package__:
-    import sys as _sys
-    from pathlib import Path as _Path
-    _sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))
-
 import pathlib, subprocess, tempfile, unittest, sys
-ROOT=pathlib.Path(__file__).resolve().parents[1]
+ROOT=pathlib.Path(__file__).resolve().parent
 sys.path.insert(0,str(ROOT/'tools'))
 from build_reloc_kmod91 import build_reloc
 class Runtime91(unittest.TestCase):

@@ -1,14 +1,8 @@
 """Exercise the real text UI and read saved DBF bytes independently from FAT32."""
-# Support direct execution as well as package-based unittest discovery.
-if not __package__:
-    import sys as _sys
-    from pathlib import Path as _Path
-    _sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))
-
 import ctypes as C
 import struct
 import unittest
-from tests import test_dos30 as dos
+import test_dos30 as dos
 from tools.repair_fat import Geometry, read_mirrors, entry
 
 class DesignerTests(dos.DosUI):

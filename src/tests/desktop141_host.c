@@ -25,8 +25,34 @@ u32 RedeAppCall(rede_app70*r){assert(active>=0&&active<2);r->length=0;if(r->op==
 u32 RedeGuiCall(rede_gui*r){int i=-1;rede_gui copy=*r;if(r->op==GUI_OPEN){int base=r->kind==GUI_CONSOLE?0:2;for(int j=base;j<base+2;j++)if(!live[j]){i=j;break;}assert(i>=0);live[i]=1;copy.id=100+i;}else i=(int)r->id-100;assert(i>=0&&i<4&&live[i]); copy.kind=i<2?GUI_CONSOLE:GUI_EDIT;copy.tick=host_tick142;active=i;int rc=entries[i](&copy);if(rc)fprintf(stderr,"child %d op %u rc %d\n",i,copy.op,rc);assert(rc==0);active=-1;*r=copy;if(r->status!=GUI_LIVE)live[i]=0;return 0;}
 static void type(const char*t){while(*t)gui_key(0,(u8)*t++);}
 static int token(int slot,const char*t,int attr){const u16*f=gui_views[slot].cells;int n=length(t);for(int y=1;y<H-1;y++)for(int x=0;x+n<=W;x++){int k=0;while(k<n&&(f[y*W+x+k]&255)==(u8)t[k]&&(attr<0||(f[y*W+x+k]>>8)==attr))k++;if(k==n)return 1;}return 0;}
+/* Real SHELL32 renderer plus pure RTC format/decoding: no host clock. */
+static void clock_test152(void){
+ char out[9];u16 screen[W*H]={0};u32 event[4]={3,0,0,0};
+ assert(clock_decode152(0x59,0x59,0x23,2)==86400u);
+ assert(clock_decode152(59,59,23,6)==86400u);
+ assert(clock_decode152(0,0,0x12,0)==1u);
+ assert(clock_decode152(0,0,0x92,0)==43201u);
+ assert(!clock_decode152(0x6a,0,0x12,0));
+ assert(!clock_decode152(0,0,0,0));
+ assert(!clock_decode152(0,0,0x80,6));
+ clock_format152(0,out);assert(!strcmp(out,"--:--:--"));
+ textui_present(screen);for(int i=0;i<8;i++)assert(screen[W-8+i]==(0x7000u|(u8)out[i]));
+ event[1]=86400u;textui_event(event);assert(!s.dirty&&menu_clock_dirty152);textui_present(screen);
+ clock_format152(event[1],out);assert(!strcmp(out,"23:59:59"));
+ for(int i=0;i<8;i++)assert(screen[W-8+i]==(0x7000u|(u8)out[i]));
+ event[1]=1u;textui_event(event);assert(!s.dirty&&menu_clock_dirty152);textui_present(screen);
+ clock_format152(event[1],out);assert(!strcmp(out,"00:00:00"));
+ for(int i=0;i<8;i++)assert(screen[W-8+i]==(0x7000u|(u8)out[i]));
+ event[1]=0;textui_event(event);assert(!s.dirty);
+ event[1]=1;textui_event(event);assert(!s.dirty&&!menu_clock_dirty152);
+ /* Mouse over the last clock digit is preserved on a clock-only update. */
+ s.mx=79*8;s.my=0;s.dirty=1;textui_present(screen);u16 mouse_cell=screen[79];
+ event[1]=2;textui_event(event);textui_present(screen);assert(screen[79]==mouse_cell);
+ s.mx=639;s.my=399;s.dirty=1;textui_present(screen);assert(screen[79]==0x7031u);
+ puts("Stage152: RTC BCD/binary 12/24h, midnight, menu clock and unchanged ticks OK");
+}
 int main(void){
- mock_init122();const char prg[]="class OF ENDCLASS\nprocedure FUNCTION return\n// grey && **\n/* block\nreturn */\n";assert(mock_binary122("SAMPLE  PRG",(const u8*)prg,sizeof(prg)-1));textui_init();
+ mock_init122();const char prg[]="class OF ENDCLASS\nprocedure FUNCTION return\n// grey && **\n/* block\nreturn */\n";assert(mock_binary122("SAMPLE  PRG",(const u8*)prg,sizeof(prg)-1));textui_init();clock_test152();
  assert(gui_launch(GUI_CONSOLE,'C',0,""));int a=gui_focus;assert(gui_launch(GUI_CONSOLE,'C',0,""));int b=gui_focus;assert(a!=b&&token(a,"DOS Prompt",-1)&&token(b,"DOS Prompt",-1));
  key(0x0f,0,4);assert(gui_focus==a);key(0x0f,0,4);assert(gui_focus==b);key(0x0f,0,12);assert(gui_focus==a);
  gui_raise(a);type("edit SAMPLE.PRG");gui_key(0,13);int first_edit=gui_focus;assert(first_edit!=a&&gui_views[first_edit].kind==GUI_EDIT);

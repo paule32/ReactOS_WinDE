@@ -156,7 +156,11 @@ dlg_draw:
  push ebp
  mov ebp,COMP_CTL+0xc000
  mov ecx,120
+%if STAGE >= 30
+ mov esi,16
+%else
  mov esi,9
+%endif
  mov edi,dlg_clicked
  mov dx,0xc618
  call comp_label
@@ -181,7 +185,19 @@ dlg_draw_control:
  mov dx,0xc618
  call gfx_fillrect
 %if STAGE >= 28
+%if STAGE >= 30
+ cmp dword [edi+4],2
+ jne .raised154
+ cmp byte [dlg_button_state154],1
+ jne .raised154
+ call wm_sunken
+ jmp .edge154
+.raised154:
+%endif
  call wm_bevel
+%if STAGE >= 30
+.edge154:
+%endif
 %else
  mov dx,0x4208
  call gfx_rectangle
@@ -223,6 +239,20 @@ dlg_draw_control:
  add ecx,5
  sub esi,5
  call gfx_line
+ ; Extend the checkmark by one vertical pixel, inside the recessed square.
+ ; Saved order is EAX then EBX: top of stack is original Y.
+ mov eax,[esp+4]
+ mov ebx,[esp]
+ add eax,3
+ add ebx,7
+ lea ecx,[eax+2]
+ lea esi,[ebx+2]
+ call gfx_line
+ mov eax,ecx
+ mov ebx,esi
+ add ecx,5
+ sub esi,5
+ call gfx_line
  pop ebx
  pop eax
 .checkbox_label:
@@ -231,12 +261,50 @@ dlg_draw_control:
 %endif
 .text: mov esi,[edi+24]
  xor edx,edx
+%if STAGE >= 30
+ cmp dword [edi+4],2
+ jne .other_caption
+ call ui_menu_width153
+ mov ecx,[gfx_width]
+ sub ecx,eax
+ jns .center
+ xor ecx,ecx
+.center: shr ecx,1
+ mov eax,ecx
+ cmp eax,2
+ jae .vertical
+ mov eax,2
+ jmp .vertical
+.other_caption:
+ cmp dword [edi+4],1
+ jne .vertical
+ mov eax,2
+.vertical:
+ mov ebx,[gfx_height]
+ sub ebx,16
+ shr ebx,1
+ cmp dword [edi+4],2
+ jne .caption154
+ cmp byte [dlg_button_state154],1
+ jne .caption154
+ inc eax
+ inc ebx
+.caption154:
+ mov ecx,[gfx_width]
+ sub ecx,2
+ call ui_menu_normal
+%else
  call gfx_textout
+%endif
  popad
  ret
 align 4
 dlg_template:
+%if STAGE >= 30
+ dd 1,1,16,65,180,16,dlg_label
+%else
  dd 1,1,16,65,180,12,dlg_label
+%endif
  dd 2,2,16,90,90,24,dlg_button
  dd 3,3,16,120,190,24,dlg_check
 dlg_template_end:
@@ -251,3 +319,65 @@ dlg_tail dd 0
 dlg_clicks dd 0
 dlg_checked db 0
 dlg_queue times 16 dd 0
+
+%if STAGE >= 30
+; EDI input event; CF if button owns the mouse gesture.
+; Button is armed on mouse-down by wm_input, and fires on release inside.
+dlg_button_event154:
+ pushad
+ cmp byte [dlg_button_state154],0
+ je .pass
+ mov ebp,[edi+12]
+ and ebp,1
+ mov [wm_button],ebp
+ cmp byte [dlg_button_state154],1
+ jne .release_canceled
+ mov eax,2
+ call sh_visible
+ jc .cancel
+ mov eax,[gfx_cursor_x]
+ mov ebx,[gfx_cursor_y]
+ cmp ebx,SH_BAR
+ jae .cancel
+ call wm_hit
+ cmp eax,2
+ jne .cancel
+ mov eax,[gfx_cursor_x]
+ mov ebx,[gfx_cursor_y]
+ call dlg_hit
+ cmp eax,2
+ jne .cancel
+ test ebp,ebp
+ jnz .used
+ mov byte [dlg_button_state154],0
+ mov eax,2
+ call dlg_post
+ call dlg_dispatch
+ jmp .dirty
+.cancel:
+ mov byte [dlg_button_state154],2
+ test ebp,ebp
+ jnz .dirty
+ mov byte [dlg_button_state154],0
+ jmp .dirty
+.release_canceled:
+ test ebp,ebp
+ jnz .used
+ mov byte [dlg_button_state154],0
+ jmp .used
+.dirty:
+ call dlg_button_dirty154
+.used:
+ popad
+ stc
+ ret
+.pass:
+ popad
+ clc
+ ret
+dlg_button_dirty154:
+ mov byte [comp_valid+1],0
+ mov byte [comp_dirty],1
+ ret
+dlg_button_state154 db 0
+%endif

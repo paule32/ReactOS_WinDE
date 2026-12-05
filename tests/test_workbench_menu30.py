@@ -3,12 +3,6 @@ bridge. BIOS, PIT interrupts, PMM and VESA are not emulated. Graphics primitives
 write a guarded RAM surface; command targets are instrumented. The guest QEMU
 smoke tests separately check the real PNG/Workbench and F10 markers.
 """
-# Support direct execution as well as package-based unittest discovery.
-if not __package__:
-    import sys as _sys
-    from pathlib import Path as _Path
-    _sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))
-
 from pathlib import Path
 import errno
 import json
@@ -18,10 +12,10 @@ import shutil
 import subprocess
 import tempfile
 import unittest
-from tests.test_resize_cursor import gas
-from tests.test_compositor import constants
+from test_resize_cursor import gas
+from test_compositor import constants
 
-ROOT=Path(__file__).resolve().parents[1]
+ROOT=Path(__file__).resolve().parent
 WM=ROOT/'src/kernel/wm'
 MENU=(WM/'menubar30.asm').read_text()
 WB=(WM/'workbench30.asm').read_text()
@@ -107,7 +101,7 @@ class WorkbenchMenu(unittest.TestCase):
         gfx_code=gfx[gfx.index('gfx_setpixel:'):gfx.index('; EAX=x EBX=y ECX=w ESI=h DX=color. Entire outline')]
         gfx_code += gfx[gfx.index('gfx_bitblt:'):gfx.index('; 5x7 uppercase test font')]
         # Include the real packed-source framebuffer transfer.
-        harness=(ROOT/'tests/workbench_menu30_host.S').read_text()
+        harness=(ROOT/'src/tests/workbench_menu30_host.S').read_text()
         source=prefix+code_gas(code)+'\n'+code_gas(wb_code)+'\n'+gas(gfx_code)+'\n.data\n'+data_gas('app_menu_owner dd'+data)+'\n'+data_gas('wb_rects:'+wb_data)+'\n'+harness
         with tempfile.TemporaryDirectory() as tmp:
             p=Path(tmp)

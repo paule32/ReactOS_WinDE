@@ -1,10 +1,4 @@
 """Independent host-side validation of generated FAT fixtures (not a kernel test)."""
-# Support direct execution as well as package-based unittest discovery.
-if not __package__:
-    import sys as _sys
-    from pathlib import Path as _Path
-    _sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))
-
 import unittest
 import struct
 from make_fat import volume, PAYLOAD

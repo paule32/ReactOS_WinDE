@@ -88,6 +88,8 @@ _start:
  mov DWORD PTR [gfx_cursor_y],300
  mov BYTE PTR [gfx_cursor_shape],0
  call comp_present
+ cmp DWORD PTR [comp_written_bytes152],960000
+ jne fail
  pixel 400,300,0
  pixel 401,301,CUR_COLOR
  pixel 407,318,0
@@ -98,6 +100,8 @@ _start:
  pixel 397,295,0
  cmp DWORD PTR [comp_changed],38
  ja fail
+ cmp DWORD PTR [comp_written_bytes152],38*1600
+ jae fail
  mov BYTE PTR [gfx_cursor_shape],0
  call comp_present_cursor
  pixel 397,295,0x1234
@@ -254,6 +258,8 @@ _start:
  jne fail
  cmp DWORD PTR [comp_move_y1],410
  jne fail
+ cmp DWORD PTR [comp_move_restored_pixels152],36000
+ jne fail
  cmp DWORD PTR [comp_changed],310
  ja fail
  mov DWORD PTR [wm_windows+48],779
@@ -275,6 +281,69 @@ _start:
  call comp_move_paint
  cmp DWORD PTR [full_paints],1
  jne fail
+ /* Real input threshold: seven pixels ignored, eight accepted, release
+  * applies final sub-threshold delta only once the capture has moved. */
+ inc DWORD PTR [case_no]
+ mov DWORD PTR [wm_windows+48],100
+ mov DWORD PTR [wm_windows+52],100
+ mov DWORD PTR [wm_dx],10
+ mov DWORD PTR [wm_dy],10
+ mov DWORD PTR [gfx_cursor_x],117
+ mov DWORD PTR [gfx_cursor_y],110
+ mov DWORD PTR [wm_button],1
+ mov BYTE PTR [comp_dirty],0
+ call wm_move_pointer152
+ cmp DWORD PTR [wm_windows+48],100
+ jne fail
+ cmp BYTE PTR [comp_dirty],0
+ jne fail
+ mov DWORD PTR [gfx_cursor_x],118
+ call wm_move_pointer152
+ cmp DWORD PTR [wm_windows+48],108
+ jne fail
+ cmp BYTE PTR [comp_dirty],2
+ jne fail
+ mov DWORD PTR [gfx_cursor_x],121
+ mov DWORD PTR [wm_button],0
+ call wm_move_pointer152
+ cmp DWORD PTR [wm_windows+48],111
+ jne fail
+ /* Client rectangle copies only its width, with full window source
+  * stride and clipping at the right/bottom work-area boundaries. */
+ inc DWORD PTR [case_no]
+ mov DWORD PTR [wm_drag],0
+ mov DWORD PTR [wm_windows+48],100
+ mov DWORD PTR [wm_windows+52],100
+ mov BYTE PTR [comp_valid+2],1
+ mov BYTE PTR [console_dirty_rows152],1
+ mov BYTE PTR [console_dirty_rows152+1],0
+ mov WORD PTR [COMP_WIN3+45*600+7*2],0x123a
+ mov WORD PTR [COMP_WIN3+55*600+7*2],0x123b
+ mov WORD PTR [COMP_WIN3+43*600+282*2],0x123c
+ mov WORD PTR [COMP_DESK+155*1600+107*2],0x4567
+ call console_paint152
+ cmp DWORD PTR [console_fast_frames152],1
+ jne fail
+ cmp DWORD PTR [full_paints],1
+ jne fail
+ pixel 107,145,0x123a
+ pixel 107,155,0x4567
+ pixel 382,143,0x123c
+ mov DWORD PTR [wm_windows+48],779
+ mov DWORD PTR [wm_windows+52],545
+ mov eax,3
+ call wm_get
+ mov WORD PTR [COMP_WIN3+2*600+7*2],0x4568
+ mov WORD PTR [COMP_WIN3+3*600+7*2],0x4569
+ mov eax,7
+ mov ebx,2
+ mov ecx,20
+ mov esi,2
+ call console_copy_rect152
+ cmp WORD PTR [COMP_DESK+547*1600+786*2],0x4568
+ jne fail
+ cmp WORD PTR [COMP_DESK+548*1600+786*2],0x4569
+ jne fail
  xor ebx,ebx
  jmp exit
 fail:
@@ -287,11 +356,14 @@ exit:
 wm_paint: inc DWORD PTR [full_paints]
  ret
 wm_draw_one: ret
+console_draw_cached: ret
 .data
 .balign 4
 full_paints: .long 0
-comp_focus: .long 0,0,0
-comp_valid: .byte 0,0,0
+comp_focus: .zero WM_MAX155*4
+comp_extra_owner155: .long 0
+app_menu_owner: .long 0
+comp_valid: .zero WM_MAX155
 .balign 4
 comp_render_count: .long 0
 comp_clicks: .long 0
@@ -301,7 +373,8 @@ dlg_checked: .byte 0
 gfx_width: .long 800
 gfx_height: .long 600
 wm_windows: .long 80,80,300,400,0,1, 250,180,420,300,0,1, 0,0,0,0,0,0
-wm_zorder: .byte 1,2,3
+ .zero 9*WM_SIZE
+wm_zorder: .byte 1,2,3,4,5,6,7,8,9,10,11,12
 .balign 4
 wm_system_menu: .long 0
 desktop_icon_capture: .byte 0
@@ -318,6 +391,7 @@ sh_hidden: .long 0
 sh_menu: .byte 0
 gfx_active: .byte 1
 comp_ready: .byte 1
+wm_switch_active154: .byte 0
 comp_cursor_dirty: .byte 0
 .balign 4
 case_no: .long 0
@@ -330,6 +404,15 @@ comp_first: .byte 0
 comp_only_cursor: .byte 0
 .balign 4
 comp_changed: .long 0
+comp_written_bytes152: .long 0
+wm_dx: .long 0
+wm_dy: .long 0
+wm_button: .long 0
+comp_dirty: .byte 0
+console_client_pending152: .byte 0
+console_rows: .long 2
+console_cols: .long 10
+console_dirty_rows152: .zero 64
 comp_hw_base: .long hardware
 comp_hw_pitch: .long 1600
 gfx_base: .long 0
@@ -349,3 +432,5 @@ COMP_MOVE_BG: .zero 960000
 COMP_WIN1: .zero 1048576
 COMP_BIG_WIN2: .zero 1048576
 COMP_WIN3: .zero 1048576
+
+COMP_EXTRA155: .zero 1048576

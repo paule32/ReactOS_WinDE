@@ -1,11 +1,5 @@
 """Stage 130 host UI tests using a real, temporary FAT32 image."""
-# Support direct execution as well as package-based unittest discovery.
-if not __package__:
-    import sys as _sys
-    from pathlib import Path as _Path
-    _sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))
-
-from tests.test_open36 import OpenTests as Base
+from test_open36 import OpenTests as Base
 import unittest
 import struct
 from tools.repair_fat import Geometry

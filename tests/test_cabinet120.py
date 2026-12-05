@@ -1,10 +1,4 @@
 """Actual C decoder + PE transformations and actual kernel loader host test."""
-# Support direct execution as well as package-based unittest discovery.
-if not __package__:
-    import sys as _sys
-    from pathlib import Path as _Path
-    _sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))
-
 import ctypes
 import pathlib
 import shutil
@@ -16,7 +10,7 @@ from tools.pack_pe120 import PE, pack, u32, p32, HEADER, is_packed
 from tools.pack_kernel import pack_kernel_image
 from tools.shell_bundle54 import build_bundle,parse_bundle,PACKED_NAMES
 from tools.build_shell54 import NAMES,NET_NAMES,build as build_shell
-ROOT=pathlib.Path(__file__).resolve().parents[1]
+ROOT=pathlib.Path(__file__).resolve().parent
 PLAIN=ROOT/'dist/shell54'
 K=ROOT/'src/kernel/userland'
 CAB=ROOT/'src/userland/cabinet/cabinet.c'
@@ -92,7 +86,7 @@ class Cabinet120(unittest.TestCase):
   text=o.byname(b'.text');scratch=p.byname(b'.scratch')['va'];self.assertEqual(image[scratch:scratch+text['rs']],text['raw'])
  def test_actual_kernel_loader(self):
   (self.t/'bundle.bin').write_bytes(build_bundle(self.p))
-  exe=self.t/'host';subprocess.run(['cc','-O2','-Wall','-Wextra','-Werror','-I',str(K),str(ROOT/'tests/cabinet120_host.c'),str(CAB),*(str(p) for p in sorted(K.glob('*.c'))),str(ROOT/'src/native/fat32.c'),'-o',str(exe)],check=True)
+  exe=self.t/'host';subprocess.run(['cc','-O2','-Wall','-Wextra','-Werror','-I',str(K),str(ROOT/'src/tests/cabinet120_host.c'),str(CAB),*(str(p) for p in sorted(K.glob('*.c'))),str(ROOT/'src/native/fat32.c'),'-o',str(exe)],check=True)
   subprocess.run([str(exe),str(self.p),str(self.plain),str(self.t)],check=True)
 
 if __name__=='__main__':unittest.main()

@@ -9,6 +9,14 @@ ul_shell_start54:
 ul_shell_event54:
  mov eax,16
  mov edx,edi
+ jmp ul_shell_call54
+ul_desktop_start153:
+ mov eax,24
+ mov edx,ul_boot_env50
+ jmp ul_shell_call54
+ul_desktop_event153:
+ mov eax,28
+ mov edx,edi
 ul_shell_call54:
  pushfd
  cli

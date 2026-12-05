@@ -100,9 +100,15 @@ input_idle:
 %endif
 %ifdef NATIVE28
 %if STAGE >= 30
+ call wm_switch_key154
+ jc .key_log
+ call sh_key155
+ jc .key_log
  call wm_menu_key
  jc .key_log
  call console_key
+ jc .key_log
+ call sm_extra_key155
  jc .key_log
 %endif
  call native_key
@@ -125,8 +131,7 @@ input_idle:
  cmp dword [edi],2
  jne .loop
 %if STAGE >= 30
- ; Non-text consumers retain the original three-button ABI.
- and dword [edi+12],7
+ ; Windows desktop receives the full common button/wheel ABI.
  cmp dword [BI+BI_TARGET],BOOT_TARGET_AMIGA
  je .amiga_mouse
  cmp dword [BI+BI_TARGET],BOOT_TARGET_C64
@@ -139,6 +144,7 @@ input_idle:
 %if STAGE >= 30
  jmp .mouse_done
 .amiga_mouse:
+ and dword [edi+12],7 ; retro Workbench retains the legacy button ABI
 %ifdef NATIVE28
  call retro_wb_event
 %endif
@@ -172,10 +178,17 @@ input_idle:
  jne .finish
 %if STAGE >= 30
  call wm_cursor_update
+ call sh_clock_tick155
 %endif
  cmp byte [comp_dirty],0
  je .cursor
 %if STAGE >= 30
+ cmp byte [comp_dirty],3
+ jne .check_move152
+ mov byte [comp_dirty],0
+ call console_paint152
+ jmp .painted
+.check_move152:
  cmp byte [comp_dirty],2
  jne .full_paint
  mov byte [comp_dirty],0

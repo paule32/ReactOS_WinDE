@@ -1,10 +1,4 @@
 """Offline FAT mirror recovery and actual C driver fault injection."""
-# Support direct execution as well as package-based unittest discovery.
-if not __package__:
-    import sys as _sys
-    from pathlib import Path as _Path
-    _sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))
-
 import ctypes as C
 import hashlib
 from pathlib import Path
@@ -16,9 +10,9 @@ import unittest
 from tools.make_hdd import create
 from tools.import_file import import_root
 from tools.repair_fat import Geometry, read_mirrors, inspect, repair, entry
-from tests.test_native import IO, FS, File
+from test_native import IO, FS, File
 
-ROOT=Path(__file__).resolve().parents[1]
+ROOT=Path(__file__).resolve().parent
 
 
 def digest(path):

@@ -5,10 +5,15 @@ typedef uint8_t u8;
 typedef uint16_t u16;
 typedef uint32_t u32;
 #include "mo.h"
+#include "../../common/clock152.h"
 #include "../../userland/tvision/utf8.h"
 #ifdef REDE_SHELL54
 #define UTF59_CUSTOM editor_custom59
 static int editor_custom59=0;
+#ifndef REDE_GUI_CHILD
+static u32 menu_clock152;
+static int menu_clock_dirty152;
+#endif
 #else
 #define UTF59_CUSTOM 0
 #endif
@@ -441,7 +446,11 @@ static void focus_editor(void){
 #endif
 }
 static void help_show(void);
-static void action(int a){if(!enabled(a))return;
+static void action(int a){
+#ifdef REDE_GUI_EXTERNAL
+ if(gui_modal149()>=0)return;
+#endif
+ if(!enabled(a))return;
 #ifdef REDE_EDIT_EXTERNAL
  int target141=gui_target141();
  if(a==A_RUN144){int run=gui_run_target144();focus_editor();if(!gui_run144(run))open_modal(M_GUI_ERROR);return;}
@@ -573,6 +582,12 @@ static void mouse(int dx,int dy,int buttons,int wheel){
  if(pressed||right)gui_mouse_sequence++;
 #endif
  s.buttons=buttons;
+#ifdef REDE_GUI_EXTERNAL
+ int modal149=gui_modal149();if(modal149>=0){
+  if(gui_focus!=modal149)gui_raise(modal149);
+  gui_begin(modal149,GUI_MOUSE);gui_request.x=x;gui_request.y=y;gui_request.pressed=pressed;gui_request.held=held;gui_request.wheel=wheel;gui_request.right=right;gui_request.field=(int)gui_mouse_sequence;gui_finish(modal149);return;
+ }
+#endif
  if(s.modal){
   if(s.drag==DR_DIALOG){if(!held){s.drag=DR_NONE;return;}s.dragx=clamp(s.dragx+clamp(dx,-640,640),0,(W-DIALOG_W)*8);s.dragy=clamp(s.dragy+clamp(dy,-400,400),16,(H-1-DIALOG_H)*16);s.modalx=s.dragx/8;s.modaly=s.dragy/16;return;}
   int result=button_mouse(modal_hit(x,y),pressed,held);if(result>=0){modal_accept(result);return;}
@@ -729,6 +744,12 @@ static void switch_task147(int direction){
 #endif
 static void key(u32 scan,u32 ch,u32 flags){if(flags&1)return;
 #ifdef REDE_GUI_EXTERNAL
+ int modal149=gui_modal149();if(modal149>=0){
+  if(gui_focus!=modal149)gui_raise(modal149);
+  if((scan==0x0f&&(flags&4))||scan==0x3c)return;
+  gui_key(scan,ch);return;
+ }
+
  if(scan==0x0f&&(flags&4)){switch_task147(flags&8?-1:1);return;}
 #endif
  if(s.modal){if(ch==27||ch=='n'||ch=='N'){modal_accept(1);return;}if(s.modal==M_CLOSE){if(ch=='y'||ch=='Y'||ch=='j'||ch=='J'){modal_accept(0);return;}if(ch==9||scan==0x4b||scan==0x4d)s.modalbutton^=1;else if(ch==13||ch==' ')modal_accept(s.modalbutton);}else if(ch==13||ch==' ')modal_accept(0);return;}
@@ -1051,12 +1072,22 @@ static void render(void){s.caret=NONE;fill(0,0,W,H,176,0x19);
 
  work_clip=0;
  if(s.modal)draw_modal();
+#ifdef REDE_GUI_EXTERNAL
+ gui_draw_modal149();
+#endif
+#if defined(REDE_SHELL54) && !defined(REDE_GUI_CHILD)
+ /* The last eight menu cells are reserved; paint before the mouse glyph. */
+ char clock152[9];clock_format152(menu_clock152,clock152);text(W-8,0,clock152,0x70,W);
+#endif
  /* Red CP437 block on light/dark grey surfaces; grey elsewhere.
   * The base frame is rebuilt, so moving never leaves a stale glyph. */
  int ma=s.frame[(s.my/16)*W+s.mx/8]>>8;cell(s.mx/8,s.my/16,219,((ma>>4)==7||(ma>>4)==8)?((ma&0xf0)|4):MOUSE_ATTR);
 }
 void textui_init(void){
 #ifdef REDE_SHELL54
+#ifndef REDE_GUI_CHILD
+ menu_clock152=0;menu_clock_dirty152=0;
+#endif
  TGadgetOpen(0,0);
 #endif
 #if defined(REDE_GUI_EXTERNAL)
@@ -1072,6 +1103,9 @@ void textui_init(void){
  for(u32 i=0;i<sizeof(s);i++){((u8*)&s)[i]=0;}
  s.active=NONE;ed=&s.windows[0];s.menu=NONE;ed->preferred=NONE;s.focus=F_MENU;s.mx=639;s.my=399;s.button_capture=NONE;mo_open(&s.catalog,embedded_help,(u32)sizeof(embedded_help));s.dirty=1;}
 int textui_event(const u32 *e){int was_count=s.count,was_help=s.help_open;
+#if defined(REDE_SHELL54) && !defined(REDE_GUI_CHILD)
+ if(e[0]==3&&e[1]&&e[1]<=86400u&&e[1]!=menu_clock152){menu_clock152=e[1];menu_clock_dirty152=1;}
+#endif
 #ifdef REDE_NETWORK70
  if(e[0]==3){
 #ifdef REDE_GUI_EXTERNAL
@@ -1083,7 +1117,25 @@ int textui_event(const u32 *e){int was_count=s.count,was_help=s.help_open;
 #endif
  if(e[0]==1){if(e[3]&1)return 0;key(e[1],e[2],e[3]);}else if(e[0]==2)mouse((int32_t)e[1],(int32_t)e[2],(int)(e[3]&7),(int)(int8_t)(e[3]>>8));else return 0;s.dirty=1;return s.count>was_count?1:!was_help&&s.help_open?(s.help_error?3:2):0;}
 /* Return the hardware cursor cell; -1 hides an off-screen caret only. */
-int textui_present(volatile u16 *vga){if(s.dirty){render();for(int i=0;i<W*H;i++)if(vga[i]!=s.frame[i])vga[i]=s.frame[i];s.dirty=0;}return s.caret;}
+int textui_present(volatile u16 *vga){
+ if(s.dirty){render();for(int i=0;i<W*H;i++)if(vga[i]!=s.frame[i])vga[i]=s.frame[i];s.dirty=0;
+#if defined(REDE_SHELL54) && !defined(REDE_GUI_CHILD)
+  menu_clock_dirty152=0;
+#endif
+ }
+#if defined(REDE_SHELL54) && !defined(REDE_GUI_CHILD)
+ else if(menu_clock_dirty152){
+  /* Clock-only tick: do not repaint any window. Keep the mouse overlay;
+   * the next mouse event repaints its old cell with the current time. */
+  char value[9];clock_format152(menu_clock152,value);
+  for(int i=0;i<8;i++){int x=W-8+i;if(s.my/16==0&&s.mx/8==x)continue;
+   u16 c=(u16)(0x7000u|(u8)value[i]);s.frame[x]=c;if(vga[x]!=c)vga[x]=c;
+  }
+  menu_clock_dirty152=0;
+ }
+#endif
+ return s.caret;
+}
 #ifndef REDE_TEXTUI_MODULE
 /* Host tests may supply a custom immutable MO file; caller keeps bytes alive. */
 int textui_set_catalog(const u8 *p,u32 n){help_close();return mo_open(&s.catalog,p,n);}
@@ -1094,7 +1146,7 @@ int textui_set_catalog(const u8 *p,u32 n){help_close();return mo_open(&s.catalog
 /* One persistent PE32 process. Kernel calls this entry with serialized
  * init/input events, returning through the ring-3 trampoline each time. */
 int shell_entry(u32 op,u32 a,u32 b,u32 c,u32 d){static u16 screen[W*H];static int initialized;int event=0;
- if(op==REDE54_INIT){if(initialized)return -1;textui_init();editor_custom59=a==1;initialized=1;}
+ if(op==REDE54_INIT){if(initialized)return -1;textui_init();editor_custom59=a==1;menu_clock152=b<=86400u?b:0;initialized=1;}
  else if(!initialized)return -1;
  else if(op==REDE54_EVENT){u32 e[4]={a,b,c,d};event=textui_event(e);}
  else if(op!=REDE54_REFRESH)return -1;

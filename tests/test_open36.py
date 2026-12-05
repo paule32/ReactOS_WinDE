@@ -1,12 +1,6 @@
-# Support direct execution as well as package-based unittest discovery.
-if not __package__:
-    import sys as _sys
-    from pathlib import Path as _Path
-    _sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))
-
 import struct
 from pathlib import Path
-from tests import test_dos30 as dos
+import test_dos30 as dos
 from tools.import_file import import_root
 
 class OpenTests(dos.DosUI):

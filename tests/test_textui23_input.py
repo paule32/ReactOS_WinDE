@@ -2,19 +2,13 @@
 
 GNU x86 host bridge: I/O and PMM are mocked; no actual guest or IRQs.
 """
-# Support direct execution as well as package-based unittest discovery.
-if not __package__:
-    import sys as _sys
-    from pathlib import Path as _Path
-    _sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))
-
 from pathlib import Path
 import platform
 import shutil
 import unittest
-from tests.test_ui_font30 import run_x86
-from tests.test_resize_cursor import stage30
-ROOT=Path(__file__).resolve().parents[1]
+from test_ui_font30 import run_x86
+from test_resize_cursor import stage30
+ROOT=Path(__file__).resolve().parent
 
 @unittest.skipUnless(platform.system()=='Linux' and platform.machine()=='x86_64' and shutil.which('as') and shutil.which('ld'),'Linux x86-64 GNU tools required')
 class TextUI23Instructions(unittest.TestCase):

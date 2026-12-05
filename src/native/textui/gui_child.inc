@@ -184,7 +184,7 @@ int gui_entry(rede_gui*r){if(!r||r->version!=GUI_ABI||r->op<GUI_OPEN||r->op>GUI_
  else if(r->op==GUI_EDIT_ACTION)edit_action141(r->field);
  else if(r->op==GUI_SAVE||r->op==GUI_SAVE_AS)r->search_result=edit_save142(r);
  else if(r->op==GUI_SOURCE){int off=r->field;r->cliplen=0;r->search_result=-1;
-  if(off>=0&&off<=ed->len){if(!off&&r->pressed){/* Leave six log rows plus its bottom shadow. */int y=clamp(ed->y,1,17-MINH);geometry(ed->x,y,ed->w,min(ed->h,17-y));}int n=min(ed->len-off,GUI_CLIP_CAP);const u8*data=edit_flat143();for(int i=0;i<n;i++)r->clip[i]=data[off+i];r->cliplen=(u32)n;r->search_result=off+n<ed->len?2:1;r->x=ed->x;r->y=ed->y;r->pressed=ed->w;r->held=ed->h;}}
+  if(off>=0&&off<=ed->len){if(!off&&r->pressed&&!edit_zoom151.maximized){/* Leave six log rows plus its bottom shadow. */int y=clamp(ed->y,1,17-MINH);geometry(ed->x,y,ed->w,min(ed->h,17-y));}int n=min(ed->len-off,GUI_CLIP_CAP);const u8*data=edit_flat143();for(int i=0;i<n;i++)r->clip[i]=data[off+i];r->cliplen=(u32)n;r->search_result=off+n<ed->len?2:1;r->x=ed->x;r->y=ed->y;r->pressed=ed->w;r->held=ed->h;}}
 
  #ifdef REDE_DYNAMIC_EDITOR
  if(r->op!=GUI_SOURCE)r->cliplen=0;r->editor_flags=(selection()?GUI_EDIT_SELECTED:0)|(s.modal?GUI_EDIT_MODAL:0)|(ed->large.cursor?GUI_EDIT_UNDO:0)|(ed->large.cursor<ed->large.history_len?GUI_EDIT_REDO:0);

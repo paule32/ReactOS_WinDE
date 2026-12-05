@@ -3,12 +3,6 @@
 The host harness translates the small NASM instruction subset to GNU as.
 It is not a full NASM build or a QEMU/PS2 test.
 """
-# Support direct execution as well as package-based unittest discovery.
-if not __package__:
-    import sys as _sys
-    from pathlib import Path as _Path
-    _sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))
-
 import errno
 import platform
 import re
@@ -18,7 +12,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parent
 WM = ROOT / 'src/kernel/wm'
 CUR = ROOT / 'src/drivers/video/cursor.asm'
 SOURCE = (WM / 'cursor30.asm').read_text()
@@ -136,7 +130,7 @@ class ResizeCursor(unittest.TestCase):
     @unittest.skipUnless(platform.system()=='Linux' and platform.machine() in ('x86_64','i686','i386') and shutil.which('as') and shutil.which('ld'), 'requires Linux x86 GNU assembler/linker')
     def test_hover_and_publication_instructions(self):
         prefix = '.intel_syntax noprefix\n.code32\n.equ SH_BAR,566\n.equ SH_MENU,454\n.equ CUR_W,15\n.equ CUR_H,19\n.equ CUR_COLOR,0x9e66\n.text\n'
-        source = prefix+instructions()+'\n'+(ROOT/'tests/resize_cursor_host.S').read_text()
+        source = prefix+instructions()+'\n'+(ROOT/'src/tests/resize_cursor_host.S').read_text()
         with tempfile.TemporaryDirectory() as temp:
             p=Path(temp)
             def build(source,bits):

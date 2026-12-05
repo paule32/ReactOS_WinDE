@@ -1,24 +1,18 @@
 """USB controller descriptor builders, removable media lifecycle, real FAT ABI and shell."""
-# Support direct execution as well as package-based unittest discovery.
-if not __package__:
-    import sys as _sys
-    from pathlib import Path as _Path
-    _sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))
-
 import pathlib, subprocess, tempfile, unittest, shutil, sys
-ROOT=pathlib.Path(__file__).resolve().parents[1]
+ROOT=pathlib.Path(__file__).resolve().parent
 USB=ROOT/'src/drivers/usb'; K=ROOT/'src/kernel/userland'
 class Usb69(unittest.TestCase):
  def test_media_and_fat_abi(self):
   with tempfile.TemporaryDirectory() as d:
    exe=pathlib.Path(d)/'test'
-   subprocess.run(['cc','-DREDE_DOS_HOST','-Wall','-Wextra','-Werror','-I',str(K),str(ROOT/'tests/usb69_host.c'),*(str(p) for p in sorted(K.glob('*.c'))),str(ROOT/'src/native/fat32.c'),*(str(USB/n) for n in ('volume.c','drives.c','media.c')),'-o',str(exe)],check=True)
+   subprocess.run(['cc','-DREDE_DOS_HOST','-Wall','-Wextra','-Werror','-I',str(K),str(ROOT/'src/tests/usb69_host.c'),*(str(p) for p in sorted(K.glob('*.c'))),str(ROOT/'src/native/fat32.c'),*(str(USB/n) for n in ('volume.c','drives.c','media.c')),'-o',str(exe)],check=True)
    subprocess.run([str(exe)],check=True)
  @unittest.skipUnless(sys.platform.startswith('linux') and shutil.which('clang'),'clang host shell test')
  def test_shell_dialog_and_console(self):
   with tempfile.TemporaryDirectory() as d:
    exe=pathlib.Path(d)/'test'
-   subprocess.run(['clang','-Wall','-Wextra','-Werror','-no-pie','-DREDE_SHELL54','-DREDE_TEXTUI_MODULE',str(ROOT/'tests/usb69_dialog_host.c'),str(ROOT/'src/userland/tvision/tvision.c'),str(ROOT/'src/userland/shell32/fsproxy.c'),'-o',str(exe)],check=True)
+   subprocess.run(['clang','-Wall','-Wextra','-Werror','-no-pie','-DREDE_SHELL54','-DREDE_TEXTUI_MODULE',str(ROOT/'src/tests/usb69_dialog_host.c'),str(ROOT/'src/userland/tvision/tvision.c'),str(ROOT/'src/userland/shell32/fsproxy.c'),'-o',str(exe)],check=True)
    subprocess.run([str(exe)],check=True)
  def test_controller_structures(self):
   source=r'''#include "ehci.h"

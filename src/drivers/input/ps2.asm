@@ -125,11 +125,19 @@ ps2_init:
  call ps2_mouse_cmd
  jc .fail
 %if STAGE >= 30
- ; Probe the IntelliMouse wheel protocol only in the text environment.
- ; A standard mouse returns ID 0 and keeps its three-byte packets.
+ ; Both the dBASE and Windows desktop understand the wheel event ABI.
+ ; Preserve legacy three-byte packets on the two retro boot targets.
  cmp dword [BI+BI_TARGET],BOOT_TARGET_TEXTUI
+ je .probe_wheel153
+ cmp dword [BI+BI_TARGET],BOOT_TARGET_DESKTOP
  jne .enable_mouse
+.probe_wheel153:
  call ps2_wheel_probe
+ jnc .enable_mouse
+ ; Unsupported protocol: reset defaults and keep normal mouse input.
+ mov byte [input_mouse_id],0
+ mov al,0xf6
+ call ps2_mouse_cmd
  jc .fail
 .enable_mouse:
 %endif

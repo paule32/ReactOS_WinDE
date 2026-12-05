@@ -1,11 +1,5 @@
 """Exercise the actual freestanding protocol C code with an in-memory Ethernet link.
 No host network access, emulator or root privileges needed."""
-# Support direct execution as well as package-based unittest discovery.
-if not __package__:
-    import sys as _sys
-    from pathlib import Path as _Path
-    _sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))
-
 import ctypes as C
 import pathlib
 import struct as S
@@ -13,9 +7,9 @@ import subprocess
 import tempfile
 import unittest
 import os
-from tests.test_usb_console30 import State
+from test_usb_console30 import State
 
-ROOT=pathlib.Path(__file__).resolve().parents[1]
+ROOT=pathlib.Path(__file__).resolve().parent
 MAC=bytes.fromhex('525400123456')
 GATE=bytes.fromhex('52550a000202')
 BCAST=b'\xff'*6

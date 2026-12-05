@@ -1,10 +1,4 @@
 """Exercise the actual MO reader, help viewer and button capture through VGA RAM."""
-# Support direct execution as well as package-based unittest discovery.
-if not __package__:
-    import sys as _sys
-    from pathlib import Path as _Path
-    _sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))
-
 import ctypes as C
 import gettext
 import io
@@ -12,7 +6,7 @@ import struct
 import shutil
 import unittest
 from pathlib import Path
-from tests import test_textui30 as tui
+import test_textui30 as tui
 from tools.build_help import make_mo, compile_po, DEFAULT, embed
 
 # Reuse host bridge without inheriting/discovering the older test methods.

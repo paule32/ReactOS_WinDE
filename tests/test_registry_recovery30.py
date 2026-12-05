@@ -2,12 +2,6 @@
 NASM retry instructions through the existing GNU x86 host bridge.
 No physical device or complete guest kernel is emulated by these tests.
 """
-# Support direct execution as well as package-based unittest discovery.
-if not __package__:
-    import sys as _sys
-    from pathlib import Path as _Path
-    _sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))
-
 from pathlib import Path
 import ctypes as C
 import platform
@@ -17,11 +11,11 @@ import struct
 import subprocess
 import tempfile
 import unittest
-from tests.test_native import IO, FS, File
+from test_native import IO, FS, File
 from tools.make_hdd import create
-from tests.test_resize_cursor import gas
+from test_resize_cursor import gas
 
-ROOT=Path(__file__).resolve().parents[1]
+ROOT=Path(__file__).resolve().parent
 BRIDGE=(ROOT/'src/kernel/wm/nativebridge.asm').read_text()
 CM_BYTES=32*40+32*108
 
@@ -124,7 +118,7 @@ class RegistryRecovery(unittest.TestCase):
     def test_ata_latched_error_and_flush(self):
         exe=Path(self.tmpdir.name)/'ata-test'
         subprocess.run(['gcc','-O2','-Wall','-Wextra','-Werror','-DREDE_ATA_HOST_TEST',
-                        str(ROOT/'src/native/ata_pio.c'),str(ROOT/'tests/ata_pio30_host.c'),'-o',str(exe)],check=True)
+                        str(ROOT/'src/native/ata_pio.c'),str(ROOT/'src/tests/ata_pio30_host.c'),'-o',str(exe)],check=True)
         subprocess.run([str(exe)],check=True,timeout=10)
 
 @unittest.skipUnless(platform.system()=='Linux' and platform.machine()=='x86_64' and shutil.which('as') and shutil.which('ld'),'Linux x86-64 GNU tools required')

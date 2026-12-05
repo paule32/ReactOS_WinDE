@@ -77,7 +77,7 @@ _start:
  jne fail
  cmp DWORD PTR [app_menu_y],153
  jne fail
- cmp DWORD PTR [app_menu_x],152
+ cmp DWORD PTR [app_menu_x],142
  jne fail
  call wm_menu_overlay
  cmp WORD PTR [pixels+158*1600+156*2],WIN95_ACTIVE_TITLE

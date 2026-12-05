@@ -1,9 +1,3 @@
-# Support direct execution as well as package-based unittest discovery.
-if not __package__:
-    import sys as _sys
-    from pathlib import Path as _Path
-    _sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))
-
 import unittest
 
 from boot_layout import TEXTUI_OFFSET, kernel_bytes
@@ -49,10 +43,10 @@ class NativeDecoderTests(unittest.TestCase):
     def test_native_decoder(self):
         import shutil, platform, subprocess, tempfile
         from pathlib import Path
-        from tests.test_resize_cursor import gas
+        from test_resize_cursor import gas
         if platform.system() != 'Linux' or platform.machine() != 'x86_64' or not shutil.which('as') or not shutil.which('ld'):
             self.skipTest('GNU x86-64 translated decoder execution required')
-        root = Path(__file__).resolve().parents[1]
+        root = Path(__file__).resolve().parent
         raw = (bytes(range(256))*100 + b'ABCD'*5000).ljust(kernel_bytes(30), b'\0')
         packed = pack_kernel_image(raw)
         code = (root/'src/loader.asm').read_text().split('boot_unpack_kernel:',1)[1].split('boot_progress_init:',1)[0]

@@ -2,12 +2,6 @@
 instructions translated from the 16-bit menu; BIOS and VGA memory are mocked.
 It is not a full NASM, BIOS or QEMU test.
 """
-# Support direct execution as well as package-based unittest discovery.
-if not __package__:
-    import sys as _sys
-    from pathlib import Path as _Path
-    _sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))
-
 from pathlib import Path
 import platform
 import re
@@ -17,7 +11,7 @@ import tempfile
 import unittest
 import hashlib
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parent
 MENU = ROOT / 'src/include/boot2_menu.inc'
 ORIGINAL = ROOT / 'src/reference/boot2.asm'
 
@@ -132,9 +126,9 @@ class Boot2Menu(unittest.TestCase):
     def test_real_host_menu_instructions(self):
         with tempfile.TemporaryDirectory() as tmp:
             p=Path(tmp)
-            code='.intel_syntax noprefix\n.text\n'+host_asm()+(ROOT/'tests/boot2_menu_host.S').read_text()
+            code='.intel_syntax noprefix\n.text\n'+host_asm()+(ROOT/'src/tests/boot2_menu_host.S').read_text()
             (p/'menu.s').write_text(code)
-            subprocess.run(['gcc','-no-pie',str(p/'menu.s'),str(ROOT/'tests/boot2_menu_host.c'),'-o',str(p/'menu')],check=True)
+            subprocess.run(['gcc','-no-pie',str(p/'menu.s'),str(ROOT/'src/tests/boot2_menu_host.c'),'-o',str(p/'menu')],check=True)
             subprocess.run([str(p/'menu')],check=True,timeout=5)
 
 ORIGINAL_SHA256 = 'af3a6ba75ed4980092c624aa25ca153a57c5f8222ff68661e348e40681e0a97a'

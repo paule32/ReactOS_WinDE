@@ -63,3 +63,6 @@ K32_API int RedeClipboardGet(void*p,uint32_t n){return trap(REDE_CLIP_GET,(uint3
 
 #include "../shell32/swap.h"
 K32_API uint32_t RedeSwapCall(rede_swap*r){return trap(REDE_SWAP,(uint32_t)(uintptr_t)r,0);}
+
+#include "../wdm/wdm.h"
+K32_API uint32_t RedeDesktopVersion(void){return trap(REDE_WDM153_VERSION,0,0);}

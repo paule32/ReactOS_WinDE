@@ -60,6 +60,10 @@ sh_background:
  mov esi,600
  mov dx,WIN95_DESKTOP
  call gfx_fillrect
+%if STAGE >= 30
+ call desktop_icons155
+ call desktop_icon_draw
+%else
  mov eax,16
  mov ebx,16
  mov ecx,80
@@ -67,13 +71,14 @@ sh_background:
  mov ebp,COMP_BRAND
  mov edi,sh_brand
  call comp_label
-%if STAGE >= 30
- call desktop_icon_draw
 %endif
  popad
  ret
 ; Draw shell above windows. Every existing shell element has its own surface.
 sh_paint:
+%if STAGE >= 30
+ jmp sh_paint155
+%endif
  pushad
  mov eax,COMP_BAR
  mov ecx,800
@@ -231,6 +236,14 @@ sh_menu_brand:
  ret
 ; EAX/EBX dest, ECX/ESI dimensions, EBP slot, EDI caption, EDX pressed.
 sh_surface_button:
+%if STAGE >= 30
+ cmp ebp,COMP_MENU_BUTTON1
+ jb .button
+ cmp ebp,COMP_MENU_BUTTON3
+ ja .button
+ jmp sh_menu_row153
+.button:
+%endif
  pushad
  push eax
  push ebx
@@ -275,6 +288,41 @@ sh_surface_button:
  call comp_element_end
  popad
  ret
+%if STAGE >= 30
+; Start menu is a continuous list, not three raised pushbuttons.
+sh_menu_row153:
+ pushad
+ push eax
+ push ebx
+ push edx
+ mov eax,ebp
+ mov dx,WIN95_FACE
+ cmp dword [esp],0
+ je .background
+ mov dx,WIN95_ACTIVE_TITLE
+.background:
+ call comp_element_begin
+ pop edx
+ test edx,edx
+ jz .black
+ mov dx,WIN95_HIGHLIGHT
+ jmp .caption
+.black: xor edx,edx
+.caption:
+ mov eax,10
+ mov ebx,[gfx_height]
+ sub ebx,16
+ shr ebx,1
+ mov esi,edi
+ mov ecx,[gfx_width]
+ sub ecx,4
+ call wm_menu_ink154
+ pop ebx
+ pop eax
+ call comp_element_end
+ popad
+ ret
+%endif
 ; Legacy helper retained for private callers.
 sh_button_draw:
  mov dx,WIN95_FACE
@@ -283,6 +331,9 @@ sh_button_draw:
  ret
 ; EAX=x EBX=y on fresh left click. CF set if shell consumed click.
 sh_click:
+%if STAGE >= 30
+ jmp sh_click155
+%endif
  pushad
  cmp ebx,SH_BAR
  jb .menu
@@ -354,6 +405,9 @@ sh_click:
  ret
 ; Hover changes invalidate composition only when the item changes.
 sh_update_hover:
+%if STAGE >= 30
+ jmp sh_hover155
+%endif
  pushad
  xor edx,edx
  cmp byte [sh_menu],1

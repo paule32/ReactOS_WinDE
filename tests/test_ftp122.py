@@ -1,13 +1,7 @@
 """Stage 122: real C FTP server, INI storage and FAT32 mock disk."""
-# Support direct execution as well as package-based unittest discovery.
-if not __package__:
-    import sys as _sys
-    from pathlib import Path as _Path
-    _sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))
-
 from pathlib import Path
 import shutil, subprocess, tempfile, unittest
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parent
 @unittest.skipUnless(shutil.which('gcc'), 'GCC required')
 class FTP122(unittest.TestCase):
     def test_server_and_storage(self):

@@ -1,12 +1,6 @@
 """Hidden Stage 30 desktop boot: source checks and x86 RAM-backed scanout test.
 Only CLI and PMM/diagnostic services are mocked. No BIOS/QEMU is emulated.
 """
-# Support direct execution as well as package-based unittest discovery.
-if not __package__:
-    import sys as _sys
-    from pathlib import Path as _Path
-    _sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))
-
 import errno
 import platform
 import re
@@ -15,10 +9,10 @@ import subprocess
 import tempfile
 import unittest
 from pathlib import Path
-from tests.test_compositor import constants
-from tests.test_resize_cursor import gas, instructions, stage30
+from test_compositor import constants
+from test_resize_cursor import gas, instructions, stage30
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parent
 WM = ROOT / 'src/kernel/wm'
 
 
@@ -67,8 +61,8 @@ class BootVideo30(unittest.TestCase):
         asm = re.sub(r'(?<=,)COMP_BOOT_(FB|END)\b', r'OFFSET FLAT:COMP_BOOT_\1', asm)
         # CLI is privileged; allocation and IRQ exclusion are not host-tested.
         asm = re.sub(r'^cli$', 'nop', asm, flags=re.M)
-        previous = (ROOT / 'tests/resize_cursor_host.S').read_text().replace('_start:', 'previous_cases:', 1)
-        harness = (ROOT / 'tests/boot_video30_host.S').read_text()
+        previous = (ROOT / 'src/tests/resize_cursor_host.S').read_text().replace('_start:', 'previous_cases:', 1)
+        harness = (ROOT / 'src/tests/boot_video30_host.S').read_text()
         source = prefix + instructions() + '\n' + previous + '\n.text\n' + asm + '\n' + harness
         with tempfile.TemporaryDirectory() as temp:
             p = Path(temp)

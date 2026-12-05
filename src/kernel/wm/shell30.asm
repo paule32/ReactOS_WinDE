@@ -8,22 +8,22 @@ wm_raise:
  cmp [wm_zorder+ecx],al
  je .shift
  inc ecx
- cmp ecx,3
+ cmp ecx,WM_MAX155
  jb .find
  jmp .done
 .shift:
- cmp ecx,2
+ cmp ecx,WM_MAX155-1
  jae .last
  mov bl,[wm_zorder+ecx+1]
  mov [wm_zorder+ecx],bl
  inc ecx
  jmp .shift
-.last: mov [wm_zorder+2],al
+.last: mov [wm_zorder+WM_MAX155-1],al
 .done: popad
  ret
 wm_pick_focus:
  pushad
- mov ecx,2
+ mov ecx,WM_MAX155-1
 .loop:
  movzx eax,byte [wm_zorder+ecx]
  call sh_visible
@@ -37,10 +37,10 @@ wm_pick_focus:
 wm_cycle:
  pushad
  mov eax,[wm_focus]
- mov ecx,3
+ mov ecx,WM_MAX155
 .loop:
  inc eax
- cmp eax,4
+ cmp eax,WM_MAX155+1
  jb .check
  mov eax,1
 .check:
@@ -190,16 +190,16 @@ wm_system_draw:
  xor edx,edx
  mov ecx,[wm_system_x]
  add ecx,128
- call ui_menu_normal
+ call wm_menu_ink154
  add ebx,18
  mov esi,wm_sys_min
- call ui_menu_normal
+ call wm_menu_ink154
  add ebx,18
  mov esi,wm_sys_max
- call ui_menu_normal
+ call wm_menu_ink154
  add ebx,18
  mov esi,wm_sys_close
- call ui_menu_normal
+ call wm_menu_ink154
 .done: popad
  ret
 ; EAX,EBX screen coordinates; any click dismisses active menu.
@@ -233,7 +233,11 @@ wm_system_click:
 .restore:
  call wm_is_maximized
  jnc .used
+%ifdef SHELL54
+ call wm_toggle_max153
+%else
  call wm_toggle_max
+%endif
  jmp .used
 .min:
  call sh_activate
@@ -242,7 +246,11 @@ wm_system_click:
 .max:
  call wm_is_maximized
  jc .used
+%ifdef SHELL54
+ call wm_toggle_max153
+%else
  call wm_toggle_max
+%endif
 .used: popad
  stc
  ret
@@ -295,7 +303,7 @@ desktop_icon_press:
  jae .pass
  mov [desktop_icon_dx],eax
  mov [desktop_icon_dy],ebx
- mov eax,4
+ mov eax,0x100
  call wm_double_click
  jnc .capture
  call console_open
@@ -342,7 +350,7 @@ desktop_icon_motion:
 .pass: popad
  clc
  ret
-wm_zorder db 1,2,3
+wm_zorder db 1,2,3,4,5,6,7,8,9,10,11,12
 wm_click_target dd 0
 wm_click_tick dd 0
 wm_click_x dd 0

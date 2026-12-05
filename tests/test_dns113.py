@@ -1,17 +1,11 @@
 """DNS106-113 regression tests with real C resolver/WS2 and injected Ethernet.
 These are protocol/ABI tests, not a live QEMU or Windows DNS proxy test.
 """
-# Support direct execution as well as package-based unittest discovery.
-if not __package__:
-    import sys as _sys
-    from pathlib import Path as _Path
-    _sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))
-
 import ctypes as C
 import struct as S
 import unittest
-from tests import test_network30 as old
-from tests import test_network92 as t92
+import test_network30 as old
+import test_network92 as t92
 
 START,POLL,CANCEL,CONTROL=13,14,15,24
 OK,ERROR,AGAIN,TIMEOUT,OFFLINE=0,-1,-2,-3,-4

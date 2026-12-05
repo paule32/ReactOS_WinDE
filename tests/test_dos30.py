@@ -1,19 +1,13 @@
 """Exercise the actual text UI command parser and formatter against raw images.
 No test touches the user's disk. Sector I/O is injected at the ATA boundary.
 """
-# Support direct execution as well as package-based unittest discovery.
-if not __package__:
-    import sys as _sys
-    from pathlib import Path as _Path
-    _sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))
-
 import ctypes as C
 import shutil
 import struct
 import tempfile
 import unittest
 from pathlib import Path
-from tests import test_textui30 as tui
+import test_textui30 as tui
 from tools.import_file import import_root
 from tools.repair_fat import Geometry, read_mirrors, inspect
 

@@ -17,6 +17,8 @@ wm_cursor_update:
  jne .apply
  cmp byte [comp_ready],1
  jne .apply
+ cmp byte [wm_switch_active154],0
+ jne .apply
  ; An active resize keeps its shape even beyond the original border.
  mov eax,[wm_resize_id]
  test eax,eax

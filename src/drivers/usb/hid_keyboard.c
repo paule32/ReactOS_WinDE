@@ -38,5 +38,12 @@ static hid_event translate(u8 k,u8 mod,u8 caps){
  return e;
 }
 static void enqueue(hid_keyboard*s,hid_event e){if(!e.scan)return;u8 n=(s->head+1)&15;if(n==s->tail)return;s->queue[s->head]=e;s->head=n;}
-void hid_report(hid_keyboard*s,const u8*r,u32 now){if(!s||!r)return;for(u32 i=2;i<8;i++)if(r[i]>=1&&r[i]<=3){s->repeat=0;return;}for(u32 i=2;i<8;i++){u8 k=r[i];if(!k||contains(s->previous,k))continue;int duplicate=0;for(u32 j=2;j<i;j++)if(r[j]==k)duplicate=1;if(duplicate)continue;if(k==57)s->caps^=1;hid_event e=translate(k,r[0],s->caps);enqueue(s,e);if(k==43&&(r[0]&4))s->repeat=0;else if(e.scan&&k!=57&&!(k>=58&&k<=69)){s->repeat=k;s->deadline=now+50;}}if(!contains(r,s->repeat))s->repeat=0;for(u32 i=0;i<8;i++)s->previous[i]=r[i];}
+void hid_report(hid_keyboard*s,const u8*r,u32 now){if(!s||!r)return;for(u32 i=2;i<8;i++)if(r[i]>=1&&r[i]<=3){s->repeat=0;return;}
+ /* The graphics task switcher needs the release edges, not just makes.
+  * Emit Tab-up before Alt-up when both are released in the same report. */
+ if((s->previous[0]&4)&&contains(s->previous,43)&&!contains(r,43))
+  enqueue(s,(hid_event){1,0x0f,0,1u|4u});
+ if((s->previous[0]&4)&&!(r[0]&4))
+  enqueue(s,(hid_event){1,0x38,0,1u});
+ for(u32 i=2;i<8;i++){u8 k=r[i];if(!k||contains(s->previous,k))continue;int duplicate=0;for(u32 j=2;j<i;j++)if(r[j]==k)duplicate=1;if(duplicate)continue;if(k==57)s->caps^=1;hid_event e=translate(k,r[0],s->caps);enqueue(s,e);if(k==43&&(r[0]&4))s->repeat=0;else if(e.scan&&k!=57&&!(k>=58&&k<=69)){s->repeat=k;s->deadline=now+50;}}if(!contains(r,s->repeat)||(s->repeat==43&&(r[0]&4)))s->repeat=0;for(u32 i=0;i<8;i++)s->previous[i]=r[i];}
 int hid_next(hid_keyboard*s,u32 now,hid_event*e){if(!s||!e)return 0;if(s->tail==s->head&&s->repeat&&(int32_t)(now-s->deadline)>=0){enqueue(s,translate(s->repeat,s->previous[0],s->caps));s->deadline=now+5;}if(s->tail==s->head)return 0;*e=s->queue[s->tail];s->tail=(s->tail+1)&15;return 1;}

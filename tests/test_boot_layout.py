@@ -1,10 +1,4 @@
 """Check physical memory and disk layout, plus actual NASM builds when installed."""
-# Support direct execution as well as package-based unittest discovery.
-if not __package__:
-    import sys as _sys
-    from pathlib import Path as _Path
-    _sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))
-
 from pathlib import Path
 import shutil
 import platform
@@ -21,7 +15,7 @@ from boot_layout import (native_sectors, kernel_sectors, kernel_bytes, fat_lba, 
                          RAMDISK_STAGE_BASE_30, NATIVE_LOAD_BASE, amiga_png_lba,
                          c64_rom_lba, C64_ROM_SECTORS, pad_kernel)
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parent
 INC = ROOT / 'src/include/bootlayout.inc'
 
 
@@ -113,7 +107,7 @@ class BootLayout(unittest.TestCase):
 
     @unittest.skipUnless(platform.system()=='Linux' and platform.machine()=='x86_64' and shutil.which('as') and shutil.which('ld'), 'Linux x86-64 GNU tools required')
     def test_relocation_and_e820_instructions(self):
-        from tests.test_resize_cursor import gas
+        from test_resize_cursor import gas
         loader=(ROOT/'src/loader.asm').read_text()
         if 'call boot_unpack_kernel' in loader or 'boot_progress_init:' in loader:
             self.skipTest('Host relocation harness is not yet adapted to the packed-kernel boot UI path')
@@ -135,7 +129,7 @@ class BootLayout(unittest.TestCase):
         code=re.sub(r'\bpushad\b','\n'.join('push '+r for r in regs),code)
         code=re.sub(r'\bpopad\b','\n'.join('pop '+r for r in reversed(regs)),code)
         defs={'KERNEL_LBA':17,'KERNEL_BASE':KERNEL_BASE_30,'KERNEL_END':KERNEL_BASE_30+kernel_bytes(30),'KERNEL_BYTES':kernel_bytes(30),'KERNEL_STAGE_BASE':KERNEL_STAGE_BASE,'RAMDISK_SECTORS':RAMDISK_SECTORS,'DISK_SECTOR_BYTES':SECTOR_BYTES}
-        source='.intel_syntax noprefix\n.code64\n'+''.join(f'.equ {k},{v}\n' for k,v in defs.items())+'.text\n'+code+'\n'+(ROOT/'tests/boot_relocate30_host.S').read_text()
+        source='.intel_syntax noprefix\n.code64\n'+''.join(f'.equ {k},{v}\n' for k,v in defs.items())+'.text\n'+code+'\n'+(ROOT/'src/tests/boot_relocate30_host.S').read_text()
         with tempfile.TemporaryDirectory() as tmp:
             p=Path(tmp)
             (p/'relocate.S').write_text(source)

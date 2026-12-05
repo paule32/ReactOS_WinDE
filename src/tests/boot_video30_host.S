@@ -182,7 +182,6 @@ comp_boot_real_base: .long 0
 comp_boot_real_pitch: .long 0
 unmapped_count: .long 0
 freed_count: .long 0
-comp_dirty: .byte 0
 comp_boot_hidden_msg: .byte 0
 comp_boot_ok_msg: .byte 0
 comp_boot_error_msg: .byte 0

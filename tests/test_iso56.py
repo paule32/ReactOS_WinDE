@@ -1,13 +1,7 @@
 """Read-only ISO extensions, D: syscall and AHCI command-state tests."""
-# Support direct execution as well as package-based unittest discovery.
-if not __package__:
-    import sys as _sys
-    from pathlib import Path as _Path
-    _sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))
-
 import pathlib, shutil, subprocess, tempfile, unittest
-from tests.test_iso55 import BLOCK, both, record, directory
-ROOT=pathlib.Path(__file__).resolve().parents[1]
+from test_iso55 import BLOCK, both, record, directory
+ROOT=pathlib.Path(__file__).resolve().parent
 K=ROOT/'src/kernel/userland'
 
 def susp(sig,data=b''):
@@ -50,7 +44,7 @@ class Iso56(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.tmp=tempfile.TemporaryDirectory();cls.t=pathlib.Path(cls.tmp.name);cls.exe=cls.t/'iso56'
-        subprocess.run(['cc','-DREDE_DOS_HOST','-Wall','-Wextra','-Werror','-I',str(K),str(ROOT/'tests/iso56_host.c'),*(str(p) for p in sorted(K.glob('*.c'))),str(ROOT/'src/native/fat32.c'),'-o',str(cls.exe)],check=True)
+        subprocess.run(['cc','-DREDE_DOS_HOST','-Wall','-Wextra','-Werror','-I',str(K),str(ROOT/'src/tests/iso56_host.c'),*(str(p) for p in sorted(K.glob('*.c'))),str(ROOT/'src/native/fat32.c'),'-o',str(cls.exe)],check=True)
     @classmethod
     def tearDownClass(cls):cls.tmp.cleanup()
     def run_image(self,data,mode):
@@ -60,9 +54,9 @@ class Iso56(unittest.TestCase):
     def test_invalid_continuation(self):self.run_image(fixture(True,True),'badrock')
     def test_invalid_joliet_surrogate(self):self.run_image(fixture(False,True),'badjoliet')
     def test_ahci_packet_dma(self):
-        exe=self.t/'ahci56';subprocess.run(['cc','-DREDE_AHCI56_HOST','-Wall','-Wextra','-Werror','-I',str(K),str(ROOT/'tests/ahci56_host.c'),str(K/'ahci.c'),'-o',str(exe)],check=True);subprocess.run([str(exe)],check=True)
+        exe=self.t/'ahci56';subprocess.run(['cc','-DREDE_AHCI56_HOST','-Wall','-Wextra','-Werror','-I',str(K),str(ROOT/'src/tests/ahci56_host.c'),str(K/'ahci.c'),'-o',str(exe)],check=True);subprocess.run([str(exe)],check=True)
     def test_cd_console(self):
-        exe=self.t/'cdconsole';subprocess.run(['cc','-Wall','-Wextra','-Werror',str(ROOT/'tests/cd56_console_host.c'),'-o',str(exe)],check=True);subprocess.run([str(exe)],check=True)
+        exe=self.t/'cdconsole';subprocess.run(['cc','-Wall','-Wextra','-Werror',str(ROOT/'src/tests/cd56_console_host.c'),'-o',str(exe)],check=True);subprocess.run([str(exe)],check=True)
     def test_public_dll_exports(self):
         d=ROOT/'dist/shell54';k=(d/'KERNEL32.DLL').read_bytes();s=(d/'SHELL32.EXE').read_bytes()
         for name in (b'RedeCdStat\0',b'RedeCdRead\0',b'RedeCdNext\0'):

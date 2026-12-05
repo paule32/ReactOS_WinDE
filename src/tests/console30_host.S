@@ -13,6 +13,7 @@
 .equ WIN95_FACE,0xc618
 .equ COMP_CON_STATE,con_test_state
 .equ COMP_CON_VIEW,con_test_view
+.equ COMP_CON_CELLS,con_test_cells
 .equ COMP_CLIPBOARD,con_test_clip
 .equ NATIVE_BASE,con_test_api
 .equ NATIVE_STACK,con_test_stack_end
@@ -140,6 +141,32 @@ _start:
  jne fail
  cmp BYTE PTR [comp_dirty],1
  jne fail
+ mov DWORD PTR [case_no],7
+ /* A cached draw with unchanged text/attributes must mark no text rows. */
+ call console_draw
+ call console_draw_cached
+ mov ecx,[console_rows]
+ lea esi,[console_dirty_rows152]
+.check_clean:
+ cmp BYTE PTR [esi],0
+ jne fail
+ inc esi
+ loop .check_clean
+ /* A blinking caret changes only its own row and schedules client paint. */
+ mov BYTE PTR [comp_dirty],0
+ mov DWORD PTR [timer_ticks],200
+ call console_tick
+ cmp BYTE PTR [comp_dirty],3
+ jne fail
+ call console_draw_cached
+ mov eax,[console_meta+12]
+ cmp eax,[console_rows]
+ jae fail
+ cmp BYTE PTR [console_dirty_rows152+eax],1
+ jne fail
+ /* Character and attribute really are cached as little-endian VGA words. */
+ cmp WORD PTR [con_test_cells+5*256+4*2],0x0768
+ jne fail
  xor ebx,ebx
  jmp exit
 fail: mov ebx,[case_no]
@@ -217,6 +244,8 @@ wm_maximized: .long 0
 wm_button: .long 0
 wm_drag: .long 0
 comp_valid: .byte 1,1,1
+comp_focus: .long 3,3,3
+app_menu_owner: .long 0
 wm_system_menu: .long 0
 gfx_width: .long 608
 gfx_height: .long 376
@@ -237,6 +266,7 @@ cmd: .asciz "echo hi\r"
 .balign 16
 con_test_state: .space 65536
 con_test_view: .space 8192
+con_test_cells: .space 16384
 con_test_clip: .space 16384
 con_test_stack: .space 32768
 con_test_stack_end:

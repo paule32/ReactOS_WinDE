@@ -232,6 +232,14 @@ start:
  call wm_paint
  call comp_boot_finish
  jc fatal
+%ifdef SHELL54
+ ; Start the separate GUI policy process only after hardware selftests.
+ cmp dword [BI+BI_TARGET],BOOT_TARGET_DESKTOP
+ jne .no_wdm153
+ call wdm_start153
+ call ui_font_finish156
+.no_wdm153:
+%endif
 %endif
 %endif
  mov esi,wm_ready
@@ -929,12 +937,18 @@ page_b dd 0
 %if STAGE >= 30
 %include "network30.asm"
 %include "console30.asm"
+%include "consolewheel153.asm"
+%ifdef SHELL54
+%include "wdm153.asm"
+%endif
 %include "shell30.asm"
 %include "usb30.asm"
 %include "amiga_png30.asm"
 %include "workbench30.asm"
 %include "retro30.asm"
 %include "menubar30.asm"
+%include "taskswitch154.asm"
+%include "start155.asm"
 %include "textui30.asm"
 %endif
 %endif

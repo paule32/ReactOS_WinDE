@@ -110,6 +110,9 @@ static int edit_find141(const char*term){
  }
  return 0;
 }
+/* Per EDIT.EXE instance, preserving exact pre-zoom bounds. */
+static struct {int maximized,x,y,w,h,tracking,moved,candidate,px,py;u32 tick,serial;} edit_zoom151;
+static void edit_zoom_toggle151(void){if(edit_zoom151.maximized){geometry(edit_zoom151.x,edit_zoom151.y,edit_zoom151.w,edit_zoom151.h);edit_zoom151.maximized=0;}else{edit_zoom151.x=ed->x;edit_zoom151.y=ed->y;edit_zoom151.w=ed->w;edit_zoom151.h=ed->h;geometry(0,1,W,H-2);edit_zoom151.maximized=1;}}
 static void edit_action141(int op){if(s.modal)return;
  s.context=0;s.focus=F_EDITOR;
  switch(op){case GUI_ED_CLOSE:if(edit_changed142())open_modal(M_CLOSE);else close_doc();break;
@@ -128,10 +131,11 @@ static void edit_action141(int op){if(s.modal)return;
  if(s.cliplen)insert(s.clip,s.cliplen);break;
 #endif
  case GUI_ED_ALL:ed->anchor=0;ed->pos=ed->len;visible();break;
- case GUI_ED_MOVE:s.kmode=DR_MOVE;break;case GUI_ED_SIZE:s.kmode=DR_SIZE;break;default:break;}
+ case GUI_ED_MOVE:if(!edit_zoom151.maximized)s.kmode=DR_MOVE;break;case GUI_ED_SIZE:if(!edit_zoom151.maximized)s.kmode=DR_SIZE;break;default:break;}
 }
 static void edit_context_action141(int row){static const int ops[]={GUI_ED_CUT,GUI_ED_COPY,GUI_ED_PASTE,GUI_ED_ALL};if(row>=0&&row<4)edit_action141(ops[row]);}
 static void edit_key141(u32 scan,u32 ch){
+ edit_zoom151.candidate=0;
  if(s.modal){if(s.modal!=M_CLOSE){if(ch==27||ch==13||ch==' ')modal_accept(0);return;}if(ch==27||ch=='n'||ch=='N')modal_accept(1);else if(ch=='y'||ch=='Y'||ch=='j'||ch=='J')modal_accept(0);else if(ch==9||scan==0x4b||scan==0x4d)s.modalbutton^=1;else if(ch==13||ch==' ')modal_accept(s.modalbutton);return;}
  if(s.context){if(ch==27||scan==0x44){s.context=0;return;}if(scan==0x48||scan==0x50){s.ctxrow=(s.ctxrow+(scan==0x48?3:1))%4;return;}if(ch==13||ch==' '){edit_context_action141(s.ctxrow);return;}}
  if(s.kmode){if(ch==27||ch==13){s.kmode=0;return;}int dx=(scan==0x4d)-(scan==0x4b),dy=(scan==0x50)-(scan==0x48);if(!ch&&(dx||dy)){if(s.kmode==DR_MOVE)geometry(ed->x+dx,ed->y+dy,ed->w,ed->h);else geometry(ed->x,ed->y,ed->w+dx,ed->h+dy);}return;}
@@ -154,19 +158,25 @@ static void edit_key141(u32 scan,u32 ch){
 static void edit_mouse141(rede_gui*r){
  int x=r->x,y=r->y,pressed=r->pressed,held=r->held,wheel=r->wheel,right=r->right;
  int dx=x*8-s.mx,dy=y*16-s.my;s.mx=x*8;s.my=y*16;
+ if(s.modal||s.context||right||wheel){edit_zoom151.candidate=0;edit_zoom151.tracking=0;}
+ if(edit_zoom151.tracking){if(x!=edit_zoom151.px||y!=edit_zoom151.py)edit_zoom151.moved=1;if(!held){edit_zoom151.candidate=!edit_zoom151.moved&&(u32)(r->tick-edit_zoom151.tick)<=50u;edit_zoom151.tracking=0;}}
+
  if(s.modal){if(s.drag==DR_DIALOG){if(!held){s.drag=DR_NONE;return;}s.dragx=clamp(s.dragx+dx,0,(W-DIALOG_W)*8);s.dragy=clamp(s.dragy+dy,16,(H-1-DIALOG_H)*16);s.modalx=s.dragx/8;s.modaly=s.dragy/16;return;}
   int result=button_mouse(modal_hit(x,y),pressed,held);if(result>=0){modal_accept(result);return;}
   if(pressed&&y==s.modaly&&x>=s.modalx&&x<s.modalx+DIALOG_W){s.drag=DR_DIALOG;s.dragx=s.modalx*8;s.dragy=s.modaly*16;}return;}
  if(s.context){int rx=x-s.ctxx,ry=y-s.ctxy;if(rx>=1&&rx<CTX_W-1&&ry>=1&&ry<=4){s.ctxrow=ry-1;if(pressed)edit_context_action141(s.ctxrow);if(!right)return;}
   if(pressed||right){s.context=0;if(!right)return;}else return;}
  if(wheel&&!s.drag&&!pressed&&!right){TScrollBar b=scrollbar(1);scroll_to(&b,b.offset-clamp(wheel,-127,127)*WHEEL_LINES);return;}
- if(s.drag){if(!held){s.drag=0;return;}if(s.drag==DR_VSCROLL||s.drag==DR_HSCROLL){scrollbar_drag(x,y);return;}if(s.drag==DR_MOVE){s.dragx=clamp(s.dragx+dx,0,78*8);s.dragy=clamp(s.dragy+dy,16,23*16);geometry(s.dragx/8,s.dragy/16,ed->w,ed->h);}
+ if(s.drag){if(!held){s.drag=0;return;}if(s.drag==DR_VSCROLL||s.drag==DR_HSCROLL){scrollbar_drag(x,y);return;}if(s.drag==DR_MOVE){if(edit_zoom151.maximized)return;s.dragx=clamp(s.dragx+dx,0,78*8);s.dragy=clamp(s.dragy+dy,16,23*16);geometry(s.dragx/8,s.dragy/16,ed->w,ed->h);}
   else if(s.drag==DR_SIZE){s.dragx=clamp(s.dragx+dx,MINW*8,80*8);s.dragy=clamp(s.dragy+dy,MINH*16,23*16);geometry(ed->x,ed->y,s.dragx/8,s.dragy/16);}
   else if(s.drag==DR_SELECT){if(y<=ed->y&&ed->top>0)ed->top--;if(y>=ed->y+ed->h-1&&line_index(ed->top+ed->h-2)>=0)ed->top++;if(x<=ed->x&&ed->left>0)ed->left--;if(x>=ed->x+ed->w-1&&ed->left<ed->len)ed->left++;setpos(mouse_pos(x,y),1);}return;}
  if(y<1||y>=H-1||x<ed->x||x>=ed->x+ed->w||y<ed->y||y>=ed->y+ed->h)return;
  if(right){context_open(x,y);return;}if(!pressed)return;s.kmode=0;s.focus=F_EDITOR;
- if(y==ed->y){if(x>=ed->x+1&&x<=ed->x+3)edit_action141(GUI_ED_CLOSE);else{s.drag=DR_MOVE;s.dragx=ed->x*8;s.dragy=ed->y*16;}}
- else if(x==ed->x+ed->w-1&&y==ed->y+ed->h-1){s.drag=DR_SIZE;s.dragx=ed->w*8;s.dragy=ed->h*16;}
+ if(y!=ed->y)edit_zoom151.candidate=0;
+ if(y==ed->y){if(x>=ed->x+1&&x<=ed->x+3){edit_zoom151.candidate=0;edit_action141(GUI_ED_CLOSE);}else{
+  if(edit_zoom151.candidate&&x==edit_zoom151.px&&y==edit_zoom151.py&&(u32)((u32)r->field-edit_zoom151.serial)==1u&&(u32)(r->tick-edit_zoom151.tick)<=50u){edit_zoom151.candidate=0;edit_zoom_toggle151();return;}
+  edit_zoom151.candidate=0;edit_zoom151.tracking=1;edit_zoom151.moved=0;edit_zoom151.px=x;edit_zoom151.py=y;edit_zoom151.tick=r->tick;edit_zoom151.serial=(u32)r->field;s.drag=DR_MOVE;s.dragx=ed->x*8;s.dragy=ed->y*16;}}
+ else if(x==ed->x+ed->w-1&&y==ed->y+ed->h-1){if(edit_zoom151.maximized)return;s.drag=DR_SIZE;s.dragx=ed->w*8;s.dragy=ed->h*16;}
  else if(scrollbar_press(x,y,1)||scrollbar_press(x,y,0))return;
  else if(x>ed->x&&x<ed->x+ed->w-1&&y>ed->y&&y<ed->y+ed->h-1){setpos(mouse_pos(x,y),0);s.drag=DR_SELECT;}
 }

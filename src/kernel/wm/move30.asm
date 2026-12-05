@@ -17,6 +17,8 @@ comp_move_snapshot:
  jne .done
  cmp byte [console_menu],0
  jne .done
+ cmp dword [app_menu_owner],0
+ jne .done
  call sh_visible
  jc .done
  mov [comp_move_id],eax
@@ -37,50 +39,82 @@ comp_move_snapshot:
 .done: popad
  ret
 
-; Restore the clipped rectangle occupied by the previous displayed window
-; from the stationary desktop, with the original 1600-byte desktop pitch.
+ ; Restore only the exposed portion of the old rectangle. The new
+ ; window blit overwrites the intersection, so skip that area entirely.
+ ; EDI = moving window record. All coordinates clipped to the work area.
 comp_move_restore:
  pushad
+ mov dword [comp_move_restored_pixels152],0
+ mov ebp,edi
  mov eax,[comp_move_rect]
  mov ebx,[comp_move_rect+4]
  cmp eax,800
  jae .done
  cmp ebx,SH_BAR
  jae .done
- mov ecx,800
- sub ecx,eax
- cmp ecx,[comp_move_rect+8]
+ mov ecx,eax
+ add ecx,[comp_move_rect+8]
+ cmp ecx,800
  jbe .width
- mov ecx,[comp_move_rect+8]
+ mov ecx,800
 .width:
- mov edx,SH_BAR
- sub edx,ebx
- cmp edx,[comp_move_rect+12]
+ mov edx,ebx
+ add edx,[comp_move_rect+12]
+ cmp edx,SH_BAR
  jbe .height
- mov edx,[comp_move_rect+12]
+ mov edx,SH_BAR
 .height:
- test ecx,ecx
- jz .done
- test edx,edx
- jz .done
+ cmp ecx,eax
+ jbe .done
+ cmp edx,ebx
+ jbe .done
+.row:
+ cmp ebx,[ebp+WM_Y]
+ jb .all
+ mov esi,[ebp+WM_Y]
+ add esi,[ebp+WM_H]
+ cmp ebx,esi
+ jae .all
+ mov esi,[ebp+WM_X]
+ cmp esi,ecx
+ jae .all
+ add esi,[ebp+WM_W]
+ cmp esi,eax
+ jbe .all
+ ; There is an overlap: copy left and right exposed strips only.
+ push ecx
+ mov ecx,[ebp+WM_X]
+ call comp_move_span152
+ pop ecx
+ push eax
+ mov eax,esi
+ call comp_move_span152
+ pop eax
+ jmp .next
+.all:
+ call comp_move_span152
+.next:
+ inc ebx
+ cmp ebx,edx
+ jb .row
+.done:
+ popad
+ ret
+
+; EAX x0, ECX exclusive x1, EBX y; source is stationary desktop.
+comp_move_span152:
+ pushad
+ sub ecx,eax
+ jbe .done
+ add [comp_move_restored_pixels152],ecx
  imul ebx,1600
  lea eax,[ebx+eax*2]
  lea esi,[COMP_MOVE_BG+eax]
  lea edi,[COMP_DESK+eax]
  cld
-.row:
- push ecx
- push esi
- push edi
  rep movsw
- pop edi
- pop esi
- pop ecx
- add esi,1600
- add edi,1600
- dec edx
- jnz .row
-.done: popad
+.done:
+ popad
  ret
 
 ; Move-only dirty event. Fallback to the complete composition if another
@@ -104,6 +138,8 @@ comp_move_paint:
  cmp dword [wm_system_menu],0
  jne .full
  cmp byte [console_menu],0
+ jne .full
+ cmp dword [app_menu_owner],0
  jne .full
  call sh_visible
  jc .full
@@ -148,3 +184,4 @@ comp_move_y0 dd 0
 comp_move_y1 dd 0
 comp_move_snapshots dd 0
 comp_move_frames dd 0
+comp_move_restored_pixels152 dd 0

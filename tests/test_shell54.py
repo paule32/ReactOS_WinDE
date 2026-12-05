@@ -1,12 +1,6 @@
-# Support direct execution as well as package-based unittest discovery.
-if not __package__:
-    import sys as _sys
-    from pathlib import Path as _Path
-    _sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))
-
 import pathlib, subprocess, tempfile, unittest, struct
 from tools.shell_bundle54 import build_bundle,parse_bundle
-ROOT=pathlib.Path(__file__).resolve().parents[1]
+ROOT=pathlib.Path(__file__).parent
 K=ROOT/'src/kernel/userland'
 class Shell54(unittest.TestCase):
  def test_pe_and_bundle(self):

@@ -1,0 +1,21 @@
+test_editor_run (test_stage144.Stage144.test_editor_run) ... Stage144: F2 unsaved multi-chunk source, DBASEC parser, forms/log and menu metrics OK
+Stage144: F2 unsaved multi-chunk source, DBASEC parser, forms/log and menu metrics OK
+ok
+test_log145 (test_stage144.Stage144.test_log145) ... Stage145: singleton F2, preserved geometry, shadow, resize, both scrollbars, error palette and log reopen OK
+ok
+test_pagefile (test_stage144.Stage144.test_pagefile) ... Stage144: FAT pagefile, isolation, eviction, page-in, IO failure, rollback and cleanup OK
+ok
+test_parser148 (test_stage144.Stage144.test_parser148) ... Stage148: forward classes, two passes, ENDTRY, nested exception handling, object lifetime, output and F2 integration OK
+ok
+test_task_switch147 (test_stage144.Stage144.test_task_switch147) ... Stage147: task cycle, reverse, individual forms, geometry, modal, gadgets, regular Tab, reuse and close OK
+ok
+test_twindow146 (test_stage144.Stage144.test_twindow146) ... Stage146: TWindow zoom, independent restore, title timing, drag exclusion, workspace, F2 and close OK
+ok
+
+----------------------------------------------------------------------
+Ran 6 tests in 33.268s
+
+OK
+
+Complete PE32 shell application build: PASS (DBASEC.EXE 16384 bytes).
+No BIOS/ISO/QEMU runtime verification: required tools unavailable.

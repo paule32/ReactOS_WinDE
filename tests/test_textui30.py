@@ -1,10 +1,4 @@
 """Run actual text UI C code on guarded VGA text RAM, and verify ELF32 placement."""
-# Support direct execution as well as package-based unittest discovery.
-if not __package__:
-    import sys as _sys
-    from pathlib import Path as _Path
-    _sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))
-
 import ctypes as C
 import os
 import shutil
@@ -14,7 +8,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from boot_layout import embed_textui, pad_kernel, TEXTUI_BASE, TEXTUI_OFFSET, kernel_bytes
-ROOT=Path(__file__).resolve().parents[1]
+ROOT=Path(__file__).resolve().parent
 SRC=ROOT/'src/native/textui/textui.c'
 
 @unittest.skipUnless(shutil.which('gcc'),'GCC host compiler required')

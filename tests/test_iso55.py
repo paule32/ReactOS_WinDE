@@ -1,10 +1,4 @@
 """ISO9660 host tests with actual shell PE files and an ATAPI port mock."""
-# Support direct execution as well as package-based unittest discovery.
-if not __package__:
-    import sys as _sys
-    from pathlib import Path as _Path
-    _sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))
-
 import pathlib
 import shutil
 import struct
@@ -13,7 +7,7 @@ import tempfile
 import unittest
 from tools.iso_manifest55 import build_manifest, verify_manifest
 from tools.shell_bundle54 import NAMES
-ROOT = pathlib.Path(__file__).resolve().parents[1]
+ROOT = pathlib.Path(__file__).resolve().parent
 K = ROOT / 'src/kernel/userland'
 BLOCK = 2048
 
@@ -91,7 +85,7 @@ class Iso55(unittest.TestCase):
         cls.t = pathlib.Path(cls.tmp.name)
         cls.exe = cls.t/'iso-test'
         subprocess.run(['cc','-DREDE_DOS_HOST','-Wall','-Wextra','-Werror','-I',str(K),
-                        str(ROOT/'tests/iso55_host.c'),*(str(p) for p in sorted(K.glob('*.c'))),
+                        str(ROOT/'src/tests/iso55_host.c'),*(str(p) for p in sorted(K.glob('*.c'))),
                         str(ROOT/'src/native/fat32.c'),'-o',str(cls.exe)],check=True)
     @classmethod
     def tearDownClass(cls):
@@ -115,7 +109,7 @@ class Iso55(unittest.TestCase):
     def test_atapi_port_state_machine(self):
         exe=self.t/'atapi-test'
         subprocess.run(['cc','-DREDE_ATAPI55_HOST','-Wall','-Wextra','-Werror','-I',str(K),
-                        str(ROOT/'tests/atapi55_host.c'),str(K/'atapi.c'),'-o',str(exe)],check=True)
+                        str(ROOT/'src/tests/atapi55_host.c'),str(K/'atapi.c'),'-o',str(exe)],check=True)
         subprocess.run([str(exe)],check=True)
     def test_iso_only_manifest(self):
         d=self.t/'PE';d.mkdir()

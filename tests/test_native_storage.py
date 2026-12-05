@@ -1,12 +1,6 @@
-# Support direct execution as well as package-based unittest discovery.
-if not __package__:
-    import sys as _sys
-    from pathlib import Path as _Path
-    _sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))
-
 import ctypes as C
 import pathlib, tempfile, unittest
-from tests.test_native import NativeTests, File
+from test_native import NativeTests, File
 from tools.make_hdd import create
 
 class StorageTests(NativeTests):
@@ -32,7 +26,7 @@ class StorageTests(NativeTests):
             p=pathlib.Path(d)/'disk.img';create(p)
             self.assertEqual(p.stat().st_size,512*1024*1024)
             with self.assertRaises(FileExistsError):create(p)
-            from tests.test_native import IO,FS
+            from test_native import IO,FS
             with p.open('r+b') as f:
                 @IO
                 def rd(_,l,b):

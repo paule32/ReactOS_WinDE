@@ -371,7 +371,7 @@ wm_extra_buttons:
  mov eax,4
  mov ebx,11
  mov ecx,8
- mov esi,2
+ mov esi,3
  xor edx,edx
  call gfx_fillrect
  mov eax,[edi+WM_W]
@@ -398,9 +398,7 @@ wm_extra_buttons:
  mov ecx,10
  mov esi,10
  xor edx,edx
- call gfx_rectangle
- mov esi,2
- call gfx_fillrect
+ call wm_caption_outline154
  jmp .publish
 .restore_icon:
  ; Two overlapping window outlines, front window masks rear outline.
@@ -409,9 +407,7 @@ wm_extra_buttons:
  mov ecx,8
  mov esi,8
  xor edx,edx
- call gfx_rectangle
- mov esi,2
- call gfx_fillrect
+ call wm_caption_outline154
  mov eax,3
  mov ebx,5
  mov ecx,8
@@ -419,9 +415,7 @@ wm_extra_buttons:
  mov dx,WIN95_FACE
  call gfx_fillrect
  xor edx,edx
- call gfx_rectangle
- mov esi,2
- call gfx_fillrect
+ call wm_caption_outline154
 .publish:
  mov eax,[edi+WM_W]
  sub eax,38
@@ -430,8 +424,25 @@ wm_extra_buttons:
  popad
  ret
 
+; EAX/EBX origin, ECX/ESI bounds, black DX, preserved.
+wm_caption_outline154:
+ pushad
+ call gfx_rectangle
+ inc eax
+ inc ebx
+ sub ecx,2
+ sub esi,2
+ call gfx_rectangle
+ dec eax
+ dec ebx
+ add ecx,2
+ mov esi,3
+ call gfx_fillrect
+ popad
+ ret
+
 wm_maximized dd 0
-wm_restore_rects times 12 dd 0
+wm_restore_rects times WM_MAX155*4 dd 0
 wm_resize_edges dd 0
 wm_resize_id dd 0
 wm_resize_mx dd 0

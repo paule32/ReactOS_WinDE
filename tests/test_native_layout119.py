@@ -1,19 +1,13 @@
 """Stage 119 layout checks and host execution of the actual loader instructions.
 The x86-64 harness translates the small NASM subset; it does not emulate BIOS.
 """
-# Support direct execution as well as package-based unittest discovery.
-if not __package__:
-    import sys as _sys
-    from pathlib import Path as _Path
-    _sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))
-
 import pathlib, platform, shutil, struct, subprocess, tempfile, unittest
 from native_layout119 import (check, image_info, STAGE_BASE, RAMDISK_STAGE,
     LOAD_BASE, CODE_END, BSS_END, CODE_BYTES, BSS_BYTES, SECTORS, META_OFFSET, META_MAGIC)
 from boot_layout import (native_lba, native_sectors, amiga_png_lba, c64_rom_lba,
     shell_bundle_lba, SHELL_BUNDLE_MAX, FLOPPY_BYTES)
 
-ROOT = pathlib.Path(__file__).resolve().parents[1]
+ROOT = pathlib.Path(__file__).resolve().parent
 
 class NativeLayout119(unittest.TestCase):
     def test_layout(self):
@@ -59,7 +53,7 @@ class NativeLayout119(unittest.TestCase):
 
     @unittest.skipUnless(platform.system()=='Linux' and platform.machine()=='x86_64' and shutil.which('gcc'),'Linux x86-64 host required')
     def test_loader_instructions(self):
-        from tests.test_resize_cursor import gas
+        from test_resize_cursor import gas
         text=(ROOT/'src/loader.asm').read_text()
         relocate='boot_relocate_native119:'+text.split('boot_relocate_native119:',1)[1].split('%endif',1)[0]
         e820='kernel_range_usable:'+text.split('kernel_range_usable:',1)[1].split('%endif',1)[0]
@@ -88,7 +82,7 @@ host_es: .word 0
 '''
         with tempfile.TemporaryDirectory() as d:
             p=pathlib.Path(d);(p/'loader.S').write_text(asm)
-            subprocess.run(['gcc','-O2','-fno-pie','-no-pie','-Wall','-Wextra','-Werror','-I',str(ROOT/'src/include'),str(ROOT/'tests/native_layout119_host.c'),str(p/'loader.S'),'-o',str(p/'test')],check=True)
+            subprocess.run(['gcc','-O2','-fno-pie','-no-pie','-Wall','-Wextra','-Werror','-I',str(ROOT/'src/include'),str(ROOT/'src/tests/native_layout119_host.c'),str(p/'loader.S'),'-o',str(p/'test')],check=True)
             subprocess.run([str(p/'test')],check=True,timeout=10)
 
 if __name__=='__main__':unittest.main()

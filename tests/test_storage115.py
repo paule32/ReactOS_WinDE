@@ -1,22 +1,16 @@
 """Read-only mount diagnostics and network coexistence using actual C services."""
-# Support direct execution as well as package-based unittest discovery.
-if not __package__:
-    import sys as _sys
-    from pathlib import Path as _Path
-    _sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))
-
 import pathlib, subprocess, tempfile, shutil, unittest, struct
-ROOT=pathlib.Path(__file__).resolve().parents[1]
+ROOT=pathlib.Path(__file__).resolve().parent
 @unittest.skipUnless(shutil.which('gcc'),'gcc required')
 class Storage115(unittest.TestCase):
  def test_real_supervisor_and_network(self):
   with tempfile.TemporaryDirectory() as d:
    k=ROOT/'src/kernel/userland';n=ROOT/'src/native';exe=pathlib.Path(d)/'storage115'
-   subprocess.run(['gcc','-DREDE_DOS_HOST','-O2','-Wall','-Wextra','-Werror','-Wno-misleading-indentation',str(ROOT/'tests/storage115_host.c'),*map(str,sorted(k.glob('*.c'))),str(n/'fat32.c'),*[str(n/'network'/f) for f in ('network.c','dns.c','net.c')],'-o',str(exe)],check=True)
+   subprocess.run(['gcc','-DREDE_DOS_HOST','-O2','-Wall','-Wextra','-Werror','-Wno-misleading-indentation',str(ROOT/'src/tests/storage115_host.c'),*map(str,sorted(k.glob('*.c'))),str(n/'fat32.c'),*[str(n/'network'/f) for f in ('network.c','dns.c','net.c')],'-o',str(exe)],check=True)
    subprocess.run([str(exe)],check=True)
  def test_dma_audit(self):
   with tempfile.TemporaryDirectory() as d:
-   exe=pathlib.Path(d)/'dma115';subprocess.run(['gcc','-Wall','-Wextra','-Werror',str(ROOT/'tests/dma115_host.c'),str(ROOT/'src/kernel/userland/dma.c'),'-o',str(exe)],check=True);subprocess.run([str(exe)],check=True)
+   exe=pathlib.Path(d)/'dma115';subprocess.run(['gcc','-Wall','-Wextra','-Werror',str(ROOT/'src/tests/dma115_host.c'),str(ROOT/'src/kernel/userland/dma.c'),'-o',str(exe)],check=True);subprocess.run([str(exe)],check=True)
  def test_pe_and_manifest(self):
   from tools.net_manifest70 import files,header
   directory=ROOT/'dist/shell54';images=files(directory);manifest=header(directory)

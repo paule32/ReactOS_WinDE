@@ -2,7 +2,7 @@
 ; window; popup is composed above its cached surface, below the shell.
 APP_MENU_Y equ 23
 APP_MENU_H equ 20
-APP_MENU_TAB equ 48
+APP_MENU_TAB equ 38 ; Stage 154: 10px narrower heading rectangles
 APP_MENU_W equ 168
 APP_MENU_ROW equ 18
 APP_MENU_COUNT equ 4
@@ -24,13 +24,13 @@ wm_menu_bar:
  xor ebp,ebp
 .tabs:
  imul eax,ebp,APP_MENU_TAB
- add eax,10
+ add eax,8
  mov ebx,APP_MENU_Y+2
  mov esi,[app_menu_titles+ebp*4]
  xor edx,edx
  mov ecx,eax
  add ecx,APP_MENU_TAB-6
- call ui_menu_bold
+ call wm_menu_ink154
  ; Mnemonic underline (F10 and arrow navigation supported).
  add ebx,13
  mov ecx,5
@@ -44,6 +44,11 @@ wm_menu_bar:
 
 ; EAX handle -> EAX index into the per-application table group.
 wm_menu_kind:
+ cmp eax,4
+ jb .reserved155
+ xor eax,eax
+ ret
+.reserved155:
  cmp eax,3
  je .console
  cmp eax,2
@@ -455,14 +460,14 @@ wm_menu_overlay:
  mov esi,APP_MENU_H-1
  mov dx,WIN95_ACTIVE_TITLE
  call gfx_fillrect
- add eax,6
+ add eax,4
  add ebx,2
  mov ecx,[app_menu_tab]
  mov esi,[app_menu_titles+ecx*4]
  mov dx,WIN95_HIGHLIGHT
  mov ecx,[app_menu_tab_x]
  add ecx,APP_MENU_TAB-2
- call ui_menu_bold
+ call wm_menu_ink154
  mov eax,[app_menu_x]
  mov ebx,[app_menu_y]
  mov ecx,APP_MENU_W
@@ -498,11 +503,55 @@ wm_menu_overlay:
  mov esi,[edi+4+ebp*8]
  mov ecx,[app_menu_x]
  add ecx,APP_MENU_W-4
- call ui_menu_normal
+ call wm_menu_row_text153
+ lea ecx,[mi_copy]
+ cmp esi,ecx
+ je .copy_key
+ lea ecx,[mi_paste]
+ cmp esi,ecx
+ jne .next_row
+ lea esi,[mi_paste_key]
+ jmp .key
+.copy_key: lea esi,[mi_copy_key]
+.key:
+ mov eax,[app_menu_x]
+ add eax,APP_MENU_W-52
+ mov ecx,[app_menu_x]
+ add ecx,APP_MENU_W-4
+ call wm_menu_row_text153
+.next_row:
  inc ebp
  jmp .rows
 .close: call wm_menu_close
 .done: popad
+ ret
+
+; Emboss disabled captions; selected rows retain white on navy.
+wm_menu_row_text153:
+ pushad
+ cmp dx,WIN95_SHADOW
+ jne .normal
+ push edx
+ inc eax
+ inc ebx
+ mov dx,WIN95_HIGHLIGHT
+ call wm_menu_ink154
+ dec eax
+ dec ebx
+ pop edx
+.normal:
+ call wm_menu_ink154
+ popad
+ ret
+
+; Paint the regular font plus a one-pixel horizontal ink extension.
+; The same exclusive right bound applies to both passes, including fallback.
+wm_menu_ink154:
+ pushad
+ call ui_menu_normal
+ inc eax
+ call ui_menu_normal
+ popad
  ret
 
 app_menu_owner dd 0
@@ -556,8 +605,10 @@ mi_refresh db 'Refresh',0
 mi_toggle db 'Enable Desktop',0
 mi_apply db 'OK',0
 mi_exit db 'Exit',0
-mi_copy db 'Copy            Ctrl+C',0
-mi_paste db 'Paste           Ctrl+V',0
+mi_copy db 'Copy',0
+mi_copy_key db 'Ctrl+C',0
+mi_paste db 'Paste',0
+mi_paste_key db 'Ctrl+V',0
 mi_pageup db 'Page Up',0
 mi_pagedown db 'Page Down',0
 mi_f10 db 'F10: Menu Bar',0

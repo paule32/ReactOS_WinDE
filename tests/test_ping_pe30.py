@@ -1,12 +1,6 @@
 """Build the real PE32 artifact, exercise its FAT32 loader and command path.
 Host dispatch runs the same application source compiled for the host ABI;
 actual i386 guest execution requires QEMU/NASM. No external network access."""
-# Support direct execution as well as package-based unittest discovery.
-if not __package__:
-    import sys as _sys
-    from pathlib import Path as _Path
-    _sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))
-
 import ctypes as C
 import pathlib
 import shutil
@@ -14,14 +8,14 @@ import struct
 import subprocess
 import tempfile
 import unittest
-from tests.test_native import FS, IO, File
-from tests.test_usb_console30 import State
-from tests.test_compositor import constants
+from test_native import FS, IO, File
+from test_usb_console30 import State
+from test_compositor import constants
 from tools.make_hdd import create
 from tools.import_file import import_root
 from tools.build_ping import build, BASE
 
-ROOT=pathlib.Path(__file__).resolve().parents[1]
+ROOT=pathlib.Path(__file__).parent
 U=C.c_uint32;P=C.c_void_p
 @unittest.skipUnless(all(shutil.which(x) for x in ('gcc','ld','objcopy')),'GNU tools required')
 class PingPE30(unittest.TestCase):

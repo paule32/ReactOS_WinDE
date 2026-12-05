@@ -1,35 +1,22 @@
-; 96dpi: 10pt ~13px, 9pt =12px. One-time FAT32 load into compositor atlas.
+; Microsoft Sans Serif: loaded once from ISO by desktop_font156.
 UI_STRIDE equ 257
 UI_STYLE equ 95*UI_STRIDE
 ui_font_init:
+ mov byte [ui_font_ready],0
+ mov byte [COMP_UI_ATLAS+3*UI_STYLE],0
+ ret
+; Called after ISO mount and before the first normal desktop redraw.
+ui_font_finish156:
  pushad
-%ifdef NATIVE28
- cmp byte [native_ready],1
- jne .fallback
- cmp dword [NATIVE_LOAD_BASE+0x9c],0x31464e55
- jne .fallback
- pushad
- mov ebp,esp
- mov esp,NATIVE_STACK_TOP
- cld
- push dword COMP_UI_ATLAS
- call [NATIVE_LOAD_BASE+0xa0]
- mov esp,ebp
- mov [esp+28],eax
- popad
- test eax,eax
- jle .fallback
+ cmp byte [COMP_UI_ATLAS+3*UI_STYLE],1
+ jne .done
  mov byte [ui_font_ready],1
- mov esi,ui_regular_bold_msg
- cmp eax,2
- je .log
- mov esi,ui_synth_msg
- jmp .log
-%endif
-.fallback:
- mov esi,ui_fallback_msg
-.log:
- call debug_string
+ mov dword [comp_valid],0
+ mov dword [comp_valid+4],0
+ mov dword [comp_valid+8],0
+ mov byte [comp_dirty],1
+ call wm_paint
+.done:
  popad
  ret
 
@@ -65,7 +52,7 @@ ui_draw:
  jz .done
  sub ecx,32
  cmp ecx,95
- jae .done
+ jae .outside_atlas
  imul ecx,UI_STRIDE
  add ecx,ebp
  ; Unsupported/composite glyphs use the existing bitmap font for that cell.
@@ -82,6 +69,9 @@ ui_draw:
  pop esi
  add eax,esi
  jmp .advance
+.outside_atlas:
+ push ebp
+ push esi
 .missing:
  mov esi,[esp]
  mov cl,[esi-1]
@@ -106,6 +96,40 @@ ui_draw:
  ret
 ui_font_ready db 0
 ui_fallback_char db 0,0
-ui_regular_bold_msg db 'UI ARIAL REGULAR AND BOLD READY',10,0
-ui_synth_msg db 'UI ARIAL READY (SYNTHETIC BOLD)',10,0
-ui_fallback_msg db 'UI ARIAL UNAVAILABLE - BITMAP FALLBACK',10,0
+ui_regular_bold_msg db 'UI MICROSOFT SANS SERIF READY',10,0
+ui_synth_msg db 'UI MICROSOFT SANS SERIF (SYNTHETIC BOLD)',10,0
+ui_fallback_msg db 'UI MICROSOFT SANS SERIF UNAVAILABLE - BITMAP FALLBACK',10,0
+
+; ESI zero-terminated caption, EAX measured width (Microsoft Sans Serif/fallback).
+ui_menu_width153:
+ pushad
+ xor eax,eax
+ mov ebp,COMP_UI_ATLAS+2*UI_STYLE
+.next:
+ movzx ecx,byte [esi]
+ inc esi
+ test ecx,ecx
+ jz .done
+ cmp byte [ui_font_ready],1
+ jne .bitmap
+ sub ecx,32
+ cmp ecx,95
+ jae .bitmap
+ imul ecx,UI_STRIDE
+ movzx ecx,byte [ebp+ecx]
+ test ecx,ecx
+ jnz .advance
+.bitmap: mov ecx,6
+.advance: add eax,ecx
+ jmp .next
+.done: mov [esp+28],eax
+ popad
+ ret
+
+; Existing bitmap-caption ABI, with a 16px proportional line in Stage 30.
+ui_control_text156:
+ pushad
+ mov ecx,[gfx_width]
+ call ui_menu_normal
+ popad
+ ret

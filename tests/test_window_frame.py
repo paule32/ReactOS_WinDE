@@ -4,12 +4,6 @@ GNU as translates the simple NASM Intel instructions to a Linux ELF32 harness
 (or x86-64 with 32-bit geometry operands if ELF32 execution is unavailable).
 It is not a full NASM kernel build or a compositor/PS2 hardware test.
 """
-# Support direct execution as well as package-based unittest discovery.
-if not __package__:
-    import sys as _sys
-    from pathlib import Path as _Path
-    _sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))
-
 import errno
 import platform
 import re
@@ -18,9 +12,9 @@ import subprocess
 import tempfile
 import unittest
 from pathlib import Path
-from tests.test_compositor import constants
+from test_compositor import constants
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parent
 FRAME = ROOT / 'src/kernel/wm/frame30.asm'
 
 
@@ -77,7 +71,7 @@ class WindowFrame(unittest.TestCase):
 .equ SH_BAR,566
 .text
 '''
-        harness = (ROOT/'tests/window_frame_host.S').read_text()
+        harness = (ROOT/'src/tests/window_frame_host.S').read_text()
         with tempfile.TemporaryDirectory() as temp:
             p = Path(temp)
             (p/'frame.s').write_text(prefix + geometry_gas() + '\n' + harness)

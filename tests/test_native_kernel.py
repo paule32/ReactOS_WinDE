@@ -1,15 +1,9 @@
-# Support direct execution as well as package-based unittest discovery.
-if not __package__:
-    import sys as _sys
-    from pathlib import Path as _Path
-    _sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))
-
 import ctypes as C
 import pathlib, tempfile, subprocess, shutil, struct, unittest
-from tests.test_native import READ, IO, FS, File
+from test_native import READ, IO, FS, File
 from tools.make_hdd import create
 from tools.import_file import import_root
-ROOT=pathlib.Path(__file__).resolve().parents[1]
+ROOT=pathlib.Path(__file__).parent
 @unittest.skipUnless(shutil.which('gcc'),'gcc required')
 class KernelNativeTests(unittest.TestCase):
     @classmethod

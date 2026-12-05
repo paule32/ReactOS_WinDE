@@ -157,18 +157,43 @@ console_key:
  ret
 .pass: clc
  ret
- ; Preserve the current packed surface during a title drag. The command
-; interpreter and network tick continue to update their model, not its pixels.
+ ; During title capture keep all desktop surfaces stable, including a
+ ; stationary console underneath the moving window. Apply deferred model
+ ; changes after release. Otherwise use a text-only client invalidation.
 console_invalidate:
  push eax
- cmp dword [wm_drag],3
- jne .now
+ cmp dword [wm_drag],0
+ je .now
  cmp byte [comp_valid+2],1
  jne .now
  mov byte [console_drag_pending],1
  pop eax
  ret
 .now:
+ cmp byte [comp_valid+2],1
+ jne .full
+ cmp dword [wm_focus],3
+ jne .full
+ cmp dword [comp_focus+8],3
+ jne .full
+ cmp byte [sh_menu],0
+ jne .full
+ cmp dword [wm_system_menu],0
+ jne .full
+ cmp dword [app_menu_owner],0
+ jne .full
+ cmp byte [console_menu],0
+ jne .full
+ cmp byte [comp_dirty],0
+ jne .pending
+ mov byte [comp_dirty],3
+.pending:
+ cmp byte [comp_dirty],3
+ jne .full
+ mov byte [console_client_pending152],1
+ pop eax
+ ret
+.full:
  mov eax,3
  call wm_geometry_dirty
  pop eax
@@ -177,7 +202,11 @@ console_drag_finish:
  cmp byte [console_drag_pending],0
  je .done
  mov byte [console_drag_pending],0
- call console_invalidate
+ ; Force a normal surface render after the capture; no stale pixels.
+ push eax
+ mov eax,3
+ call wm_geometry_dirty
+ pop eax
 .done: ret
 ; Blink at 100 Hz PIT: 50 ticks on, 50 ticks off. Idle, never an IRQ.
 console_reset_blink:
@@ -252,8 +281,13 @@ console_scroll:
  popad
  ret
 ; Render in window-local coordinates. 6x10 cells, 5x7 glyphs, 5x3 caret.
+console_draw_cached:
+ pushad
+ mov byte [console_fast152],1
+ jmp console_draw.layout
 console_draw:
  pushad
+ mov byte [console_fast152],0
  mov eax,4
  mov ebx,CON_CLIENT_TOP
  mov ecx,[gfx_width]
@@ -262,6 +296,7 @@ console_draw:
  sub esi,CON_CLIENT_TOP+4
  xor edx,edx
  call gfx_fillrect
+.layout:
  mov eax,[gfx_width]
  sub eax,28
  xor edx,edx
@@ -292,6 +327,8 @@ console_draw:
 .row:
  cmp ebp,[console_rows]
  jae .caret
+ mov dword [console_range],0
+ mov dword [console_range+4],0
  mov eax,ebp
  NC_ENTER
  push dword console_range
@@ -300,7 +337,28 @@ console_draw:
  call [CON_SELECTION]
  NC_EXIT
  test eax,eax
- jz .text
+ jnz .selection_ready
+ mov dword [console_range+4],0
+.selection_ready:
+ call console_cache_row152
+ mov byte [console_dirty_rows152+ebp],0
+ cmp byte [console_fast152],0
+ je .row_draw
+ cmp byte [console_row_changed152],0
+ je .next_row
+ ; Clear only this text row, including a previous caret/selection.
+ mov eax,7
+ imul ebx,ebp,CON_ROW_H
+ add ebx,CON_TEXT_TOP
+ mov ecx,[console_cols]
+ imul ecx,6
+ mov esi,CON_ROW_H
+ xor edx,edx
+ call gfx_fillrect
+.row_draw:
+ mov byte [console_dirty_rows152+ebp],1
+ cmp dword [console_range+4],0
+ je .text
  mov eax,[console_range]
  imul eax,6
  add eax,7
@@ -320,6 +378,7 @@ console_draw:
  add ebx,CON_TEXT_TOP
  mov dx,CON_COLOR
  call gfx_textout
+.next_row:
  inc ebp
  jmp .row
 .caret:
@@ -406,6 +465,54 @@ console_draw:
  mov dx,WIN95_FACE
  call gfx_fillrect
  call wm_bevel
+ popad
+ ret
+ ; Store the visible viewport as VGA-like 16-bit cells: character + attr.
+ ; 07=normal, 17=selection, bit 7 marks the software caret for comparison.
+ ; EBP row; CON_VIEW strings are NUL terminated (stale bytes after NUL ignored).
+console_cache_row152:
+ pushad
+ mov eax,ebp
+ shl eax,7
+ lea esi,[COMP_CON_VIEW+eax]
+ lea edi,[COMP_CON_CELLS+eax*2]
+ xor ecx,ecx
+ mov byte [console_row_changed152],0
+.cell:
+ mov al,[esi]
+ test al,al
+ jz .blank
+ inc esi
+ jmp .attr
+.blank: mov al,32
+.attr: mov ah,7
+ cmp ecx,[console_range]
+ jb .caret
+ mov edx,[console_range]
+ add edx,[console_range+4]
+ cmp ecx,edx
+ jae .caret
+ mov ah,0x17
+.caret:
+ cmp byte [console_blink_on],1
+ jne .compare
+ cmp dword [wm_focus],3
+ jne .compare
+ cmp ebp,[console_meta+12]
+ jne .compare
+ cmp ecx,[console_meta+8]
+ jne .compare
+ or ah,0x80
+.compare:
+ cmp ax,[edi]
+ je .next
+ mov [edi],ax
+ mov byte [console_row_changed152],1
+.next:
+ add edi,2
+ inc ecx
+ cmp ecx,[console_cols]
+ jb .cell
  popad
  ret
 ; EDI window record. Click arrows, page track, or capture thumb.
@@ -700,6 +807,10 @@ console_context_draw:
 .done: popad
  ret
 console_scroll_capture db 0
+console_fast152 db 0
+console_client_pending152 db 0
+console_row_changed152 db 0
+console_dirty_rows152 times 16 dd 0
 console_drag_pending db 0
 console_select_capture db 0
 console_menu db 0

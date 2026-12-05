@@ -1,9 +1,3 @@
-# Support direct execution as well as package-based unittest discovery.
-if not __package__:
-    import sys as _sys
-    from pathlib import Path as _Path
-    _sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))
-
 import tempfile
 import unittest
 from pathlib import Path
@@ -12,7 +6,7 @@ from tools.utf8_sample60 import sample_bytes, write_sample
 
 class SampleTests(unittest.TestCase):
     def test_exact_original(self):
-        fixture = Path(__file__).resolve().parents[1] / 'docs/tests/UTF8TEST.TXT'
+        fixture = Path(__file__).resolve().parent / 'docs/tests/UTF8TEST.TXT'
         self.assertEqual(sample_bytes(), fixture.read_bytes())
 
     def test_missing_source_and_output_directory(self):

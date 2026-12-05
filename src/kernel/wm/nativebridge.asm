@@ -370,7 +370,11 @@ native_draw:
  mov ebx,32
  mov esi,native_menu
  xor edx,edx
+%if STAGE >= 30
+ call ui_control_text156
+%else
  call gfx_textout
+%endif
 %endif
  cmp byte [native_ready],1
  je .online
@@ -378,11 +382,19 @@ native_draw:
  mov ebx,48
  mov esi,native_disk_error
  xor edx,edx
+%if STAGE >= 30
+ call ui_control_text156
+%else
  call gfx_textout
+%endif
  mov eax,10
  mov ebx,65
  mov esi,native_disk_hint
+%if STAGE >= 30
+ call ui_control_text156
+%else
  call gfx_textout
+%endif
  jmp .done
 .online:
  cmp byte [native_picker],1
@@ -406,7 +418,11 @@ native_draw:
 .status:
  mov eax,10
  mov ebx,43
+%if STAGE >= 30
+ call ui_control_text156
+%else
  call gfx_textout
+%endif
  cmp byte [native_status],0
  je .done
  cmp byte [native_status],4
@@ -499,7 +515,11 @@ native_draw:
  mov ebx,75
  mov esi,native_raster_error
  xor edx,edx
+%if STAGE >= 30
+ call ui_control_text156
+%else
  call gfx_textout
+%endif
  mov esi,native_raster_error_msg
  call debug_string
  jmp .done
@@ -512,7 +532,11 @@ native_draw:
  mov esi,native_installed_hint
 .picker_hint:
  xor edx,edx
+%if STAGE >= 30
+ call ui_control_text156
+%else
  call gfx_textout
+%endif
  cmp dword [native_count],0
  jne .has_rows
  mov eax,12
@@ -530,7 +554,11 @@ native_draw:
  mov esi,native_installed_error_text
 .empty_msg:
  xor edx,edx
+%if STAGE >= 30
+ call ui_control_text156
+%else
  call gfx_textout
+%endif
  jmp .done
 .has_rows:
  xor ebx,ebx
@@ -553,7 +581,11 @@ native_draw:
  mov eax,12
  mov esi,native_namebuf
  xor edx,edx
+%if STAGE >= 30
+ call ui_control_text156
+%else
  call gfx_textout
+%endif
  pop ebx
  inc ebx
  jmp .row
@@ -571,7 +603,11 @@ native_draw:
  mov eax,12
  mov ebx,244
  xor edx,edx
+%if STAGE >= 30
+ call ui_control_text156
+%else
  call gfx_textout
+%endif
 .done: popad
  ret
 native_picker db 0

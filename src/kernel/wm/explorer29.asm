@@ -105,7 +105,11 @@ exp_draw:
  mov ebx,32
  mov esi,exp_menu
  xor edx,edx
+%if STAGE >= 30
+ call ui_control_text156
+%else
  call gfx_textout
+%endif
 %endif
  mov esi,exp_header
  cmp byte [exp_preview],0
@@ -115,7 +119,11 @@ exp_draw:
  mov eax,10
  mov ebx,48
  xor edx,edx
+%if STAGE >= 30
+ call ui_control_text156
+%else
  call gfx_textout
+%endif
  cmp dword [exp_rows],0
  jg .rows
  mov esi,exp_empty
@@ -125,7 +133,11 @@ exp_draw:
  mov eax,12
  mov ebx,65
  xor edx,edx
+%if STAGE >= 30
+ call ui_control_text156
+%else
  call gfx_textout
+%endif
  jmp .done
 .rows:
  xor ebx,ebx
@@ -171,7 +183,11 @@ exp_draw:
  mov eax,12
  mov esi,exp_buffer
  xor edx,edx
+%if STAGE >= 30
+ call ui_control_text156
+%else
  call gfx_textout
+%endif
  pop ebx
  inc ebx
  jmp .row

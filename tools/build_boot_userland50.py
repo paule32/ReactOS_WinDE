@@ -82,8 +82,8 @@ SECTIONS {{ . = 0x{base:x}; .ul_api : {{ KEEP(*(.ul_api)) }} .text : {{ *(EXCLUD
     if len(loader_data)<2 or loader_offset<len(core) or data!=core.ljust(loader_offset,b'\0')+loader_data:
         raise ValueError('PE loader module layout mismatch')
     (out/'pe_loader.kmod.map').write_text(f'Supervisor base: 0x{base:08x}\nSupervisor size: {len(core)}\nPE loader base: 0x{base+loader_offset:08x}\nPE loader size: {len(loader_data)}\n',encoding='ascii')
-    header=24 if shell else 16
-    if len(data)<header or data[:8]!=(b'ULB5\x03\0\0\0' if shell else b'ULB5\x01\0\0\0') or any(not base+header<=p<base+len(data) for p in struct.unpack_from('<4I' if shell else '<2I',data,8)):raise ValueError('invalid ring-3 boot module')
+    header=32 if shell else 16
+    if len(data)<header or data[:8]!=(b'ULB5\x03\0\0\0' if shell else b'ULB5\x01\0\0\0') or any(not base+header<=p<base+len(data) for p in struct.unpack_from('<6I' if shell else '<2I',data,8)):raise ValueError('invalid ring-3 boot module')
     if len(data)>limit-base:raise ValueError(f'Ring-3 module needs {len(data)} bytes; only {limit-base} remain')
     return data
 if __name__=='__main__':

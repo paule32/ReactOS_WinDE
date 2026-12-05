@@ -1,11 +1,5 @@
-# Support direct execution as well as package-based unittest discovery.
-if not __package__:
-    import sys as _sys
-    from pathlib import Path as _Path
-    _sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))
-
 import pathlib, subprocess, tempfile, unittest, shutil
-ROOT=pathlib.Path(__file__).resolve().parents[1]
+ROOT=pathlib.Path(__file__).resolve().parent
 class Editor65(unittest.TestCase):
  @unittest.skipUnless(shutil.which('clang'),'clang required')
  def test_loaded_editor_focus_and_gadgets(self):
@@ -28,5 +22,5 @@ int main(void){
  }'''
   with tempfile.TemporaryDirectory() as d:
    p=pathlib.Path(d);(p/'t.c').write_text(source)
-   subprocess.run(['clang','-Wall','-Wextra','-Werror','-no-pie','-DREDE_SHELL54','-DREDE_TEXTUI_MODULE','-I',str(ROOT/'tests'),str(p/'t.c'),str(ROOT/'src/userland/tvision/tvision.c'),str(ROOT/'src/userland/shell32/fsproxy.c'),'-o',str(p/'t')],check=True)
+   subprocess.run(['clang','-Wall','-Wextra','-Werror','-no-pie','-DREDE_SHELL54','-DREDE_TEXTUI_MODULE','-I',str(ROOT/'src/tests'),str(p/'t.c'),str(ROOT/'src/userland/tvision/tvision.c'),str(ROOT/'src/userland/shell32/fsproxy.c'),'-o',str(p/'t')],check=True)
    subprocess.run([str(p/'t')],check=True)

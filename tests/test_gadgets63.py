@@ -1,11 +1,5 @@
-# Support direct execution as well as package-based unittest discovery.
-if not __package__:
-    import sys as _sys
-    from pathlib import Path as _Path
-    _sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))
-
 import pathlib, subprocess, tempfile, unittest, shutil
-ROOT=pathlib.Path(__file__).resolve().parents[1]
+ROOT=pathlib.Path(__file__).resolve().parent
 class Gadgets63(unittest.TestCase):
  def test_independent_states_and_z_order(self):
   source=r'''#include "tvision.c"
@@ -49,4 +43,4 @@ int main(void){textui_init();
  action(A_CALC);click(5,0);click(6,3);assert(of.open&&!of_cd&&of.count[1]==1);click(65,3);assert(of_cd&&of.count[0]==1);click(59,3);assert(!of_cd&&of.count[1]==1&&!of.msg);of.open=0;
  action(A_CALC);key(0,'9',0);key(0,27,0);assert(TGadgetCount()==3);return 0;}'''
   with tempfile.TemporaryDirectory() as d:
-   p=pathlib.Path(d);(p/'t.c').write_text(source);subprocess.run(['clang','-Wall','-Wextra','-Werror','-no-pie','-DREDE_SHELL54','-DREDE_TEXTUI_MODULE','-I',str(ROOT/'tests'),str(p/'t.c'),str(ROOT/'src/userland/tvision/tvision.c'),str(ROOT/'src/userland/shell32/fsproxy.c'),'-o',str(p/'t')],check=True);subprocess.run([str(p/'t')],check=True)
+   p=pathlib.Path(d);(p/'t.c').write_text(source);subprocess.run(['clang','-Wall','-Wextra','-Werror','-no-pie','-DREDE_SHELL54','-DREDE_TEXTUI_MODULE','-I',str(ROOT/'src/tests'),str(p/'t.c'),str(ROOT/'src/userland/tvision/tvision.c'),str(ROOT/'src/userland/shell32/fsproxy.c'),'-o',str(p/'t')],check=True);subprocess.run([str(p/'t')],check=True)

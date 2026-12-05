@@ -1,10 +1,4 @@
 """Independent checks of the Stage 14 fixture and FAT chain."""
-# Support direct execution as well as package-based unittest discovery.
-if not __package__:
-    import sys as _sys
-    from pathlib import Path as _Path
-    _sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))
-
 import struct
 import unittest
 from make_sys import make_sys, CODE

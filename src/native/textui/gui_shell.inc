@@ -10,6 +10,7 @@ static u32 gui_mouse_sequence;
 static rede_gui gui_request;
 static void gui_help(int topic);
 static void open_modal(int kind);
+static int gui_modal149(void);
 static void gui_remove(int slot){
  int i=0;while(i<gui_count&&gui_order[i]!=slot)i++;
  if(i<gui_count){for(;i+1<gui_count;i++)gui_order[i]=gui_order[i+1];gui_count--;}
@@ -23,6 +24,7 @@ static void gui_remove(int slot){
 }
 static void gui_raise(int slot){int i=0;while(i<gui_count&&gui_order[i]!=slot)i++;if(i==gui_count)gui_order[gui_count++]=slot;else{for(;i+1<gui_count;i++)gui_order[i]=gui_order[i+1];gui_order[gui_count-1]=slot;}
  gui_focus=slot;if(gui_views[slot].kind==GUI_EDIT)gui_last_editor144=gui_views[slot].id;s.float_focus123=0;s.focus=F_EDITOR;s.editor_front=0;TGadgetBlur();
+ int modal149=gui_modal149();if(modal149>=0&&modal149!=slot)gui_raise(modal149);
 }
 static int gui_reply(int slot){rede_gui*r=&gui_request;
  int isedit=r->kind==GUI_EDIT||(slot>=0&&gui_views[slot].id&&gui_views[slot].kind==GUI_EDIT);
@@ -46,6 +48,11 @@ static int gui_reply(int slot){rede_gui*r=&gui_request;
  for(unsigned i=0;i<GUI_CELLS;i++)v->cells[i]=r->cells[i];
  if(r->capture)gui_capture=slot;else if(gui_capture==slot)gui_capture=NONE;
  return 1;
+}
+/* A FORM.ReadModal is desktop-modal, but the GUI RPC is not blocked. */
+static int gui_modal149(void){
+ for(unsigned i=0;i<GUI_LIMIT;i++)if(gui_views[i].id&&gui_views[i].kind==GUI_DBASEC&&(gui_views[i].editor_flags&GUI_EDIT_MODAL))return (int)i;
+ return NONE;
 }
 static int gui_open_oom143(void){return gui_request.op==GUI_OPEN&&gui_request.kind==GUI_EDIT&&gui_request.search_result==-1;}
 static int gui_launch(u32 kind,u32 drive,u32 media,const char*path){
@@ -90,6 +97,13 @@ static void gui_tick140(void){for(unsigned i=0;i<GUI_LIMIT;i++)if(gui_views[i].i
  if(gui_views[i].kind==GUI_CONSOLE&&gui_views[i].busy){gui_begin(i,GUI_TICK);gui_finish(i);s.dirty=1;}
  else if(gui_views[i].kind==GUI_EDIT&&gui_views[i].save_pending){int rc=gui_save142(i,GUI_SAVE,0,0,0,0);if(rc!=3){s.dirty=1;if(rc<0||rc==2){gui_views[i].save_pending=0;open_modal(M_SAVE_ERROR142);}}}
 }}
+static void gui_draw_modal149(void){
+ int slot=gui_modal149();if(slot<0)return;
+ struct gui_view*v=&gui_views[slot];for(int j=W;j<W*(H-1);j++){
+  u16 c=v->cells[j];if(c==GUI_SHADOW)s.frame[j]=(u16)((s.frame[j]&255)|GUI_SHADOW);else if(c)s.frame[j]=c;
+ }
+ s.caret=v->caret;
+}
 static void gui_draw(void){for(int i=0;i<gui_count;i++){struct gui_view*v=&gui_views[gui_order[i]];for(int j=W;j<W*(H-1);j++){u16 c=v->cells[j];if(c==GUI_SHADOW)s.frame[j]=(u16)((s.frame[j]&255)|GUI_SHADOW);else if(c)s.frame[j]=c;}}if(gui_focus>=0)s.caret=gui_views[gui_focus].caret;}
 
 /* Snapshot the active editor using explicit chunks, without using or modifying
@@ -99,6 +113,7 @@ static int gui_run_target144(void){if(gui_focus>=0&&gui_views[gui_focus].kind==G
 static int gui_log145(void){for(unsigned i=0;i<GUI_LIMIT;i++)if(gui_views[i].id&&gui_views[i].kind==GUI_DBASEC)return (int)i;return NONE;}
 static int gui_run144(int editor_slot){
  int dst=gui_log145(),reuse=dst>=0,transfer=0;
+ if(gui_modal149()>=0){gui_raise(gui_modal149());return 1;}
  if(editor_slot<0||gui_views[editor_slot].kind!=GUI_EDIT){if(!reuse)return 0;gui_begin(dst,GUI_REFRESH);gui_request.pressed=1;if(!gui_reply(dst))return 0;gui_raise(dst);return 1;}
  if(!reuse)for(unsigned i=0;i<GUI_LIMIT;i++)if(!gui_views[i].id){dst=(int)i;break;}if(dst<0)return 0;
  static u8 chunk[GUI_CLIP_CAP];int offset=0,more=1;

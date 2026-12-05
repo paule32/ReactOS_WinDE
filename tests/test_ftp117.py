@@ -1,21 +1,15 @@
 """Stage 117 tests: actual FTP C source, FAT32 operations and TCP wire capacity."""
-# Support direct execution as well as package-based unittest discovery.
-if not __package__:
-    import sys as _sys
-    from pathlib import Path as _Path
-    _sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))
-
 import ctypes as C
 import pathlib, subprocess, tempfile, unittest, struct as S
-from tests import test_network30 as old
-ROOT=pathlib.Path(__file__).resolve().parents[1]
+import test_network30 as old
+ROOT=pathlib.Path(__file__).resolve().parent
 class FTP117(unittest.TestCase):
  def test_server(self):
   with tempfile.TemporaryDirectory() as d:
    exe=pathlib.Path(d)/'ftp';subprocess.run(['gcc','-O2','-Wall','-Wextra','-Werror','-Wno-misleading-indentation','-fno-pie','-no-pie',str(ROOT/'tests/ftp117_host.c'),'-o',str(exe)],check=True);subprocess.run([str(exe)],check=True)
  def test_fat(self):
   with tempfile.TemporaryDirectory() as d:
-   exe=pathlib.Path(d)/'fat';subprocess.run(['gcc','-DREDE_DOS_HOST','-Wall','-Wextra','-Werror',str(ROOT/'tests/fat117_host.c'),str(ROOT/'src/native/fat32.c'),'-o',str(exe)],check=True);subprocess.run([str(exe)],check=True)
+   exe=pathlib.Path(d)/'fat';subprocess.run(['gcc','-DREDE_DOS_HOST','-Wall','-Wextra','-Werror',str(ROOT/'src/tests/fat117_host.c'),str(ROOT/'src/native/fat32.c'),'-o',str(exe)],check=True);subprocess.run([str(exe)],check=True)
 class Wire117(old.Network30):
  def test_64_concurrent_tcp_streams(self):
   self.bound();L=self.L;s=self.s;P=C.c_void_p;I=C.c_int;U=C.c_uint32;H=C.c_uint16

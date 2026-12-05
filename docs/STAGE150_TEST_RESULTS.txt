@@ -1,0 +1,14 @@
+Stage 150 verification
+- Stage144.Stage144.test_editor_run: passed (both variants).
+- Stage144.Stage144.test_exceptions150: passed (typed THROW, first matching
+  handler, inheritance, division by zero, arithmetic precedence, overflow,
+  type errors, nested propagation, FINALLY, modal continuation, GUI colors).
+- Stage144.Stage144.test_log145: passed.
+- Stage144.Stage144.test_modal149: passed.
+- Stage144.Stage144.test_pagefile: passed.
+- Stage144.Stage144.test_parser148: passed.
+- Stage144.Stage144.test_task_switch147 and test_twindow146: passed in a
+  separate run after the combined command timed out.
+- Full PE32 shell application/DLL build: passed; DBASEC.EXE 20992 bytes.
+- Full BIOS/kernel/ISO build and QEMU guest test not performed: NASM,
+  xorriso and QEMU are unavailable. No GitHub changes made.

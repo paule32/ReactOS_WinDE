@@ -1,10 +1,4 @@
 """Real C renderers / input logic on guarded host RAM. No BIOS or USB hardware."""
-# Support direct execution as well as package-based unittest discovery.
-if not __package__:
-    import sys as _sys
-    from pathlib import Path as _Path
-    _sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))
-
 from pathlib import Path
 import ctypes as C
 import re
@@ -17,7 +11,7 @@ from array import array
 from boot_layout import c64_rom_lba, C64_ROM_BYTES, C64_ROM_SECTORS, SECTOR_BYTES, AMIGA_PNG_MAX, AMIGA_PNG_BASE, AMIGA_PNG_END
 from c64_asset import load_rom, pack_rom
 
-ROOT=Path(__file__).resolve().parents[1]
+ROOT=Path(__file__).resolve().parent
 W,H=800,600
 ROM=ROOT/'src/apps/c64/chargen-901225-01.bin'
 

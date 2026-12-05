@@ -1,12 +1,6 @@
-# Support direct execution as well as package-based unittest discovery.
-if not __package__:
-    import sys as _sys
-    from pathlib import Path as _Path
-    _sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))
-
 import ctypes as C
 import pathlib, subprocess, tempfile, unittest, struct, shutil
-ROOT=pathlib.Path(__file__).resolve().parents[1]
+ROOT=pathlib.Path(__file__).parent
 IO=C.CFUNCTYPE(C.c_int,C.c_void_p,C.c_uint32,C.c_void_p)
 READ=C.CFUNCTYPE(C.c_int,C.c_void_p,C.c_uint32,C.c_void_p,C.c_uint32)
 class FS(C.Structure):

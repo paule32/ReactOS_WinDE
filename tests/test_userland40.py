@@ -1,12 +1,6 @@
-# Support direct execution as well as package-based unittest discovery.
-if not __package__:
-    import sys as _sys
-    from pathlib import Path as _Path
-    _sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))
-
 import ctypes as c, pathlib, subprocess, tempfile, unittest, struct
 from make_user20 import make_module
-ROOT=pathlib.Path(__file__).resolve().parents[1]
+ROOT=pathlib.Path(__file__).parent
 class PE(c.Structure):
     _fields_=[('base',c.c_uint32),('size',c.c_uint32),('headers',c.c_uint32),('entry',c.c_uint32),('flags',c.c_uint32),('count',c.c_uint32),('rest',c.c_uint32*(32+96*5))]
 class Tests(unittest.TestCase):

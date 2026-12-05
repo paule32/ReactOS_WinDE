@@ -7,12 +7,13 @@ WM_H equ 12
 WM_TITLE equ 16
 WM_LIVE equ 20
 WM_SIZE equ 24
+WM_MAX155 equ 12
 ; EAX handle -> EDI record, CF invalid.
 wm_get:
  cmp eax,1
  jb .bad
 %if STAGE >= 30
- cmp eax,3
+ cmp eax,WM_MAX155
 %else
  cmp eax,2
 %endif
@@ -59,11 +60,23 @@ wm_create:
 %endif
  mov ebp,[wm_next]
 %if STAGE >= 30
- cmp ebp,3
+ ; Initial boot fixtures use 1 and 2; 3 is always reserved for CONSOLE.
+ cmp ebp,2
+ jb .slot
+ mov ebp,3
+.scan155:
+ cmp ebp,WM_MAX155
+ jae .bad
+ imul edi,ebp,WM_SIZE
+ cmp dword [wm_windows+edi+WM_LIVE],0
+ je .slot
+ inc ebp
+ jmp .scan155
+.slot:
 %else
  cmp ebp,2
-%endif
  jae .bad
+%endif
  imul edi,ebp,WM_SIZE
  add edi,wm_windows
  mov [edi+WM_X],eax
@@ -76,6 +89,9 @@ wm_create:
  mov [wm_next],ebp
 %if STAGE >= 30
  mov eax,ebp
+ btr dword [wm_maximized],eax
+ btr dword [sh_hidden],eax
+ mov byte [comp_valid+eax-1],0
  call wm_raise
 %else
  mov [wm_focus],ebp
@@ -174,7 +190,7 @@ wm_hit:
  call .one
  jnc .done
 %if STAGE >= 30
- mov edi,2
+ mov edi,WM_MAX155-1
 .more:
  movzx eax,byte [wm_zorder+edi]
  cmp eax,edx
@@ -227,7 +243,7 @@ wm_hit:
 .miss: stc
  ret
 %if STAGE >= 30
-wm_windows times 3*WM_SIZE db 0
+wm_windows times WM_MAX155*WM_SIZE db 0
 %else
 wm_windows times 2*WM_SIZE db 0
 %endif

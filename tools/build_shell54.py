@@ -13,7 +13,8 @@ NAMES=('SHELL32.EXE','KERNEL32.DLL','TVISION.DLL')
 NET_APPS={'PING.EXE':'ping.c','IPCONFIG.EXE':'ipconfig.c','NETSTAT.EXE':'netstat.c','TELNET.EXE':'telnet.c','FTP.EXE':'ftp.c','FTPSRV.EXE':'ftpsrv.c','TRACERT.EXE':'tracert.c','ARP.EXE':'arp.c','ROUTE.EXE':'route.c','NSLOOKUP.EXE':'nslookup.c','NETDUMP.EXE':'netdump.c','DISKINFO.EXE':'diskinfo.c','CHKDSK.EXE':'chkdsk.c','MEM.EXE':'mem.c'}
 GUI_APPS={'DNSSET.EXE':1,'NICSET.EXE':2,'FTPSET.EXE':4,'TBLDSG.EXE':5,'TBLEDIT.EXE':6,'CONSOLE.EXE':7,'EDIT.EXE':8,'DBASEC.EXE':9}
 GUI_NAMES=tuple(GUI_APPS)
-NET_NAMES=('WS2_32.DLL','CRYPTO.DLL','CABINET.DLL',*NET_APPS,*GUI_NAMES)
+DESKTOP_NAMES=('WDM.DLL','USER32.DLL','WDMHOST.EXE')
+NET_NAMES=('WS2_32.DLL','CRYPTO.DLL','CABINET.DLL',*NET_APPS,*GUI_NAMES,*DESKTOP_NAMES)
 def build(cc=None,link=None,out=None,pack=False):
     cc,link=pe_tools(cc,link)
     out=Path(out or ROOT/'dist/shell54').resolve();out.mkdir(parents=True,exist_ok=True)
@@ -28,6 +29,10 @@ def build(cc=None,link=None,out=None,pack=False):
     dll('CABINET',0x61400000,compile(src/'userland/cabinet/cabinet.c','cabinet120'))
     dll('TVISION',0x61000000,compile(tv/'tvision.c','tvision54','-DTV_BUILD'))
     dll('KERNEL32',0x61100000,compile(src/'userland/kernel32/kernel32.c','kernel3254','-DREDE_K32_BUILD'))
+    dll('WDM',0x61500000,compile(src/'userland/wdm/policy.c','wdm153','-DREDE_WDM_BUILD'),str(out/'KERNEL32.lib'))
+    dll('USER32',0x61600000,compile(src/'userland/user32/user32.c','user32153','-DREDE_USER32_BUILD'),str(out/'WDM.lib'))
+    desktop=compile(src/'userland/wdm/host.c','wdmhost153')
+    subprocess.run([*link,'/entry:desktop_entry','/subsystem:windows','/machine:x86','/nodefaultlib','/safeseh:no','/dynamicbase:no','/base:0x62500000','/stack:65536,65536','/out:'+str(out/'WDMHOST.EXE'),desktop,str(out/'USER32.lib')],check=True)
     rt=compile(src/'native/runtime.c','netapp_runtime','-DREDE_FREESTANDING=1')
     share_hash=compile(src/'common/sha25675.c','share122_hash')
     dll('WS2_32',0x61200000,compile(src/'userland/ws2_32/ws2_32.c','ws2_32_70','-DREDE_WS2_BUILD'),rt,str(out/'KERNEL32.lib'))

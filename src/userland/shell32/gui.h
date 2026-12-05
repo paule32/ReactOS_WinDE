@@ -21,7 +21,10 @@ enum { GUI_DNS=1, GUI_NIC_A, GUI_NIC_B, GUI_FTP, GUI_DESIGN, GUI_TABLE, GUI_CONS
  * GUI_MOUSE.field carries the desktop mouse-press serial (uint32 bit pattern).
  * GUI_TASK_SWITCH: DBASEC only, field = direction (+1/-1), pressed =
  * enter group from outside (1), or advance within group (0).
- * search_result = 1 selected, 0 end of group. Wire layout unchanged. */
+ * search_result = 1 selected, 0 end of group.
+ * DBASEC sets GUI_EDIT_MODAL in editor_flags while ReadModal is suspended.
+ * The shell routes mouse and keyboard events to this process until it clears.
+ * Wire layout unchanged. */
 enum { GUI_OPEN=1, GUI_KEY, GUI_MOUSE, GUI_REFRESH, GUI_CLOSE, GUI_FIELDS, GUI_FIND, GUI_TICK, GUI_FIND_MORE, GUI_FIND_CANCEL, GUI_EDIT_ACTION, GUI_SAVE, GUI_SAVE_AS, GUI_SOURCE, GUI_SOURCE_APPEND, GUI_RUN, GUI_TASK_SWITCH };
 enum { GUI_ED_CLOSE=1, GUI_ED_CUT, GUI_ED_COPY, GUI_ED_PASTE, GUI_ED_ALL, GUI_ED_MOVE, GUI_ED_SIZE, GUI_ED_UNDO, GUI_ED_REDO };
 enum { GUI_FAILED=0, GUI_LIVE, GUI_CLOSED };

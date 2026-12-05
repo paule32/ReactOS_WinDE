@@ -3,12 +3,6 @@
 GNU x86-64 bridge keeps the 32-bit operands and adapts stack operations;
 no BIOS, IRQ or VESA emulation. Real FAT/TTF tests live in test_native_kernel.
 """
-# Support direct execution as well as package-based unittest discovery.
-if not __package__:
-    import sys as _sys
-    from pathlib import Path as _Path
-    _sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))
-
 from pathlib import Path
 import platform
 import re
@@ -16,10 +10,10 @@ import shutil
 import subprocess
 import tempfile
 import unittest
-from tests.test_compositor import constants
-from tests.test_resize_cursor import gas, stage30
+from test_compositor import constants
+from test_resize_cursor import gas, stage30
 
-ROOT=Path(__file__).resolve().parents[1]
+ROOT=Path(__file__).resolve().parent
 WM=ROOT/'src/kernel/wm'
 
 
@@ -124,7 +118,7 @@ gfx_textout: inc DWORD PTR [fallback_calls]
         self.assertEqual(run_x86(code,data,harness),0)
 
     def test_german_bitmap_pixels(self):
-        from tests.test_retro30 import kernel_font
+        from test_retro30 import kernel_font
         chars,rows=kernel_font()
         gfx=(ROOT/'src/drivers/video/gfx.asm').read_text()
         code=gfx[gfx.index('gfx_setpixel:'):gfx.index('; EAX=x EBX=y ECX=width')]

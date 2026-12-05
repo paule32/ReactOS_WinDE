@@ -1,10 +1,4 @@
 """Exercise the actual freestanding PNG decoder, raw boot payload and ABI."""
-# Support direct execution as well as package-based unittest discovery.
-if not __package__:
-    import sys as _sys
-    from pathlib import Path as _Path
-    _sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))
-
 import ctypes as C
 import hashlib
 from pathlib import Path
@@ -19,7 +13,7 @@ import zlib
 from amiga_asset import pack_png, load_asset, SIGNATURE
 from boot_layout import AMIGA_PNG_MAX, AMIGA_PNG_BASE, AMIGA_PNG_END, amiga_png_lba
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parent
 WORK_BYTES = 192 * 1024
 
 

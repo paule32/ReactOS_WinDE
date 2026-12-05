@@ -38,13 +38,13 @@ _start:
  call wm_raise
  cmp DWORD PTR [wm_focus],1
  jne fail4
- cmp BYTE PTR [wm_zorder+2],1
+ cmp BYTE PTR [wm_zorder+WM_MAX155-1],1
  jne fail4
  mov eax,3
  call wm_raise
- cmp BYTE PTR [wm_zorder+2],3
+ cmp BYTE PTR [wm_zorder+WM_MAX155-1],3
  jne fail4
- cmp BYTE PTR [wm_zorder+1],1
+ cmp BYTE PTR [wm_zorder+WM_MAX155-2],1
  jne fail4
  mov DWORD PTR [live_mask],6
  call wm_pick_focus
@@ -71,7 +71,7 @@ exit: mov eax,1
 .data
 .balign 4
 wm_focus: .long 2
-wm_zorder: .byte 1,2,3
+wm_zorder: .byte 1,2,3,4,5,6,7,8,9,10,11,12
 .balign 4
 wm_click_target: .long 0
 wm_click_tick: .long 0

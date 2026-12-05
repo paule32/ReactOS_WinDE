@@ -1,17 +1,11 @@
 """Check NASM local jump scopes and bootinfo consumers for Fix 10.
 This deliberately small source checker is not a replacement for NASM.
 """
-# Support direct execution as well as package-based unittest discovery.
-if not __package__:
-    import sys as _sys
-    from pathlib import Path as _Path
-    _sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))
-
 from pathlib import Path
 import re
 import unittest
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parent
 
 
 def active_lines(source, stage, native):

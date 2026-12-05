@@ -8,6 +8,7 @@
 #include "../ahci.h"
 #include "../dma.h"
 #include "../../../common/sha25675.h"
+#include "../../../common/clock152.h"
 #include "net_hashes70.h"
 #define ARENA_SIZE (2u*1024u*1024u)
 #include "boot_support.h"
@@ -67,6 +68,14 @@ static void out8(ul16 port,ul8 value){__asm__ volatile("outb %0,%1"::"a"(value),
 static ul8 in8(ul16 port){ul8 v;__asm__ volatile("inb %1,%0":"=a"(v):"Nd"(port));return v;}
 static ul8 rtc(ul8 r){out8(0x70,r);return in8(0x71);}
 static ul32 bcd(ul8 v,ul8 mode){return mode&4?v:((v>>4)>9||(v&15)>9?255:(ul32)(v>>4)*10+(v&15));}
+/* Read twice outside the CMOS update window. Never spin in the idle path. */
+static ul32 clock_read152(void){
+ if(rtc(10)&128)return 0;
+ ul8 sec=rtc(0),min=rtc(2),hour=rtc(4),mode=rtc(11);
+ if((rtc(10)&128)||sec!=rtc(0)||min!=rtc(2)||hour!=rtc(4)||mode!=rtc(11)||(rtc(10)&128))return 0;
+ return clock_decode152(sec,min,hour,mode);
+}
+static ul32 clock_last152,clock_next152;
 static ul16 date(void*c){(void)c;static const ul8 days[]={31,28,31,30,31,30,31,31,30,31,30,31};for(int i=0;i<10000;i++){if(rtc(10)&128)continue;ul8 d=rtc(7),m=rtc(8),y=rtc(9),cent=rtc(0x32),mode=rtc(11);if(rtc(10)&128||d!=rtc(7)||m!=rtc(8)||y!=rtc(9)||cent!=rtc(0x32)||mode!=rtc(11)||rtc(10)&128)continue;ul32 year=bcd(y,mode),month=bcd(m,mode),day=bcd(d,mode),century=bcd(cent,mode);year+=century>=19&&century<=21?century*100:(year>=80?1900:2000);if(year>=1980&&year<=2107&&month>=1&&month<=12&&day>=1&&day<=(ul32)days[month-1]+(month==2&&year%4==0&&(year%100!=0||year%400==0)))return (ul16)((year-1980)*512+month*32+day);break;}return 0;}
 static void present(void*c,const ul16*f,int caret){(void)c;volatile ul16*v=(volatile ul16*)0xb8000;for(ul32 i=0;i<2000;i++)if(v[i]!=f[i])v[i]=f[i];out8(0x3d4,9);ul8 end=in8(0x3d5)&31,start=end>=2?end-2:end;out8(0x3d4,0x0b);out8(0x3d5,end);out8(0x3d4,0x0a);out8(0x3d5,(ul8)(start|(caret<0?0x20:0)));if(caret>=0){out8(0x3d4,0x0e);out8(0x3d5,(ul8)(caret>>8));out8(0x3d4,0x0f);out8(0x3d5,(ul8)caret);}}
 static void beep(void*c){(void)c;ul8 old=in8(0x61);out8(0x43,0xb6);out8(0x42,0x97);out8(0x42,0x0a);out8(0x61,old|3);unsigned edges=0;ul8 prev=0;for(unsigned i=0;i<200000&&edges<88;i++){ul8 v=in8(0x61)&32;if(v!=prev){edges++;prev=v;}}out8(0x61,old);}
@@ -148,16 +157,25 @@ static int boot_main(boot_env50*e){if(active){message("SH54 SINGLE INSTANCE\n");
 #endif
  ul_process *shell=ul_process_find(&s->processes,s->pid);if(!shell)goto fail;s->service.shell_space70=shell->space;
  ul32 result,init[4]={0};message("SH54 IMPORTS OK\n");/* Stage 125: preserve all CP437 slots, including arrows and line art. */
- (void)font59_apply;init[0]=0;message("SH125 VGA CP437 - UNICODE ESCAPES\n");if(!call(s,REDE54_INIT,init,&result)||result)goto fail;active=s;message("SH54 RING3 READY\n");return 1;
+ (void)font59_apply;init[0]=0;clock_last152=clock_read152();init[1]=clock_last152;clock_next152=s->env->ticks?*s->env->ticks+100u:0;message("SH125 VGA CP437 - UNICODE ESCAPES\n");if(!call(s,REDE54_INIT,init,&result)||result)goto fail;active=s;message("SH54 RING3 READY\n");return 1;
  fail:message("SH54 START FAILED\n");cleanup(s);return 0;}
 static int boot_event(const ul32*e){if(!active||!e)return -1;
+ ul32 tick_event[4]={3,0,0,0};
  if(e[0]==3){
+  ul32 now=active->env->ticks?*active->env->ticks:0;
+  if((int)(now-clock_next152)>=0){
+   ul32 value=clock_read152();clock_next152=now+(value?100u:1u);
+   if(value&&value!=clock_last152){clock_last152=value;tick_event[1]=value;}
+  }
+  e=tick_event;
   if(active->ftp117.pid&&active->ftp117.background){rede_app70 r={0};r.version=REDE_APP70_ABI;r.op=APP70_STEP;(void)app_run117(active,&active->ftp117,&r);}
   int search_pending=0;for(unsigned i=0;i<GUI_LIMIT;i++)search_pending|=active->gui[i].search_pending|active->gui[i].save_pending;
-  if(!search_pending&&!active->service.foreground141&&(!active->ftp117.pid||active->ftp117.background))return 0;
+  if(!e[1]&&!search_pending&&!active->service.foreground141&&(!active->ftp117.pid||active->ftp117.background))return 0;
  }
 #ifdef REDE_USB_KERNEL69
  if(usb_media)usb_media_poll69(usb_media);
 #endif
  ul32 result;if(!call(active,REDE54_EVENT,e,&result)||result>3){message("SH54 EVENT FAILED\n");cleanup(active);return -1;}return (int)result;}
-__attribute__((section(".ul_api"),used)) const struct {ul32 magic,version;int (*entry)(boot_env50*);void (*fault)(ul32);int (*event)(const ul32*);int (*pagefault)(ul32,ul32);} ul_boot_api={0x35424c55u,3,boot_main,ul_cpu_abort46,boot_event,swap_fault144};
+#include "desktop153.inc"
+/* Preserve existing v3 offsets; append the graphical host entry points. */
+__attribute__((section(".ul_api"),used)) const struct {ul32 magic,version;int (*entry)(boot_env50*);void (*fault)(ul32);int (*event)(const ul32*);int (*pagefault)(ul32,ul32);int (*desktop)(boot_env50*);int (*desktop_event)(wdm_request153*);} ul_boot_api={0x35424c55u,3,boot_main,ul_cpu_abort46,boot_event,swap_fault144,boot_desktop153,boot_desktop_event153};

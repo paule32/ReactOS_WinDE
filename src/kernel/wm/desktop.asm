@@ -23,6 +23,11 @@ wm_draw_one:
  call console_draw
  jmp .menu
 .not_console:
+ cmp ebp,4
+ jb .not_extra155
+ call wm_extra_draw155
+ jmp .menu
+.not_extra155:
 %endif
 %ifdef NATIVE28
  cmp ebp,1
@@ -86,6 +91,14 @@ wm_draw_one:
  ret
 wm_paint:
  pushad
+%if STAGE >= 30
+ ; Full paint may supersede a queued text-only invalidation.
+ cmp byte [console_client_pending152],0
+ je .no_console_pending152
+ mov byte [comp_valid+2],0
+ mov byte [console_client_pending152],0
+.no_console_pending152:
+%endif
  cmp byte [gfx_active],1
  jne .done
 %if STAGE >= 28
@@ -112,7 +125,7 @@ wm_paint:
  call comp_window
 .znext:
  inc esi
- cmp esi,3
+ cmp esi,WM_MAX155
  jb .zdraw
  call comp_move_snapshot
  mov eax,[wm_focus]
@@ -139,6 +152,7 @@ wm_paint:
 %if STAGE >= 28
  call sh_paint
 %if STAGE >= 30
+ call wm_switch_draw154
  call wm_cursor_update
 %endif
  call comp_present
@@ -154,10 +168,18 @@ wm_input:
  jne .done
  cmp dword [edi],2
  jne .key
+%if STAGE >= 30
+ call wm_switch_mouse154
+ jc .done
+ call dlg_button_event154
+ jc .done
+%endif
 %if STAGE >= 28
  call sh_update_hover
 %endif
  %if STAGE >= 30
+ call console_wheel153
+ jc .done
  call console_right_event
  jnc .no_context
  call wm_menu_close
@@ -203,11 +225,17 @@ wm_input:
  test eax,eax
 %if STAGE >= 30
  jnz .window_hit
+ call desktop_shortcut155
+ jc .redraw
  call desktop_icon_press
  jc .redraw
  call wm_click_reset
  jmp .done
 .window_hit:
+ cmp eax,[wm_focus]
+ je .same_focus152
+ mov byte [comp_dirty],1
+.same_focus152:
  call wm_raise
 %else
  jz .done
@@ -217,7 +245,11 @@ wm_input:
 %if STAGE >= 30
  call wm_system_icon_press
  jc .redraw
+%ifdef SHELL54
+ call wm_frame_press153
+%else
  call wm_frame_press
+%endif
  jnc .frame_pass
  call wm_click_reset
  jmp .redraw
@@ -235,7 +267,7 @@ wm_input:
  cmp eax,3
  jne .not_console_input
  call console_mouse_press
- jmp .redraw
+ jmp .done
 .not_console_input:
 %endif
 %ifdef NATIVE28
@@ -339,6 +371,14 @@ wm_input:
  call dlg_hit
  test eax,eax
  jz .redraw
+%if STAGE >= 30
+ cmp eax,2
+ jne .dlg_immediate154
+ mov byte [dlg_button_state154],1
+ call dlg_button_dirty154
+ jmp .done
+.dlg_immediate154:
+%endif
  call dlg_post
  call dlg_dispatch
  jmp .redraw
@@ -351,7 +391,11 @@ wm_input:
 %if STAGE >= 30
  call wm_double_click
  jnc .not_double
+%ifdef SHELL54
+ call wm_toggle_max153
+%else
  call wm_toggle_max
+%endif
  jmp .redraw
 .not_double:
  call wm_is_maximized
@@ -365,6 +409,9 @@ wm_input:
  jmp .redraw
 %endif
 .capture:
+%if STAGE >= 30
+ mov byte [wm_drag_moved152],0
+%endif
  mov [wm_drag],eax
  mov [wm_dx],ecx
  mov [wm_dy],ebx
@@ -375,13 +422,23 @@ wm_input:
  call desktop_icon_motion
  jc .redraw
  call console_mouse_motion
- jc .redraw
+ jc .done
  cmp dword [wm_resize_id],0
  je .move_drag
+%ifdef SHELL54
+ call wm_resize_update153
+%else
  call wm_resize_update
+%endif
  jmp .done
 .move_drag:
+%ifdef SHELL54
+ call wm_move_pointer153
+%else
+ call wm_move_pointer152
 %endif
+ jmp .done
+%else
  mov eax,[wm_drag]
  test eax,eax
  jz .done
@@ -423,13 +480,6 @@ wm_input:
 .move:
 %endif
  call wm_move
-%if STAGE >= 30
- ; Do not downgrade a full invalidation from another event in this batch.
- cmp byte [comp_dirty],0
- jne .done
- mov byte [comp_dirty],2
- jmp .done
-%else
  jmp .redraw
 %endif
 .release:
@@ -443,10 +493,24 @@ wm_input:
  ; Apply final pointer delta even when release arrives with motion.
  cmp dword [wm_resize_id],0
  je .clear_capture
+%ifdef SHELL54
+ call wm_resize_update153
+%else
  call wm_resize_update
+%endif
 .clear_capture:
  mov dword [wm_resize_id],0
  mov dword [wm_resize_edges],0
+ cmp dword [wm_drag],0
+ je .no_drag_release152
+ ; Flush a final sub-threshold delta only if the drag actually started.
+%ifdef SHELL54
+ call wm_move_pointer153
+%else
+ call wm_move_pointer152
+%endif
+ mov byte [comp_dirty],1
+.no_drag_release152:
 %endif
  mov dword [wm_drag],0
 %if STAGE >= 30
@@ -459,8 +523,8 @@ wm_input:
  cmp dword [edi+8],9
  jne .done
 %if STAGE >= 30
- call wm_cycle
- jmp .redraw
+ ; Alt+Tab is handled before menus/console in input_idle, never plain Tab.
+ jmp .done
 %else
  mov eax,[wm_focus]
  test eax,eax
@@ -482,6 +546,67 @@ wm_input:
 %endif
 .done: popad
  ret
+%if STAGE >= 30
+; Max-axis threshold: publish after >=8 px in either direction. On release
+; apply the exact final position if movement has already started. A click
+; with less than 8 px jitter does not move the window.
+wm_move_pointer152:
+ pushad
+ mov eax,[wm_drag]
+ test eax,eax
+ jz .done
+ call wm_get
+ jc .done
+ mov ebx,[gfx_cursor_x]
+ sub ebx,[wm_dx]
+ jns .x
+ xor ebx,ebx
+.x:
+ cmp ebx,779
+ jbe .y
+ mov ebx,779
+.y:
+ mov ecx,[gfx_cursor_y]
+ sub ecx,[wm_dy]
+ jns .yc
+ xor ecx,ecx
+.yc:
+ cmp ecx,545
+ jbe .threshold
+ mov ecx,545
+.threshold:
+ mov edx,ebx
+ sub edx,[edi+WM_X]
+ jns .absx
+ neg edx
+.absx:
+ mov esi,ecx
+ sub esi,[edi+WM_Y]
+ jns .absy
+ neg esi
+.absy:
+ cmp edx,8
+ jae .move
+ cmp esi,8
+ jae .move
+ cmp dword [wm_button],0
+ jne .done
+ cmp byte [wm_drag_moved152],1
+ jne .done
+ or edx,esi
+ jz .done
+.move:
+ mov byte [wm_drag_moved152],1
+ call wm_move
+ jc .done
+ cmp byte [comp_dirty],0
+ jne .done
+ mov byte [comp_dirty],2
+.done:
+ popad
+ ret
+wm_drag_moved152 db 0
+%endif
 wm_button dd 0
 wm_drag dd 0
 wm_dx dd 0

@@ -1,12 +1,6 @@
 """Host tests for the real HID decoder, console and FAT32 command layer.
 No privileged I/O is executed here; QEMU USB transactions are a separate test.
 """
-# Support direct execution as well as package-based unittest discovery.
-if not __package__:
-    import sys as _sys
-    from pathlib import Path as _Path
-    _sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))
-
 import ctypes as C
 import errno
 import platform
@@ -17,11 +11,11 @@ import struct
 import subprocess
 import tempfile
 import unittest
-from tests.test_native import IO, FS, File
+from test_native import IO, FS, File
 from tools.make_hdd import create
-from tests.test_compositor import constants
+from test_compositor import constants
 
-ROOT=pathlib.Path(__file__).resolve().parents[1]
+ROOT=pathlib.Path(__file__).parent
 U32=C.c_uint32
 U8=C.c_uint8
 
@@ -240,14 +234,14 @@ class USBConsole(unittest.TestCase):
     def test_uhci_register_dma_model(self):
         dst=pathlib.Path(self.tmp.name)/'uhci-host'
         subprocess.run(['gcc','-DREDE_USB_MOCK','-O2','-Wall','-Wextra','-Werror',
-                        str(ROOT/'src/drivers/usb/uhci.c'),str(ROOT/'src/drivers/usb/hid_keyboard.c'),str(ROOT/'tests/uhci_host.c'),'-o',str(dst)],check=True)
+                        str(ROOT/'src/drivers/usb/uhci.c'),str(ROOT/'src/drivers/usb/hid_keyboard.c'),str(ROOT/'src/tests/uhci_host.c'),'-o',str(dst)],check=True)
         subprocess.run([str(dst)],check=True,timeout=10)
 
     @unittest.skipUnless(platform.system()=='Linux' and platform.machine() in ('x86_64','i686','i386') and shutil.which('as') and shutil.which('ld'),'Linux x86 GNU assembler required')
     def test_click_and_zorder_instructions(self):
-        from tests.test_resize_cursor import gas
+        from test_resize_cursor import gas
         source=(ROOT/'src/kernel/wm/shell30.asm').read_text().split('wm_caption_icon:')[0]
-        code='.intel_syntax noprefix\n.code32\n.text\n'+gas(source)+'\n'+(ROOT/'tests/shell30_host.S').read_text()
+        code='.intel_syntax noprefix\n.code32\n.text\n'+gas(source)+'\n'+(ROOT/'src/tests/shell30_host.S').read_text()
         p=pathlib.Path(self.tmp.name)
         def build(code,bits):
             (p/'shell.s').write_text(code)
