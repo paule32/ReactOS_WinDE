@@ -4,13 +4,23 @@ UI_STYLE equ 95*UI_STRIDE
 ui_font_init:
  mov byte [ui_font_ready],0
  mov byte [COMP_UI_ATLAS+3*UI_STYLE],0
+ mov byte [COMP_ICONS_READY157],0
+ mov byte [COMP_BRAND_READY157],0
+ mov byte [ED_MONO_READY158],0
  ret
 ; Called after ISO mount and before the first normal desktop redraw.
 ui_font_finish156:
  pushad
  cmp byte [COMP_UI_ATLAS+3*UI_STYLE],1
- jne .done
+ jne .assets157
  mov byte [ui_font_ready],1
+ jmp .redraw157
+.assets157:
+ cmp byte [COMP_ICONS_READY157],1
+ je .redraw157
+ cmp byte [COMP_BRAND_READY157],1
+ jne .done
+.redraw157:
  mov dword [comp_valid],0
  mov dword [comp_valid+4],0
  mov dword [comp_valid+8],0
@@ -101,10 +111,15 @@ ui_synth_msg db 'UI MICROSOFT SANS SERIF (SYNTHETIC BOLD)',10,0
 ui_fallback_msg db 'UI MICROSOFT SANS SERIF UNAVAILABLE - BITMAP FALLBACK',10,0
 
 ; ESI zero-terminated caption, EAX measured width (Microsoft Sans Serif/fallback).
+ui_title_width164:
+ pushad
+ mov ebp,COMP_UI_ATLAS
+ jmp ui_width164
 ui_menu_width153:
  pushad
- xor eax,eax
  mov ebp,COMP_UI_ATLAS+2*UI_STYLE
+ui_width164:
+ xor eax,eax
 .next:
  movzx ecx,byte [esi]
  inc esi

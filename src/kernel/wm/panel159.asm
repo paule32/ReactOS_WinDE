@@ -1,0 +1,762 @@
+; Private process presentation protocol. Kernel draws validated snapshots only.
+PN_MODE equ 24
+PN_ADAPTER equ 28
+PN_AVAILABLE equ 32
+PN_AUTO equ 36
+PN_FOCUS equ 40
+PN_HELP equ 44
+PN_SELECTED equ 48
+PN_FIELDS equ 52
+PN_STATUS equ 132
+PN_LINES equ 228
+DOS_COLS164 equ 804
+DOS_ROWS164 equ 808
+DOS_CARETX164 equ 812
+DOS_CARETY164 equ 816
+DOS_CELLS164 equ 820
+DOS_SCROLL166 equ DOS_CELLS164+8192
+DOS_MAX166 equ DOS_SCROLL166+4
+DOS_CELL164 equ 7
+DOS_LINE164 equ 10
+panel_kind159:
+ cmp eax,4
+ jb .no
+ cmp eax,WM_MAX155
+ ja .no
+ cmp byte [sm_window_kind155+eax-1],3
+ jb .no
+ cmp byte [sm_window_kind155+eax-1],13
+ ja .no
+ clc
+ ret
+.no: stc
+ ret
+panel_call159:
+ cmp byte [comp_ready],1
+ jne .bad
+ push edi
+ mov [panel_req159],eax
+ mov [panel_req159+4],ebp
+ mov [panel_req159+8],ecx
+ mov [panel_req159+12],edx
+ movzx eax,byte [sm_window_kind155+ebp-1]
+ mov [panel_req159+16],eax
+ mov edi,panel_req159
+ call ul_panel159
+ pop edi
+ cmp eax,-1
+ jne .done
+.bad: xor eax,eax
+.done: ret
+panel_reset159:
+ pushad
+ call panel_kind159
+ jc .done
+ mov ebp,eax
+ xor eax,eax
+ xor ecx,ecx
+ xor edx,edx
+ call panel_call159
+ test eax,eax
+ jnz .done
+ mov eax,ebp
+ call wm_destroy
+.done: popad
+ ret
+panel_release159:
+ pushad
+ call panel_kind159
+ jc .done
+ mov ebp,eax
+ mov eax,7
+ xor ecx,ecx
+ xor edx,edx
+ call panel_call159
+.done: popad
+ ret
+panel_draw159:
+ pushad
+ mov [btn_paint167],ebp
+ mov eax,ebp
+ call panel_kind159
+ jc .pass
+ mov eax,1
+ xor ecx,ecx
+ xor edx,edx
+ cmp byte [sm_window_kind155+ebp-1],7
+ jne .request164
+ ; Actual inner rectangle, not fixed 47x12. No unsigned underflow.
+ mov eax,[gfx_width]
+ sub eax,26
+ jbe .used
+ xor edx,edx
+ mov ecx,DOS_CELL164
+ div ecx
+ push eax
+ mov eax,[gfx_height]
+ sub eax,66
+ jbe .small164
+ xor edx,edx
+ mov ecx,DOS_LINE164
+ div ecx
+ test eax,eax
+ jnz .rows164
+.small164: mov eax,1
+.rows164: mov edx,eax
+ pop ecx
+ test ecx,ecx
+ jnz .request_dos164
+ mov ecx,1
+.request_dos164: mov eax,1
+.request164:
+ call panel_call159
+ test eax,eax
+ jz .used
+ mov edi,eax
+ cmp dword [gfx_height],48
+ jbe .used
+ mov eax,4
+ mov ebx,44
+ mov ecx,[gfx_width]
+ sub ecx,8
+ mov esi,[gfx_height]
+ sub esi,48
+ mov dx,WIN95_FACE
+ call gfx_fillrect
+ cmp byte [sm_window_kind155+ebp-1],6
+ jae .app160
+ cmp byte [sm_window_kind155+ebp-1],5
+ je .registry
+ cmp byte [sm_window_kind155+ebp-1],4
+ je .help
+ cmp dword [edi+PN_MODE],1
+ je .dialog
+ xor ebp,ebp
+.card:
+ imul eax,ebp,198
+ add eax,12
+ mov ebx,55
+ mov ecx,184
+ mov esi,76
+ mov dx,WIN95_FACE
+ call gfx_fillrect
+ cmp ebp,[edi+PN_SELECTED]
+ jne .icon
+ call wm_sunken
+.icon:
+ add eax,12
+ add ebx,8
+ mov ecx,2
+ mov edx,SM_ICON_NETWORK
+ call sm_icon155
+ add eax,40
+ add ebx,5
+ mov esi,panel_card1
+ test ebp,ebp
+ jz .name
+ mov esi,panel_card2
+.name: call ed_label158
+ bt [edi+PN_AVAILABLE],ebp
+ jc .nextcard
+ add ebx,19
+ mov esi,panel_unavailable
+ call ed_label158
+.nextcard: inc ebp
+ cmp ebp,2
+ jb .card
+ jmp .status
+.dialog:
+ xor ebp,ebp
+.field:
+ mov eax,12
+ imul ebx,ebp,28
+ add ebx,54
+ mov esi,[panel_labels159+ebp*4]
+ call ed_label158
+ mov eax,144
+ sub ebx,2
+ mov ecx,220
+ mov esi,20
+ mov dx,WIN95_HIGHLIGHT
+ cmp dword [edi+PN_AUTO],0
+ je .fill
+ mov dx,WIN95_FACE
+.fill: call gfx_fillrect
+ call wm_sunken
+ add eax,4
+ add ebx,2
+ mov esi,ebp
+ shl esi,4
+ lea esi,[edi+PN_FIELDS+esi]
+ mov ecx,360
+ xor edx,edx
+ cmp dword [edi+PN_AUTO],0
+ je .ink
+ mov dx,WIN95_SHADOW
+.ink: call ui_menu_normal
+ cmp dword [edi+PN_AUTO],0
+ jne .nextfield
+ cmp ebp,[edi+PN_FOCUS]
+ jne .nextfield
+ ; Show selected input with a blue marker beside its left border.
+ mov eax,140
+ mov ecx,2
+ mov esi,16
+ mov dx,0x0010
+ call gfx_fillrect
+.nextfield: inc ebp
+ cmp ebp,5
+ jb .field
+ mov eax,16
+ mov ebx,202
+ mov edx,[edi+PN_AUTO]
+ call ctlcheck158
+ mov eax,34
+ mov ebx,201
+ mov esi,panel_auto
+ call ed_label158
+ mov eax,16
+ mov ebx,228
+ mov esi,panel_ok
+ call ed_button158
+ mov eax,90
+ mov esi,panel_cancel
+ call ed_button158
+ mov eax,164
+ mov esi,panel_help
+ call ed_button158
+ jmp .status
+.app160:
+ ; DOS uses a black fixed-cell client. Other applications use UI labels.
+ cmp byte [sm_window_kind155+ebp-1],7
+ jne .app_list160
+ mov eax,6
+ mov ebx,44
+ mov ecx,[gfx_width]
+ sub ecx,26
+ mov esi,[gfx_height]
+ sub esi,66
+ jbe .status
+ xor edx,edx
+ call gfx_fillrect
+ xor ecx,ecx
+.dosline160:
+ cmp ecx,[edi+DOS_ROWS164]
+ jae .dos_caret164
+ mov eax,6
+ imul ebx,ecx,DOS_LINE164
+ add ebx,46
+ imul esi,ecx,128
+ lea esi,[edi+DOS_CELLS164+esi]
+ mov dx,0xc618
+ call dos_text164
+ inc ecx
+ jmp .dosline160
+.dos_caret164:
+ pushad
+ mov eax,[gfx_width]
+ sub eax,20
+ mov ebx,44
+ mov esi,[gfx_height]
+ sub esi,66
+ mov ecx,[edi+DOS_ROWS164]
+ mov ebp,[edi+DOS_MAX166]
+ add ebp,ecx
+ mov edx,[edi+DOS_MAX166]
+ sub edx,[edi+DOS_SCROLL166]
+ call vbar_draw166
+ popad
+ mov ecx,[edi+DOS_CARETY164]
+ cmp ecx,[edi+DOS_ROWS164]
+ jae .status
+ imul ebx,ecx,DOS_LINE164
+ add ebx,46
+ imul eax,[edi+DOS_CARETX164],DOS_CELL164
+ add eax,6
+ mov ecx,1
+ mov esi,8
+ mov dx,0xc618
+ call gfx_fillrect
+ jmp .status
+.app_list160:
+ mov eax,8
+ mov ebx,48
+ mov ecx,[gfx_width]
+ sub ecx,16
+ mov esi,[gfx_height]
+ sub esi,72
+ mov dx,WIN95_HIGHLIGHT
+ call gfx_fillrect
+ cmp byte [sm_window_kind155+ebp-1],8
+ jne .app_rows160
+ cmp dword [edi+804+4096],1
+ jne .app_rows160
+ push ebp
+ lea ebp,[edi+804]
+ mov eax,220
+ mov ebx,62
+ mov ecx,64
+ mov esi,64
+ xor edx,edx
+ call gfx_alpha_mask
+ pop ebp
+.app_rows160:
+ xor ecx,ecx
+.approw160:
+ mov eax,12
+ imul ebx,ecx,16
+ add ebx,50
+ imul esi,ecx,48
+ lea esi,[edi+PN_LINES+esi]
+ push ecx
+ xor edx,edx
+ cmp byte [sm_window_kind155+ebp-1],6
+ je .select160
+ cmp byte [sm_window_kind155+ebp-1],8
+ jne .ink160
+.select160:
+ cmp dword [edi+PN_MODE],0
+ jne .ink160
+ cmp ecx,[edi+PN_SELECTED]
+ jne .ink160
+ push esi
+ mov ecx,[gfx_width]
+ sub ecx,24
+ mov esi,16
+ mov dx,0x0010
+ call gfx_fillrect
+ pop esi
+ mov dx,0xffff
+.ink160:
+ mov ecx,[gfx_width]
+ sub ecx,8
+ call ui_menu_normal
+ pop ecx
+ inc ecx
+ cmp ecx,12
+ jb .approw160
+ jmp .status
+
+.registry:
+ mov eax,8
+ mov ebx,48
+ mov ecx,184
+ mov esi,216
+ mov dx,WIN95_HIGHLIGHT
+ call gfx_fillrect
+ mov eax,196
+ mov ecx,[gfx_width]
+ sub ecx,204
+ call gfx_fillrect
+ mov eax,12
+ mov ebx,50
+ mov esi,reg_tree160
+ call ed_label158
+ mov eax,200
+ mov esi,reg_values160
+ call ed_label158
+ xor ebp,ebp
+.regline:
+ imul ebx,ebp,16
+ add ebx,68
+ cmp ebp,[edi+PN_SELECTED]
+ jne .regtext
+ mov eax,9
+ mov ecx,181
+ mov esi,16
+ mov dx,0x0010
+ call gfx_fillrect
+.regtext:
+ mov eax,12
+ mov ecx,190
+ imul esi,ebp,48
+ lea esi,[edi+PN_LINES+esi]
+ xor edx,edx
+ cmp ebp,[edi+PN_SELECTED]
+ jne .regink
+ mov dx,0xffff
+.regink: call ui_menu_normal
+ mov eax,200
+ mov ecx,[gfx_width]
+ sub ecx,8
+ imul esi,ebp,48
+ lea esi,[edi+PN_LINES+24+esi]
+ xor edx,edx
+ call ui_menu_normal
+ inc ebp
+ cmp ebp,12
+ jb .regline
+ jmp .status
+.help:
+ xor ebp,ebp
+.line:
+ mov eax,12
+ imul ebx,ebp,16
+ add ebx,54
+ imul esi,ebp,48
+ lea esi,[edi+PN_LINES+esi]
+ call ed_label158
+ inc ebp
+ cmp ebp,12
+ jb .line
+ mov eax,16
+ mov ebx,252
+ mov esi,panel_prev
+ call ed_button158
+ mov eax,90
+ mov esi,panel_next
+ call ed_button158
+.status:
+ mov eax,10
+ mov ebx,[gfx_height]
+ sub ebx,19
+ lea esi,[edi+PN_STATUS]
+ call ed_label158
+.used: popad
+ stc
+ ret
+.pass: popad
+ clc
+ ret
+; EAX handle, EDI window record; only client clicks arrive here.
+panel_click159:
+ pushad
+ call panel_kind159
+ jc .pass
+ mov ebp,eax
+ mov esi,[gfx_cursor_x]
+ sub esi,[edi+WM_X]
+ mov ebx,[gfx_cursor_y]
+ sub ebx,[edi+WM_Y]
+ mov eax,1
+ xor ecx,ecx
+ xor edx,edx
+ call panel_call159
+ test eax,eax
+ jz .used
+ mov edi,eax
+ cmp byte [sm_window_kind155+ebp-1],6
+ jae .app160
+ cmp byte [sm_window_kind155+ebp-1],5
+ je .registry
+ cmp byte [sm_window_kind155+ebp-1],4
+ je .help
+ cmp dword [edi+PN_MODE],1
+ je .dialog
+ cmp ebx,55
+ jb .used
+ cmp ebx,131
+ jae .used
+ cmp esi,12
+ jb .used
+ mov ecx,10
+ cmp esi,196
+ jb .send
+ cmp esi,210
+ jb .used
+ cmp esi,394
+ jae .used
+ inc ecx
+ jmp .send
+.dialog:
+ cmp ebx,52
+ jb .used
+ cmp ebx,192
+ jae .check
+ cmp esi,144
+ jb .used
+ cmp esi,364
+ jae .used
+ mov eax,ebx
+ sub eax,52
+ xor edx,edx
+ mov ecx,28
+ div ecx
+ cmp edx,20
+ jae .used
+ lea ecx,[eax+20]
+ jmp .send
+.check:
+ cmp ebx,201
+ jb .used
+ cmp ebx,222
+ jae .buttons
+ cmp esi,16
+ jb .used
+ cmp esi,122
+ jae .used
+ mov ecx,4
+ jmp .send
+.buttons:
+ cmp ebx,228
+ jb .used
+ cmp ebx,248
+ jae .used
+ jmp .buttonx
+.app160:
+ cmp byte [sm_window_kind155+ebp-1],7
+ jne .not_dos166
+ ; Local coordinates from the actual window, not the snapshot.
+ mov eax,ebp
+ call wm_get
+ mov eax,[edi+WM_W]
+ sub eax,20
+ cmp esi,eax
+ jb .used
+ add eax,14
+ cmp esi,eax
+ jae .used
+ cmp ebx,44
+ jb .used
+ mov eax,[edi+WM_H]
+ sub eax,22
+ cmp ebx,eax
+ jae .used
+ mov eax,ebp
+ call dos_scroll_start166
+ jmp .used
+.not_dos166:
+ cmp byte [sm_window_kind155+ebp-1],6
+ je .list160
+ cmp byte [sm_window_kind155+ebp-1],8
+ jne .used
+.list160:
+ cmp esi,8
+ jb .used
+ cmp ebx,50
+ jb .used
+ cmp ebx,242
+ jae .used
+ sub ebx,50
+ shr ebx,4
+ lea ecx,[ebx+10]
+ jmp .send
+.registry:
+ cmp esi,8
+ jb .used
+ cmp esi,192
+ jae .used
+ cmp ebx,68
+ jb .used
+ cmp ebx,260
+ jae .used
+ sub ebx,68
+ shr ebx,4
+ lea ecx,[ebx+10]
+ jmp .send
+.help:
+ cmp ebx,252
+ jb .used
+ cmp ebx,272
+ jae .used
+ cmp esi,156
+ jae .used
+.buttonx:
+ cmp esi,16
+ jb .used
+ mov ecx,1
+ cmp esi,82
+ jb .capture167
+ inc ecx
+ cmp esi,90
+ jb .used
+ cmp esi,156
+ jb .capture167
+ inc ecx
+ cmp esi,164
+ jb .used
+ cmp esi,230
+ jae .used
+.capture167:
+ mov eax,ebp
+ mov edx,ecx
+ dec edx
+ imul edx,74
+ add edx,16
+ mov ebx,228
+ cmp byte [sm_window_kind155+ebp-1],4
+ jne .arm167
+ mov ebx,252
+.arm167:
+ mov esi,2
+ call btn_arm167
+ jmp .used
+.send:
+ mov eax,2
+ mov edx,[timer_ticks]
+ call panel_call159
+ call panel_changed159
+.used: popad
+ stc
+ ret
+.pass: popad
+ clc
+ ret
+panel_key159:
+ pushad
+ mov eax,ebp
+ call panel_kind159
+ jc .pass
+ mov eax,3
+ mov ecx,[edi+8]
+ mov edx,[edi+4]
+ call panel_call159
+ call panel_changed159
+ popad
+ stc
+ ret
+.pass: popad
+ clc
+ ret
+panel_changed159:
+ test eax,eax
+ jz .dirty
+ cmp byte [sm_window_kind155+ebp-1],7
+ jne .launch_check160
+ cmp dword [eax+PN_MODE],1
+ jne .launch_check160
+ mov eax,ebp
+ call wm_destroy
+ mov byte [comp_dirty],1
+ ret
+.launch_check160:
+ cmp dword [eax+PN_MODE],2
+ jne .help159
+ push edi
+ lea edi,[eax+PN_STATUS]
+ call ul_launch160
+ pop edi
+ cmp eax,-2
+ jne .not_text160
+ call launch_message160
+ jmp .clear160
+.not_text160:
+ test eax,eax
+ jz .unknown160
+ cmp eax,-1
+ je .unknown160
+ mov esi,eax
+ mov eax,13
+ call sm_action155
+ jmp .clear160
+.unknown160:
+ cmp byte [sm_window_kind155+ebp-1],7
+ jne .clear160
+ mov eax,2
+ mov ecx,99
+ xor edx,edx
+ call panel_call159
+.clear160:
+ push edi
+ xor edi,edi
+ call ul_launch160
+ pop edi
+ jmp .dirty
+.help159:
+ cmp dword [eax+PN_HELP],1
+ jne .dirty
+ mov eax,5
+ call sm_action155
+.dirty:
+ mov eax,ebp
+ cmp byte [sm_window_kind155+ebp-1],7
+ jne .normal164
+ call ed_mark161
+ ret
+.normal164:
+ call wm_geometry_dirty
+ ret
+align 4
+panel_req159 times 5 dd 0
+panel_labels159 dd panel_ip,panel_mask,panel_gateway,panel_dns1,panel_dns2
+panel_title159 db 'Network Settings',0
+panel_card1 db 'Network adapter 1',0
+panel_card2 db 'Network adapter 2',0
+panel_unavailable db 'Unavailable',0
+panel_ip db 'IP address',0
+panel_mask db 'Network mask',0
+panel_gateway db 'Gateway',0
+panel_dns1 db 'Primary DNS',0
+panel_dns2 db 'Secondary DNS',0
+panel_auto db 'Automatic',0
+panel_ok db 'OK',0
+panel_cancel db 'Cancel',0
+panel_help db 'Help',0
+panel_prev db 'Previous',0
+panel_next db 'Next',0
+
+reg_tree160 db "Registry tree",0
+reg_values160 db "Name : Data",0
+
+; 6x8 raster of the original 5x7 console glyph, 7px advance.
+; All input and target registers are preserved; clipping is per pixel.
+dos_text164:
+ pushad
+ ; Every cell is completely inside the target; direct row stores avoid
+ ; one gfx_setpixel/pushad per set pixel.
+ lea ecx,[ebx+8]
+ cmp ecx,[gfx_height]
+ ja .done
+.char:
+ lea ecx,[eax+6]
+ cmp ecx,[gfx_width]
+ ja .done
+ movzx edi,byte [esi]
+ inc esi
+ test edi,edi
+ jz .done
+ cmp edi,32
+ je .space
+ push esi
+ push ebx
+ xor ecx,ecx
+.find:
+ cmp byte [gfx_font_chars+ecx],0
+ je .skip
+ movzx ebp,byte [gfx_font_chars+ecx]
+ cmp ebp,edi
+ je .glyph
+ inc ecx
+ jmp .find
+.glyph:
+ imul ecx,7
+ lea esi,[gfx_font_rows+ecx]
+ xor ebp,ebp
+.row:
+ mov ecx,ebp
+ cmp ecx,4
+ jb .source
+ dec ecx
+.source:
+ movzx ecx,byte [esi+ecx]
+ call gfx_address
+ jc .skip
+ test ecx,16
+ jz .p1
+ mov [edi],dx
+.p1: test ecx,8
+ jz .p2
+ mov [edi+2],dx
+.p2: test ecx,4
+ jz .p3
+ mov [edi+4],dx
+ mov [edi+6],dx
+.p3: test ecx,2
+ jz .p4
+ mov [edi+8],dx
+.p4: test ecx,1
+ jz .nextrow
+ mov [edi+10],dx
+.nextrow:
+ inc ebx
+ inc ebp
+ cmp ebp,8
+ jb .row
+.skip:
+ pop ebx
+ pop esi
+.space:
+ add eax,DOS_CELL164
+ jmp .char
+.done: popad
+ ret

@@ -36,6 +36,10 @@ start:
  call idt_init
  call idt_selftest
  jc fatal
+%if STAGE >= 30
+ mov esi,release160fix1
+ call debug_string
+%endif
 %endif
  call pmm_init
  jc fatal
@@ -705,6 +709,9 @@ amiga_title db 'AMIGA 500 SIMULATOR PREVIEW',0
 video_text db 'VIDEO=TEXT ',0
 video_graphics db 'VIDEO=GRAPHICS ',0
 %if STAGE >= 30
+release160fix1 db 'REACTOS DE STAGE 167',10,0
+%endif
+%if STAGE >= 30
 ready db 'ReactOS DE Stage 30: PMM SELFTEST OK',0
 failed db 'ReactOS DE Stage 30: PMM ERROR',0
 %elif STAGE >= 29
@@ -949,6 +956,11 @@ page_b dd 0
 %include "menubar30.asm"
 %include "taskswitch154.asm"
 %include "start155.asm"
+%include "editor158.asm"
+%include "controls158.asm"
+%ifdef SHELL54
+%include "panel159.asm"
+%endif
 %include "textui30.asm"
 %endif
 %endif

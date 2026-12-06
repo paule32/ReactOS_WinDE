@@ -10,7 +10,7 @@ HEADER_SIZE = 16
 MAX_LITERAL = 128
 MAX_RUN = 130
 MAX_DISTANCE = 65535
-MAX_OUTPUT = 196608
+MAX_OUTPUT = 262144
 
 @dataclass(frozen=True)
 class PackedKernelInfo:

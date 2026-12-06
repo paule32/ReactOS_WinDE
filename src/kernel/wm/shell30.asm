@@ -2,6 +2,9 @@
 ; and draggable MS-DOS Prompt desktop icon. Idle context only.
 wm_raise:
  pushad
+%ifdef SHELL54
+ call btn_focus_change167
+%endif
  mov [wm_focus],eax
  xor ecx,ecx
 .find:
@@ -31,7 +34,11 @@ wm_pick_focus:
  dec ecx
  jns .loop
  xor eax,eax
-.found: mov [wm_focus],eax
+.found:
+%ifdef SHELL54
+ call btn_focus_change167
+%endif
+ mov [wm_focus],eax
  popad
  ret
 wm_cycle:
@@ -154,17 +161,18 @@ wm_system_icon_press:
  jae .pass
  call wm_click_reset
  mov [wm_system_menu],eax
+ mov dword [wm_system_hover164_row],-1
  mov ecx,[edi+WM_X]
  add ecx,3
- cmp ecx,800-132
+ cmp ecx,800-180
  jbe .x
- mov ecx,800-132
+ mov ecx,800-180
 .x: mov [wm_system_x],ecx
  mov ecx,[edi+WM_Y]
  add ecx,22
- cmp ecx,SH_BAR-76
+ cmp ecx,SH_BAR-78
  jbe .y
- mov ecx,SH_BAR-76
+ mov ecx,SH_BAR-78
 .y: mov [wm_system_y],ecx
  popad
  stc
@@ -179,28 +187,147 @@ wm_system_draw:
  je .done
  mov eax,[wm_system_x]
  mov ebx,[wm_system_y]
- mov ecx,132
- mov esi,76
+ mov ecx,180
+ mov esi,78
  mov dx,WIN95_FACE
  call gfx_fillrect
  call wm_bevel
- add eax,8
- add ebx,4
- mov esi,wm_sys_restore
+ xor ebp,ebp
+.row:
+ mov eax,[wm_system_x]
+ inc eax
+ mov ebx,[wm_system_y]
+ imul ecx,ebp,18
+ lea ebx,[ebx+ecx+4]
  xor edx,edx
+ cmp ebp,[wm_system_hover164_row]
+ jne .text
+ mov ecx,178
+ mov esi,18
+ mov dx,WIN95_ACTIVE_TITLE
+ call gfx_fillrect
+ mov dx,WIN95_HIGHLIGHT
+.text:
+ add eax,7
+ inc ebx
  mov ecx,[wm_system_x]
- add ecx,128
- call wm_menu_ink154
- add ebx,18
- mov esi,wm_sys_min
- call wm_menu_ink154
- add ebx,18
- mov esi,wm_sys_max
- call wm_menu_ink154
- add ebx,18
- mov esi,wm_sys_close
- call wm_menu_ink154
+ add ecx,176
+ mov esi,[wm_system_labels164+ebp*4]
+ call ui_menu_normal
+ cmp ebp,3
+ jne .next
+ mov esi,wm_sys_short164
+ call ui_menu_width153
+ mov ecx,[wm_system_x]
+ add ecx,176
+ sub ecx,eax
+ mov eax,ecx
+ mov ecx,[wm_system_x]
+ add ecx,176
+ call ui_menu_normal
+.next:
+ inc ebp
+ cmp ebp,4
+ jb .row
 .done: popad
+ ret
+; Pointer hit test shares the same row geometry as click and painting.
+wm_system_hover164:
+ pushad
+ cmp dword [wm_system_menu],0
+ je .done
+ mov ecx,-1
+ mov eax,[gfx_cursor_x]
+ sub eax,[wm_system_x]
+ cmp eax,1
+ jb .set
+ cmp eax,179
+ jae .set
+ mov eax,[gfx_cursor_y]
+ sub eax,[wm_system_y]
+ sub eax,4
+ cmp eax,72
+ jae .set
+ xor edx,edx
+ mov ecx,18
+ div ecx
+ mov ecx,eax
+.set:
+ cmp ecx,[wm_system_hover164_row]
+ je .done
+ mov [wm_system_hover164_row],ecx
+%ifdef SHELL54
+ cmp byte [comp_ready],1
+ jne .full164
+ cmp byte [comp_first],1
+ jne .full164
+ cmp byte [comp_dirty],0
+ je .partial164
+ cmp byte [comp_dirty],7
+ jne .full164
+.partial164:
+ mov byte [comp_dirty],7
+ jmp .done
+.full164:
+%endif
+ mov byte [comp_dirty],1
+.done: popad
+ ret
+%ifdef SHELL54
+; Menu rectangle is already on the composed desktop. Repaint in place.
+wm_system_fast164:
+ pushad
+ cmp dword [wm_system_menu],0
+ je .full
+ cmp byte [comp_ready],1
+ jne .full
+ cmp byte [comp_first],1
+ jne .full
+ cmp byte [sh_menu],0
+ jne .full
+ cmp dword [app_menu_owner],0
+ jne .full
+ cmp byte [wm_switch_active154],0
+ jne .full
+ cmp byte [launch_modal160],0
+ jne .full
+ call comp_target
+ call wm_system_draw
+ mov eax,[wm_system_y]
+ mov [comp_move_y0],eax
+ add eax,78
+ mov [comp_move_y1],eax
+ call wm_cursor_update
+ mov byte [comp_only_cursor],2
+ call comp_publish
+ popad
+ ret
+.full:
+ popad
+ jmp wm_paint
+%endif
+; All graphical windows obey Alt+F4, including editors via ed_close158.
+wm_alt_close164:
+ test dword [edi+12],1
+ jnz .pass
+ cmp dword [edi+4],0x3e
+ jne .pass
+ test dword [edi+12],4
+ jz .pass
+ pushad
+ mov eax,[wm_focus]
+ test eax,eax
+ jz .none
+ call wm_menu_close
+ mov dword [wm_system_menu],0
+ mov byte [sh_menu],0
+ call ed_close158
+ mov byte [comp_dirty],1
+ popad
+ stc
+ ret
+.none: popad
+.pass: clc
  ret
 ; EAX,EBX screen coordinates; any click dismisses active menu.
 wm_system_click:
@@ -211,7 +338,9 @@ wm_system_click:
  mov dword [wm_system_menu],0
  call wm_click_reset
  sub eax,[wm_system_x]
- cmp eax,132
+ cmp eax,1
+ jb .used
+ cmp eax,179
  jae .used
  sub ebx,[wm_system_y]
  cmp ebx,4
@@ -228,7 +357,7 @@ wm_system_click:
  jb .min
  cmp ebx,54
  jb .max
- call wm_destroy
+ call ed_close158
  jmp .used
 .restore:
  call wm_is_maximized
@@ -364,10 +493,13 @@ desktop_icon_dx dd 0
 desktop_icon_dy dd 0
 desktop_icon_capture db 0
 wm_icon_c db 'C',0
-wm_sys_restore db 'RESTORE',0
-wm_sys_min db 'MINIMIZE',0
-wm_sys_max db 'MAXIMIZE',0
-wm_sys_close db 'CLOSE',0
+wm_system_hover164_row dd -1
+wm_system_labels164 dd wm_sys_restore,wm_sys_min,wm_sys_max,wm_sys_close
+wm_sys_short164 db 'ALT + F4',0
+wm_sys_restore db 'Restore',0
+wm_sys_min db 'Minimize',0
+wm_sys_max db 'Maximize',0
+wm_sys_close db 'Close',0
 desktop_icon_glyph db 'C:',0
-desktop_icon_line1 db 'MS-DOS',0
+desktop_icon_line1 db 'DOS',0
 desktop_icon_line2 db 'PROMPT',0

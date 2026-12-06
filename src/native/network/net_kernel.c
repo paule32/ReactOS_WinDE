@@ -73,6 +73,29 @@ static int nic_request121(rede_net70*r){
  n->dns_secondary113=secondary==primary?0:secondary;a->dhcp_suppressed121=0;
  nic_values121(a,r);r->result=N70_OK;return 0;
 }
+/* New GUI-only complete configuration, no mutation before validation. */
+static int dns_address159(u32 ip){return !ip||((ip>>24)>0&&(ip>>24)<224&&(ip>>24)!=127);}
+static int nic_request159(rede_net70*r){
+ reply121(r,N70_ERROR);r->local=r->rtt=0;
+ if(r->handle>2)return 0;
+ if(r->peer>=count105||!adapters105[r->peer]->enabled){r->result=N70_OFFLINE;return 0;}
+ adapter105*a=adapters105[r->peer];net_state*n=&a->net;
+ if(r->handle==1){
+  u32 primary=r->dns,secondary=r->ttl;
+  if(!dns_address159(primary)||!dns_address159(secondary)||(!primary&&secondary)||(primary&&primary==r->ip)||(secondary&&(secondary==primary||secondary==r->ip)))return 0;
+  r->local=other_gateway121(a,&r->rtt);if(r->gateway&&r->local){r->result=N121_GATEWAY_CONFLICT;return 0;}
+  if(!n->static105||n->ip!=r->ip||n->mask!=r->mask||default_gateway121(a)!=r->gateway||n->dns!=primary||n->dns_secondary113!=secondary){
+   rede_net70 q={0};q.version=REDE_NET70_ABI;q.op=N105_CONFIG;q.handle=1;q.ip=r->ip;q.mask=r->mask;q.gateway=r->gateway;q.dns=primary;
+   if(net_request92(n,&q)||q.result||q.reserved[0]!=N92_ACK0||q.reserved[1]!=N92_ACK1)return 0;
+   n->dns_secondary113=secondary;a->dhcp_suppressed121=0;
+  }
+ }else if(r->handle==2&&(n->static105||n->released105)){
+  rede_net70 q={0};q.version=REDE_NET70_ABI;q.op=N105_CONFIG;q.handle=2;
+  if(net_request92(n,&q)||q.result||q.reserved[0]!=N92_ACK0||q.reserved[1]!=N92_ACK1)return 0;
+  a->dhcp_suppressed121=0;
+ }
+ nic_values121(a,r);r->ttl=n->dns_secondary113;r->result=N70_OK;return 0;
+}
 static void log(const char*s){while(*s){u8 c=(u8)*s++;__asm__ volatile("outb %0,$0xe9"::"a"(c));}}
 static void decimal(u32 n){char b[10];u32 i=0;do{b[i++]=(char)('0'+n%10);n/=10;}while(n);while(i){u8 c=(u8)b[--i];__asm__ volatile("outb %0,$0xe9"::"a"(c));}}
 static void address(u32 ip){for(u32 i=0;i<4;i++){decimal((ip>>(24-8*i))&255);if(i!=3)log(".");}log("\n");}
@@ -114,6 +137,7 @@ static int adapter127(u32 ip,u32 port){
 int native_net_request70(rede_net70*r){adapter105*a=current105();
  if(!r||r->version!=REDE_NET70_ABI||r->length>REDE_NET70_DATA)return -1;
  if(r->op==N121_NIC_CONFIG)return nic_request121(r);
+ if(r->op==N159_NIC_CONFIG)return nic_request159(r);
  if(r->op==N105_ADAPTERS&&r->version==REDE_NET70_ABI&&r->length<=REDE_NET70_DATA){r->result=N70_ERROR;r->reserved[0]=N92_ACK0;r->reserved[1]=N92_ACK1;r->length=0;
   if(r->handle==1){if(r->peer>=count105||!adapters105[r->peer]->enabled)return 0;rede_net70 q={0};q.version=REDE_NET70_ABI;q.op=N70_RESET;net_request92(native_net_state(),&q);selected105=r->peer;}
   else if(!r->handle){for(u32 i=0;i<count105;i++){adapter105*b=adapters105[i];if(b->enabled)r->now=b->net.now;rede_adapter105 v={i,b->nic.pci,b->status,b->net.state,b->net.ip,b->net.mask,default_gateway121(b),b->net.dns,b->nic.dma,{0},{0}};for(u32 j=0;j<6;j++)v.mac[j]=b->nic.mac[j];for(u32 j=0;j<sizeof v;j++)r->data[r->length++]=((u8*)&v)[j];}}

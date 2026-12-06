@@ -5,12 +5,26 @@ import subprocess
 import tempfile
 import argparse
 from export_fixtures import export_fixtures
-from boot_layout import KERNEL_LBA, TEXTUI_OFFSET, native_lba, amiga_png_lba, AMIGA_PNG_MAX, SECTOR_BYTES, c64_rom_lba, C64_ROM_BYTES, kernel_bytes
+from boot_layout import KERNEL_LBA, TEXTUI_OFFSET, native_lba, amiga_png_lba, AMIGA_PNG_MAX, SECTOR_BYTES, c64_rom_lba, C64_ROM_BYTES, kernel_bytes, kernel_disk_bytes
 from amiga_asset import SIGNATURE
 from tools.pack_kernel import unpack_kernel_image, packed_info
 import struct
+import sys
+import hashlib
+import os
+from tools.build_stamp160 import verify, KERNEL_MARKER, RELEASE
 
 ROOT = Path(__file__).resolve().parent
+
+
+def stage_win32_apps(tree, shell_files):
+    """Place trusted graphical applications and the kernel-launched network PING."""
+    apps=tree/'WIN32/APPS'; apps.mkdir(parents=True,exist_ok=True)
+    from tools.build_shell54 import GRAPH_APPS
+    for internal,name,_,_ in GRAPH_APPS:
+        (apps/name).write_bytes(shell_files.pop(internal))
+    net=apps/'NET'; net.mkdir()
+    (net/'PING.EXE').write_bytes(shell_files.pop('PING.EXE'))
 
 
 def main():
@@ -22,6 +36,8 @@ def main():
     parser.add_argument('--iso-only', action='store_true')
     parser.add_argument('--legacy-textui', action='store_true')
     parser.add_argument('--output', type=Path)
+    parser.add_argument('--rebuild', action='store_true', help='Build the matching boot image from current sources first')
+    parser.add_argument('--pack-pe', action='store_true', help='Enable PE compression when using --rebuild')
     args = parser.parse_args()
     if args.legacy_textui and (args.stage!=30 or args.userland_test or args.test_fault or args.test_pagefault):
         parser.error('--legacy-textui requires Stage 30 and excludes test variants')
@@ -38,15 +54,35 @@ def main():
     suffix = '-userland-test' if args.userland_test else '-pagefault' if args.test_pagefault else '-fault' if args.test_fault else '-legacy-textui' if args.legacy_textui else '-iso-only' if args.iso_only else ''
     output = (args.output or ROOT / f'dist/reactos-de-stage{args.stage}{suffix}.iso').resolve()
     image = ROOT / f'reactos-de-stage{args.stage}{suffix}.img'
+    if output == image.resolve():
+        parser.error('ISO output must not overwrite the boot image')
+    if args.pack_pe and not args.rebuild:
+        parser.error('--pack-pe requires --rebuild')
+    if not shutil.which('xorriso'):
+        raise SystemExit('xorriso not found in PATH; ISO was not updated.')
+    if args.rebuild:
+        flags = [name for name, enabled in (
+            ('--test-fault', args.test_fault), ('--test-pagefault', args.test_pagefault),
+            ('--userland-test', args.userland_test), ('--iso-only', args.iso_only),
+            ('--legacy-textui', args.legacy_textui), ('--pack-pe', args.pack_pe)) if enabled]
+        subprocess.run([sys.executable, str(ROOT/'build.py'), '--stage', str(args.stage), *flags], cwd=ROOT, check=True)
+    try:
+        record = verify(ROOT, image)
+    except ValueError as exc:
+        raise SystemExit(str(exc)) from exc
     data = image.read_bytes()
+    if hashlib.sha256(data).hexdigest() != record['image_sha256']:
+        raise SystemExit('Boot image changed after verification; ISO was not updated.')
     if len(data) != 1474560 or data[510:512] != b'\x55\xaa':
         raise SystemExit('Invalid 1.44 MB boot floppy image')
     if args.stage >= 30:
         kernel_offset = KERNEL_LBA * SECTOR_BYTES
-        kernel_blob = data[kernel_offset:kernel_offset + kernel_bytes(args.stage)]
+        kernel_blob = data[kernel_offset:kernel_offset + kernel_disk_bytes(args.stage)]
         try:
             info = packed_info(kernel_blob)
             kernel_image = unpack_kernel_image(kernel_blob[:info.packed_size])
+            if KERNEL_MARKER not in kernel_image:
+                raise ValueError('missing current kernel release marker')
             if len(kernel_image) != kernel_bytes(args.stage):
                 raise ValueError('incorrect expanded kernel size')
         except ValueError as exc:
@@ -86,11 +122,17 @@ def main():
             raise SystemExit('Stage 30 image lacks C64 ROM; rebuild with build.py --stage 30')
     output.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="iso-tree-", dir=output.parent) as temp:
-        tree = Path(temp)
-        shutil.copyfile(image, tree / 'boot.img')
+        workspace = Path(temp)
+        tree = workspace / 'tree'
+        tree.mkdir()
+        (tree / 'boot.img').write_bytes(data)
+        (tree / 'BUILD.ID').write_text(
+            f"{RELEASE}\nSource SHA256: {record['source_sha256']}\nBoot SHA256: {record['image_sha256']}\nBuilt UTC: {record['built_utc']}\n", encoding='ascii')
         if args.stage >= 8:
             export_fixtures(data, args.stage, tree)
         if args.stage >= 30:
+            from tools.desktop_assets156 import stage_iso_assets
+            stage_iso_assets(tree, ROOT)
             (tree / "amiga").mkdir()
             (tree / "amiga/boot.png").write_bytes(data[asset_offset+8:asset_offset+8+length])
             (tree / "c64").mkdir()
@@ -105,19 +147,51 @@ def main():
             if modules:
                 (tree/'MODULES').mkdir()
                 for name,payload in modules.items(): (tree/'MODULES'/name).write_bytes(payload)
+            stage_win32_apps(tree, shell_files)
+            shutil.copytree(ROOT/'data/help',tree/'WIN32/HELP',dirs_exist_ok=True)
             (tree/'DBASE').mkdir()
             for name,payload in shell_files.items():
                 (tree/'DBASE'/name).write_bytes(payload)
             # Read-only sample: exercise the full UTF-8 repertoire in SHELL32.
             from tools.utf8_sample60 import write_sample
             write_sample(tree/'DBASE/UTF8TEST.TXT')
+        # Create and verify a candidate beside the final ISO. Never overwrite
+        # the previous ISO if mkisofs or the El Torito/read-back check fails.
+        candidate = workspace / 'candidate.iso'
+        candidate_rel = candidate.relative_to(output.parent).as_posix()
+        tree_rel = tree.relative_to(output.parent).as_posix()
         subprocess.run(['xorriso', '-as', 'mkisofs', '-V', f'REACTOS_DE_STAGE{args.stage}',
-                        *(['-R', '-J'] if shell_files else []), '-b', 'boot.img', '-c', 'boot.cat', '-o', output.name, tree.name],
+                        *(['-R', '-J'] if shell_files else []), '-b', 'boot.img', '-c', 'boot.cat', '-o', candidate_rel, tree_rel],
                        cwd=output.parent, check=True)
-    subprocess.run(['xorriso', '-indev', output.name, '-report_el_torito', 'plain'],
-                   cwd=output.parent, check=True)
-    print(output)
+        subprocess.run(['xorriso', '-indev', candidate_rel, '-report_el_torito', 'plain'],
+                       cwd=output.parent, check=True)
+        # Read back the exact boot payload using xorriso, not the staging tree.
+        check_boot = workspace / 'verified.img'
+        check_id = workspace / 'verified-build.id'
+        extract = ['-extract', '/boot.img' if shell_files else '/BOOT.IMG', check_boot.relative_to(output.parent).as_posix(),
+                   '-extract', '/BUILD.ID', check_id.relative_to(output.parent).as_posix()]
+        if shell_files:
+            check_apps = workspace / 'verified-apps'
+            extract += ['-extract', '/WIN32/APPS', check_apps.relative_to(output.parent).as_posix()]
+        subprocess.run(['xorriso', '-osirrox', 'on', '-indev', candidate_rel, *extract], cwd=output.parent, check=True)
+        if check_id.read_bytes() != (tree / 'BUILD.ID').read_bytes():
+            raise SystemExit('ISO build identity differs; ISO was not updated.')
+        if shell_files:
+            for app in (tree / 'WIN32/APPS').rglob('*'):
+                if not app.is_file(): continue
+                relative = app.relative_to(tree / 'WIN32/APPS')
+                if (check_apps / relative).read_bytes() != app.read_bytes():
+                    raise SystemExit(f'ISO application differs: {relative}; ISO was not updated.')
+        if check_boot.read_bytes() != data:
+            raise SystemExit('ISO boot payload differs from the verified boot image; ISO was not updated.')
+        verify(ROOT, image)
+        iso_hash = hashlib.sha256(candidate.read_bytes()).hexdigest()
+        os.replace(candidate, output)
+    print(f'ISO VERIFIED: {output}\n{RELEASE}\nISO SHA256={iso_hash}', flush=True)
 
 
 if __name__ == '__main__':
-    main()
+    try:
+        main()
+    except (OSError, ValueError, subprocess.CalledProcessError) as exc:
+        raise SystemExit(f'ISO build failed; previous ISO was not updated: {exc}') from exc

@@ -22,6 +22,18 @@ CON_TRACK_TOP equ CON_CLIENT_TOP+14
 CON_CARET_TOP equ CON_TEXT_TOP+7
 ; Open (or unminimize) reserved slot 3. No FAT32 dependency for the shell.
 console_open:
+%ifdef SHELL54
+ cmp byte [wdm_ready153],1
+ jne .legacy160
+ cmp byte [comp_ready],1
+ jne .legacy160
+ push eax
+ mov eax,1
+ call sm_action155
+ pop eax
+ ret
+.legacy160:
+%endif
  pushad
  cmp byte [comp_ready],1
  jne .done
@@ -143,6 +155,55 @@ console_key:
  push dword COMP_CON_STATE
  call [CON_KEY]
  NC_EXIT
+%ifdef SHELL54
+ cmp eax,4
+ jbe .legacy159
+ mov edi,eax
+ call ul_launch160
+ test eax,eax
+ jz .badlaunch160
+ cmp eax,-2
+ je .textlaunch160
+ cmp eax,-1
+ je .badlaunch160
+ mov esi,eax
+ mov eax,13
+ call sm_action155
+ ; Clear a pending catalog selection if window allocation failed.
+ xor edi,edi
+ call ul_launch160
+ jmp .dirty
+.textlaunch160:
+ call launch_message160
+ jmp .dirty
+.badlaunch160:
+ NC_ENTER
+ push dword 0
+ push dword 0x107
+ push dword COMP_CON_STATE
+ call [CON_KEY]
+ NC_EXIT
+ jmp .dirty
+.legacy159:
+%endif
+ cmp eax,2
+ jne .not_edit159
+ mov eax,10
+ call sm_action155
+ jmp .dirty
+.not_edit159:
+ cmp eax,3
+ jne .not_settings159
+ mov eax,3
+ call sm_action155
+ jmp .dirty
+.not_settings159:
+ cmp eax,4
+ jne .not_help159
+ mov eax,5
+ call sm_action155
+ jmp .dirty
+.not_help159:
  test eax,eax
  jz .dirty
  mov eax,3
@@ -170,6 +231,10 @@ console_invalidate:
  pop eax
  ret
 .now:
+%ifdef SHELL54
+ cmp byte [launch_modal160],0
+ jne .full
+%endif
  cmp byte [comp_valid+2],1
  jne .full
  cmp dword [wm_focus],3
@@ -832,7 +897,7 @@ console_travel dd 0
 console_thumb_h dd 0
 console_thumb_y dd 0
 console_grab dd 0
-console_title db 'MS-DOS PROMPT',0
+console_title db 'DOS Prompt',0
 console_open_msg db 'CONSOLE OPEN',10,0
 console_up_glyph db '^',0
 console_down_glyph db 'v',0

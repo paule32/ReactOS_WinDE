@@ -332,6 +332,8 @@ dlg_button_event154:
  mov [wm_button],ebp
  cmp byte [dlg_button_state154],1
  jne .release_canceled
+ cmp dword [wm_focus],2
+ jne .cancel
  mov eax,2
  call sh_visible
  jc .cancel
@@ -375,6 +377,12 @@ dlg_button_event154:
  popad
  clc
  ret
+dlg_button_cancel167:
+ cmp byte [dlg_button_state154],1
+ jne .done
+ mov byte [dlg_button_state154],2
+ call dlg_button_dirty154
+.done: ret
 dlg_button_dirty154:
  mov byte [comp_valid+1],0
  mov byte [comp_dirty],1

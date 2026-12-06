@@ -18,6 +18,8 @@ wm_draw_one:
  call wm_bevel
  call comp_decor
 %if STAGE >= 30
+ cmp dword [edi+WM_H],44
+ jb .done
  cmp ebp,3
  jne .not_console
  call console_draw
@@ -25,6 +27,12 @@ wm_draw_one:
 .not_console:
  cmp ebp,4
  jb .not_extra155
+%ifdef SHELL54
+ call ed_alias_draw166
+ jc .dialog_frame166
+%endif
+ call ed_draw158
+ jc .menu
  call wm_extra_draw155
  jmp .menu
 .not_extra155:
@@ -82,16 +90,34 @@ wm_draw_one:
  jne .done
 %endif
  call dlg_draw
+%if STAGE >= 30
+ call dlg_extra_draw158
+%endif
 %endif
 %if STAGE >= 30
 .menu:
  call wm_menu_bar
+%ifdef SHELL54
+.dialog_frame166:
+ ; Restore frame if a clipped control intersects the border.
+ mov eax,[edi+WM_X]
+ mov ebx,[edi+WM_Y]
+ mov ecx,[edi+WM_W]
+ mov esi,[edi+WM_H]
+ call wm_bevel
+%endif
 %endif
 .done: popad
  ret
 wm_paint:
  pushad
 %if STAGE >= 30
+ ; A full paint invalidates the Start-menu/drag shared snapshot.
+ mov byte [sm_cache_valid157],0
+%ifdef SHELL54
+ mov byte [app_menu_cache161],0
+ mov byte [app_menu_uncached161],0
+%endif
  ; Full paint may supersede a queued text-only invalidation.
  cmp byte [console_client_pending152],0
  je .no_console_pending152
@@ -122,6 +148,8 @@ wm_paint:
  movzx eax,byte [wm_zorder+esi]
  cmp eax,[wm_focus]
  je .znext
+ call wm_covered157
+ jc .znext
  call comp_window
 .znext:
  inc esi
@@ -130,6 +158,9 @@ wm_paint:
  call comp_move_snapshot
  mov eax,[wm_focus]
  call comp_window
+%ifdef SHELL54
+ call wm_menu_capture161
+%endif
  call wm_menu_overlay
  call wm_system_draw
  call console_context_draw
@@ -150,9 +181,18 @@ wm_paint:
 %endif
 .cursor:
 %if STAGE >= 28
+%if STAGE >= 30
+ cmp byte [sh_menu],1
+ jne .no_menu_snapshot157
+ call sm_cache_capture157
+.no_menu_snapshot157:
+%endif
  call sh_paint
 %if STAGE >= 30
  call wm_switch_draw154
+%ifdef SHELL54
+ call launch_message_draw160
+%endif
  call wm_cursor_update
 %endif
  call comp_present
@@ -161,6 +201,42 @@ wm_paint:
 %endif
 .done: popad
  ret
+%if STAGE >= 30
+; EAX candidate. CF only if wholly covered by the opaque focused window.
+; Drag capture still needs every underlying surface for exposed strips.
+wm_covered157:
+ pushad
+ cmp dword [wm_drag],0
+ jne .no
+ call sh_visible
+ jc .no
+ mov ebp,edi
+ mov eax,[wm_focus]
+ call sh_visible
+ jc .no
+ mov eax,[ebp+WM_X]
+ cmp eax,[edi+WM_X]
+ jb .no
+ add eax,[ebp+WM_W]
+ mov ecx,[edi+WM_X]
+ add ecx,[edi+WM_W]
+ cmp eax,ecx
+ ja .no
+ mov eax,[ebp+WM_Y]
+ cmp eax,[edi+WM_Y]
+ jb .no
+ add eax,[ebp+WM_H]
+ mov ecx,[edi+WM_Y]
+ add ecx,[edi+WM_H]
+ cmp eax,ecx
+ ja .no
+ popad
+ stc
+ ret
+.no: popad
+ clc
+ ret
+%endif
 ; EDI input event; mouse already moved by gfx_mouse_event.
 wm_input:
  pushad
@@ -169,10 +245,25 @@ wm_input:
  cmp dword [edi],2
  jne .key
 %if STAGE >= 30
- call wm_switch_mouse154
- jc .done
  call dlg_button_event154
  jc .done
+%ifdef SHELL54
+ call btn_event167
+ jc .done
+ call launch_message_mouse160
+ jc .done
+%endif
+ call ed_modal_mouse158
+ jc .done
+ call wm_switch_mouse154
+ jc .done
+%ifdef SHELL54
+ call scroll_capture166
+ jc .done
+ call ed_hover166
+ call ed_mouse161
+ jc .done
+%endif
 %endif
 %if STAGE >= 28
  call sh_update_hover
@@ -188,6 +279,7 @@ wm_input:
  test dword [edi+12],1
  jnz .no_menu_hover
  call wm_menu_hover
+ call wm_system_hover164
 .no_menu_hover:
 %endif
  mov eax,[edi+12]
@@ -211,12 +303,16 @@ wm_input:
  call wm_click_reset
  call wm_menu_close
  mov dword [wm_system_menu],0
+ cmp byte [comp_dirty],4
+ je .done
+ cmp byte [comp_dirty],0
+ je .done
  jmp .redraw
 .shell_pass:
  call wm_system_click
  jc .redraw
  call wm_menu_click
- jc .redraw
+ jc .menu_done161
 %else
  jc .redraw
 %endif
@@ -254,8 +350,12 @@ wm_input:
  call wm_click_reset
  jmp .redraw
 .frame_pass:
+%ifdef SHELL54
+ call ed_dialog_click166
+ jc .done
+%endif
  call wm_menu_bar_press
- jc .redraw
+ jc .menu_done161
 %endif
  mov ebx,[gfx_cursor_y]
  sub ebx,[edi+WM_Y]
@@ -269,6 +369,14 @@ wm_input:
  call console_mouse_press
  jmp .done
 .not_console_input:
+%ifdef SHELL54
+ call panel_click159
+ jnc .panel_pass166
+ cmp byte [comp_dirty],6
+ je .done
+ jmp .redraw
+.panel_pass166:
+%endif
 %endif
 %ifdef NATIVE28
  cmp eax,1
@@ -366,6 +474,10 @@ wm_input:
 %endif
  cmp eax,2
  jne .redraw
+%if STAGE >= 30
+ call dlg_extra_click158
+ jc .redraw
+%endif
  mov eax,[gfx_cursor_x]
  mov ebx,[gfx_cursor_y]
  call dlg_hit
@@ -537,6 +649,11 @@ wm_input:
 %endif
  jc .done
  mov [wm_focus],eax
+%endif
+.menu_done161:
+%ifdef SHELL54
+ cmp byte [comp_dirty],5
+ je .done
 %endif
 .redraw:
 %if STAGE >= 28

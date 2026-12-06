@@ -1,0 +1,139 @@
+/* One PE process per graphical editor. The only kernel-owned app data is a
+ * fixed-size presentation snapshot and a process/loader reference. */
+#include "../../../userland/win32/editor159.h"
+#include "../../../userland/win32/panel159.h"
+#include "../../../userland/win32/registry160.h"
+#include "../../../userland/win32/apps160.h"
+_Static_assert(sizeof(editor158)==4644,"legacy view offsets");
+typedef struct {app_slot117 app,network160;unsigned kind;union {editor159_wire wire;panel159_wire panel;font160_wire font;dos164_wire dos;};} graph_slot159;
+static graph_slot159 *graph159[9];
+static const struct graph_desc160 *pending160;
+#include "launch160.h"
+static unsigned boot_fat_subsystem160(shell_state54*s,const char*name){
+ char path[256];if(!launch_fat_path160(name,path)||s->service.format_pending)return 0;
+ fat32 local,*fs=&s->service.fs;
+ if(!s->service.mounted){ul32 capacity=0;if(!s->service.read||!s->service.probe||s->service.probe(s->service.disk,&capacity)||fat_mount(&local,s->service.disk,s->service.read,0,capacity))return 0;fs=&local;}
+ fatfile f;ul8 dos[64],pe[94];ul32 got;
+ if(fat_open(fs,path,&f)||f.size<64||fat_read(&f,dos,sizeof dos,&got)||got!=sizeof dos)return 0;
+ ul32 offset=launch_u32_160(dos+60);if(offset>f.size||f.size-offset<sizeof pe||fat_seek(&f,offset)||fat_read(&f,pe,sizeof pe,&got)||got!=sizeof pe)return 0;
+ return launch_pe160(dos,pe);
+}
+#define LAUNCH_TEXT160 ((const struct graph_desc160*)(uintptr_t)0xfffffffeu)
+static unsigned boot_subsystem160(shell_state54*s,const char*dir,const char*file){
+ char path[64];unsigned n=0;while(*dir)path[n++]=*dir++;while(*file)path[n++]=*file++;path[n]=0;
+ iso_node55 f;ul8 dos[64],pe[94];if(!iso_lookup55(&s->iso,path,&f)||(f.flags&2)||f.size<64||!iso_read55(&s->iso,&f,0,dos,sizeof dos))return 0;
+ unsigned offset=launch_u32_160(dos+60);if(offset>f.size||f.size-offset<sizeof pe||!iso_read55(&s->iso,&f,offset,pe,sizeof pe))return 0;
+ return launch_pe160(dos,pe);
+}
+static const struct graph_desc160 *boot_launch160(const char*name){
+ pending160=0;if(!desktop153||!name)return 0;
+ char upper[16];unsigned area;if((name[0]=='C'||name[0]=='c')&&name[1]==':')return boot_fat_subsystem160(desktop153,name)==3?LAUNCH_TEXT160:0;
+ if(!launch_name160(name,upper,&area))return 0;
+ if(area!=2){for(unsigned i=0;i<sizeof graph_apps160/sizeof graph_apps160[0];i++)if(app_equal70(upper,graph_apps160[i].name)){
+  unsigned subsystem=boot_subsystem160(desktop153,"/WIN32/APPS/",upper);if(subsystem==3)return LAUNCH_TEXT160;if(subsystem!=2)return 0;pending160=&graph_apps160[i];return pending160;
+ }}
+ if(area!=1&&boot_subsystem160(desktop153,"/DBASE/",upper)==3)return LAUNCH_TEXT160;
+ if(area!=2&&boot_subsystem160(desktop153,"/WIN32/APPS/",upper)==3)return LAUNCH_TEXT160;
+ return 0;
+}
+
+static void graph_release159(shell_state54*s,graph_slot159*g){
+ if(!g)return;
+ app_stop_slot141(s,&g->network160);
+ if(!g->app.loader)return;
+ ul_process*p=ul_process_find(&s->processes,g->app.pid);
+ if(p){ul32 pid=p->pid;if(p->state!=UL_EXITED)ul_process_exit(&s->processes,pid,0);(void)ul_loader_destroy50(g->app.loader);(void)ul_process_reap(&s->processes,pid);}
+ release(s->env,g->app.loader);zero(&g->app,sizeof g->app);
+ if(g->kind==1&&s->service.gui_documents)s->service.gui_documents--;
+}
+static int graph_start159(shell_state54*s,graph_slot159*g,unsigned kind){
+ /* Default editor path: WIN32      /APPS       /EDIT    EXE. The catalog
+  * is generated from build metadata rather than a command-name switch. */
+ const struct graph_desc160*d=pending160;pending160=0;
+ if(!d||d->kind!=kind){d=0;for(unsigned i=0;i<sizeof graph_apps160/sizeof graph_apps160[0];i++)if(graph_apps160[i].kind==kind){d=&graph_apps160[i];break;}}
+ if(!d||boot_subsystem160(s,"/WIN32/APPS/",d->name)!=2)return 0;
+ const char*path=d->path;g->kind=kind;
+ g->app.loader=allocate(s->env,sizeof(*g->app.loader));if(!g->app.loader)return 0;
+ zero(g->app.loader,sizeof(*g->app.loader));g->app.invoke=s->invoke;g->app.invoke.service.loader=g->app.loader;
+ g->app.invoke.service.extension=ul_shell_service54;g->app.invoke.service.extension_ctx=&s->service;
+ ul_process*p=ul_spawn_source50(g->app.loader,&s->processes,&s->shared.platform,&s->shared,&s->service.fs,path,0,"DBASE      ",ul_dll_invoke50,&g->app.invoke,app_image70,s);
+ if(!p){release(s->env,g->app.loader);g->app.loader=0;return 0;}
+ g->app.pid=p->pid;if(kind==1)s->service.gui_documents++;message(kind==1?"EDIT159 RING3 APP LOADED\n":"PANEL159 RING3 APP LOADED\n");return 1;
+}
+static editor158 *boot_editor159(const ul32*q){
+ shell_state54*s=desktop153;if(!s||!q||q[0]>11||q[1]<4||q[1]>12)return 0;
+ ul32 op=q[0],slot=q[1],a=q[2],b=q[3];graph_slot159*g=graph159[slot-4];
+ if(op==7){if(g){graph_release159(s,g);release(s->env,g);graph159[slot-4]=0;}return 0;}
+ if(op==0){if(!g){g=allocate(s->env,sizeof *g);if(!g)return 0;zero(g,sizeof *g);graph159[slot-4]=g;}else graph_release159(s,g);if(!graph_start159(s,g,1))return 0;}
+ if(!g||!g->app.loader||g->kind!=1)return 0;
+ ul_process*p=ul_process_find(&s->processes,g->app.pid);ul32 result,va=UL_STACK_TOP-UL_STACK_SIZE;
+ g->wire.version=ED159_ABI;g->wire.op=op;g->wire.slot=slot;g->wire.a=a;g->wire.b=b;
+ if(!p||!ul_copy46(&s->shared.platform,p->space,va,&g->wire,sizeof g->wire,1)||!ul_call_entry50(&g->app.invoke,p->pid,p->entry,&va,1,0,&result)||result||!ul_copy46(&s->shared.platform,p->space,va,&g->wire,sizeof g->wire,0)||g->wire.version!=ED159_ABI||g->wire.op!=op||g->wire.slot!=slot||g->wire.a!=a||g->wire.b!=b||g->wire.view.mode>4||g->wire.view.nd>5||g->wire.view.nf>5||g->wire.view.closed>1||g->wire.view.view!=0||g->wire.view.col>100||(g->wire.view.row>34&&g->wire.view.row!=0xffffffffu)||g->wire.cols>100||g->wire.rows>34||g->wire.flags>63||!g->wire.dialog_rows||g->wire.dialog_rows>ED166_LIST_ROWS||g->wire.drive<'C'||g->wire.drive>'Z'){
+  graph_release159(s,g);zero(&g->wire,sizeof g->wire);g->wire.view.closed=1;return &g->wire.view;
+ }
+ editor158*v=&g->wire.view;
+ if(v->dp>g->wire.dir_total)v->dp=g->wire.dir_total;
+ if(v->fp>g->wire.file_total)v->fp=g->wire.file_total;
+ if(g->wire.dir_total<=g->wire.dialog_rows)v->dp=0;else if(v->dp>g->wire.dir_total-g->wire.dialog_rows)v->dp=g->wire.dir_total-g->wire.dialog_rows;
+ if(g->wire.file_total<=g->wire.dialog_rows)v->fp=0;else if(v->fp>g->wire.file_total-g->wire.dialog_rows)v->fp=g->wire.file_total-g->wire.dialog_rows;
+ if(!g->wire.rows||!g->wire.cols){g->wire.flags&=15;v->row=0xffffffffu;}
+ if(g->wire.total_rows<=g->wire.rows){g->wire.flags&=~16u;g->wire.first=0;}else if(g->wire.first>g->wire.total_rows-g->wire.rows)g->wire.first=g->wire.total_rows-g->wire.rows;
+ if(g->wire.total_cols<=g->wire.cols){g->wire.flags&=~32u;g->wire.left=0;}else if(g->wire.left>g->wire.total_cols-g->wire.cols)g->wire.left=g->wire.total_cols-g->wire.cols;
+ if(v->row>=g->wire.rows||v->col>=g->wire.cols)v->row=0xffffffffu;
+ v->data[ED158_CAP-1]=0;v->status[63]=0;v->dir[127]=0;v->name[15]=0;v->path[127]=0;g->wire.position[31]=0;
+ for(unsigned i=0;i<5;i++){v->dirs[i][15]=0;v->files[i][15]=0;}
+ g->wire.dialog_name[127]=0;for(unsigned i=0;i<ED166_LIST_ROWS;i++){g->wire.dialog_dirs[i][ED166_LABEL-1]=0;g->wire.dialog_files[i][ED166_LABEL-1]=0;}
+ for(unsigned i=0;i<34;i++){if(g->wire.sel_lo[i]>g->wire.cols||g->wire.sel_hi[i]>g->wire.cols||g->wire.sel_lo[i]>g->wire.sel_hi[i])g->wire.sel_lo[i]=g->wire.sel_hi[i]=0;}
+ if(v->closed)graph_release159(s,g);
+ return v;
+}
+
+static panel159_wire *boot_panel159(const ul32*q){
+ shell_state54*s=desktop153;if(!s||!q||q[0]>7||q[1]<4||q[1]>12||(q[4]<3||q[4]>13))return 0;
+ ul32 op=q[0],slot=q[1],kind=q[4];graph_slot159*g=graph159[slot-4];
+ if(op==7){if(g){graph_release159(s,g);release(s->env,g);graph159[slot-4]=0;}return 0;}
+ if(op==0){if(!g){g=allocate(s->env,sizeof *g);if(!g)return 0;zero(g,sizeof *g);graph159[slot-4]=g;}else graph_release159(s,g);zero(&g->panel,sizeof g->panel);if(!graph_start159(s,g,kind))return 0;}
+ if(!g||!g->app.loader||g->kind!=kind||op>(kind==APP160_DOS?5u:3u))return 0;
+ if(op==1&&kind==APP160_DOS&&q[2]==g->dos.cols&&q[3]==g->dos.rows)return &g->panel;
+ ul_process*p=ul_process_find(&s->processes,g->app.pid);ul32 result,va=UL_STACK_TOP-UL_STACK_SIZE;
+ panel159_wire*w=&g->panel;w->version=PANEL159_ABI;w->op=op;w->kind=kind;w->slot=slot;w->a=q[2];w->b=q[3];
+ /* REGEDIT receives a read-only snapshot of the live kernel CM records.
+  * The process never gets a kernel pointer or the ability to write them. */
+ if(p&&kind==REG160_KIND&&!ul_copy46(&s->shared.platform,p->space,va+sizeof *w,(void*)0x30000u,REG160_BYTES,1)){graph_release159(s,g);return 0;}
+ if(!p||!ul_copy46(&s->shared.platform,p->space,va,w,sizeof *w,1)||!ul_call_entry50(&g->app.invoke,p->pid,p->entry,&va,1,0,&result)||result||!ul_copy46(&s->shared.platform,p->space,va,w,sizeof *w,0)||w->version!=PANEL159_ABI||w->op!=op||w->kind!=kind||w->slot!=slot||w->a!=q[2]||w->b!=q[3]||w->mode>(kind==APP160_DOS?4u:kind==APP160_EXPLORER?2u:1u)||w->adapter>1||w->automatic>1||w->focus>4||w->help>1||w->selected>((kind==REG160_KIND||kind==APP160_EXPLORER||kind==APP160_FONT)?11u:1u)||w->available>3){graph_release159(s,g);return 0;}
+ for(unsigned i=0;i<5;i++){w->fields[i][15]=0;}
+ for(unsigned i=0;i<12;i++){w->lines[i][47]=0;if(kind==REG160_KIND)w->lines[i][23]=0;}
+ if(kind==APP160_DOS){dos164_wire*d=&g->dos;if(!ul_copy46(&s->shared.platform,p->space,va+sizeof *w,&d->cols,sizeof *d-sizeof *w,0)||!d->cols||d->cols>=DOS164_COLS||!d->rows||d->rows>DOS164_ROWS||d->caret_col>=d->cols||(d->caret_row!=0xffffffffu&&d->caret_row>=d->rows)){graph_release159(s,g);return 0;}if(d->max_scroll>65535)d->max_scroll=65535;if(d->scroll>d->max_scroll)d->scroll=d->max_scroll;for(unsigned i=0;i<d->rows;i++)d->cells[i][d->cols]=0;}
+ if(kind==APP160_FONT){if(!ul_copy46(&s->shared.platform,p->space,va+sizeof *w,g->font.mask,sizeof g->font.mask+sizeof g->font.ready,0)||g->font.ready>1){graph_release159(s,g);return 0;}}
+ w->status[95]=0;
+ if(kind==APP160_DOS&&op!=4&&(w->mode==3||w->mode==4||(op==5&&g->network160.pid))){
+  rede_app70 r={0};r.version=REDE_APP70_ABI;
+  if(w->mode==3){r.op=APP70_START;const char*name="PING.EXE";for(unsigned i=0;name[i];i++)r.program[i]=name[i];for(unsigned i=0;i<sizeof w->status&&w->status[i];i++)r.input[i]=w->status[i];
+   if(g->network160.pid)app_error70(&r,"PING already running.\n");
+   else if(!app_start_slot160(s,&g->network160,"PING    EXE",p->space))app_error70(&r,"PING.EXE missing or invalid in WIN32/APPS/NET.\n");
+   else app_run117(s,&g->network160,&r);
+  }else if(g->network160.pid){r.op=w->mode==4?APP70_STOP:APP70_STEP;app_run117(s,&g->network160,&r);}else app_error70(&r,"No PING running.\n");
+  if(r.length||r.status!=APP70_RUNNING||w->mode==3){zero(w->lines,sizeof w->lines);for(unsigned i=0;i<r.length;i++)((ul8*)w->lines)[i]=r.output[i];ul32 next[5]={4,slot,r.length,r.status,kind};return boot_panel159(next);}
+ }
+ return w;
+}
+
+/* Cooperative idle round-robin: one bounded, trusted entry per tick slice.
+ * No preemption or execution on an interrupt stack. */
+static unsigned graph_next160,graph_due160,graph_panel_due164[9];
+static unsigned graph_hash160(const void*data,unsigned n){const ul8*p=data;unsigned h=2166136261u;while(n--)h=(h^*p++)*16777619u;return h;}
+static int boot_graph_tick160(const ul32*unused){
+ (void)unused;shell_state54*s=desktop153;if(!s||!s->env->ticks)return 0;
+ unsigned now=*s->env->ticks;if((int)(now-graph_due160)<0)return 0;graph_due160=now+1;
+ for(unsigned i=0;i<9;i++){
+  unsigned slot=graph_next160;graph_next160=(graph_next160+1)%9;
+  graph_slot159*g=graph159[slot];if(!g||!g->app.loader)continue;
+  ul32 q[5]={g->kind==APP160_DOS?5u:1u,slot+4,0,0,g->kind};unsigned before,after;
+  if(g->kind==1)continue; /* editor has no autonomous work; input drives its snapshots */
+  if(g->kind==APP160_DOS){if(!g->panel.available)continue;}
+  else if((int)(now-graph_panel_due164[slot])<0)continue;
+  graph_panel_due164[slot]=now+10;
+  {unsigned bytes=(g->kind==APP160_DOS?sizeof g->dos:g->kind==APP160_FONT?sizeof g->font:sizeof g->panel)-24;before=graph_hash160((ul8*)&g->panel+24,bytes);if(!boot_panel159(q))return (int)(0x100u+slot+4);after=graph_hash160((ul8*)&g->panel+24,bytes);}
+  return before!=after?(int)(slot+4):0;
+ }return 0;
+}

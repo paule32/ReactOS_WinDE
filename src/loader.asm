@@ -611,7 +611,7 @@ kernel_parse_header:
  mov eax,[es:8]
  cmp eax,PACKED_KERNEL_HEADER
  jb .bad
- cmp eax,KERNEL_BYTES
+ cmp eax,KERNEL_DISK_BYTES
  ja .bad
  add eax,DISK_SECTOR_BYTES-1
  shr eax,9
@@ -1022,7 +1022,7 @@ boot_relocate_payloads:
  mov eax,[KERNEL_STAGE_BASE+8]
  cmp eax,PACKED_KERNEL_HEADER
  jb .bad
- cmp eax,KERNEL_BYTES
+ cmp eax,KERNEL_DISK_BYTES
  ja .bad
  call boot_progress_init
  call boot_unpack_kernel
@@ -1032,7 +1032,7 @@ boot_relocate_payloads:
  ; Clear it before restoring FAT12 so none of those users see kernel bytes.
  xor eax,eax
  mov edi,KERNEL_STAGE_BASE
- mov ecx,KERNEL_BYTES/4
+ mov ecx,KERNEL_DISK_BYTES/4
  rep stosd
  mov esi,RAMDISK_STAGE_BASE
  mov edi,RAMDISK_BASE

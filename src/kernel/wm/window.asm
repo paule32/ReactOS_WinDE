@@ -147,6 +147,24 @@ wm_destroy:
  jne .not_console
  call console_close_state
 .not_console:
+%ifdef SHELL54
+ call btn_destroy167
+ call ed_is158
+ jc .not_editor159
+ push ebp
+ mov ebp,eax
+ call ed_dialog_detach166
+ pop ebp
+ pushad
+ mov ebp,eax
+ mov eax,7
+ xor ecx,ecx
+ xor edx,edx
+ call ed_call158
+ popad
+.not_editor159:
+ call panel_release159
+%endif
 %endif
  mov dword [edi+WM_LIVE],0
 %if STAGE >= 30

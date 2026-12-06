@@ -141,7 +141,7 @@ _start:
  mov eax,5
  call wm_toggle_max
  check wm_windows+4*WM_SIZE+8,360
- check wm_windows+4*WM_SIZE+12,220
+ check wm_windows+4*WM_SIZE+12,260
  call sh_minimize
  check wm_focus,12
  mov eax,5
@@ -267,7 +267,7 @@ _start:
  jne fail
  cmp BYTE PTR [sm_clock155+4],55
  jne fail
- /* Shared surface: a different owner must be rerendered, no stale pixels. */
+ /* Small packed surfaces stay cached when another generic window is drawn. */
  mov DWORD PTR [case_no],8
  call sm_close155
  mov eax,4
@@ -285,7 +285,7 @@ _start:
  mov eax,4
  call comp_window
  check comp_extra_owner155,4
- check comp_render_count,3
+ check comp_render_count,2
  xor edi,edi
  jmp quit
 fail: mov edi,[case_no]
@@ -315,6 +315,7 @@ wm_paint:
  mov eax,[wm_focus]
  mov [publish_focus],eax
  ret
+comp_publish: ret
 wm_menu_close: mov DWORD PTR [app_menu_owner],0
  ret
 console_close_state: ret
@@ -347,6 +348,9 @@ sh_hidden: .long 0
 sh_menu: .byte 0
 sh_hover: .byte 0
 comp_dirty: .byte 0
+comp_only_cursor: .byte 0
+comp_move_y0: .long 0
+comp_move_y1: .long 0
 comp_ready: .byte 1
 gfx_active: .byte 1
 native_view: .byte 0
@@ -370,6 +374,8 @@ publish_focus: .long 0
 comp_focus: .zero 12*4
 comp_valid: .zero 12
 comp_extra_owner155: .long 0
+comp_extra_slots157: .zero 16
+comp_extra_large157: .long 0
 comp_render_count: .long 0
 comp_clicks: .long 0
 comp_checked: .byte 0
@@ -383,7 +389,7 @@ gfx_height: .long 600
 sh_vertical: .asciz "ReactOS DE 2026"
 title1: .asciz "WINDOW 1"
 title2: .asciz "WINDOW 2"
-console_title: .asciz "MS-DOS Prompt"
+console_title: .asciz "DOS Prompt"
 .bss
 .balign 4
 COMP_DESK: .zero 960000
@@ -395,3 +401,11 @@ COMP_WIN3: .zero 1048576
 COMP_EXTRA155: .zero 1048576
 COMP_MENU_TEXT: .zero 4096
 COMP_UI_ATLAS: .zero 73245
+
+COMP_ICON16_157: .zero 9216
+COMP_ICON32_157: .zero 36864
+COMP_ICONS_READY157: .zero 1
+COMP_BRAND157: .zero 5760
+COMP_BRAND_READY157: .zero 1
+
+COMP_MOVE_BG: .zero 1048576

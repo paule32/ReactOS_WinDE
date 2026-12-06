@@ -17,6 +17,22 @@ ul_desktop_start153:
 ul_desktop_event153:
  mov eax,28
  mov edx,edi
+ jmp ul_shell_call54
+ul_editor159:
+ mov eax,32
+ mov edx,edi
+ jmp ul_shell_call54
+ul_panel159:
+ mov eax,36
+ mov edx,edi
+ jmp ul_shell_call54
+ul_launch160:
+ mov eax,40
+ mov edx,edi
+ jmp ul_shell_call54
+ul_graph_tick160:
+ mov eax,44
+ xor edx,edx
 ul_shell_call54:
  pushfd
  cli

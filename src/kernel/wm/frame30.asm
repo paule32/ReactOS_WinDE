@@ -37,7 +37,7 @@ wm_frame_press:
  call sh_minimize
  jmp .used
 .close:
- call wm_destroy
+ call ed_close158
  jmp .used
 .max:
  call wm_toggle_max
@@ -246,6 +246,28 @@ wm_resize_update:
  jne .min_w
  mov ecx,280
 .min_w:
+ cmp dword [wm_resize_id],2
+ jne .editor_width158
+ mov ecx,380
+ jmp .width_ready158
+.editor_width158:
+ push eax
+ mov eax,[wm_resize_id]
+ call ed_is158
+ pop eax
+ jc .width_ready158
+ mov ecx,320
+.width_ready158:
+%ifdef SHELL54
+ push eax
+ mov eax,[wm_resize_id]
+ call panel_kind159
+ pop eax
+ jc .width_ready159
+ mov ecx,420
+.width_ready159:
+ call wm_caption_min164
+%endif
  test esi,WM_EDGE_L
  jz .right
  sub eax,edx
@@ -304,6 +326,28 @@ wm_resize_update:
  jne .min_h
  mov ecx,140
 .min_h:
+ cmp dword [wm_resize_id],2
+ jne .editor_height158
+ mov ecx,280
+ jmp .height_ready158
+.editor_height158:
+ push eax
+ mov eax,[wm_resize_id]
+ call ed_is158
+ pop eax
+ jc .height_ready158
+ mov ecx,260
+.height_ready158:
+%ifdef SHELL54
+ push eax
+ mov eax,[wm_resize_id]
+ call panel_kind159
+ pop eax
+ jc .height_ready159
+ mov ecx,300
+.height_ready159:
+ mov ecx,26
+%endif
  test esi,WM_EDGE_T
  jz .bottom
  sub eax,edx
@@ -448,3 +492,23 @@ wm_resize_id dd 0
 wm_resize_mx dd 0
 wm_resize_my dd 0
 wm_resize_orig times 4 dd 0
+
+%ifdef SHELL54
+; Minimum title width is measured in the actual title font. No child
+; controls participate. 22px icon/left inset, 54px caption area and margins.
+; EDI live window, ECX result; preserve pointer deltas and desired size.
+wm_caption_min164:
+ push eax
+ push esi
+ mov esi,[edi+WM_TITLE]
+ call ui_title_width164
+ add eax,82
+ cmp eax,800
+ jbe .bounded
+ mov eax,800
+.bounded:
+ mov ecx,eax
+ pop esi
+ pop eax
+ ret
+%endif

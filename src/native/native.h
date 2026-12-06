@@ -59,6 +59,8 @@ enum { HIVE_SAVE_CAPACITY=-1, HIVE_SAVE_HEADER=-2,
 int hive_save(fatfile*,fatfile*,const void*,u32,u32);
 int hive_load(fatfile*,fatfile*,void*,u32,u32*);
 int hive_load_checked(fatfile*,fatfile*,void*,u32,u32*,int (*)(const u8*));
+int hive_load160(fatfile*,void*,u32,u32*,int (*)(const u8*));
+int hive_save160(fatfile*,const void*,u32,u32);
 int native_attach(void*,sector_io,sector_io,u32,void*,u32*);
 /* Shared with native_save_result in nativebridge.asm. */
 enum { NATIVE_REG_INVALID=-1, NATIVE_REG_SEQUENCE=-2,

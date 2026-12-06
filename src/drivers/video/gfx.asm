@@ -312,6 +312,14 @@ gfx_alpha_mask:
  movzx eax,byte [esi]
  add eax,4
  shr eax,3
+ test eax,eax
+ jz .next157
+ cmp eax,32
+ jne .blend157
+ mov ebx,[esp+12]
+ mov [edi],bx
+ jmp .next157
+.blend157:
  mov ebp,32
  sub ebp,eax
  mov ebx,[esp+12]
@@ -335,6 +343,7 @@ gfx_alpha_mask:
  and ebx,0x07e0
  or ebx,[esp+24]
  mov [edi],bx
+.next157:
  inc esi
  add edi,2
  dec ecx

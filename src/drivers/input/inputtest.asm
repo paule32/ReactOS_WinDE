@@ -100,6 +100,22 @@ input_idle:
 %endif
 %ifdef NATIVE28
 %if STAGE >= 30
+%ifdef SHELL54
+ ; A keyboard action can close/change a dialog or move focus.
+ test dword [edi+12],1
+ jnz .no_cancel167
+ call btn_cancel167
+ call dlg_button_cancel167
+.no_cancel167:
+ call launch_message_key160
+ jc .key_log
+%endif
+ call ed_modal_key158
+ jc .key_log
+ call wm_alt_close164
+ jc .key_log
+ call ed_alt_close158
+ jc .key_log
  call wm_switch_key154
  jc .key_log
  call sh_key155
@@ -107,6 +123,8 @@ input_idle:
  call wm_menu_key
  jc .key_log
  call console_key
+ jc .key_log
+ call ed_key158
  jc .key_log
  call sm_extra_key155
  jc .key_log
@@ -179,10 +197,70 @@ input_idle:
 %if STAGE >= 30
  call wm_cursor_update
  call sh_clock_tick155
+%ifdef SHELL54
+ ; Run a single cooperative process slice, including minimized windows.
+ ; Do not invalidate the shared drag snapshot while capture is active.
+ cmp byte [wdm_ready153],1
+ jne .no_graph_tick160
+ cmp dword [wm_drag],0
+ jne .no_graph_tick160
+ cmp dword [wm_resize_id],0
+ jne .no_graph_tick160
+ pushad
+ call ul_graph_tick160
+ cmp eax,4
+ jb .graph_done160
+ cmp eax,12
+ jbe .graph_dirty160
+ cmp eax,0x104
+ jb .graph_done160
+ cmp eax,0x10c
+ ja .graph_done160
+ sub eax,0x100
+ call wm_destroy
+ mov byte [comp_dirty],1
+ jmp .graph_done160
+.graph_dirty160:
+ cmp byte [sm_window_kind155+eax-1],7
+ jne .graph_full164
+ call ed_mark161
+ jmp .graph_done160
+.graph_full164:
+ call wm_geometry_dirty
+.graph_done160:
+ popad
+.no_graph_tick160:
+%endif
 %endif
  cmp byte [comp_dirty],0
  je .cursor
 %if STAGE >= 30
+%ifdef SHELL54
+ cmp byte [comp_dirty],7
+ jne .system_next164
+ mov byte [comp_dirty],0
+ call wm_system_fast164
+ jmp .painted
+.system_next164:
+ cmp byte [comp_dirty],5
+ jne .editor_dirty161
+ mov byte [comp_dirty],0
+ call wm_menu_fast161
+ jmp .painted
+.editor_dirty161:
+ cmp byte [comp_dirty],6
+ jne .menu_dirty161
+ mov byte [comp_dirty],0
+ call ed_fast_paint161
+ jmp .painted
+.menu_dirty161:
+%endif
+ cmp byte [comp_dirty],4
+ jne .check_console157
+ mov byte [comp_dirty],0
+ call sm_fast_paint157
+ jmp .painted
+.check_console157:
  cmp byte [comp_dirty],3
  jne .check_move152
  mov byte [comp_dirty],0

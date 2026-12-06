@@ -1,14 +1,15 @@
 """Link the opt-in ring-3 boot selftest at the aligned end of the NASM kernel."""
-import argparse, os, pathlib, shlex, struct, subprocess
+import argparse, os, pathlib, shlex, struct, subprocess, sys
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 def build(base,cc=None,ld=None,objcopy=None,out=None,shell=False,iso_only=False,usb_storage=False,usb_boot=False):
     if iso_only and not shell:raise ValueError('ISO-only mode requires shell')
-    limit=0x130000 if shell else 0x120000
+    if str(ROOT) not in sys.path:sys.path.insert(0,str(ROOT))
+    from boot_layout import KERNEL_BASE_30, kernel_bytes, TEXTUI_BASE
+    limit=KERNEL_BASE_30+kernel_bytes(30) if shell else TEXTUI_BASE
     if not 0x100000 <= base < limit or base&15:raise ValueError('invalid userland module base')
     cc=cc or os.getenv('NATIVE_CC','gcc');ld=ld or os.getenv('NATIVE_LD','ld');objcopy=objcopy or os.getenv('NATIVE_OBJCOPY','objcopy')
     out=pathlib.Path(out or ROOT/('dist/shell-kernel54' if shell else 'dist/userland-boot'));out.mkdir(parents=True,exist_ok=True)
     if shell:
-        import sys
         if str(ROOT) not in sys.path:sys.path.insert(0,str(ROOT))
         from tools.net_manifest70 import header
         from tools.build_shell54 import NET_NAMES,build as build_shell

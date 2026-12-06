@@ -14,7 +14,8 @@ NET_APPS={'PING.EXE':'ping.c','IPCONFIG.EXE':'ipconfig.c','NETSTAT.EXE':'netstat
 GUI_APPS={'DNSSET.EXE':1,'NICSET.EXE':2,'FTPSET.EXE':4,'TBLDSG.EXE':5,'TBLEDIT.EXE':6,'CONSOLE.EXE':7,'EDIT.EXE':8,'DBASEC.EXE':9}
 GUI_NAMES=tuple(GUI_APPS)
 DESKTOP_NAMES=('WDM.DLL','USER32.DLL','WDMHOST.EXE')
-NET_NAMES=('WS2_32.DLL','CRYPTO.DLL','CABINET.DLL',*NET_APPS,*GUI_NAMES,*DESKTOP_NAMES)
+GRAPH_APPS=(('GEDIT.EXE','EDIT.EXE',1,'Text Editor'),('GSET.EXE','SETTINGS.EXE',3,'Network Settings'),('GHELP.EXE','HELP.EXE',4,'ReactOS DE Help'),('REGEDIT.EXE','REGEDIT.EXE',5,'Registry Editor'),('EXPLORER.EXE','EXPLORER.EXE',6,'Windows Explorer'),('CMD.EXE','CMD.EXE',7,'DOS Prompt'),('FONTVIEW.EXE','FONTVIEW.EXE',8,'Font Viewer'),('CALC.EXE','CALC.EXE',9,'Calculator'),('SYSINFO.EXE','SYSINFO.EXE',10,'System Information'),('WINDOW.EXE','WINDOW.EXE',11,'New Window'),('NETWORK.EXE','NETWORK.EXE',12,'Network Neighborhood'),('RECYCLE.EXE','RECYCLE.EXE',13,'Recycle Bin'))
+NET_NAMES=('WS2_32.DLL','CRYPTO.DLL','CABINET.DLL',*NET_APPS,*GUI_NAMES,*DESKTOP_NAMES,*(a[0] for a in GRAPH_APPS))
 def build(cc=None,link=None,out=None,pack=False):
     cc,link=pe_tools(cc,link)
     out=Path(out or ROOT/'dist/shell54').resolve();out.mkdir(parents=True,exist_ok=True)
@@ -51,6 +52,18 @@ def build(cc=None,link=None,out=None,pack=False):
             continue
         app=compile(src/'userland/edit/main.c' if role==8 else src/'native/textui/textui.c','gui_'+name.split('.')[0],*defs,'-DREDE_GUI_CHILD=1','-DGUI_ROLE='+str(role),'-ffunction-sections','-fdata-sections','-Wno-unused-function','-Wno-unused-variable','-Wno-unused-parameter')
         subprocess.run([*link,'/entry:gui_entry','/subsystem:console','/machine:x86','/nodefaultlib','/safeseh:no','/dynamicbase:no','/opt:ref','/base:'+hex(0x65000000+i*0x100000),'/stack:65536,65536','/out:'+str(out/name),app,*objs[1:],str(out/'KERNEL32.lib'),str(out/'TVISION.lib')],check=True)
+    app=compile(src/'userland/win32/editor159.c','graph_editor159',*defs)
+    subprocess.run([*link,'/entry:graph_editor_entry','/subsystem:windows','/machine:x86','/nodefaultlib','/safeseh:no','/dynamicbase:no','/base:0x66000000','/stack:65536,65536','/out:'+str(out/'GEDIT.EXE'),app,*objs[1:],str(out/'KERNEL32.lib')],check=True)
+    for name,source in (('GSET.EXE','settings159.c'),('GHELP.EXE','help159.c'),('REGEDIT.EXE','regedit160.c')):
+        obj=compile(src/'userland/win32'/source,source[:-2],*defs)
+        subprocess.run([*link,'/entry:panel_entry159','/subsystem:windows','/machine:x86','/nodefaultlib','/safeseh:no','/dynamicbase:no','/base:0x66000000','/stack:65536,65536','/out:'+str(out/name),obj,rt,str(out/'KERNEL32.lib')],check=True)
+    for internal,name,role,title in GRAPH_APPS:
+        if role<6: continue
+        obj=compile(src/'userland/win32/apps160.c','graph_app160_'+str(role),*defs,'-DAPP160_ROLE='+str(role),'-Wno-unused-function','-Wno-unused-variable','-ffunction-sections','-fdata-sections')
+        extra=[]
+        if role==8:
+            extra=[compile(src/'native'/file, 'graph_font160_'+Path(file).stem,*defs) for file in ('ttf.c','raster.c')]
+        subprocess.run([*link,'/entry:panel_entry159','/subsystem:windows','/machine:x86','/nodefaultlib','/safeseh:no','/dynamicbase:no','/opt:ref','/base:0x66000000','/stack:65536,65536','/out:'+str(out/internal),obj,rt,*extra,*([objs[1]] if role==7 else []),str(out/'KERNEL32.lib')],check=True)
     if pack:
         try:
             from .pack_pe120 import pack_directory

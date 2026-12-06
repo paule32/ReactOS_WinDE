@@ -21,6 +21,12 @@ console_paint152:
  jne .full
  cmp dword [app_menu_owner],0
  jne .full
+%ifdef SHELL54
+ cmp byte [app_menu_cache161],0
+ jne .full
+ cmp byte [app_menu_uncached161],0
+ jne .full
+%endif
  cmp byte [console_menu],0
  jne .full
  mov eax,3

@@ -362,6 +362,8 @@ console_draw_cached: ret
 full_paints: .long 0
 comp_focus: .zero WM_MAX155*4
 comp_extra_owner155: .long 0
+comp_extra_slots157: .zero 16
+comp_extra_large157: .long 0
 app_menu_owner: .long 0
 comp_valid: .zero WM_MAX155
 .balign 4

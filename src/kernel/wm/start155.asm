@@ -18,6 +18,7 @@ SM155_COLS equ 4
 SM155_CELL equ 76
 SM155_TS_W equ 320
 SM155_TS_ROW equ 58
+SM157_CACHE_W equ 600 ; all three panels end at x=596
 
 ; EAX x, EBX y, EDX icon id, ECX scale 1 or 2. Clipped transparent blit.
 sm_icon155:
@@ -28,33 +29,81 @@ sm_icon155:
  jb .done
  cmp ecx,2
  ja .done
- shl edx,9
- lea edi,[sm_icons155+edx]
+ ; Destination width/height and source step. Real ISO icons use native size.
  mov ebp,ecx
- push eax
- mov esi,16
-.row:
- mov ecx,16
-.pixel:
- mov dx,[edi]
- add edi,2
+ shl ecx,4
+ cmp eax,[gfx_width]
+ jae .done
+ cmp ebx,[gfx_height]
+ jae .done
+ mov esi,[gfx_width]
+ sub esi,eax
+ cmp esi,ecx
+ jbe .clip_width
+ mov esi,ecx
+.clip_width:
+ mov edi,[gfx_height]
+ sub edi,ebx
+ cmp edi,ecx
+ jbe .clip_height
+ mov edi,ecx
+.clip_height:
+ push edi ; clipped height
+ push esi ; clipped width
+ push ecx ; destination dimension
+ push ebp ; fallback scale
+ cmp byte [COMP_ICONS_READY157],1
+ jne .fallback
+ cmp ebp,2
+ jne .iso16
+ shl edx,11
+ add edx,COMP_ICON32_157
+ jmp .iso
+.iso16:
+ shl edx,9
+ add edx,COMP_ICON16_157
+.iso:
+ mov dword [esp],1
+ jmp .source
+.fallback:
+ shl edx,9
+ add edx,sm_icons155
+ mov dword [esp+4],16
+.source:
+ call gfx_address
+ push edi ; destination row
+ push edx ; source base
+ xor ebp,ebp ; output row
+.row157:
+ mov eax,ebp
+ xor edx,edx
+ div dword [esp+8]
+ imul eax,[esp+12]
+ add eax,eax
+ add eax,[esp]
+ mov esi,eax
+ mov edi,[esp+4]
+ xor ecx,ecx
+.pixel157:
+ mov eax,ecx
+ cmp dword [esp+8],1
+ je .sample157
+ shr eax,1
+.sample157:
+ mov dx,[esi+eax*2]
  cmp dx,0xf81f
- je .transparent
- push ecx
- push esi
- mov ecx,ebp
- mov esi,ebp
- call gfx_fillrect
- pop esi
- pop ecx
-.transparent:
- add eax,ebp
- loop .pixel
- mov eax,[esp]
- add ebx,ebp
- dec esi
- jnz .row
- add esp,4
+ je .skip157
+ mov [edi+ecx*2],dx
+.skip157:
+ inc ecx
+ cmp ecx,[esp+16]
+ jb .pixel157
+ mov eax,[gfx_pitch]
+ add [esp+4],eax
+ inc ebp
+ cmp ebp,[esp+20]
+ jb .row157
+ add esp,24
 .done: popad
  ret
 
@@ -95,6 +144,19 @@ sm_window_icon155:
  mov edx,SM_ICON_CALCULATOR
  jmp .extra_done
 .help:
+%ifdef SHELL54
+ push ecx
+ movzx ecx,byte [sm_window_kind155+eax-1]
+ cmp ecx,3
+ jb .help159
+ cmp ecx,13
+ ja .help159
+ mov edx,[sm_app_icons160+ecx*4-12]
+ pop ecx
+ jmp .extra_done
+.help159:
+ pop ecx
+%endif
  cmp dword [edi+WM_TITLE],sm_help_title155
  jne .info
  mov edx,SM_ICON_HELP
@@ -261,7 +323,7 @@ sm_select155:
  je .done
  mov [sm_third_sel155],edx
 .dirty:
- mov byte [comp_dirty],1
+ call sm_request157
 .done: popad
  ret
 
@@ -278,6 +340,125 @@ sm_close155:
  call sm_reset155
  mov byte [comp_dirty],1
  ret
+; Closing alone doesn't change the underlying window stack.
+sm_close_only157:
+ mov byte [sh_menu],0
+ call sm_reset155
+ jmp sm_request157
+; Share the existing drag background buffer, but only when no capture or
+; competing overlay owns it. All non-menu changes keep dirty=1/2/3 priority.
+sm_safe157:
+%ifdef SHELL54
+ cmp byte [launch_modal160],0
+ jne .bad
+%endif
+ ; sh_selftest opens the menu before comp_init maps COMP_DESK.
+ ; Never touch the desktop/drag surfaces until allocation has succeeded.
+ cmp byte [comp_ready],1
+ jne .bad
+ cmp byte [gfx_active],1
+ jne .bad
+ cmp dword [wm_drag],0
+ jne .bad
+ cmp dword [wm_resize_id],0
+ jne .bad
+ cmp byte [wm_switch_active154],0
+ jne .bad
+ cmp dword [app_menu_owner],0
+ jne .bad
+%ifdef SHELL54
+ cmp byte [app_menu_cache161],0
+ jne .bad
+ cmp byte [app_menu_uncached161],0
+ jne .bad
+%endif
+ cmp dword [wm_system_menu],0
+ jne .bad
+ cmp byte [console_menu],0
+ jne .bad
+ clc
+ ret
+.bad: stc
+ ret
+; Snapshot clean desktop under the menu panels. Called before drawing the
+; overlay, or directly from a clean frame on opening. No extra mapped pages.
+sm_cache_capture157:
+ pushad
+ mov byte [sm_cache_valid157],0
+ call sm_safe157
+ jc .done
+ mov esi,COMP_DESK
+ add esi,SM155_Y*1600
+ mov edi,COMP_MOVE_BG
+ mov edx,SM155_H
+ cld
+.row157:
+ mov ecx,SM157_CACHE_W/2
+ rep movsd
+ add esi,(800-SM157_CACHE_W)*2
+ dec edx
+ jnz .row157
+ mov byte [sm_cache_valid157],1
+.done: popad
+ ret
+sm_request157:
+ cmp byte [sm_cache_valid157],1
+ jne .full
+ call sm_safe157
+ jc .full
+ cmp byte [comp_dirty],0
+ je .fast
+ cmp byte [comp_dirty],4
+ jne .full
+.fast: mov byte [comp_dirty],4
+ ret
+.full: mov byte [comp_dirty],1
+ ret
+; Only the lower work area and taskbar are affected. Restore the cached
+; background, then redraw shell (not any of the application's surfaces).
+sm_fast_paint157:
+ pushad
+ cmp byte [comp_ready],1
+ jne .not_ready157
+ cmp byte [gfx_active],1
+ jne .not_ready157
+ cmp byte [sm_cache_valid157],1
+ jne .full
+ call sm_safe157
+ jc .full
+ call comp_target
+ mov esi,COMP_MOVE_BG
+ mov edi,COMP_DESK
+ add edi,SM155_Y*1600
+ mov edx,SM155_H
+ cld
+.row157:
+ mov ecx,SM157_CACHE_W/2
+ rep movsd
+ add edi,(800-SM157_CACHE_W)*2
+ dec edx
+ jnz .row157
+ call sh_start_button157
+ call sh_menu_paint157
+ mov dword [comp_move_y0],SM155_Y
+ mov dword [comp_move_y1],600
+ mov byte [comp_only_cursor],2
+ call comp_publish
+ inc dword [sm_fast_frames157]
+ cmp byte [sh_menu],1
+ je .done
+ mov byte [sm_cache_valid157],0
+.done: popad
+ ret
+.not_ready157:
+ mov byte [sm_cache_valid157],0
+ mov byte [comp_dirty],1
+ popad
+ ret
+.full: popad
+ jmp wm_paint
+sm_cache_valid157 db 0
+sm_fast_frames157 dd 0
 sh_hover155:
  pushad
  cmp byte [sh_menu],1
@@ -325,9 +506,17 @@ sh_click155:
  jb .menu
  cmp eax,84
  jae .task
+ cmp byte [sh_menu],0
+ jne .toggle157
+ mov byte [sm_cache_valid157],0
+ cmp byte [comp_dirty],0
+ jne .toggle157
+ call sm_cache_capture157
+.toggle157:
  xor byte [sh_menu],1
  call sm_reset155
- jmp .used
+ call sm_request157
+ jmp .handled157
 .task:
  call sm_close155
  cmp eax,SM155_TASK_X
@@ -359,18 +548,31 @@ sh_click155:
  test eax,eax
  jz .close
  call sm_select155
+%ifdef SHELL54
+ cmp ecx,131
+ jne .normal159
+ cmp byte [wdm_ready153],1
+ jne .normal159
+ call sm_close155
+ mov eax,3
+ call sm_action155
+ jmp .used
+.normal159:
+%endif
  test ecx,ecx
- jz .used
+ jz .handled157
  cmp ecx,128
- jae .used
+ jae .handled157
  call sm_close155
  mov eax,ecx
  call sm_action155
  jmp .used
 .close:
- call sm_close155
+ call sm_close_only157
+ jmp .handled157
 .used:
  mov byte [comp_dirty],1
+.handled157:
  popad
  stc
  ret
@@ -496,9 +698,9 @@ sh_key155:
  mov ecx,[edi+12]
  call sm_select155
  jmp .used
-.escape: call sm_close155
+.escape: call sm_close_only157
  jmp .used
-.dirty: mov byte [comp_dirty],1
+.dirty: call sm_request157
 .used: popad
  stc
  ret
@@ -510,6 +712,31 @@ sh_key155:
 sm_action155:
  pushad
  xor ebp,ebp
+%ifdef SHELL54
+ ; Only normal, initialized GUI mode uses the PE applications.
+ cmp byte [wdm_ready153],1
+ jne .legacy160
+ cmp byte [comp_ready],1
+ jne .legacy160
+ cmp eax,1
+ jb .legacy160
+ cmp eax,12
+ ja .legacy160
+ mov edi,[sm_app_names160+eax*4-4]
+ call ul_launch160
+ cmp eax,-2
+ jne .not_text160
+ call launch_message160
+ jmp .done
+.not_text160:
+ test eax,eax
+ jz .done
+ cmp eax,-1
+ je .done
+ mov esi,eax
+ jmp .catalog160
+.legacy160:
+%endif
  cmp eax,1
  je .console
  cmp eax,2
@@ -532,6 +759,12 @@ sm_action155:
  je .text_editor
  cmp eax,11
  je .calculator
+%ifdef SHELL54
+ cmp eax,12
+ je .registry160
+ cmp eax,13
+ je .catalog160
+%endif
  jmp .done
 .console: call console_open
  jmp .done
@@ -539,6 +772,17 @@ sm_action155:
  call native_action
  jmp .done
 .settings:
+%ifdef SHELL54
+ cmp byte [wdm_ready153],1
+ jne .settings_legacy159
+ cmp byte [comp_ready],1
+ jne .settings_legacy159
+ mov esi,panel_title159
+ xor edi,edi
+ mov ebp,3
+ jmp .new
+.settings_legacy159:
+%endif
  ; Settings is the original reserved WINDOW 2. Reopen after close.
  mov dword [wm_windows+WM_SIZE+WM_LIVE],1
  mov eax,2
@@ -550,6 +794,16 @@ sm_action155:
  call native_action
  jmp .done
 .help: mov esi,sm_help_title155
+%ifdef SHELL54
+ cmp byte [wdm_ready153],1
+ jne .help_legacy159
+ cmp byte [comp_ready],1
+ jne .help_legacy159
+ xor edi,edi
+ mov ebp,4
+ jmp .new
+.help_legacy159:
+%endif
  mov edi,sm_help_body155
  jmp .new
 .info: mov esi,sm_info_title155
@@ -569,6 +823,19 @@ sm_action155:
  xor edi,edi
  mov ebp,1
  jmp .new
+%ifdef SHELL54
+.registry160:
+ mov esi,sm_reg_name160
+ xor edi,edi
+ mov ebp,5
+ jmp .new
+.catalog160:
+ ; ESI points at trusted static catalog descriptor returned by supervisor.
+ mov ebp,[esi]
+ add esi,4
+ xor edi,edi
+ jmp .new
+%endif
 .calculator:
  mov esi,sm_calc_name155
  xor edi,edi
@@ -583,6 +850,17 @@ sm_action155:
  mov ebx,eax
  mov ecx,360
  mov edx,220
+ cmp ebp,1
+ jne .create158
+ mov edx,260
+.create158:
+%ifdef SHELL54
+ cmp ebp,3
+ jb .create159
+ mov ecx,440
+ mov edx,300
+.create159:
+%endif
  call wm_create
  pop edi
  jc .done
@@ -605,14 +883,31 @@ sm_action155:
  cmp dword [sm_cascade155],WM_MAX155-3
  jb .created
  mov dword [sm_cascade155],0
-.created: call wm_geometry_dirty
-.done: popad
+.created: call ed_reset158
+%ifdef SHELL54
+ call panel_reset159
+%endif
+ call wm_geometry_dirty
+.done:
+%ifdef SHELL54
+ ; Never leak a pending catalog descriptor after a failed allocation.
+ cmp byte [wdm_ready153],1
+ jne .cleared160
+ xor edi,edi
+ call ul_launch160
+.cleared160:
+%endif
+ popad
  ret
 
 ; Generic client: EBP handle, EDI record. Draw lines from a zero-terminated
 ; list of zero-terminated strings. Current local surface clips all pixels.
 wm_extra_draw155:
  pushad
+%ifdef SHELL54
+ call panel_draw159
+ jc .done
+%endif
  mov eax,4
  mov ebx,44
  mov ecx,[gfx_width]
@@ -667,6 +962,10 @@ sm_extra_key155:
  test dword [edi+12],1
  jnz .used
  mov eax,[edi+8]
+%ifdef SHELL54
+ call panel_key159
+ jc .used
+%endif
  cmp byte [sm_window_kind155+ebp-1],1
  jne .calc
  call sm_text_key155
@@ -993,6 +1292,18 @@ sh_brand155:
  mov esi,SM155_H-4
  mov dx,WIN95_ACTIVE_TITLE
  call gfx_fillrect
+ cmp byte [COMP_BRAND_READY157],1
+ jne .old156
+ mov eax,SM155_X+4
+ mov ebx,SM155_Y+6
+ mov ecx,24
+ mov esi,240
+ mov ebp,COMP_BRAND157
+ mov dx,0xffe0
+ call gfx_alpha_mask
+ popad
+ ret
+.old156:
  cmp byte [ui_font_ready],1
  jne .bitmap156
  mov eax,COMP_MENU_TEXT
@@ -1196,7 +1507,7 @@ sm_draw_panel155:
  mov dx,WIN95_HIGHLIGHT
  jmp .text
 .black: xor edx,edx
-.text: call wm_menu_ink154
+.text: call ui_title_text ; 13px instead of 12px
  cmp dword [edi+8],128
  jb .next
  ; Right-facing arrow, drawn in the same foreground color.
@@ -1241,27 +1552,7 @@ sh_paint155:
  mov esi,1
  mov dx,WIN95_HIGHLIGHT
  call gfx_fillrect
- mov eax,4
- mov ebx,571
- mov ecx,80
- mov esi,24
- cmp byte [sh_menu],0
- jne .start_down
- call wm_bevel
- jmp .start_content
-.start_down: call wm_sunken
-.start_content:
- mov eax,8
- mov ebx,575
- mov edx,SM_ICON_START
- mov ecx,1
- call sm_icon155
- mov eax,27
- mov ebx,575
- mov ecx,81
- mov esi,sm_start_title155
- xor edx,edx
- call ui_title_text
+ call sh_start_button157
  call sm_tasks155
  xor ebp,ebp
 .tasks:
@@ -1316,6 +1607,40 @@ sh_paint155:
  mov esi,sm_clock155
  xor edx,edx
  call ui_menu_normal
+ call sh_menu_paint157
+ popad
+ ret
+
+; Isolated shell overlays: don't rebuild the task list on a Start hover.
+sh_start_button157:
+ pushad
+ mov eax,4
+ mov ebx,571
+ mov ecx,80
+ mov esi,24
+ mov dx,WIN95_FACE
+ call gfx_fillrect
+ cmp byte [sh_menu],0
+ jne .start_down
+ call wm_bevel
+ jmp .start_content
+.start_down: call wm_sunken
+.start_content:
+ mov eax,8
+ mov ebx,575
+ mov edx,SM_ICON_START
+ mov ecx,1
+ call sm_icon155
+ mov eax,27
+ mov ebx,575
+ mov ecx,81
+ mov esi,sm_start_title155
+ xor edx,edx
+ call ui_title_text
+ popad
+ ret
+sh_menu_paint157:
+ pushad
  cmp byte [sh_menu],1
  jne .done
  mov eax,SM155_X
@@ -1780,7 +2105,12 @@ sm_programs155 dd 6
  dd sm_text_name155,SM_ICON_TEXT,10
  dd sm_paint_name155,SM_ICON_PAINT,0
 sm_documents155 dd 1,sm_browse_name155,SM_ICON_DOCUMENTS,2
+%ifdef SHELL54
+sm_settings155 dd 3,sm_control_name155,SM_ICON_SETTINGS,3,sm_font_name155,SM_ICON_FONT,4,sm_reg_name160,SM_ICON_SETTINGS,12
+sm_reg_name160 db 'Registry Editor',0
+%else
 sm_settings155 dd 2,sm_control_name155,SM_ICON_SETTINGS,3,sm_font_name155,SM_ICON_FONT,4
+%endif
 sm_find155 dd 2,sm_browse_name155,SM_ICON_EXPLORER,2,sm_search_name155,SM_ICON_FIND,0
 sm_run155 dd 6,sm_console_name155,SM_ICON_CONSOLE,1,sm_explorer_name155,SM_ICON_EXPLORER,2,sm_font_name155,SM_ICON_FONT,4,sm_window_name155,SM_ICON_WINDOW,7,sm_text_name155,SM_ICON_TEXT,10,sm_calc_name155,SM_ICON_CALCULATOR,11
 sm_accessories155 dd 5,sm_font_name155,SM_ICON_FONT,4,sm_info_name155,SM_ICON_INFO,6,sm_window_name155,SM_ICON_WINDOW,7,sm_calc_name155,SM_ICON_CALCULATOR,11,sm_help_name155,SM_ICON_HELP,5
@@ -1794,7 +2124,7 @@ sm_run_name155 db 'Run...',0
 sm_shutdown_name155 db 'Shut Down...',0
 sm_accessories_name155 db 'Accessories',0
 sm_startup_name155 db 'StartUp',0
-sm_console_name155 db 'MS-DOS Prompt',0
+sm_console_name155 db 'DOS Prompt',0
 sm_explorer_name155 db 'Windows Explorer',0
 sm_text_name155 db 'Text Editor',0
 sm_paint_name155 db 'Paint',0
@@ -1856,3 +2186,142 @@ sm_switch_y155 dd 0
 sm_switch_h155 dd 0
 sm_clock_tick155 dd 0
 %include "starticons155.inc"
+
+%ifdef SHELL54
+; System-modal subsystem error, independent of application window slots.
+launch_message160:
+ pushad
+ call wm_menu_close
+ mov byte [sh_menu],0
+ mov dword [wm_system_menu],0
+ mov byte [launch_modal160],1
+ mov byte [launch_pressed160],0
+ mov byte [comp_dirty],1
+ popad
+ ret
+launch_message_close160:
+ mov byte [launch_modal160],0
+ mov byte [launch_pressed160],0
+ mov byte [comp_dirty],1
+ ret
+launch_message_key160:
+ cmp byte [launch_modal160],0
+ je .pass
+ test dword [edi+12],1
+ jnz .used
+ cmp dword [edi+8],13
+ je .close
+ cmp dword [edi+8],27
+ jne .used
+.close: call launch_message_close160
+.used: stc
+ ret
+.pass: clc
+ ret
+launch_message_mouse160:
+ cmp byte [launch_modal160],0
+ je .pass
+ pushad
+ mov eax,[edi+12]
+ and eax,1
+ mov edx,[wm_button]
+ mov [wm_button],eax
+ cmp dword [gfx_cursor_x],367
+ jb .outside
+ cmp dword [gfx_cursor_x],433
+ jae .outside
+ cmp dword [gfx_cursor_y],328
+ jb .outside
+ cmp dword [gfx_cursor_y],348
+ jae .outside
+ test eax,eax
+ jz .release
+ test edx,edx
+ jnz .done
+ mov byte [launch_pressed160],1
+ mov byte [comp_dirty],1
+ jmp .done
+.release:
+ cmp byte [launch_pressed160],1
+ jne .done
+ call launch_message_close160
+ jmp .done
+.outside: cmp byte [launch_pressed160],0
+ je .done
+ mov byte [launch_pressed160],0
+ mov byte [comp_dirty],1
+.done: popad
+ stc
+ ret
+.pass: clc
+ ret
+launch_message_draw160:
+ cmp byte [launch_modal160],1
+ jne .done
+ pushad
+ mov eax,185
+ mov ebx,230
+ mov ecx,430
+ mov esi,132
+ mov dx,WIN95_FACE
+ call gfx_fillrect
+ call wm_bevel
+ add eax,4
+ add ebx,4
+ sub ecx,8
+ mov esi,19
+ mov dx,0x0010
+ call gfx_fillrect
+ add eax,5
+ add ebx,3
+ mov esi,launch_title160
+ mov ecx,610
+ mov dx,0xffff
+ call ui_menu_normal
+ mov eax,201
+ mov ebx,261
+ mov esi,launch_line1_160
+ call ed_label158
+ add ebx,18
+ mov esi,launch_line2_160
+ call ed_label158
+ add ebx,18
+ mov esi,launch_line3_160
+ call ed_label158
+ mov eax,367
+ mov ebx,328
+ mov esi,launch_ok160
+ mov al,[launch_pressed160]
+ mov [btn_force167],al
+ mov eax,367
+ mov dword [btn_paint167],0
+ call ed_button158
+ mov byte [btn_force167],0
+ popad
+.done: ret
+launch_modal160 db 0
+launch_pressed160 db 0
+launch_title160 db 'Cannot start application',0
+launch_line1_160 db 'This application cannot be started in the graphical environment.',0
+launch_line2_160 db 'It is intended for the text-mode dBASE environment.',0
+launch_line3_160 db 'Please start it from the dBASE environment.',0
+launch_ok160 db 'OK',0
+%endif
+
+%ifdef SHELL54
+align 4
+sm_app_names160 dd sm_cmd160,sm_exp160,sm_set160,sm_font160,sm_help160,sm_sys160,sm_win160,sm_net160,sm_rec160,sm_edit160,sm_calc160,sm_reg160
+sm_app_icons160 dd SM_ICON_SETTINGS,SM_ICON_HELP,SM_ICON_SETTINGS,SM_ICON_EXPLORER,SM_ICON_CONSOLE,SM_ICON_FONT,SM_ICON_CALCULATOR,SM_ICON_INFO,SM_ICON_WINDOW,SM_ICON_NETWORK,SM_ICON_RECYCLE
+sm_cmd160 db 'CMD.EXE',0
+sm_exp160 db 'EXPLORER.EXE',0
+sm_set160 db 'SETTINGS.EXE',0
+sm_font160 db 'FONTVIEW.EXE',0
+sm_help160 db 'HELP.EXE',0
+sm_sys160 db 'SYSINFO.EXE',0
+sm_win160 db 'WINDOW.EXE',0
+sm_net160 db 'NETWORK.EXE',0
+sm_rec160 db 'RECYCLE.EXE',0
+sm_edit160 db 'EDIT.EXE',0
+sm_calc160 db 'CALC.EXE',0
+sm_reg160 db 'REGEDIT.EXE',0
+%endif

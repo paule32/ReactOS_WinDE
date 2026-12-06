@@ -2,13 +2,15 @@ from pathlib import Path
 import argparse
 import subprocess
 import sys
+import os
+import shutil
 from make_fat import volume
 from make_pe import make_pe
 from make_sys import make_sys
 from make_exe import make_exe
 from make_user20 import make_module, profile_text
 from export_fixtures import export_fixtures
-from boot_layout import kernel_bytes, pad_kernel, fat_lba, native_lba, SECTOR_BYTES, RAMDISK_SECTORS, native_sectors, FLOPPY_BYTES
+from boot_layout import kernel_bytes, kernel_disk_bytes, pad_kernel, fat_lba, native_lba, SECTOR_BYTES, RAMDISK_SECTORS, native_sectors, FLOPPY_BYTES
 from tools.pack_kernel import pack_kernel_image, packed_info, unpack_kernel_image
 
 root = Path(__file__).resolve().parent
@@ -24,14 +26,25 @@ parser.add_argument('--usb-storage', action='store_true', help='Experimental exc
 parser.add_argument('--usb-boot', action='store_true', help='Stage 30 BIOS EDD boot payload for USB HDD image')
 parser.add_argument('--pack-pe', action='store_true', help='Stage 120: compress PE32 userland code and add CABINET loader wrappers')
 args = parser.parse_args()
+os.chdir(root)
+from tools.build_stamp160 import invalidate, source_digest, finish, atomic_write
+image = root / f'reactos-de-stage{args.stage}{"-pagefault" if args.test_pagefault else "-fault" if args.test_fault else "-userland-test" if args.userland_test else "-legacy-textui" if args.legacy_textui else "-iso-only" if args.iso_only else "-usb-boot" if args.usb_boot else ""}.img'
+# A failed or interrupted build must not leave a valid stamp for its old image.
+invalidate(image)
+print(f'Building Stage {args.stage}: {image}; old image is not valid for ISO packaging until build succeeds.', flush=True)
+if not shutil.which('nasm'):
+    raise SystemExit('NASM not found in PATH; no new boot image was built.')
 from tools.source_migration import require_clean_sources
 require_clean_sources(root)
 if args.stage >= 30:
+    from tools.build_start_icons155 import build as build_start_icons155
+    build_start_icons155(root)
     from c64_asset import load_rom
     try:
         load_rom(root)
     except ValueError as exc:
         raise SystemExit(f"Required C64 character data missing or invalid: {exc}\nRestore the original 4096-byte character ROM before building.") from exc
+build_source = source_digest(root)
 if args.usb_boot and (args.stage != 30 or args.iso_only or args.legacy_textui or args.userland_test or args.test_fault or args.test_pagefault):
     parser.error('--usb-boot requires normal Stage 30 shell build')
 if args.legacy_textui and (args.stage != 30 or args.userland_test or args.test_fault or args.test_pagefault):
@@ -64,9 +77,11 @@ if args.userland_test:
     from tools.build_probe50 import ensure
     ensure()
 if args.native:
-    subprocess.run([sys.executable, str(root/'tools/build_native.py'),'--stage',str(args.stage)], check=True)
+    subprocess.run([sys.executable, str(root/'tools/build_native.py'),'--stage',str(args.stage),*(['--legacy-editor'] if not shell_mode else [])], check=True)
     if args.stage >= 30:
-        print(root/'dist/ping.exe')
+        print(f'Legacy recovery PING: {root / "dist/ping.exe"}')
+        if shell_mode:
+            print(f'Ring-3 PING: {shell_dir / "PING.EXE"} -> /WIN32/APPS/NET/PING.EXE')
         if not shell_mode:
             subprocess.run([sys.executable, str(root/'tools/build_textui.py')], check=True)
 if args.test_pagefault and (args.stage < 5 or args.test_fault):
@@ -107,8 +122,9 @@ for name, source, size in modules:
             print(f'Text UI payload: {len(tui)} bytes; combined kernel image: {size} bytes')
         packed = pack_kernel_image(data)
         info = packed_info(packed)
-        if info.unpacked_size != size or info.packed_size > size:
-            raise SystemExit('Invalid packed kernel size')
+        disk_size = kernel_disk_bytes(args.stage)
+        if info.unpacked_size != size or info.packed_size > disk_size:
+            raise SystemExit(f'Packed kernel needs {info.packed_size} bytes; BIOS staging budget is {disk_size} bytes')
         if unpack_kernel_image(packed) != data:
             raise SystemExit('Packed kernel verification failed')
         output.write_bytes(data)
@@ -118,14 +134,14 @@ for name, source, size in modules:
             f'Saved bytes: {size-len(packed)}\nLoad address: 0x100000\n'
             f'Disk LBA: 17\nRead sectors: {(len(packed)+511)//512}\n'
             f'FNV-1a: {int.from_bytes(packed[12:16], "little"):08X}\n', encoding='ascii')
-        data = packed.ljust(size, b'\0')  # fixed disk slot only
+        data = packed.ljust(disk_size, b'\0')  # fixed disk slot only
+        size = disk_size
         ratio = 100.0 * info.packed_size / info.unpacked_size
         print(f'LZSS savings: {info.unpacked_size-info.packed_size} bytes; {(info.packed_size+511)//512} sectors; checksum verified')
         print(f'Packed kernel payload: {info.packed_size} / {info.unpacked_size} bytes ({ratio:.1f}% of unpacked size)')
     if len(data) != size or (name == 'boot' and data[-2:] != b'\x55\xaa'):
         raise SystemExit(f'Invalid {name} binary')
     parts.append(data)
-image = root / f'reactos-de-stage{args.stage}{"-pagefault" if args.test_pagefault else "-fault" if args.test_fault else "-userland-test" if args.userland_test else "-legacy-textui" if args.legacy_textui else "-iso-only" if args.iso_only else "-usb-boot" if args.usb_boot else ""}.img'
 payload = b''.join(parts)
 if args.stage >= 8:
     if len(payload) != fat_lba(args.stage) * SECTOR_BYTES:
@@ -197,9 +213,12 @@ if args.stage >= 30:
         payload=payload.ljust(at,b'\0')+shell_bundle
 if len(payload) > FLOPPY_BYTES:
     raise SystemExit('Boot payload exceeds floppy capacity')
-image.write_bytes(payload.ljust(FLOPPY_BYTES, b'\0'))
+atomic_write(image, payload.ljust(FLOPPY_BYTES, b'\0'))
 print(image)
 if args.stage >= 8:
     output = root / "dist" / image.stem
     for filename in export_fixtures(image.read_bytes(), args.stage, output):
         print(output / filename)
+
+record = finish(root, image, build_source)
+print(f"BOOT IMAGE VERIFIED: {record['release']} SHA256={record['image_sha256']}", flush=True)

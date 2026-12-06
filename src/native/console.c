@@ -14,8 +14,21 @@ static void line(con_state*s,const char*p){u32 n=length(p);while(n>=CON_LINE){pu
 void con_output(con_state*s,const char*p){line(s,p);s->scroll=0;}
 static char *decimal(char*p,u32 v){char b[10];u32 n=0;do{b[n++]=(char)('0'+v%10);v/=10;}while(v);while(n)*p++=b[--n];*p=0;return p;}
 static char *shortname(char*p,const char*n){for(u32 k=0;k<8&&n[k]!=' ';k++)*p++=n[k];if(n[8]!=' '){*p++='.';for(u32 k=8;k<11&&n[k]!=' ';k++)*p++=n[k];}*p=0;return p;}
-static char *prompt(con_state*s,char*b){char*p=b;*p++='C';*p++=':';*p++='\\';for(const char*n=s->path;*n;n+=12){p=shortname(p,n);if(!n[11])break;*p++='\\';}*p++='>';*p=0;return p;}
+static char *prompt(con_state*s,char*b){
+#ifdef REDE_GUI_CONSOLE160
+ if(gui_drive164()=='D')return gui_prompt164(s,b);
+#endif
+ char*p=b;*p++='C';*p++=':';*p++='\\';for(const char*n=s->path;*n;n+=12){p=shortname(p,n);if(!n[11])break;*p++='\\';}*p++='>';*p=0;return p;}
 static int separator(char c){return c=='\\'||c=='/';}
+#ifdef REDE_GUI_CONSOLE160
+static int ping_command160(const char*name){
+ if(eq(name,"PING")||eq(name,"PING.EXE"))return 1;
+ if(upper(name[0])=='D'&&name[1]==':')name+=2;
+ const char*path="/WIN32/APPS/NET/PING.EXE";
+ while(*path&&*name&&(upper(*name)==*path||(*path=='/'&&separator(*name)))){path++;name++;}
+ return !*name&&(!*path||eq(path,".EXE"));
+}
+#endif
 /* DOS short paths only; normalize ., .., C: and root. No wildcard expansion. */
 static int resolve(con_state*s,const char*arg,char out[CON_PATH]){u32 n=length(s->path);copystr(out,s->path);if(arg[0]&&arg[1]==':'){if(upper(*arg)!='C')return -1;arg+=2;}if(separator(*arg)){n=0;out[0]=0;while(separator(*arg))arg++;}while(*arg){const char*p=arg;while(*arg&&!separator(*arg))arg++;u32 len=(u32)(arg-p);while(separator(*arg))arg++;if(len==1&&p[0]=='.')continue;if(len==2&&p[0]=='.'&&p[1]=='.'){n=n>=12?n-12:0;out[n]=0;continue;}if(n+12>=CON_PATH)return -1;char name[11];for(u32 i=0;i<11;i++)name[i]=' ';u32 base=0,ext=0;int dot=0;for(u32 i=0;i<len;i++){char c=upper(p[i]);if(c=='.'&&!dot){dot=1;continue;}if(!((c>='A'&&c<='Z')||(c>='0'&&c<='9')||c=='_'||c=='-'||c=='$'||c=='~'))return -1;if(dot){if(ext==3)return -1;name[8+ext++]=c;}else{if(base==8)return -1;name[base++]=c;}}if(!base)return -1;if(n)out[n++]='/';bytes(out+n,name,11);n+=11;out[n]=0;}return 0;}
 static int disk_path(con_state*s,fat32*fs,const char*arg,char*p){if(!fs){line(s,"C: drive not available");return -1;}if(resolve(s,arg,p)){line(s,"Invalid C: path (8.3 names)");return -1;}return 0;}
@@ -41,6 +54,7 @@ int con_key(con_state*s,u32 key,const u8*r,fat32*fs){
  if(s->job.phase){if(key==3){con_net_cancel(s,native_net_state());con_output(s,"^C");}return 0;}
 #endif
  s->sel_active=0;
+ if(key==0x107u){line(s,"Program not found in WIN32/APPS catalog");s->scroll=0;return 0;}
  if(key==CON_KEY_UP||key==CON_KEY_DOWN)recall(s,key==CON_KEY_UP);
  else if(key==CON_KEY_LEFT){if(s->edit)s->edit--;}
  else if(key==CON_KEY_RIGHT){if(s->edit<s->input_len)s->edit++;}
@@ -51,16 +65,35 @@ int con_key(con_state*s,u32 key,const u8*r,fat32*fs){
  else if(key==27){s->edit=s->input_len=0;s->input[0]=0;s->cmd_nav=s->cmd_count;s->draft[0]=0;}
  else if(printable(key))insert(s,(char)key);
  else if(key==13){char b[CON_PATH+CON_LINE+4],cmd[CON_LINE];char*p=prompt(s,b);copystr(p,s->input);line(s,b);copystr(cmd,s->input);remember(s);s->cmd_nav=s->cmd_count;s->draft[0]=0;s->edit=s->input_len=0;s->input[0]=0;s->scroll=0;char*c=cmd;while(*c==' ')c++;char*arg=c;while(*arg&&*arg!=' ')arg++;if(*arg)*arg++=0;while(*arg==' ')arg++;if(!*c)return 0;
+#ifdef REDE_GUI_CONSOLE160
+ if(gui_command164(s,fs,c,arg))return 0;
+#endif
  if(eq(c,"echo"))line(s,arg);else if(eq(c,"dir"))dir(s,fs,arg);else if(eq(c,"cd"))cd(s,fs,arg);else if(eq(c,"type"))type(s,fs,arg);else if(eq(c,"date"))clockline(s,r,1);else if(eq(c,"time"))clockline(s,r,0);else if(eq(c,"cls"))s->start=s->count=0;
- else if(eq(c,"help")){line(s,"DATE TIME DIR [path] CD [path] TYPE file");line(s,"ECHO text CLS VER HELP EXIT");line(s,"PING [IPv4|host] IPCONFIG [/all]");line(s,"Up/Down: command history; PgUp/PgDn: scrollback");line(s,"Drag to select; right click Copy/Paste; Ctrl+C/V");}
+ else if(eq(c,"help")){line(s,"DATE TIME DIR [path] CD [path] TYPE file");
+#ifdef REDE_GUI_CONSOLE160
+ line(s,"DIR [path]\\*.TXT or DIR FILE?.TXT (C: and D:)");
+#endif
+ line(s,"ECHO text CLS VER HELP EXIT EDIT SETTINGS");line(s,"PING [IPv4|host] IPCONFIG [/all]");line(s,"Up/Down: command history; PgUp/PgDn: scrollback");line(s,"Drag to select; right click Copy/Paste; Ctrl+C/V");}
  else if(eq(c,"ver"))line(s,"ReactOS DE Stage 30 Fix 7");else if(eq(c,"exit"))return 1;
+#if !defined(REDE_GRAPH160) && !defined(REDE_GUI_CONSOLE160)
+else if(eq(c,"edit")||eq(c,"edit.exe")){if(*arg)line(s,"Usage: EDIT");else return 2;}else if(eq(c,"settings")||eq(c,"settings.exe")){if(*arg)line(s,"Usage: SETTINGS");else return 3;}else if(eq(c,"help.exe")){if(*arg)line(s,"Usage: HELP.EXE");else return 4;}
+#endif
 #ifdef REDE_NETWORK30
 #ifdef REDE_PING_PE
  else if(eq(c,"ping")||eq(c,"ping.exe")||eq(c,"C:\\PING.EXE"))con_ping_exe(s,fs,arg);
 #endif
  else if(con_net_command(s,native_net_state(),c,arg)){}
 #endif
- else line(s,"Bad command or file name");}else return 0;s->scroll=0;return 0;}
+ else {
+#ifdef REDE_GUI_CONSOLE160
+ if(ping_command160(c)){copystr(s->draft,arg);return 6;}
+ if(!*arg&&length(c)<64){copystr(s->draft,c);return 5;}
+#elif defined(REDE_GRAPH160)
+ /* draft is owned by the kernel console and is valid until the next key.
+  * Only native i386 builds return a pointer to the command string. */
+ if(!*arg){copystr(s->draft,c);return (int)(uintptr_t)s->draft;}
+#endif
+ line(s,"Bad command or file name");}}else return 0;s->scroll=0;return 0;}
 void con_scroll(con_state*s,int delta){if(delta)s->sel_active=0;if(delta<0){u32 d=(u32)(-(delta+1))+1;s->scroll=s->scroll>d?s->scroll-d:0;}else{u32 d=(u32)delta;s->scroll=d>0xffffu-s->scroll?0xffffu:s->scroll+d;}}
 /* Reflow each stored line at current columns, plus current prompt/edit line.
    meta: distance from bottom, maximum distance, caret column, caret row. */

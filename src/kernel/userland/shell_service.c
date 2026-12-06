@@ -78,6 +78,8 @@ typedef struct {rede_dirent54*data;ul32 skip,seen,count,cap;} listing54;
 static void visit(void*c,const char*n,u8 a,u16 date,u32 size){listing54*l=c;if(l->seen++<l->skip||l->count>=l->cap)return;rede_dirent54*d=&l->data[l->count++];for(unsigned i=0;i<11;i++)d->name[i]=n[i];d->name[11]=0;d->attr=a;d->reserved=0;d->date=date;d->size=size;}
 typedef struct {rede_dirent130*data;ul32 skip,seen,count,cap;} listing130;
 static void visit130(void*c,const char*n,u8 a,u16 created,u16 date,u32 size){listing130*l=c;if(l->seen++<l->skip||l->count>=l->cap)return;rede_dirent130*d=&l->data[l->count++];*d=(rede_dirent130){0};for(unsigned i=0;i<11;i++)d->base.name[i]=n[i];d->base.attr=a;d->base.date=date;d->base.size=size;d->created=created;}
+static int regpath160(const char*p){return fmt_equal((const u8*)p,"WIN32      /HIVES   R32",24);}
+static int regdir160(const char*p){return fmt_equal((const u8*)p,"WIN32      ",12);}
 static int writable(ul_shell54*s,const char*p){u8 a;return s->fs.write&&!fat_dos_attr(&s->fs,p,0,0,&a)&&!(a&1);}
 static int fileop(ul_shell54*s,ul_platform43*p,ul32 space,rede_request54*r){fatfile f;ul8 b[REDE54_IO],a=0;ul32 got=0;int rc=-1;
  if(r->op==R54_MOUNT)return *r->path?-1:mount(s,r);
@@ -87,6 +89,8 @@ static int fileop(ul_shell54*s,ul_platform43*p,ul32 space,rede_request54*r){fatf
  if(!s->mounted||s->format_pending)return -1;
  if(!validpath(r->path,r->op==R54_LIST130||r->op==R54_LIST||r->op==R54_DIR||r->op==R54_FREE))return -1;
  if(ul_swap_path144(r->path)&&(r->op!=R54_ATTR||r->flags))return -1;
+ if(regpath160(r->path)&&r->op!=R54_OPEN&&r->op!=R54_READ&&(r->op!=R54_ATTR||r->flags))return -1;
+ if(regdir160(r->path)&&(r->op==R54_RMDIR||r->op==R54_REMOVE_DIR130||r->op==R54_RENAME_DIR130))return -1;
  switch(r->op){
  case R54_OPEN:if(!fat_open(&s->fs,r->path,&f)){r->size=f.size;rc=0;}break;
  case R54_CREATE:if(s->fs.write){fat_dos_date(s->date?s->date(s->ui):0);if(!fat_create(&s->fs,r->path,&f)){r->size=f.size;rc=0;}}break;
@@ -99,14 +103,14 @@ static int fileop(ul_shell54*s,ul_platform43*p,ul32 space,rede_request54*r){fatf
  case R54_LIST:{rede_dirent54 entries[REDE54_LIST];listing54 l={entries,r->offset,0,0,r->length};if(!r->length||r->length>REDE54_LIST||!ul_user_range(p,space,r->buffer,r->length*sizeof(*entries),1))break;rc=fat_dos_list(&s->fs,r->path,visit,&l);if(!rc&&!ul_copy46(p,space,r->buffer,entries,l.count*sizeof(*entries),1))rc=-1;r->result=l.count;break;}
  case R54_LIST130:{rede_dirent130 entries[REDE54_LIST];listing130 l={entries,r->offset,0,0,r->length};if(!r->length||r->length>REDE54_LIST||!ul_user_range(p,space,r->buffer,r->length*sizeof(*entries),1))break;rc=fat_list130(&s->fs,r->path,visit130,&l);if(!rc&&!ul_copy46(p,space,r->buffer,entries,l.count*sizeof(*entries),1))rc=-1;r->result=l.count;break;}
  case R54_REMOVE_DIR130:if(!s->ftp_active117&&writable(s,r->path))rc=fat_remove_dir130(&s->fs,r->path);break;
- case R54_RENAME_DIR130:if(!s->ftp_active117&&r->length&&r->length<=256&&ul_user_range(p,space,r->buffer,r->length,0)&&ul_copy46(p,space,r->buffer,b,r->length,0)&&!b[r->length-1]&&validpath((const char*)b,0)&&!ul_swap_path144((const char*)b))rc=fat_rename_dir130(&s->fs,r->path,(const char*)b);break;
+ case R54_RENAME_DIR130:if(!s->ftp_active117&&r->length&&r->length<=256&&ul_user_range(p,space,r->buffer,r->length,0)&&ul_copy46(p,space,r->buffer,b,r->length,0)&&!b[r->length-1]&&validpath((const char*)b,0)&&!ul_swap_path144((const char*)b)&&!regdir160((const char*)b)&&!regpath160((const char*)b))rc=fat_rename_dir130(&s->fs,r->path,(const char*)b);break;
  case R54_FREE:rc=fat_free_clusters(&s->fs,&r->result);break;
  case R54_DIR:rc=fat_dos_directory(&s->fs,r->path);break;
  case R54_MKDIR:if(s->fs.write){fat_dos_date(s->date?s->date(s->ui):0);rc=fat_mkdir(&s->fs,r->path);}break;
  case R54_RMDIR:if(writable(s,r->path))rc=fat_rmdir(&s->fs,r->path);break;
  case R54_DELETE:if(writable(s,r->path))rc=fat_delete(&s->fs,r->path);break;
  case R54_RENAME117:case R54_REPLACE117:
-  if(r->length&&r->length<=256&&ul_user_range(p,space,r->buffer,r->length,0)&&ul_copy46(p,space,r->buffer,b,r->length,0)&&!b[r->length-1]&&validpath((const char*)b,0)&&!ul_swap_path144((const char*)b))rc=fat_rename117(&s->fs,r->path,(const char*)b,r->op==R54_REPLACE117);
+  if(r->length&&r->length<=256&&ul_user_range(p,space,r->buffer,r->length,0)&&ul_copy46(p,space,r->buffer,b,r->length,0)&&!b[r->length-1]&&validpath((const char*)b,0)&&!ul_swap_path144((const char*)b)&&!regpath160((const char*)b))rc=fat_rename117(&s->fs,r->path,(const char*)b,r->op==R54_REPLACE117);
   break;
  case R54_ATTR:if(!(r->flags&~0x2727u)){rc=fat_dos_attr(&s->fs,r->path,(u8)r->flags,(u8)(r->flags>>8),&a);r->attr=a;}break;
  default:break;
@@ -155,7 +159,7 @@ static int net_request117(ul_shell54*s,ul32 space,rede_net70*r){
  if(!s->net_tracking117)return s->net_call70(r);
  /* Adapter selection resets its stack. Reconfiguration and module switches
   * are deliberately blocked until the resident FTP instance is stopped. */
- if((s->ftp_active117||s->foreground141>1||s->ping_owner141||s->dns_owner141)&&r->op==N121_NIC_CONFIG&&r->handle==1){deny_net117(r);r->result=N121_CONFIG_BUSY;return 0;}
+ if((s->ftp_active117||s->foreground141>1||s->ping_owner141||s->dns_owner141)&&((r->op==N121_NIC_CONFIG&&r->handle==1)||(r->op==N159_NIC_CONFIG&&r->handle))){deny_net117(r);r->result=N121_CONFIG_BUSY;return 0;}
  if((s->ftp_active117||s->foreground141>1||s->ping_owner141||s->dns_owner141)&&((r->op==N105_ADAPTERS&&r->handle)||r->op==N105_CONFIG||(r->op==N113_DNS_CONTROL&&r->handle==3)||(r->op==N105_ROUTE&&r->handle)))return deny_net117(r);
  /* The native ICMP and DNS engines have singleton state. Allow concurrent
   * TCP applications, but serialize each diagnostic engine by address space. */

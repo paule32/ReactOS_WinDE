@@ -38,6 +38,8 @@ SECTIONS {{
     LONG(__native_bss_start); LONG(__native_bss_end);
   }}
   ASSERT(ADDR(.native_layout) == 0x{LOAD_BASE+META_OFFSET:x}, "native layout metadata offset changed")
+  .native_editor158 : {{ KEEP(*(.native_editor158)) }}
+  ASSERT(ADDR(.native_editor158) == 0x{LOAD_BASE+META_OFFSET+16:x}, "editor API offset changed")
   .text : {{ *(.text*) }}
   .rodata : {{ *(.rodata*) }}
   .data : {{ *(.data*) }}

@@ -248,6 +248,16 @@ input_key:
  je .not_task_tab
  or edx,8
 .not_task_tab:
+ cmp ebx,0x3e
+ jne .not_close158
+ cmp byte [input_left_alt],0
+ je .not_close158
+ or edx,4
+.not_close158:
+ cmp byte [input_shift],0
+ je .not_shift161
+ or edx,8
+.not_shift161:
 %endif
  mov eax,1
  call input_push

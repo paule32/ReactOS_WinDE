@@ -157,7 +157,7 @@ wm_frame_press153:
  call wm_toggle_max153
  jmp .used
 .close:
- call wm_destroy
+ call ed_close158
 .used:
  popad
  stc
@@ -311,6 +311,9 @@ wm_resize_update153:
  mov edx,WDM_SIZE153
  call wdm_begin153
  mov [wdm_wire153+WD_ID],eax
+ call wm_caption_min164
+ mov [wdm_wire153+WD_C],ecx
+ mov dword [wdm_wire153+WD_D],26
  push edi
  mov esi,wm_resize_orig
  mov edi,wdm_wire153+WD_X

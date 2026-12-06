@@ -25,7 +25,10 @@ def files(path, ext):
     return result
 
 def icon_sources(root=ROOT):
-    path = source_dir(root, 'REDE_START_ICON_DIR', 'assets/start')
+    path = source_dir(root, 'REDE_START_ICON_DIR', 'data/icons')
+    # Compatibility for older source archives only; new projects use data/icons.
+    if not path.is_dir() and not os.environ.get('REDE_START_ICON_DIR'):
+        path = Path(root) / 'assets/start'
     icons = files(path, '.ico')
     manifest = path / 'icons.json'
     mapping = json.loads(manifest.read_text(encoding='utf-8')) if manifest.is_file() else {}
@@ -35,7 +38,7 @@ def icon_sources(root=ROOT):
         raise ValueError('icons.json refers to a missing ICO file')
     return icons, {k:icons[v.casefold()] for k,v in mapping.items()}
 
-def ico_pixels(path):
+def ico_pixels(path, extent=16):
     try:
         from PIL import Image
     except ImportError as exc:
@@ -44,10 +47,10 @@ def ico_pixels(path):
         if im.format != 'ICO':
             raise ValueError(f'Not an ICO file: {path}')
         sizes = im.ico.sizes()
-        size = (16,16) if (16,16) in sizes else min(sizes, key=lambda s: (abs(s[0]-16)+abs(s[1]-16), -s[0]))
+        size = (extent,extent) if (extent,extent) in sizes else min(sizes, key=lambda s: (abs(s[0]-extent)+abs(s[1]-extent), -s[0]))
         rgba = im.ico.getimage(size).convert('RGBA')
-        if rgba.size != (16,16):
-            rgba = rgba.resize((16,16), Image.Resampling.LANCZOS)
+        if rgba.size != (extent,extent):
+            rgba = rgba.resize((extent,extent), Image.Resampling.LANCZOS)
         for r,g,b,a in (rgba.get_flattened_data() if hasattr(rgba, "get_flattened_data") else rgba.getdata()):
             if a < 128:
                 yield 0xf81f
@@ -58,14 +61,22 @@ def ico_pixels(path):
 def stage_iso_assets(tree, root=ROOT):
     tree = Path(tree)
     fonts = files(source_dir(root, 'REDE_FONT_DIR', 'data/fonts'), '.ttf')
-    icons, _ = icon_sources(root)
-    font_dest = tree/'data/fonts'; icon_dest = tree/'data/icons'
+    icons, mapping = icon_sources(root)
+    font_dest = tree/'WIN32/FONTS'; icon_dest = tree/'WIN32/ICONS'
     font_dest.mkdir(parents=True, exist_ok=True); icon_dest.mkdir(parents=True, exist_ok=True)
     for key,p in fonts.items():
-        shutil.copyfile(p, font_dest/key)
+        shutil.copyfile(p, font_dest/("Microsoft Sans Serif.ttf" if key=="microsoft sans serif.ttf" else key))
     for key,p in icons.items():
         shutil.copyfile(p, icon_dest/key)
-    if 'micross.ttf' not in fonts:
-        print('UI156: data/fonts/micross.ttf missing; guest uses bitmap fallback')
-    print(f'UI156 ISO resources: {len(fonts)} TTF, {len(icons)} ICO')
+    from tools.desktop_resources157 import build_resources
+    build_resources(root, font_dest, icon_dest, fonts, icons, mapping)
+    if not any(k in fonts for k in ('microsoft sans serif.ttf','micross.ttf')):
+        print('UI157: Microsoft Sans Serif.ttf missing; guest uses bitmap fallback')
+    for name in sorted(fonts):
+        print(f'ISO FONT: /WIN32/FONTS/{name}')
+    if not any(k in fonts for k in ('consolas-bold.ttf','consolas bold.ttf','consolab.ttf',
+                                    'courier new bold.ttf','courier-new-bold.ttf','courbd.ttf',
+                                    'consolas.ttf','consola.ttf','courier new.ttf','cour.ttf')):
+        print('EDITOR FONT: no supported editor TTF staged; guest uses bitmap fallback')
+    print(f'UI157 ISO resources: {len(fonts)} TTF, {len(icons)} ICO')
     return len(fonts),len(icons)

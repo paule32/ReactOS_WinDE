@@ -14,6 +14,9 @@
 static ata_disk disk;
 static fat32 volume;
 static fatfile ha,hb,source;
+#ifdef REDE_HIVES160
+static fatfile hive160;
+#endif
 static ttf font;
 static raster_work workspace;
 static u8 mask[64*64], snapshot[SNAP_BYTES], saved[SNAP_BYTES];
@@ -32,13 +35,33 @@ static int name_ok(const u8*p){for(u32 i=0;i<32;i++){u8 c=p[i];if(!c)return i!=0
 static int snapshot_ok(const u8*p){u32 n=get(p);const u8*k=p+4,*v=k+32*40;if(n<2||n>33||get(k)!=0xffffffffu)return 0;for(u32 i=1;i<32;i++){u32 parent=get(k+i*40);if(!parent)continue;if(i+1>=n||parent>i||!get(k+(parent-1)*40)||!name_ok(k+i*40+4))return 0;}for(u32 i=0;i<32;i++,v+=108){u32 id=get(v),type=get(v+4),len=get(v+8);if(!id)continue;if(id>=n||!get(k+(id-1)*40)||!name_ok(v+12)||!len||len>64)return 0;if(type==4&&len!=4)return 0;if(type==1&&v[44+len-1])return 0;if(type==7&&(len<2||v[44+len-1]||v[44+len-2]))return 0;if(type!=1&&type!=3&&type!=4&&type!=7)return 0;}return 1;}
 static int ensure(const char*n,fatfile*f,u32 bytes){if(fat_open(&volume,n,f)&&fat_create(&volume,n,f))return -1;if(f->size<bytes&&fat_grow(f,bytes))return -1;return 0;}
 /* Only the dedicated REDE FAT32 superfloppy on primary slave is writable. */
-int native_attach(void*ctx,sector_io reader,sector_io writer,u32 sectors,void*keys,u32*next){u8 b[512];mounted=0;have_saved=0;sequence=0;registry_load_io=0;font_ready=0;cache_reset();if(!reader||!writer||reader(ctx,0,b)||!equal(b+3,"REDE2026",8)||get(b+67)!=0x52454445u)return -1;int mount=fat_mount(&volume,ctx,reader,writer,sectors);if(mount)return mount;if(ensure("HIVEA   DAT",&ha,8192)||ensure("HIVEB   DAT",&hb,8192))return volume.write?-1:FAT_MOUNT_MIRROR;mounted=1;
+int native_attach(void*ctx,sector_io reader,sector_io writer,u32 sectors,void*keys,u32*next){u8 b[512];mounted=0;have_saved=0;sequence=0;registry_load_io=0;font_ready=0;cache_reset();if(!reader||!writer||reader(ctx,0,b)||!equal(b+3,"REDE2026",8)||get(b+67)!=0x52454445u)return -1;int mount=fat_mount(&volume,ctx,reader,writer,sectors);if(mount)return mount;
+#ifdef REDE_HIVES160
+/* ISO is read-only. Persist on C:/WIN32/HIVES.R32, not on the CD. */
+if(fat_open(&volume,"WIN32      /HIVES   R32",&hive160)){
+ (void)fat_mkdir(&volume,"WIN32      ");
+ if(ensure("WIN32      /HIVES   R32",&hive160,16384))return volume.write?-1:FAT_MOUNT_MIRROR;
+}else if(hive160.size!=16384)return -1;
+#else
+if(ensure("HIVEA   DAT",&ha,8192)||ensure("HIVEB   DAT",&hb,8192))return volume.write?-1:FAT_MOUNT_MIRROR;
+#endif
+mounted=1;
 #ifdef REDE_PING_PE
 /* A failed install does not prevent FAT32 or the registry from working. */
 (void)native_ping_install(&volume);
 if(!volume.write){mounted=0;return FAT_MOUNT_MIRROR;}
 #endif
+#ifdef REDE_HIVES160
+int load=hive_load160(&hive160,snapshot,SNAP_BYTES,&sequence,snapshot_ok);
+/* Migrate the previous two-file format without deleting it. Only use legacy
+ * data when neither new slot validates, never on a new-hive I/O failure. */
+if(load==-1&&!fat_open(&volume,"HIVEA   DAT",&ha)&&!fat_open(&volume,"HIVEB   DAT",&hb)){
+ load=hive_load_checked(&ha,&hb,snapshot,SNAP_BYTES,&sequence,snapshot_ok);
+ if(!load){if(sequence==0xffffffffu||hive_save160(&hive160,snapshot,SNAP_BYTES,sequence+1))registry_load_io=1;else sequence++;}
+}
+#else
 int load=hive_load_checked(&ha,&hb,snapshot,SNAP_BYTES,&sequence,snapshot_ok);
+#endif
 if(load==HIVE_LOAD_IO)registry_load_io=1;
 if(!load){*next=get(snapshot);copy(keys,snapshot+4,CM_BYTES);copy(saved,snapshot,SNAP_BYTES);have_saved=1;return 1;}return 0;}
 int native_start(void*keys,u32*next){u8 b[512];disk=(ata_disk){0x1f0,0x3f6,1,0,0};mounted=0;if(ata_pio_identify(&disk)||ata_pio_read(&disk,0,b)||!equal(b+3,"REDE2026",8)||get(b+67)!=0x52454445u)return -1;disk.writable=1;int result=native_attach(&disk,ata_pio_read,ata_pio_write,disk.sectors,keys,next);if(result<0)disk.writable=0;return result;}
@@ -52,7 +75,11 @@ int native_sync(const void*keys,u32 next){
     if(!snapshot_ok(snapshot))return NATIVE_REG_INVALID;
     if(have_saved&&equal(snapshot,saved,SNAP_BYTES))return 0;
     if(sequence==0xffffffffu)return NATIVE_REG_SEQUENCE;
+    #ifdef REDE_HIVES160
+    int r=hive_save160(&hive160,snapshot,SNAP_BYTES,sequence+1);
+#else
     int r=hive_save(&ha,&hb,snapshot,SNAP_BYTES,sequence+1);
+#endif
     if(r){
         if(r==HIVE_SAVE_HEADER)return NATIVE_REG_HEADER;
         if(r==HIVE_SAVE_PAYLOAD)return NATIVE_REG_PAYLOAD;
@@ -138,6 +165,14 @@ int native_ui_prepare156(u8*atlas,const u8*data,u32 size){
   if(!atlas[style*UI_STYLE+(c-32)*UI_STRIDE])return -1;
  return 1;
 }
+int native_mono_prepare163(u8*atlas,const u8*data,u32 size){
+ ttf face;ui_blob156 blob={data,size};
+ if(!atlas||!data||size<12||size>1024u*1024u||ttf_open(&face,&blob,ui_memory156,size))return -1;
+ ui_atlas(&face,atlas,12,0);
+ for(u32 c=32;c<127;c++)if(!atlas[(c-32)*UI_STRIDE])return -1;
+ return 1;
+}
+
  #endif
 /* Root short-name chooser and persistent installed-font directory. */
 static char choices[10][12], selected_path[24];
@@ -218,3 +253,17 @@ __attribute__((used,section(".native_api"))) const struct native_exports rede_na
 #endif
 #endif
 };
+
+#if defined(REDE_NETWORK30) && defined(REDE_RETRO30)
+#include "editor158.h"
+/* Legacy ABI slot retained for old images; graphical documents now reside in PE32. */
+static editor158 *native_editor158(u32 op,u32 slot,u32 a,u32 b){
+#ifdef REDE_LEGACY_EDITOR158
+ return editor158_dispatch(mounted?&volume:0,op,slot,a,b);
+#else
+ (void)op;(void)slot;(void)a;(void)b;return 0;
+#endif
+}
+struct editor_exports158 {u32 magic;editor158*(*dispatch)(u32,u32,u32,u32);int (*mono)(u8*,const u8*,u32);};
+__attribute__((used,section(".native_editor158"))) const struct editor_exports158 rede_editor158={0x38354445u,native_editor158,native_mono_prepare163};
+#endif

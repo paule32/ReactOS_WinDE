@@ -145,6 +145,33 @@ native_key:
  ret
 ; EAX ASCII command. Called by keyboard and viewer menu.
 native_action:
+%ifdef SHELL54
+ cmp byte [wdm_ready153],1
+ jne .legacy160
+ cmp byte [comp_ready],1
+ jne .legacy160
+ cmp eax,'e'
+ je .explorer160
+ cmp eax,'E'
+ je .explorer160
+ cmp eax,'f'
+ je .font160
+ cmp eax,'F'
+ jne .legacy160
+.font160:
+ push eax
+ mov eax,4
+ call sm_action155
+ pop eax
+ ret
+.explorer160:
+ push eax
+ mov eax,2
+ call sm_action155
+ pop eax
+ ret
+.legacy160:
+%endif
 %if STAGE >= 29
  cmp eax,'e'
  je exp_action

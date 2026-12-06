@@ -29,10 +29,10 @@ def pixels(path):
             yield color
 
 
-def generate(root=ROOT):
+def generate(root=ROOT, fallback_only=False):
     root = Path(root)
     from tools.desktop_assets156 import icon_sources, ico_pixels
-    icons, mapping = icon_sources(root)
+    icons, mapping = ({}, {}) if fallback_only else icon_sources(root)
     lines = ['; Generated from assets/start155/*.bmp by tools/build_start_icons155.py.']
     if icons:
         lines[0] = '; Generated from assets/start/*.ico overrides and assets/start155/*.bmp defaults.'
@@ -57,7 +57,7 @@ def generate(root=ROOT):
 
 def build(root=ROOT):
     target = Path(root)/'src/kernel/wm/starticons155.inc'
-    data = generate(root)
+    data = generate(root, fallback_only=True)
     if not target.exists() or target.read_text(encoding='ascii') != data:
         target.write_text(data, encoding='ascii')
     return target

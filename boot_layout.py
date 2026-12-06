@@ -1,7 +1,7 @@
 """BIOS floppy layout, mirrored by src/include/bootlayout.inc.
 
-Stage 30 Fix 16 stages a 192 KiB kernel in conventional RAM and copies
-it to extended RAM after A20/protected-mode entry. Stages 2-29 keep
+Stage 160 Fix 2 keeps the 192 KiB compressed disk/staging slot and
+expands the relocated Stage 30 kernel to 256 KiB in extended RAM. Stages 2-29 keep
 their original sector positions and physical addresses.
 """
 from native_layout119 import (STAGE_BASE as NATIVE_STAGE_BASE, LOAD_BASE as NATIVE_LOAD_BASE,
@@ -24,8 +24,12 @@ def kernel_sectors(stage):
             48 if stage >= 9 else 32 if stage >= 6 else 16)
 
 
-def kernel_bytes(stage):
+def kernel_disk_bytes(stage):
     return kernel_sectors(stage) * SECTOR_BYTES
+
+
+def kernel_bytes(stage):
+    return 256 * 1024 if stage == 30 else kernel_disk_bytes(stage)
 
 
 def fat_lba(stage):
@@ -79,7 +83,7 @@ def embed_textui(kernel, module):
     import struct
     if len(kernel) > TEXTUI_OFFSET:
         raise ValueError(f'NASM kernel needs {len(kernel)} bytes; text UI starts at offset {TEXTUI_OFFSET}. Update kernel subregion layout.')
-    if not kernel or len(module) < 20 or len(module) > kernel_bytes(30)-TEXTUI_OFFSET or module[:8] != b'TUI1\x04\0\0\0':
+    if not kernel or len(module) < 20 or len(module) > 0x10000 or module[:8] != b'TUI1\x04\0\0\0':
         raise ValueError('invalid text UI payload')
     if any(not TEXTUI_BASE+20 <= p < TEXTUI_BASE+len(module) for p in struct.unpack_from('<3I',module,8)):
         raise ValueError('invalid text UI entry points')

@@ -1,0 +1,11 @@
+#ifndef REDE_APPS160_H
+#define REDE_APPS160_H
+#include "panel159.h"
+enum {APP160_EXPLORER=6,APP160_DOS=7,APP160_FONT=8,APP160_CALC=9,APP160_INFO=10,APP160_WINDOW=11,APP160_NETWORK=12,APP160_RECYCLE=13};
+typedef struct {panel159_wire panel; unsigned char mask[64*64]; uint32_t ready;} font160_wire;
+#define DOS164_ROWS 64u
+#define DOS164_COLS 128u
+typedef struct {panel159_wire panel;uint32_t cols,rows,caret_col,caret_row;char cells[DOS164_ROWS][DOS164_COLS];uint32_t scroll,max_scroll;} dos164_wire;
+_Static_assert(sizeof(dos164_wire)==9020,"DOS presentation wire");
+_Static_assert(sizeof(panel159_wire)==804,"panel wire layout");
+#endif

@@ -66,8 +66,8 @@ loop_cases:
  call wm_resize_update
  check rect,250
  check rect+4,180
- check rect+8,220
- check rect+12,172
+ check rect+8,380
+ check rect+12,280
  /* Reversing from clamped size must use original pointer delta. */
  mov DWORD PTR [gfx_cursor_x],700
  mov DWORD PTR [gfx_cursor_y],500
@@ -190,8 +190,12 @@ sh_visible:
 sh_minimize:
  inc DWORD PTR [minimized]
  ret
+ed_close158:
 wm_destroy:
  inc DWORD PTR [destroyed]
+ ret
+ed_is158:
+ stc
  ret
 .data
 .align 4

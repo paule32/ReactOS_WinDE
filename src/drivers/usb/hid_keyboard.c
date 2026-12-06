@@ -29,11 +29,11 @@ static hid_event translate(u8 k,u8 mod,u8 caps){
  if(k>=4&&k<=29){e.scan=scans[k-4];u8 c=(u8)('a'+k-4);if(c=='y')c='z';else if(c=='z')c='y';e.ascii=shift^caps?(u8)(c-32):c;if(mod&0x11)e.ascii=(u8)((c-'a')+1);if((mod&0x40)&&k==20)e.ascii='@';return e;}
  if(k>=30&&k<=39){static const char low[]="1234567890",high[]="!\"#$%&/()=";e.scan=k-28;e.ascii=(u8)(shift?high[k-30]:low[k-30]);if(shift&&k==32)e.ascii=0;if(mod&0x40){if(k==36)e.ascii='{';else if(k==37)e.ascii='[';else if(k==38)e.ascii=']';else if(k==39)e.ascii='}';}return e;}
  /* F1..F12: Set-1 function-key scans, used by the menu bar (F10). */
- if(k>=58&&k<=67){e.scan=0x3b+k-58;return e;}
+ if(k>=58&&k<=67){e.scan=0x3b+k-58;if(k==61&&(mod&4))e.flags=4;return e;}
  if(k==68||k==69){e.scan=0x57+k-68;return e;}
  switch(k){case 40:e.scan=0x1c;e.ascii=13;break;case 41:e.scan=1;e.ascii=27;break;case 42:e.scan=14;e.ascii=8;break;case 43:e.scan=15;if(mod&4){e.flags=4u|(shift?8u:0u);}else e.ascii=9;break;case 44:e.scan=57;e.ascii=' ';break;
  case 45:e.scan=12;e.ascii=(mod&0x40)?'\\':shift?'?':0xdf;break;case 46:e.scan=13;break;case 47:e.scan=26;e.ascii=(shift^caps)?0xdc:0xfc;break;case 48:e.scan=27;e.ascii=(mod&0x40)?'~':shift?'*':'+';break;case 49:case 50:e.scan=43;e.ascii=shift?'\'':'#';break;case 51:e.scan=39;e.ascii=(shift^caps)?0xd6:0xf6;break;case 52:e.scan=40;e.ascii=(shift^caps)?0xc4:0xe4;break;case 53:e.scan=41;e.ascii=shift?0:'^';break;case 54:e.scan=51;e.ascii=shift?';':',';break;case 55:e.scan=52;e.ascii=shift?':':'.';break;case 56:e.scan=53;e.ascii=shift?'_':'-';break;case 57:e.scan=58;break;case 100:e.scan=86;e.ascii=(mod&0x40)?'|':shift?'>':'<';break;
- case 73:e.scan=0x52;goto ext;case 74:e.scan=0x47;goto ext;case 75:e.scan=0x49;goto ext;case 76:e.scan=0x53;goto ext;case 77:e.scan=0x4f;goto ext;case 78:e.scan=0x51;goto ext;case 79:e.scan=0x4d;goto ext;case 80:e.scan=0x4b;goto ext;case 81:e.scan=0x50;goto ext;case 82:e.scan=0x48;goto ext;ext:e.flags=2;break;
+ case 73:e.scan=0x52;goto ext;case 74:e.scan=0x47;goto ext;case 75:e.scan=0x49;goto ext;case 76:e.scan=0x53;goto ext;case 77:e.scan=0x4f;goto ext;case 78:e.scan=0x51;goto ext;case 79:e.scan=0x4d;goto ext;case 80:e.scan=0x4b;goto ext;case 81:e.scan=0x50;goto ext;case 82:e.scan=0x48;goto ext;ext:e.flags=2u|(shift?8u:0u);break;
  case 84:e.scan=0x35;e.flags=2;e.ascii='/';break;case 85:e.scan=0x37;e.ascii='*';break;case 86:e.scan=0x4a;e.ascii='-';break;case 87:e.scan=0x4e;e.ascii='+';break;case 88:e.scan=0x1c;e.flags=2;e.ascii=13;break;case 98:e.scan=0x52;e.ascii='0';break;case 99:e.scan=0x53;e.ascii='.';break;default:if(k>=89&&k<=97){static const u8 keypad[]={0x4f,0x50,0x51,0x4b,0x4c,0x4d,0x47,0x48,0x49};e.ascii='1'+k-89;e.scan=keypad[k-89];}break;}
  return e;
 }

@@ -8,15 +8,16 @@ static int wr(fatfile*f,u32 pos,const void*b,u32 n){u32 d;return fat_seek(f,pos)
 /* Distinguish invalid/empty contents from a sector I/O error. If a slot
    cannot be read, it may contain a newer valid snapshot. Do not treat it
    as a blank file or permit automatic overwriting of that slot. */
-static int check(fatfile*f,void*b,u32 n,u32*seq){
+static int check_at(fatfile*f,u32 base,void*b,u32 n,u32*seq){
     u8 h[512];
-    if(f->size<512||n>f->size-512)return -1;
-    if(rd(f,0,h,512))return HIVE_LOAD_IO;
+    if(base>f->size||f->size-base<512||n>f->size-base-512)return -1;
+    if(rd(f,base,h,512))return HIVE_LOAD_IO;
     if(get(h)!=0x31485652||get(h+8)!=n)return -1;
-    if(rd(f,512,b,n))return HIVE_LOAD_IO;
+    if(rd(f,base+512,b,n))return HIVE_LOAD_IO;
     if(crc(b,n)!=get(h+12))return -1;
     *seq=get(h+4);return 0;
 }
+static int check(fatfile*f,void*b,u32 n,u32*seq){return check_at(f,0,b,n,seq);}
 int hive_load_checked(fatfile*a,fatfile*b,void*out,u32 n,u32*seq,int (*validate)(const u8*)){
     u32 x=0,y=0;
     int ra=check(a,out,n,&x),va=!ra;
@@ -41,4 +42,28 @@ int hive_save(fatfile*a,fatfile*b,const void*data,u32 n,u32 seq){
     if(wr(f,512,data,n))return HIVE_SAVE_PAYLOAD;
     put(h,0x31485652);put(h+4,seq);put(h+8,n);put(h+12,crc(data,n));
     return wr(f,0,h,512)?HIVE_SAVE_COMMIT:0;
+}
+
+/* R32 container: two independently committed 8 KiB RVH1 slots. The
+ * container itself is never truncated or replaced on each commit. */
+#define HIVE160_SLOT 8192u
+int hive_load160(fatfile*f,void*out,u32 n,u32*seq,int (*validate)(const u8*)){
+ if(n>HIVE160_SLOT-512||f->size<2*HIVE160_SLOT)return -1;
+ u32 a=0,b=0;int ra=check_at(f,0,out,n,&a),va=!ra;
+ if(va&&validate&&!validate(out))va=0;
+ int rb=check_at(f,HIVE160_SLOT,out,n,&b),vb=!rb;
+ if(ra==HIVE_LOAD_IO||rb==HIVE_LOAD_IO)return HIVE_LOAD_IO;
+ if(vb&&validate&&!validate(out))vb=0;
+ if(!va&&!vb)return -1;
+ if(va&&(!vb||a>=b)){ra=check_at(f,0,out,n,&a);if(ra)return ra;if(validate&&!validate(out))return -1;*seq=a;}
+ else *seq=b;
+ return 0;
+}
+int hive_save160(fatfile*f,const void*data,u32 n,u32 seq){
+ u32 base=(seq&1)*HIVE160_SLOT;u8 h[512]={0};
+ if(n>HIVE160_SLOT-512||f->size<2*HIVE160_SLOT)return HIVE_SAVE_CAPACITY;
+ if(wr(f,base,h,512))return HIVE_SAVE_HEADER;
+ if(wr(f,base+512,data,n))return HIVE_SAVE_PAYLOAD;
+ put(h,0x31485652);put(h+4,seq);put(h+8,n);put(h+12,crc(data,n));
+ return wr(f,base,h,512)?HIVE_SAVE_COMMIT:0;
 }

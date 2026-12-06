@@ -55,6 +55,11 @@ COMP_MENU_LABEL3 equ COMP_CTL+0x51000
 COMP_CURSOR_ROW equ COMP_CTL+0x52000
 COMP_MENU_STRIP equ COMP_CTL+0x53000
 COMP_MENU_TEXT equ COMP_CTL+0x55000
+COMP_ICON16_157 equ COMP_CTL+0x2a000 ; 18*16*16*2 = 9216
+COMP_ICON32_157 equ COMP_CTL+0x56000 ; 18*32*32*2 = 36864
+COMP_ICONS_READY157 equ COMP_CTL+0x5f000
+COMP_BRAND157 equ COMP_MENU_STRIP ; 24*240 coverage bytes, Stage 30 only
+COMP_BRAND_READY157 equ COMP_BRAND157+5760
 COMP_MENU_BUTTON1 equ COMP_CTL+0x70000
 COMP_MENU_BUTTON2 equ COMP_CTL+0x73000
 COMP_MENU_BUTTON3 equ COMP_CTL+0x76000
@@ -137,19 +142,61 @@ comp_window:
  mov ebx,COMP_WIN3
  cmp eax,3
  je .buffer
- ; Shared surface only valid for its current owner, never for another task.
+ ; Four 256 KiB packed caches share the original 1 MiB allocation.
+ ; A larger (e.g. maximized) window borrows all four, invalidating owners.
  mov ebx,COMP_EXTRA155
- cmp eax,[comp_extra_owner155]
- je .buffer
  mov [comp_extra_owner155],eax
+ mov ecx,[edi+WM_W]
+ imul ecx,[edi+WM_H]
+ cmp ecx,0x20000
+ ja .large157
+ mov ecx,[comp_extra_large157]
+ test ecx,ecx
+ jz .small157
+ mov byte [comp_valid+ecx-1],0
+ mov dword [comp_extra_large157],0
+.small157:
+ mov ecx,eax
+ sub ecx,4
+ and ecx,3
+ mov edx,[comp_extra_slots157+ecx*4]
+ cmp edx,eax
+ je .slot157
+ test edx,edx
+ jz .assign157
+ mov byte [comp_valid+edx-1],0
+.assign157:
+ mov [comp_extra_slots157+ecx*4],eax
  mov byte [comp_valid+eax-1],0
+.slot157:
+ shl ecx,18
+ add ebx,ecx
+ jmp .buffer
+.large157:
+ cmp eax,[comp_extra_large157]
+ je .buffer
+ mov dword [comp_valid+3],0
+ mov dword [comp_valid+7],0
+ mov byte [comp_valid+11],0
+ mov dword [comp_extra_slots157],0
+ mov dword [comp_extra_slots157+4],0
+ mov dword [comp_extra_slots157+8],0
+ mov dword [comp_extra_slots157+12],0
+ mov [comp_extra_large157],eax
 %else
  mov ebx,COMP_WIN2
 %endif
 .buffer:
  mov ecx,[wm_focus]
- cmp ecx,[comp_focus+ebp*4-4]
+ cmp ecx,ebp
+ je .focused157
+ cmp [comp_focus+ebp*4-4],ebp
+ je .render
+ jmp .focus_ok157
+.focused157:
+ cmp [comp_focus+ebp*4-4],ebp
  jne .render
+.focus_ok157:
  cmp byte [comp_valid+ebp-1],0
  je .render
  cmp ebp,2
@@ -234,8 +281,13 @@ comp_window_blit:
  push esi
  push edi
  push ecx
- rep movsw
+ shr ecx,1
+ rep movsd
  pop ecx
+ test ecx,1
+ jz .even157
+ movsw
+.even157:
  pop edi
  pop esi
  add esi,edx
@@ -654,7 +706,7 @@ comp_decor:
 %if STAGE >= 30
  call wm_extra_buttons
  cmp ebp,3
- je .done
+ jae .done
 %endif
  ; Window label has a dedicated backing surface as well.
  mov ecx,[edi+WM_W]
@@ -841,6 +893,8 @@ comp_first db 0
 comp_valid times WM_MAX155 db 0
 comp_focus times WM_MAX155 dd 0
 comp_extra_owner155 dd 0
+comp_extra_slots157 times 4 dd 0
+comp_extra_large157 dd 0
 %else
 comp_valid db 0,0,0
 comp_focus dd 0,0,0

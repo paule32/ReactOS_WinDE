@@ -2,7 +2,7 @@
 ; window; popup is composed above its cached surface, below the shell.
 APP_MENU_Y equ 23
 APP_MENU_H equ 20
-APP_MENU_TAB equ 38 ; Stage 154: 10px narrower heading rectangles
+APP_MENU_TAB equ 38 ; legacy ABI/test constant; actual widths are measured
 APP_MENU_W equ 168
 APP_MENU_ROW equ 18
 APP_MENU_COUNT equ 4
@@ -21,31 +21,95 @@ wm_menu_bar:
  mov esi,1
  mov dx,WIN95_SHADOW
  call gfx_fillrect
+ mov eax,[esp+8] ; window handle (saved EBP)
+ mov [app_menu_draw_owner161],eax
  xor ebp,ebp
 .tabs:
- imul eax,ebp,APP_MENU_TAB
- add eax,8
+ mov eax,[app_menu_draw_owner161]
+ mov ecx,ebp
+ call wm_menu_heading161
+ add eax,4
  mov ebx,APP_MENU_Y+2
- mov esi,[app_menu_titles+ebp*4]
+ lea ecx,[eax+edx-8]
  xor edx,edx
- mov ecx,eax
- add ecx,APP_MENU_TAB-6
- call wm_menu_ink154
- ; Mnemonic underline (F10 and arrow navigation supported).
- add ebx,13
- mov ecx,5
- mov esi,1
- call gfx_fillrect
+ call ui_menu_normal
  inc ebp
  cmp ebp,APP_MENU_COUNT
  jb .tabs
  popad
  ret
 
+; EAX handle, ECX heading -> ESI title, EAX local x, EDX measured width.
+; All other registers unchanged. Four pixels of padding on each side.
+wm_menu_heading161:
+ push ebx
+ push edi
+ push ebp
+ mov ebp,eax
+ xor ebx,ebx
+ mov edi,4
+.next:
+ mov esi,[app_menu_titles+ebx*4]
+ cmp ebx,2
+ jne .width
+ cmp ebp,4
+ jb .width
+ cmp ebp,WM_MAX155
+ ja .width
+ cmp byte [sm_window_kind155+ebp-1],1
+ jne .width
+ mov esi,menu_options158
+.width:
+ call ui_menu_width153
+ lea edx,[eax+8]
+ cmp ebx,ecx
+ je .done
+ add edi,edx
+ inc ebx
+ jmp .next
+.done:
+ mov eax,edi
+ pop ebp
+ pop edi
+ pop ebx
+ ret
+; EAX handle, ECX local pointer x -> ECX tab or CF outside headings.
+wm_menu_tab_at161:
+ push eax
+ push ebx
+ push edx
+ push esi
+ mov ebx,eax
+ mov [app_menu_hit_x161],ecx
+ xor ecx,ecx
+.next:
+ mov eax,ebx
+ call wm_menu_heading161
+ add eax,edx
+ cmp [app_menu_hit_x161],eax
+ jb .found
+ inc ecx
+ cmp ecx,APP_MENU_COUNT
+ jb .next
+ stc
+ jmp .out
+.found: clc
+.out:
+ pop esi
+ pop edx
+ pop ebx
+ pop eax
+ ret
+
 ; EAX handle -> EAX index into the per-application table group.
 wm_menu_kind:
  cmp eax,4
  jb .reserved155
+ cmp byte [sm_window_kind155+eax-1],1
+ jne .generic158
+ mov eax,5
+ ret
+.generic158:
  xor eax,eax
  ret
 .reserved155:
@@ -86,11 +150,17 @@ wm_menu_layout:
  jc .bad
  mov ecx,[app_menu_tab]
  cmp ecx,APP_MENU_COUNT
- jae .bad
+ ja .bad
+ je .context161
  call wm_menu_kind
  shl eax,4
  mov esi,[app_menu_groups+eax+ecx*4]
+ jmp .table161
+.context161:
+ mov esi,menu_editor_context161
+.table161:
  mov [app_menu_table],esi
+ call wm_menu_measure158
  mov edx,[esi]
  mov [app_menu_count],edx
  imul edx,APP_MENU_ROW
@@ -105,21 +175,65 @@ wm_menu_layout:
  jbe .right
  mov ebx,800
 .right:
- sub ebx,APP_MENU_W
+ sub ebx,[app_menu_w158]
  jc .bad
  cmp ebx,eax
  jb .bad
- imul ecx,APP_MENU_TAB
- add ecx,eax
+ push edx
+ push ebx
+ mov eax,[app_menu_owner]
+ mov ecx,[app_menu_tab]
+ cmp ecx,4
+ je .context_x161
+ call wm_menu_heading161
+ mov [app_menu_tab_w161],edx
+ add eax,[edi+WM_X]
+ mov ecx,eax
+ jmp .x_ready161
+.context_x161:
+ mov ecx,[app_menu_context_x161]
+ mov dword [app_menu_tab_w161],0
+.x_ready161:
+ pop ebx
+ pop edx
  cmp ecx,800
  jae .bad
  mov [app_menu_tab_x],ecx
+ push eax
+ mov eax,ecx
+ add eax,[app_menu_tab_w161]
+ cmp dword [app_menu_tab],4
+ je .head_ok161
+ mov esi,[edi+WM_X]
+ add esi,[edi+WM_W]
+ sub esi,4
+ cmp eax,esi
+ jbe .head_ok161
+ pop eax
+ jmp .bad
+.head_ok161: pop eax
  cmp ecx,ebx
  jbe .x
  mov ecx,ebx
 .x: mov [app_menu_x],ecx
  mov eax,[edi+WM_Y]
  add eax,APP_MENU_Y+APP_MENU_H
+ cmp dword [app_menu_tab],4
+ jne .normal_y161
+ mov eax,[app_menu_context_y161]
+ mov ebx,[edi+WM_Y]
+ add ebx,[edi+WM_H]
+ sub ebx,4
+ cmp ebx,SH_BAR
+ jbe .ctx_bound161
+ mov ebx,SH_BAR
+.ctx_bound161:
+ sub ebx,edx
+ jc .bad
+ cmp eax,ebx
+ jbe .normal_y161
+ mov eax,ebx
+.normal_y161:
  mov [app_menu_y],eax
  add eax,edx
  cmp eax,SH_BAR
@@ -140,7 +254,7 @@ wm_menu_close:
  cmp dword [app_menu_owner],0
  je .done
  mov dword [app_menu_owner],0
- mov byte [comp_dirty],1
+ call wm_menu_request161
 .done: ret
 
 ; EAX handle, ECX heading index. No modification of caller registers.
@@ -159,13 +273,15 @@ wm_menu_open:
  jmp .dirty
 .failed: mov dword [app_menu_owner],0
 .dirty:
- mov byte [comp_dirty],1
+ call wm_menu_request161
  popad
  ret
 
 ; EAX window handle, EDI window record; CF if click lies in the menu bar.
 wm_menu_bar_press:
  pushad
+ cmp dword [edi+WM_H],44
+ jb .pass
  mov ebx,[gfx_cursor_y]
  sub ebx,[edi+WM_Y]
  cmp ebx,APP_MENU_Y
@@ -174,20 +290,14 @@ wm_menu_bar_press:
  jae .pass
  mov ecx,[gfx_cursor_x]
  sub ecx,[edi+WM_X]
- sub ecx,4
+ cmp ecx,4
+ jb .pass
  mov edx,[edi+WM_W]
- sub edx,8
+ sub edx,4
  cmp ecx,edx
  jae .pass
- cmp ecx,APP_MENU_TAB*APP_MENU_COUNT
- jae .blank
- mov ebp,eax
- mov eax,ecx
- xor edx,edx
- mov ecx,APP_MENU_TAB
- div ecx
- mov ecx,eax
- mov eax,ebp
+ call wm_menu_tab_at161
+ jc .blank
  cmp eax,[app_menu_owner]
  jne .open
  cmp ecx,[app_menu_tab]
@@ -210,7 +320,9 @@ wm_menu_hit_row:
  sub eax,[app_menu_x]
  cmp eax,2
  jb .bad
- cmp eax,APP_MENU_W-2
+ mov ecx,[app_menu_w158]
+ sub ecx,2
+ cmp eax,ecx
  jae .bad
  sub ebx,[app_menu_y]
  cmp ebx,2
@@ -244,9 +356,11 @@ wm_menu_hover:
  cmp eax,[app_menu_row]
  je .done
  mov [app_menu_row],eax
- mov byte [comp_dirty],1
+ call wm_menu_request161
  jmp .done
 .heading:
+ cmp dword [app_menu_tab],4
+ je .done
  mov eax,[app_menu_owner]
  call sh_visible
  jc .close
@@ -256,17 +370,14 @@ wm_menu_hover:
  jb .done
  cmp ebx,APP_MENU_Y+APP_MENU_H
  jae .done
- mov eax,[gfx_cursor_x]
- sub eax,[edi+WM_X]
- sub eax,4
- cmp eax,APP_MENU_TAB*APP_MENU_COUNT
- jae .done
- xor edx,edx
- mov ecx,APP_MENU_TAB
- div ecx
- cmp eax,[app_menu_tab]
+ mov ecx,[gfx_cursor_x]
+ sub ecx,[edi+WM_X]
+ cmp ecx,4
+ jb .done
+ call wm_menu_tab_at161
+ jc .done
+ cmp ecx,[app_menu_tab]
  je .done
- mov ecx,eax
  mov eax,[app_menu_owner]
  call wm_menu_open
  jmp .done
@@ -342,11 +453,15 @@ wm_menu_key:
  cmp eax,0x50
  je .down
  jmp .used
-.left: mov ecx,[app_menu_tab]
+.left: cmp dword [app_menu_tab],4
+ je .used
+ mov ecx,[app_menu_tab]
  dec ecx
  and ecx,3
  jmp .switch
-.right: mov ecx,[app_menu_tab]
+.right: cmp dword [app_menu_tab],4
+ je .used
+ mov ecx,[app_menu_tab]
  inc ecx
  and ecx,3
 .switch:
@@ -367,8 +482,17 @@ wm_menu_key:
  jb .row
  xor eax,eax
 .row:
+ mov esi,[app_menu_table]
+ cmp dword [esi+8+eax*8],-1
+ jne .row_ok158
+ cmp dword [edi+4],0x48
+ je .skip_up158
+ inc eax
+ jmp .row_ok158
+.skip_up158: dec eax
+.row_ok158:
  mov [app_menu_row],eax
- mov byte [comp_dirty],1
+ call wm_menu_request161
  jmp .used
 .execute: call wm_menu_execute
  jmp .used
@@ -390,10 +514,23 @@ wm_menu_execute:
  cmp eax,[app_menu_count]
  jae .close
  mov ebx,[esi+8+eax*8]
+ call wm_menu_enabled161
+ jc .done
  test ebx,ebx
- jz .done
+ jle .done
  mov ebp,[app_menu_owner]
  call wm_menu_close
+ cmp ebx,20
+ jb .old_command158
+ cmp ebx,31
+ ja .done
+ mov eax,ebp
+ mov ecx,ebx
+ sub ecx,19
+ call ed_command158
+ jmp .done
+.old_command158:
+ mov byte [comp_dirty],1
  cmp ebx,1
  je .exit
  cmp ebx,10
@@ -418,7 +555,7 @@ wm_menu_execute:
  call native_action
  jmp .done
 .exit: mov eax,ebp
- call wm_destroy
+ call ed_close158
  jmp .done
 .copy: call console_copy
  jmp .done
@@ -453,24 +590,30 @@ wm_menu_overlay:
  je .done
  call wm_menu_layout
  jc .close
+ cmp dword [app_menu_tab],4
+ je .popup161
  mov eax,[app_menu_tab_x]
  mov ebx,[app_menu_y]
  sub ebx,APP_MENU_H
- mov ecx,APP_MENU_TAB
+ mov ecx,[app_menu_tab_w161]
  mov esi,APP_MENU_H-1
  mov dx,WIN95_ACTIVE_TITLE
  call gfx_fillrect
+ mov eax,[app_menu_owner]
+ mov ecx,[app_menu_tab]
+ call wm_menu_heading161
+ mov eax,[app_menu_tab_x]
  add eax,4
  add ebx,2
- mov ecx,[app_menu_tab]
- mov esi,[app_menu_titles+ecx*4]
  mov dx,WIN95_HIGHLIGHT
  mov ecx,[app_menu_tab_x]
- add ecx,APP_MENU_TAB-2
- call wm_menu_ink154
+ add ecx,[app_menu_tab_w161]
+ sub ecx,4
+ call ui_menu_normal
+.popup161:
  mov eax,[app_menu_x]
  mov ebx,[app_menu_y]
- mov ecx,APP_MENU_W
+ mov ecx,[app_menu_w158]
  mov esi,[app_menu_h]
  mov dx,WIN95_FACE
  call gfx_fillrect
@@ -486,11 +629,17 @@ wm_menu_overlay:
  add ebx,[app_menu_y]
  add ebx,2
  xor edx,edx
- cmp dword [edi+8+ebp*8],0
- je .disabled
+ cmp dword [edi+8+ebp*8],-1
+ je .separator158
+ push ebx
+ mov ebx,[edi+8+ebp*8]
+ call wm_menu_enabled161
+ pop ebx
+ jc .disabled
  cmp ebp,[app_menu_row]
  jne .label
- mov ecx,APP_MENU_W-4
+ mov ecx,[app_menu_w158]
+ sub ecx,4
  mov esi,APP_MENU_ROW
  mov dx,WIN95_ACTIVE_TITLE
  call gfx_fillrect
@@ -498,27 +647,55 @@ wm_menu_overlay:
  jmp .label
 .disabled: mov dx,WIN95_SHADOW
 .label:
- add eax,8
- add ebx,1
+ ; Reserve 16px icon plus 8px spacing for all rows, even those without an icon.
+ push edx
+ mov esi,[edi+4+ebp*8]
+ cmp esi,mi_wordwrap161
+ jne .icon161
+ call wm_menu_check161
+ jmp .no_icon158
+.icon161:
+ call wm_menu_icon158
+ cmp edx,-1
+ je .no_icon158
+ push eax
+ push ebx
+ add eax,2
+ inc ebx
+ mov ecx,1
+ call sm_icon155
+ pop ebx
+ pop eax
+.no_icon158:
+ pop edx
+ mov eax,[app_menu_x]
+ add eax,24
+ inc ebx
  mov esi,[edi+4+ebp*8]
  mov ecx,[app_menu_x]
- add ecx,APP_MENU_W-4
+ add ecx,[app_menu_w158]
+ sub ecx,4
  call wm_menu_row_text153
- lea ecx,[mi_copy]
- cmp esi,ecx
- je .copy_key
- lea ecx,[mi_paste]
- cmp esi,ecx
- jne .next_row
- lea esi,[mi_paste_key]
- jmp .key
-.copy_key: lea esi,[mi_copy_key]
-.key:
+ call wm_menu_shortcut158
+ test esi,esi
+ jz .next_row
  mov eax,[app_menu_x]
- add eax,APP_MENU_W-52
+ add eax,[app_menu_short158]
  mov ecx,[app_menu_x]
- add ecx,APP_MENU_W-4
- call wm_menu_row_text153
+ add ecx,[app_menu_w158]
+ sub ecx,4
+ call wm_menu_key_draw161
+ jmp .next_row
+.separator158:
+ add ebx,8
+ mov ecx,[app_menu_w158]
+ sub ecx,4
+ mov esi,1
+ mov dx,WIN95_SHADOW
+ call gfx_fillrect
+ inc ebx
+ mov dx,WIN95_HIGHLIGHT
+ call gfx_fillrect
 .next_row:
  inc ebp
  jmp .rows
@@ -526,22 +703,66 @@ wm_menu_overlay:
 .done: popad
  ret
 
-; Emboss disabled captions; selected rows retain white on navy.
+; Disabled captions are gray; selected rows retain white on navy.
 wm_menu_row_text153:
+ call ui_menu_normal ; one pass, normal 12px (9pt at 96dpi), no emboss
+ ret
+; EBX command -> CF disabled. GUI snapshot flags belong to the owning editor.
+wm_menu_enabled161:
+ test ebx,ebx
+ jle .disabled
+%ifdef SHELL54
+ push eax
+ mov eax,[app_menu_owner]
+ cmp eax,4
+ jb .enabled
+ cmp eax,WM_MAX155
+ ja .enabled
+ mov eax,[ed_flags161+eax*4-4]
+ cmp ebx,25
+ jne .redo
+ test eax,2
+ jmp .flag
+.redo: cmp ebx,26
+ jne .selection
+ test eax,4
+ jmp .flag
+.selection: cmp ebx,27
+ je .sel
+ cmp ebx,28
+ jne .enabled
+.sel: test eax,8
+.flag: jz .no
+.enabled: pop eax
+%endif
+ clc
+ ret
+%ifdef SHELL54
+.no: pop eax
+%endif
+.disabled: stc
+ ret
+wm_menu_check161:
  pushad
- cmp dx,WIN95_SHADOW
- jne .normal
- push edx
- inc eax
- inc ebx
+ add eax,4
+ add ebx,2
+ mov ecx,12
+ mov esi,12
  mov dx,WIN95_HIGHLIGHT
- call wm_menu_ink154
- dec eax
- dec ebx
- pop edx
-.normal:
- call wm_menu_ink154
- popad
+ call gfx_fillrect
+ call wm_sunken
+%ifdef SHELL54
+ mov ecx,[app_menu_owner]
+ test dword [ed_flags161+ecx*4-4],1
+ jz .done
+%endif
+ add eax,2
+ mov esi,mi_check161
+ xor edx,edx
+ mov ecx,eax
+ add ecx,10
+ call ui_menu_normal
+.done: popad
  ret
 
 ; Paint the regular font plus a one-pixel horizontal ink extension.
@@ -571,6 +792,33 @@ app_menu_groups:
  dd menu_font_file,menu_disabled,menu_font_view,menu_keys
  dd menu_settings_file,menu_settings_edit,menu_generic_view,menu_keys
  dd menu_console_file,menu_console_edit,menu_console_view,menu_keys
+ dd menu_editor_file158,menu_editor_edit158,menu_editor_options158,menu_keys
+menu_editor_file158 dd 6,mi_new158,20,mi_open158,21,mi_save158,22,mi_saveas158,23,mi_separator158,-1,mi_close158,24
+menu_editor_edit158 dd 7,mi_undo158,25,mi_redo161,26,mi_separator158,-1,mi_cut158,27,mi_copy,28,mi_paste,29,mi_all161,30
+menu_editor_context161 dd 4,mi_cut158,27,mi_copy,28,mi_paste,29,mi_all161,30
+menu_editor_options158 dd 1,mi_wordwrap161,31
+menu_options158 db 'Options',0
+mi_new158 db 'New',0
+mi_open158 db 'Open',0
+mi_save158 db 'Save',0
+mi_saveas158 db 'Save As ...',0
+mi_separator158 db 0
+mi_close158 db 'Close',0
+mi_open_key158 db 'CTRL + O',0
+mi_save_key158 db 'CTRL + S',0
+mi_close_key158 db 'ALT + F4',0
+mi_undo158 db 'Undo',0
+mi_redo161 db 'Redo',0
+mi_all161 db 'Select All',0
+mi_wordwrap161 db 'Word Wrap',0
+mi_check161 db 'x',0
+mi_undo_key161 db 'CTRL + Z',0
+mi_redo_key161 db 'CTRL + Y',0
+mi_cut_key161 db 'CTRL + X',0
+mi_all_key161 db 'CTRL + A',0
+mi_cut158 db 'Cut',0
+mi_consolas158 db 'Consolas',0
+mi_courier158 db 'Courier New',0
 app_menu_native db 'efilpnur'
 ; Commands 2..9 map to existing native handlers.
 ; 2=e 3=f 4=i 5=l 6=p 7=n 8=u 9=r.
@@ -593,7 +841,7 @@ menu_view db 'View',0
 menu_help db 'Help',0
 mi_explorer db 'Open Explorer',0
 mi_font db 'Open Font Viewer',0
-mi_prompt db 'Open MS-DOS Prompt',0
+mi_prompt db 'Open DOS Prompt',0
 mi_close db 'Close',0
 mi_open_font db 'Open Font...',0
 mi_install db 'Install Font',0
@@ -606,9 +854,9 @@ mi_toggle db 'Enable Desktop',0
 mi_apply db 'OK',0
 mi_exit db 'Exit',0
 mi_copy db 'Copy',0
-mi_copy_key db 'Ctrl+C',0
+mi_copy_key db 'CTRL + C',0
 mi_paste db 'Paste',0
-mi_paste_key db 'Ctrl+V',0
+mi_paste_key db 'CTRL + V',0
 mi_pageup db 'Page Up',0
 mi_pagedown db 'Page Down',0
 mi_f10 db 'F10: Menu Bar',0
@@ -616,3 +864,371 @@ mi_arrows db 'Arrows: Select',0
 mi_enter db 'Enter: Execute',0
 mi_escape db 'Esc: Close Menu',0
 app_menu_open_msg db 'WM APP MENU OPEN',10,0
+
+ ; ESI label -> ESI shortcut (0 if none), all other registers preserved.
+wm_menu_shortcut158:
+ cmp esi,mi_undo158
+ je .undo
+ cmp esi,mi_redo161
+ je .redo
+ cmp esi,mi_cut158
+ je .cut
+ cmp esi,mi_all161
+ je .all
+ cmp esi,mi_copy
+ je .copy
+ cmp esi,mi_paste
+ je .paste
+ cmp esi,mi_open158
+ je .open
+ cmp esi,mi_save158
+ je .save
+ cmp esi,mi_close158
+ je .close
+ xor esi,esi
+ ret
+.undo: mov esi,mi_undo_key161
+ ret
+.redo: mov esi,mi_redo_key161
+ ret
+.cut: mov esi,mi_cut_key161
+ ret
+.all: mov esi,mi_all_key161
+ ret
+.copy: mov esi,mi_copy_key
+ ret
+.paste: mov esi,mi_paste_key
+ ret
+.open: mov esi,mi_open_key158
+ ret
+.save: mov esi,mi_save_key158
+ ret
+.close: mov esi,mi_close_key158
+ ret
+; ESI label -> EDX existing menu resource ID; blank gutter if no icon.
+wm_menu_icon158:
+ mov edx,SM_ICON_DOCUMENTS
+ cmp esi,mi_new158
+ je .done
+ mov edx,SM_ICON_EXPLORER
+ cmp esi,mi_open158
+ je .done
+ cmp esi,mi_explorer
+ je .done
+ mov edx,SM_ICON_TEXT
+ cmp esi,mi_save158
+ je .done
+ cmp esi,mi_saveas158
+ je .done
+ mov edx,SM_ICON_CONSOLE
+ cmp esi,mi_prompt
+ je .done
+ mov edx,SM_ICON_FONT
+ cmp esi,mi_font
+ je .done
+ cmp esi,mi_open_font
+ je .done
+ mov edx,-1
+.done: ret
+; Use the same width measurement for every popup, including shortcuts.
+wm_menu_measure158:
+ pushad
+ mov edi,esi
+ mov ebp,[edi]
+ xor ebx,ebx
+ xor edx,edx
+ xor ecx,ecx
+.next:
+ cmp ecx,ebp
+ jae .done
+ mov esi,[edi+4+ecx*8]
+ call ui_menu_width153
+ cmp eax,ebx
+ jbe .shortcut
+ mov ebx,eax
+.shortcut:
+ call wm_menu_shortcut158
+ test esi,esi
+ jz .advance
+ call wm_menu_key_width161
+ cmp eax,edx
+ jbe .advance
+ mov edx,eax
+.advance: inc ecx
+ jmp .next
+.done:
+ add ebx,32 ; 24px icon/text gutter + exactly 8px gap
+ mov [app_menu_short158],ebx
+ lea eax,[ebx+edx+4]
+ cmp eax,100
+ jae .store
+ mov eax,100
+.store: mov [app_menu_w158],eax
+ popad
+ ret
+app_menu_w158 dd APP_MENU_W
+app_menu_short158 dd 0
+
+app_menu_draw_owner161 dd 0
+app_menu_hit_x161 dd 0
+app_menu_tab_w161 dd 0
+app_menu_context_x161 dd 0
+app_menu_context_y161 dd 0
+
+; Only the bounding rectangle of the old heading and popup is saved.
+; COMP_MOVE_BG is exclusive to menu/drag/Start snapshots; all conflicting
+; overlays or real window updates use the existing full paint fallback.
+wm_menu_request161:
+%ifdef SHELL54
+ call wm_menu_safe161
+ jc .full
+ cmp byte [comp_first],1
+ jne .full
+ cmp byte [app_menu_uncached161],0
+ jne .full
+ cmp byte [comp_dirty],0
+ je .fast
+ cmp byte [comp_dirty],5
+ jne .full
+.fast: mov byte [comp_dirty],5
+ ret
+%endif
+.full: mov byte [comp_dirty],1
+ ret
+%ifdef SHELL54
+wm_menu_safe161:
+ cmp byte [comp_ready],1
+ jne .bad
+ cmp byte [gfx_active],1
+ jne .bad
+ cmp dword [wm_drag],0
+ jne .bad
+ cmp dword [wm_resize_id],0
+ jne .bad
+ cmp byte [sh_menu],0
+ jne .bad
+ cmp byte [sm_cache_valid157],0
+ jne .bad
+ cmp dword [wm_system_menu],0
+ jne .bad
+ cmp byte [console_menu],0
+ jne .bad
+ cmp byte [wm_switch_active154],0
+ jne .bad
+ cmp byte [launch_modal160],0
+ jne .bad
+ cmp dword [ed_owner158],0
+ jne .bad
+ clc
+ ret
+.bad: stc
+ ret
+; Copy packed rectangle to/from the desktop. EAX=0 capture, EAX=1 restore.
+wm_menu_copy161:
+ pushad
+ mov ebp,eax
+ mov eax,[app_menu_cache_y161]
+ imul eax,1600
+ mov ecx,[app_menu_cache_x161]
+ lea eax,[COMP_DESK+eax+ecx*2]
+ mov ebx,[app_menu_cache_w161]
+ mov edx,[app_menu_cache_h161]
+ mov esi,eax
+ mov edi,COMP_MOVE_BG
+ test ebp,ebp
+ jz .copy
+ xchg esi,edi
+.copy:
+ cld
+.row:
+ push ecx
+ mov ecx,ebx
+ shr ecx,1
+ rep movsd
+ test ebx,1
+ jz .even161
+ movsw
+.even161:
+ pop ecx
+ mov eax,800
+ sub eax,ebx
+ shl eax,1
+ test ebp,ebp
+ jnz .restore
+ add esi,eax
+ jmp .next
+.restore: add edi,eax
+.next:
+ dec edx
+ jnz .row
+ popad
+ ret
+wm_menu_capture161:
+ pushad
+ mov byte [app_menu_cache161],0
+ mov byte [app_menu_uncached161],0
+ cmp dword [app_menu_owner],0
+ je .done
+ mov byte [app_menu_uncached161],1
+ call wm_menu_safe161
+ jc .done
+ call wm_menu_layout
+ jc .done
+ mov eax,[app_menu_x]
+ mov ebx,[app_menu_y]
+ mov ecx,eax
+ add ecx,[app_menu_w158]
+ mov edx,ebx
+ add edx,[app_menu_h]
+ cmp dword [app_menu_tab],4
+ je .clip
+ sub ebx,APP_MENU_H
+ cmp eax,[app_menu_tab_x]
+ jbe .left
+ mov eax,[app_menu_tab_x]
+.left:
+ mov esi,[app_menu_tab_x]
+ add esi,[app_menu_tab_w161]
+ cmp ecx,esi
+ jae .clip
+ mov ecx,esi
+.clip:
+ cmp ecx,800
+ jbe .right
+ mov ecx,800
+.right:
+ cmp edx,SH_BAR
+ jbe .bottom
+ mov edx,SH_BAR
+.bottom:
+ sub ecx,eax
+ jbe .done
+ sub edx,ebx
+ jbe .done
+ mov [app_menu_cache_x161],eax
+ mov [app_menu_cache_y161],ebx
+ mov [app_menu_cache_w161],ecx
+ mov [app_menu_cache_h161],edx
+ mov eax,[app_menu_owner]
+ mov [app_menu_cache_owner161],eax
+ xor eax,eax
+ call wm_menu_copy161
+ mov byte [app_menu_cache161],1
+ mov byte [app_menu_uncached161],0
+.done: popad
+ ret
+wm_menu_fast161:
+ pushad
+ cmp byte [app_menu_uncached161],0
+ jne .full
+ call wm_menu_safe161
+ jc .full
+ call comp_target
+ mov dword [comp_move_y0],600
+ mov dword [comp_move_y1],0
+ cmp byte [app_menu_cache161],1
+ jne .new
+ mov eax,[app_menu_cache_owner161]
+ cmp eax,[wm_focus]
+ jne .full
+ mov eax,1
+ call wm_menu_copy161
+ call .bounds
+ mov byte [app_menu_cache161],0
+.new:
+ cmp dword [app_menu_owner],0
+ je .publish
+ call wm_menu_capture161
+ cmp byte [app_menu_cache161],1
+ jne .full
+ call .bounds
+ call wm_menu_overlay
+.publish:
+ call wm_cursor_update
+ mov byte [comp_only_cursor],2
+ call comp_publish
+ inc dword [app_menu_fast_frames161]
+ popad
+ ret
+.bounds:
+ mov eax,[app_menu_cache_y161]
+ cmp eax,[comp_move_y0]
+ jae .bottom
+ mov [comp_move_y0],eax
+.bottom:
+ add eax,[app_menu_cache_h161]
+ cmp eax,[comp_move_y1]
+ jbe .end
+ mov [comp_move_y1],eax
+.end: ret
+.full:
+ popad
+ jmp wm_paint
+app_menu_cache161 db 0
+app_menu_uncached161 db 0
+app_menu_cache_owner161 dd 0
+app_menu_cache_x161 dd 0
+app_menu_cache_y161 dd 0
+app_menu_cache_w161 dd 0
+app_menu_cache_h161 dd 0
+app_menu_fast_frames161 dd 0
+%endif
+
+; Shortcuts contain one literal space on either side of '+'. Replace those
+; advances with exactly 3px, independently of the installed font.
+wm_menu_key_width161:
+ push ebx
+ push ecx
+ push esi
+ call ui_menu_width153
+ mov ebx,eax
+ mov esi,mi_gap161
+ call ui_menu_width153
+ add ebx,6
+ sub ebx,eax
+ sub ebx,eax
+ mov eax,ebx
+ pop esi
+ pop ecx
+ pop ebx
+ ret
+wm_menu_key_draw161:
+ pushad
+ mov edi,app_menu_key_buf161
+.copy:
+ lodsb
+ test al,al
+ jz .end
+ cmp al,' '
+ je .end
+ stosb
+ jmp .copy
+.end:
+ mov byte [edi],0
+ ; EAX was changed by LODSB; restore original x, ESI now points at '+'.
+ mov eax,[esp+28]
+ push esi
+ mov esi,app_menu_key_buf161
+ call ui_menu_normal
+ push eax
+ call ui_menu_width153
+ mov edi,eax
+ pop eax
+ add eax,edi
+ add eax,3
+ mov esi,mi_plus161
+ call ui_menu_normal
+ push eax
+ call ui_menu_width153
+ mov edi,eax
+ pop eax
+ add eax,edi
+ add eax,3
+ pop esi
+ add esi,2
+ call ui_menu_normal
+ popad
+ ret
+mi_gap161 db ' ',0
+mi_plus161 db '+',0
+app_menu_key_buf161 times 12 db 0

@@ -39,7 +39,75 @@ console_wheel153:
  jae .pass
  call wm_hit
  cmp eax,3
+ je .console159
+%ifdef SHELL54
+ call ed_dialog_wheel166
+ jc .done166
+ call ed_is158
+ jnc .editor160
+ call panel_kind159
+ jc .pass
+ cmp byte [sm_window_kind155+eax-1],7
  jne .pass
+ push eax
+ call sh_visible
+ jc .ed_skip159
+ mov eax,[gfx_cursor_y]
+ sub eax,[edi+WM_Y]
+ cmp eax,48
+ jb .ed_skip159
+ mov ecx,[edi+WM_H]
+ sub ecx,24
+ cmp eax,ecx
+ jae .ed_skip159
+ pop eax
+ mov edx,ebp
+ mov ecx,1
+ test edx,edx
+ jns .dos_scroll160
+ neg edx
+ mov ecx,2
+.dos_scroll160:
+ mov ebp,eax
+ mov eax,2
+ call panel_call159
+ call panel_changed159
+ popad
+ stc
+ ret
+.editor160:
+ push eax
+ call sh_visible
+ jc .ed_skip159
+ mov eax,[gfx_cursor_y]
+ sub eax,[edi+WM_Y]
+ cmp eax,46
+ jb .ed_skip159
+ mov ecx,[edi+WM_H]
+ sub ecx,20
+ cmp eax,ecx
+ jae .ed_skip159
+ pop eax
+ mov ecx,ebp
+ imul ecx,3
+ mov ebp,eax
+ mov eax,6
+ xor edx,edx
+ call ed_call158
+ test eax,eax
+ jz .pass
+ mov eax,ebp
+ call ed_mark161
+ popad
+ stc
+ ret
+.done166: popad
+ stc
+ ret
+.ed_skip159: pop eax
+%endif
+ jmp .pass
+.console159:
  call sh_visible
  jc .pass
  mov eax,[gfx_cursor_x]
