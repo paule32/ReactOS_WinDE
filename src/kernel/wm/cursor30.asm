@@ -19,6 +19,15 @@ wm_cursor_update:
  jne .apply
  cmp byte [wm_switch_active154],0
  jne .apply
+%ifdef SHELL54
+ cmp dword [exp_capture_handle168],0
+ je .normal168
+ cmp dword [exp_capture_axis168],0
+ jne .apply
+ mov esi,CUR_SIZEWE
+ jmp .apply
+.normal168:
+%endif
  ; An active resize keeps its shape even beyond the original border.
  mov eax,[wm_resize_id]
  test eax,eax
@@ -62,6 +71,26 @@ wm_cursor_update:
  jz .apply
  call sh_visible
  jc .apply
+%ifdef SHELL54
+ call exp_target168
+ jc .normal_hover168
+ mov ecx,[gfx_cursor_x]
+ sub ecx,[edi+WM_X]
+ sub ecx,edx
+ cmp ecx,5
+ jae .normal_hover168
+ mov ecx,[gfx_cursor_y]
+ sub ecx,[edi+WM_Y]
+ cmp ecx,48
+ jb .normal_hover168
+ mov edx,[edi+WM_H]
+ sub edx,38
+ cmp ecx,edx
+ jae .normal_hover168
+ mov esi,CUR_SIZEWE
+ jmp .apply
+.normal_hover168:
+%endif
  call wm_is_maximized
  jc .apply
  mov ecx,[gfx_cursor_x]

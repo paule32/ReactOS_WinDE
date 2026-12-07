@@ -238,7 +238,7 @@ ed_close158:
  pop ecx
  clc
  ret
-; EDI key event. Modal dialogs consume all key events, even Alt+Tab.
+; EDI key event. Modal dialogs consume client keys after global shortcuts.
 ed_modal_key158:
  cmp dword [ed_owner158],0
  je .pass
@@ -1438,7 +1438,7 @@ ed_mouse161:
  mov eax,[gfx_cursor_y]
  mov [app_menu_context_y161],eax
  mov eax,ebp
- mov ecx,4
+ mov ecx,APP_MENU_CONTEXT168
  call wm_menu_open
  jmp .used
 .left:
@@ -2024,17 +2024,11 @@ ed_dialog_draw166:
  call wm_sunken
  mov eax,[edi+ED_DRIVE166]
  mov [ed_drive_text166],al
- mov eax,65
- mov ebx,45
- mov ecx,78
- mov esi,18
- mov dx,WIN95_ACTIVE_TITLE
- call gfx_fillrect
  mov eax,70
  mov ebx,46
  mov esi,ed_drive_text166
  mov ecx,143
- mov dx,WIN95_HIGHLIGHT
+ xor edx,edx
  call ui_menu_normal
  mov eax,144
  mov ebx,47
@@ -2243,7 +2237,10 @@ ed_combo_draw166:
  mov eax,esi
  add eax,'A'
  mov [ed_drive_text166],al
- cmp eax,[edi+ED_DRIVE166]
+ mov eax,[ed_dialog_handle166]
+ mov eax,[ed_hoverrow166+eax*4-4]
+ sub eax,0x200
+ cmp eax,esi
  jne .plain167
  push esi
  mov eax,65
@@ -2357,7 +2354,44 @@ ed_hover166:
  ja .clear
  mov eax,[ed_hovercandidate166]
  cmp byte [ed_combo166+eax-1],0
- jne .clear
+ je .normal168
+ mov eax,[edi+WM_W]
+ mov edx,[edi+WM_H]
+ call ed_dgeom166
+ jc .clear
+ mov ecx,[gfx_cursor_x]
+ sub ecx,[edi+WM_X]
+ cmp ecx,64
+ jb .clear
+ cmp ecx,160
+ jae .clear
+ mov ebx,[gfx_cursor_y]
+ sub ebx,[edi+WM_Y]
+ cmp ebx,64
+ jb .clear
+ lea eax,[ebx+16]
+ and eax,0xfffffff0
+ cmp eax,[ed_namey166]
+ jae .clear
+ sub ebx,64
+ shr ebx,4
+ mov eax,[ed_hovercandidate166]
+ movzx ecx,byte [ed_combo_top166+eax-1]
+ add ebx,ecx
+ xor eax,eax
+.combo168:
+ cmp eax,26
+ jae .clear
+ bt [esi+ED_DRIVES166],eax
+ jnc .next168
+ test ebx,ebx
+ jz .found168
+ dec ebx
+.next168: inc eax
+ jmp .combo168
+.found168: add eax,0x200
+ jmp .set168
+.normal168:
  mov eax,[edi+WM_W]
  mov edx,[edi+WM_H]
  call ed_dgeom166
@@ -2391,6 +2425,7 @@ ed_hover166:
  jae .clear
 .encode: shl edx,8
  or eax,edx
+.set168:
  mov edx,[ed_hovercandidate166]
  cmp edx,[ed_hoverhandle166]
  jne .new
@@ -2442,6 +2477,7 @@ ed_dialog_click166:
  je .no_combo
  ; Click a visible combo entry, mapped by ordinal to actual drive letter.
  mov byte [ed_combo166+eax-1],0
+ mov dword [ed_hoverrow166+eax*4-4],-1
  cmp ecx,64
  jb .combo_cancel
  cmp ecx,160
@@ -2480,6 +2516,7 @@ ed_dialog_click166:
  cmp ecx,160
  jae .used
  mov byte [ed_combo166+eax-1],1
+ mov dword [ed_hoverrow166+eax*4-4],-1
  mov byte [ed_combo_top166+eax-1],0
  call ed_mark161
  jmp .used
@@ -2855,6 +2892,13 @@ btn_arm167:
  mov [btn_x167],edx
  mov [btn_y167],ebx
  mov [btn_type167],esi
+ mov dword [btn_w168],66
+ mov dword [btn_h168],20
+ cmp esi,3
+ jne .default168
+ mov dword [btn_w168],36
+ mov dword [btn_h168],24
+.default168:
  mov byte [btn_state167],1
  mov dword [btn_mode167],-1
  cmp esi,1
@@ -2957,14 +3001,14 @@ btn_event167:
  cmp ecx,[edi+WM_W]
  jae .cancel
  sub ecx,[btn_x167]
- cmp ecx,66
+ cmp ecx,[btn_w168]
  jae .cancel
  mov ecx,[gfx_cursor_y]
  sub ecx,[edi+WM_Y]
  cmp ecx,[edi+WM_H]
  jae .cancel
  sub ecx,[btn_y167]
- cmp ecx,20
+ cmp ecx,[btn_h168]
  jae .cancel
  mov eax,[gfx_cursor_x]
  mov ebx,[gfx_cursor_y]
@@ -3023,6 +3067,8 @@ btn_x167 dd 0
 btn_y167 dd 0
 btn_type167 dd 0
 btn_mode167 dd 0
+btn_w168 dd 66
+btn_h168 dd 20
 btn_paint167 dd 0
 btn_state167 db 0
 btn_force167 db 0

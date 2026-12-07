@@ -736,6 +736,12 @@ sm_action155:
  mov esi,eax
  jmp .catalog160
 .legacy160:
+ cmp eax,2
+ je .done
+ cmp eax,4
+ je .done
+ cmp eax,11
+ je .done
 %endif
  cmp eax,1
  je .console
@@ -859,6 +865,22 @@ sm_action155:
  jb .create159
  mov ecx,440
  mov edx,300
+ cmp ebp,9
+ jne .not_cal168
+ mov ecx,254
+ mov edx,252
+ jmp .create159
+.not_cal168:
+ cmp ebp,6
+ jne .not_exp168
+ mov eax,64
+ mov ebx,64
+ mov ecx,580
+ mov edx,400
+.not_exp168:
+ cmp ebp,8
+ jne .create159
+ mov edx,360
 .create159:
 %endif
  call wm_create
@@ -875,10 +897,12 @@ sm_action155:
  mov ecx,eax
  dec ecx
  shl ecx,4
+%ifndef SHELL54
  mov dword [sm_calc_states155+ecx],0
  mov dword [sm_calc_states155+ecx+4],0
  mov dword [sm_calc_states155+ecx+8],0
  mov dword [sm_calc_states155+ecx+12],0
+%endif
  inc dword [sm_cascade155]
  cmp dword [sm_cascade155],WM_MAX155-3
  jb .created
@@ -924,7 +948,9 @@ wm_extra_draw155:
 .calculator:
  cmp byte [sm_window_kind155+ebp-1],2
  jne .body
+%ifndef SHELL54
  call sm_calc_draw155
+%endif
  jmp .done
 .body:
  mov edi,[sm_window_bodies155+ebp*4-4]
@@ -973,7 +999,9 @@ sm_extra_key155:
 .calc:
  cmp byte [sm_window_kind155+ebp-1],2
  jne .used
+%ifndef SHELL54
  call sm_calc_key155
+%endif
 .used: popad
  stc
  ret
@@ -1098,6 +1126,7 @@ sm_text_draw155:
 
 ; State: value, accumulator, pending operator, flags (1=start new input,
 ; 2=error). Signed 32-bit arithmetic with overflow and zero checks.
+%ifndef SHELL54
 sm_calc_key155:
  pushad
  mov edi,ebp
@@ -1281,6 +1310,8 @@ sm_signed_text155:
  jnz .copy_next
  popad
  ret
+
+%endif
 
 ; Stage 155 Start menu. Paint on the desktop composition target (no new
 ; panel-sized allocations). Rotate the system font, with old bitmap fallback.
@@ -2115,7 +2146,7 @@ sm_find155 dd 2,sm_browse_name155,SM_ICON_EXPLORER,2,sm_search_name155,SM_ICON_F
 sm_run155 dd 6,sm_console_name155,SM_ICON_CONSOLE,1,sm_explorer_name155,SM_ICON_EXPLORER,2,sm_font_name155,SM_ICON_FONT,4,sm_window_name155,SM_ICON_WINDOW,7,sm_text_name155,SM_ICON_TEXT,10,sm_calc_name155,SM_ICON_CALCULATOR,11
 sm_accessories155 dd 5,sm_font_name155,SM_ICON_FONT,4,sm_info_name155,SM_ICON_INFO,6,sm_window_name155,SM_ICON_WINDOW,7,sm_calc_name155,SM_ICON_CALCULATOR,11,sm_help_name155,SM_ICON_HELP,5
 sm_startup155 dd 1,sm_empty_name155,SM_ICON_PROGRAMS,0
-sm_programs_name155 db 'Programs',0
+sm_programs_name155 db 'Program',0
 sm_documents_name155 db 'Documents',0
 sm_settings_name155 db 'Settings',0
 sm_find_name155 db 'Find',0
@@ -2125,7 +2156,7 @@ sm_shutdown_name155 db 'Shut Down...',0
 sm_accessories_name155 db 'Accessories',0
 sm_startup_name155 db 'StartUp',0
 sm_console_name155 db 'DOS Prompt',0
-sm_explorer_name155 db 'Windows Explorer',0
+sm_explorer_name155 db 'Explorer',0
 sm_text_name155 db 'Text Editor',0
 sm_paint_name155 db 'Paint',0
 sm_browse_name155 db 'Browse Documents',0
@@ -2155,8 +2186,10 @@ sm_info_line4 db 'WDM policy host / kernel compositor',0
 sm_window_line1 db 'ReactOS DE 2026',0
 sm_window_line2 db 'Independent desktop window.',0
 sm_window_line3 db 'Move, resize, minimize or close.',0
+%ifndef SHELL54
 sm_calc_hint155 db 'Type digits, + - * / =, or C to clear.',0
 sm_calc_error155 db 'Error (overflow or division by zero)',0
+%endif
 sm_text_hint155 db 'Scratchpad (511 characters; no disk save)',0
 sm_switch_title155 db 'Alt+Tab - Switch To Window',0
 sm_switch_count_text155 db 'Window 00 of 00',0
@@ -2179,9 +2212,13 @@ sm_window_kind155 times WM_MAX155 db 0
 align 4
 sm_text_len155 times WM_MAX155 dd 0
 sm_text_buffers155 times WM_MAX155*512 db 0
+%ifndef SHELL54
 sm_calc_states155 times WM_MAX155*16 db 0
+%endif
 sm_text_line155 times 128 db 0
+%ifndef SHELL54
 sm_calc_text155 times 16 db 0
+%endif
 sm_switch_y155 dd 0
 sm_switch_h155 dd 0
 sm_clock_tick155 dd 0

@@ -14,7 +14,7 @@ NET_APPS={'PING.EXE':'ping.c','IPCONFIG.EXE':'ipconfig.c','NETSTAT.EXE':'netstat
 GUI_APPS={'DNSSET.EXE':1,'NICSET.EXE':2,'FTPSET.EXE':4,'TBLDSG.EXE':5,'TBLEDIT.EXE':6,'CONSOLE.EXE':7,'EDIT.EXE':8,'DBASEC.EXE':9}
 GUI_NAMES=tuple(GUI_APPS)
 DESKTOP_NAMES=('WDM.DLL','USER32.DLL','WDMHOST.EXE')
-GRAPH_APPS=(('GEDIT.EXE','EDIT.EXE',1,'Text Editor'),('GSET.EXE','SETTINGS.EXE',3,'Network Settings'),('GHELP.EXE','HELP.EXE',4,'ReactOS DE Help'),('REGEDIT.EXE','REGEDIT.EXE',5,'Registry Editor'),('EXPLORER.EXE','EXPLORER.EXE',6,'Windows Explorer'),('CMD.EXE','CMD.EXE',7,'DOS Prompt'),('FONTVIEW.EXE','FONTVIEW.EXE',8,'Font Viewer'),('CALC.EXE','CALC.EXE',9,'Calculator'),('SYSINFO.EXE','SYSINFO.EXE',10,'System Information'),('WINDOW.EXE','WINDOW.EXE',11,'New Window'),('NETWORK.EXE','NETWORK.EXE',12,'Network Neighborhood'),('RECYCLE.EXE','RECYCLE.EXE',13,'Recycle Bin'))
+GRAPH_APPS=(('GEDIT.EXE','EDIT.EXE',1,'Text Editor'),('GSET.EXE','SETTINGS.EXE',3,'Network Settings'),('GHELP.EXE','HELP.EXE',4,'ReactOS DE Help'),('REGEDIT.EXE','REGEDIT.EXE',5,'Registry Editor'),('EXPLORER.EXE','EXPLORER.EXE',6,'Explorer'),('CMD.EXE','CMD.EXE',7,'DOS Prompt'),('FONTVIEW.EXE','FONTVIEW.EXE',8,'Font Viewer'),('CALC.EXE','CALC.EXE',9,'Calculator'),('SYSINFO.EXE','SYSINFO.EXE',10,'System Information'),('WINDOW.EXE','WINDOW.EXE',11,'New Window'),('NETWORK.EXE','NETWORK.EXE',12,'Network Neighborhood'),('RECYCLE.EXE','RECYCLE.EXE',13,'Recycle Bin'))
 NET_NAMES=('WS2_32.DLL','CRYPTO.DLL','CABINET.DLL',*NET_APPS,*GUI_NAMES,*DESKTOP_NAMES,*(a[0] for a in GRAPH_APPS))
 def build(cc=None,link=None,out=None,pack=False):
     cc,link=pe_tools(cc,link)

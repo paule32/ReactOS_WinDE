@@ -253,14 +253,17 @@ wm_input:
  call launch_message_mouse160
  jc .done
 %endif
- call ed_modal_mouse158
- jc .done
  call wm_switch_mouse154
+ jc .done
+ call ed_modal_mouse158
  jc .done
 %ifdef SHELL54
  call scroll_capture166
  jc .done
  call ed_hover166
+ call dlg_combo_hover168
+ call exp_capture168
+ jc .done
  call ed_mouse161
  jc .done
 %endif
@@ -373,6 +376,10 @@ wm_input:
  call panel_click159
  jnc .panel_pass166
  cmp byte [comp_dirty],6
+ je .done
+ cmp byte [comp_dirty],8
+ je .done
+ cmp byte [comp_dirty],0
  je .done
  jmp .redraw
 .panel_pass166:

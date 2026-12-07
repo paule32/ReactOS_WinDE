@@ -83,6 +83,12 @@ panel_draw159:
  mov eax,1
  xor ecx,ecx
  xor edx,edx
+ cmp byte [sm_window_kind155+ebp-1],6
+ jne .not_exp168
+ mov ecx,[gfx_width]
+ mov edx,[gfx_height]
+ jmp .request164
+.not_exp168:
  cmp byte [sm_window_kind155+ebp-1],7
  jne .request164
  ; Actual inner rectangle, not fixed 47x12. No unsigned underflow.
@@ -227,6 +233,18 @@ panel_draw159:
  call ed_button158
  jmp .status
 .app160:
+ cmp byte [sm_window_kind155+ebp-1],9
+ jne .not_cal168
+ call cal_draw168
+ jmp .status
+.not_cal168:
+ cmp byte [sm_window_kind155+ebp-1],6
+ jne .not_exp_draw168
+ mov eax,[edi+EX_SPLIT168]
+ mov [exp_split168+ebp*4-4],eax
+ call exp_draw168
+ jmp .status
+.not_exp_draw168:
  ; DOS uses a black fixed-cell client. Other applications use UI labels.
  cmp byte [sm_window_kind155+ebp-1],7
  jne .app_list160
@@ -333,6 +351,15 @@ panel_draw159:
  call ui_menu_normal
  pop ecx
  inc ecx
+ cmp byte [sm_window_kind155+ebp-1],8
+ jne .allrows168
+ cmp dword [edi+PN_MODE],1
+ jne .allrows168
+ cmp ecx,4
+ jb .approw160
+ call font_samples_draw168
+ jmp .status
+.allrows168:
  cmp ecx,12
  jb .approw160
  jmp .status
@@ -407,6 +434,25 @@ panel_draw159:
  mov esi,panel_next
  call ed_button158
 .status:
+ ; Classic recessed status line across the client width.
+ mov eax,5
+ mov ebx,[gfx_height]
+ sub ebx,23
+ mov ecx,[gfx_width]
+ sub ecx,10
+ jbe .used
+ mov esi,19
+ mov dx,WIN95_SHADOW
+ call gfx_fillrect
+ mov eax,6
+ mov ebx,[gfx_height]
+ sub ebx,22
+ mov ecx,[gfx_width]
+ sub ecx,12
+ jbe .used
+ mov esi,17
+ mov dx,WIN95_FACE
+ call gfx_fillrect
  mov eax,10
  mov ebx,[gfx_height]
  sub ebx,19
@@ -516,8 +562,16 @@ panel_click159:
  call dos_scroll_start166
  jmp .used
 .not_dos166:
+ cmp byte [sm_window_kind155+ebp-1],9
+ jne .not_calc168
+ call cal_click168
+ jmp .used
+.not_calc168:
  cmp byte [sm_window_kind155+ebp-1],6
- je .list160
+ jne .not_explorer168
+ call exp_click168
+ jmp .used
+.not_explorer168:
  cmp byte [sm_window_kind155+ebp-1],8
  jne .used
 .list160:
@@ -611,6 +665,17 @@ panel_key159:
 panel_changed159:
  test eax,eax
  jz .dirty
+ cmp byte [sm_window_kind155+ebp-1],6
+ jne .not_scroll169
+ cmp dword [panel_req159],2
+ jne .not_scroll169
+ mov ecx,[panel_req159+8]
+ cmp ecx,301
+ jb .not_scroll169
+ cmp ecx,306
+ ja .not_scroll169
+ jmp exp_mark169
+.not_scroll169:
  cmp byte [sm_window_kind155+ebp-1],7
  jne .launch_check160
  cmp dword [eax+PN_MODE],1

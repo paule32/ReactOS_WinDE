@@ -16,17 +16,18 @@ static char *decimal(char*p,u32 v){char b[10];u32 n=0;do{b[n++]=(char)('0'+v%10)
 static char *shortname(char*p,const char*n){for(u32 k=0;k<8&&n[k]!=' ';k++)*p++=n[k];if(n[8]!=' '){*p++='.';for(u32 k=8;k<11&&n[k]!=' ';k++)*p++=n[k];}*p=0;return p;}
 static char *prompt(con_state*s,char*b){
 #ifdef REDE_GUI_CONSOLE160
+ if(gui_network_prompt169[0]){copystr(b,gui_network_prompt169);return b+length(b);}
  if(gui_drive164()=='D')return gui_prompt164(s,b);
 #endif
  char*p=b;*p++='C';*p++=':';*p++='\\';for(const char*n=s->path;*n;n+=12){p=shortname(p,n);if(!n[11])break;*p++='\\';}*p++='>';*p=0;return p;}
 static int separator(char c){return c=='\\'||c=='/';}
 #ifdef REDE_GUI_CONSOLE160
-static int ping_command160(const char*name){
- if(eq(name,"PING")||eq(name,"PING.EXE"))return 1;
- if(upper(name[0])=='D'&&name[1]==':')name+=2;
- const char*path="/WIN32/APPS/NET/PING.EXE";
- while(*path&&*name&&(upper(*name)==*path||(*path=='/'&&separator(*name)))){path++;name++;}
- return !*name&&(!*path||eq(path,".EXE"));
+static int net_command169(const char*name){
+ static const char*const names[]={"PING","IPCONFIG","FTP"};
+ if(upper(name[0])=='D'&&name[1]==':'){name+=2;if(!separator(*name))return 0;}
+ if(separator(*name)){const char*path="/WIN32/APPS/NET/";while(*path&&*name&&(upper(*name)==*path||(*path=='/'&&separator(*name)))){path++;name++;}if(*path)return 0;}
+ for(unsigned i=0;i<3;i++){const char*n=name,*p=names[i];while(*p&&upper(*n)==*p){n++;p++;}if(!*p&&(!*n||eq(n,".EXE")))return (int)i+6;}
+ return 0;
 }
 #endif
 /* DOS short paths only; normalize ., .., C: and root. No wildcard expansion. */
@@ -73,7 +74,11 @@ int con_key(con_state*s,u32 key,const u8*r,fat32*fs){
 #ifdef REDE_GUI_CONSOLE160
  line(s,"DIR [path]\\*.TXT or DIR FILE?.TXT (C: and D:)");
 #endif
- line(s,"ECHO text CLS VER HELP EXIT EDIT SETTINGS");line(s,"PING [IPv4|host] IPCONFIG [/all]");line(s,"Up/Down: command history; PgUp/PgDn: scrollback");line(s,"Drag to select; right click Copy/Paste; Ctrl+C/V");}
+ line(s,"ECHO text CLS VER HELP EXIT EDIT SETTINGS");line(s,"PING [IPv4|host] IPCONFIG [/all]");
+#ifdef REDE_GUI_CONSOLE160
+ line(s,"FTP host [port] | FTP commands: user pwd cd ls get put quit");
+#endif
+ line(s,"Up/Down: command history; PgUp/PgDn: scrollback");line(s,"Drag to select; right click Copy/Paste; Ctrl+C/V");}
  else if(eq(c,"ver"))line(s,"ReactOS DE Stage 30 Fix 7");else if(eq(c,"exit"))return 1;
 #if !defined(REDE_GRAPH160) && !defined(REDE_GUI_CONSOLE160)
 else if(eq(c,"edit")||eq(c,"edit.exe")){if(*arg)line(s,"Usage: EDIT");else return 2;}else if(eq(c,"settings")||eq(c,"settings.exe")){if(*arg)line(s,"Usage: SETTINGS");else return 3;}else if(eq(c,"help.exe")){if(*arg)line(s,"Usage: HELP.EXE");else return 4;}
@@ -86,7 +91,7 @@ else if(eq(c,"edit")||eq(c,"edit.exe")){if(*arg)line(s,"Usage: EDIT");else retur
 #endif
  else {
 #ifdef REDE_GUI_CONSOLE160
- if(ping_command160(c)){copystr(s->draft,arg);return 6;}
+ {int net=net_command169(c);if(net){copystr(s->draft,arg);return net;}}
  if(!*arg&&length(c)<64){copystr(s->draft,c);return 5;}
 #elif defined(REDE_GRAPH160)
  /* draft is owned by the kernel console and is valid until the next key.

@@ -6,8 +6,8 @@ from pathlib import Path
 import tempfile
 from datetime import datetime, timezone
 
-RELEASE = 'Stage 167'
-KERNEL_MARKER = b'REACTOS DE STAGE 167'
+RELEASE = 'Stage 169'
+KERNEL_MARKER = b'REACTOS DE STAGE 169'
 
 
 def digest(path):

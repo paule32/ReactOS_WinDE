@@ -20,7 +20,12 @@ wm_switch_key154:
  test edx,2
  jnz .other
  test edx,1
- jz .other
+ jnz .alt_up169
+ cmp byte [wm_switch_active154],0
+ jne .used
+ mov byte [wm_switch_tab154],0
+ jmp .pass
+.alt_up169:
  mov byte [wm_switch_tab154],0
  cmp byte [wm_switch_active154],0
  je .pass
@@ -50,7 +55,6 @@ wm_switch_key154:
  jz .other
  cmp byte [wm_switch_tab154],1
  je .used
- mov byte [wm_switch_tab154],1
  cmp byte [wm_switch_active154],1
  je .step
  ; Don't interrupt a window drag, resize or captured control.
@@ -70,6 +74,7 @@ wm_switch_key154:
  jz .step
  mov dword [wm_switch_selected154],0
 .step:
+ mov byte [wm_switch_tab154],1
  mov eax,[wm_switch_selected154]
  test dword [edi+12],8
  jnz .back

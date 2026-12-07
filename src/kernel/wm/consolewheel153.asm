@@ -47,6 +47,8 @@ console_wheel153:
  jnc .editor160
  call panel_kind159
  jc .pass
+ call exp_wheel168
+ jc .done166
  cmp byte [sm_window_kind155+eax-1],7
  jne .pass
  push eax

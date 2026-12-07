@@ -154,13 +154,12 @@ dlg_extra_draw158:
  ctlrect158 D158_COMBO_X+D158_COMBO_W-12,D158_COMBO_Y+9,5,1,WIN95_DARK
  ctlrect158 D158_COMBO_X+D158_COMBO_W-11,D158_COMBO_Y+10,3,1,WIN95_DARK
  ctlrect158 D158_COMBO_X+D158_COMBO_W-10,D158_COMBO_Y+11,1,1,WIN95_DARK
- ctlrect158 D158_COMBO_X+2,D158_COMBO_Y+2,D158_COMBO_W-21,D158_COMBO_H-4,WIN95_ACTIVE_TITLE
- movzx ecx,byte [d158_combo]
+  movzx ecx,byte [d158_combo]
  mov esi,[d158_combolabels+ecx*4]
  mov eax,D158_COMBO_X+4
  mov ebx,D158_COMBO_Y+2
  mov ecx,D158_COMBO_X+D158_COMBO_W-19
- mov dx,WIN95_HIGHLIGHT
+ xor edx,edx
  call ui_menu_normal
  cmp byte [d158_combo_open],0
  je .status
@@ -171,7 +170,7 @@ dlg_extra_draw158:
  mov eax,D158_COMBO_X+1
  imul ebx,ebp,16
  add ebx,D158_COMBO_Y+D158_COMBO_H+1
- movzx ecx,byte [d158_combo]
+ movzx ecx,byte [d158_hover168]
  cmp ebp,ecx
  jne .plain167
  mov ecx,D158_COMBO_W-2
@@ -234,10 +233,12 @@ dlg_extra_click158:
  shr ebx,4
  mov [d158_combo],bl
  mov byte [d158_combo_open],0
+ mov byte [d158_hover168],255
  mov esi,d158_combo_status
  jmp .used
 .combo:
  xor byte [d158_combo_open],1
+ mov byte [d158_hover168],255
  mov esi,d158_combo_status
  jmp .used
 .outside:
@@ -289,6 +290,7 @@ d158_checks dd 1
 d158_radio db 0
 d158_combo db 0
 d158_combo_open db 0
+d158_hover168 db 255
 d158_panel db 'Display options',0
 d158_group db 'Mode',0
 d158_radio_a db 'Standard',0
@@ -307,3 +309,36 @@ d158_radio_status db 'RadioButton selection',0
 d158_check_status db 'CheckList changed',0
 %unmacro ctlrect158 5
 %unmacro ctllabel158 3
+
+; MouseMove selects only the row under the pointer, never the collapsed field.
+dlg_combo_hover168:
+ pushad
+ cmp byte [d158_combo_open],1
+ jne .done
+ mov ecx,255
+ cmp dword [wm_focus],2
+ jne .set
+ mov eax,[gfx_cursor_x]
+ mov ebx,[gfx_cursor_y]
+ call wm_hit
+ cmp eax,2
+ jne .set
+ mov eax,[gfx_cursor_x]
+ sub eax,[edi+WM_X]
+ cmp eax,D158_COMBO_X+1
+ jb .set
+ cmp eax,D158_COMBO_X+D158_COMBO_W-1
+ jae .set
+ mov eax,[gfx_cursor_y]
+ sub eax,[edi+WM_Y]
+ sub eax,D158_COMBO_Y+D158_COMBO_H+1
+ cmp eax,32
+ jae .set
+ shr eax,4
+ mov ecx,eax
+.set: cmp cl,[d158_hover168]
+ je .done
+ mov [d158_hover168],cl
+ call dlg_button_dirty154
+.done: popad
+ ret

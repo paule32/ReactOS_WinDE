@@ -18,13 +18,16 @@ ROOT = Path(__file__).resolve().parent
 
 
 def stage_win32_apps(tree, shell_files):
-    """Place trusted graphical applications and the kernel-launched network PING."""
+    """Place trusted graphical applications and the graphical console network tools."""
     apps=tree/'WIN32/APPS'; apps.mkdir(parents=True,exist_ok=True)
     from tools.build_shell54 import GRAPH_APPS
     for internal,name,_,_ in GRAPH_APPS:
         (apps/name).write_bytes(shell_files.pop(internal))
     net=apps/'NET'; net.mkdir()
     (net/'PING.EXE').write_bytes(shell_files.pop('PING.EXE'))
+    for name in ('IPCONFIG.EXE', 'FTP.EXE'):
+        if name in shell_files:
+            (net/name).write_bytes(shell_files[name])
 
 
 def main():

@@ -1,17 +1,21 @@
 /* Run only build-bound cooperative PE32 applications. Untrusted arbitrary
  * executables cannot be run on this non-preemptive ring-3 trampoline. */
 #define PING_ISO_PATH160 "WIN32      /APPS       /NET        /PING    EXE"
+#define IPCONFIG_ISO_PATH169 "WIN32      /APPS       /NET        /IPCONFIGEXE"
+#define FTP_ISO_PATH169 "WIN32      /APPS       /NET        /FTP     EXE"
 static int app_equal70(const char*a,const char*b){while(*a&&*b&&*a==*b){a++;b++;}return *a==*b;}
 static int app_image70(void*ctx,const char*path,const ul_backend*b,ul8**out,ul32*n){
  shell_state54*s=ctx;const char*prefix="DBASE      /";*out=0;*n=0;
  const char*packed=0;
  if(app_equal70(path,PING_ISO_PATH160))packed="PING    EXE";
+ else if(app_equal70(path,IPCONFIG_ISO_PATH169))packed="IPCONFIGEXE";
+ else if(app_equal70(path,FTP_ISO_PATH169))packed="FTP     EXE";
  for(unsigned i=0;i<sizeof graph_apps160/sizeof graph_apps160[0];i++)if(app_equal70(path,graph_apps160[i].path)){packed=graph_apps160[i].internal;break;}
  if(!packed){for(unsigned i=0;i<12;i++)if(!path[i]||path[i]!=prefix[i])return 0;packed=path+12;if(app_equal70(packed,"PING    EXE"))return 0;for(unsigned i=0;i<sizeof graph_apps160/sizeof graph_apps160[0];i++)if(app_equal70(packed,graph_apps160[i].internal))return 0;}
  for(unsigned i=0;i<sizeof net_images70/sizeof net_images70[0];i++)if(app_equal70(packed,net_images70[i].packed)){
   int ok=s->service.cd&&iso_image55(s->service.cd,path,b,out,n);
 #ifdef REDE_USB_BOOT69
-  if(!ok&&usb_media){ul32 generation=0;fat32*f=usb_media_lookup69(usb_media,'E',0,&generation);if(f&&generation==boot_generation69)ok=ul_fat_image(f,app_equal70(packed,"PING    EXE")?packed:path+12,b,out,n);}
+  if(!ok&&usb_media){ul32 generation=0;fat32*f=usb_media_lookup69(usb_media,'E',0,&generation);if(f&&generation==boot_generation69)ok=ul_fat_image(f,(app_equal70(packed,"PING    EXE")||app_equal70(packed,"IPCONFIGEXE")||app_equal70(packed,"FTP     EXE"))?packed:path+12,b,out,n);}
 #endif
   if(!ok)return 0;
   ul8 hash[32];sha256_sum75(*out,*n,hash);unsigned diff=0;for(unsigned j=0;j<32;j++)diff|=hash[j]^net_images70[i].hash[j];if(*n!=net_images70[i].size||diff){b->release(b->ctx,*out);*out=0;*n=0;return 0;}return 1;
@@ -50,9 +54,9 @@ static app_slot117*app_owner_slot141(shell_state54*s,ul32 space){
 }
 static int app_start_slot160(shell_state54*s,app_slot117*slot,const char*name,ul32 caller){
  char path[sizeof PING_ISO_PATH160]="DBASE      /";
- if(app_equal70(name,"PING    EXE")){
-  for(unsigned i=0;i<sizeof path;i++)path[i]=PING_ISO_PATH160[i];
- }else for(unsigned i=0;i<12;i++)path[12+i]=name[i];
+ const char*netpath=app_equal70(name,"PING    EXE")?PING_ISO_PATH160:app_equal70(name,"IPCONFIGEXE")?IPCONFIG_ISO_PATH169:app_equal70(name,"FTP     EXE")?FTP_ISO_PATH169:0;
+ if(netpath){for(unsigned i=0;i<sizeof path;i++)path[i]=netpath[i];}
+ else for(unsigned i=0;i<12;i++)path[12+i]=name[i];
  slot->loader=allocate(s->env,sizeof(*slot->loader));if(!slot->loader)return 0;
  zero(slot->loader,sizeof(*slot->loader));slot->invoke=s->invoke;slot->invoke.service.loader=slot->loader;
  slot->invoke.service.extension=ul_shell_service54;slot->invoke.service.extension_ctx=&s->service;

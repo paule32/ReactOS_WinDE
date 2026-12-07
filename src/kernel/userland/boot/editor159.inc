@@ -5,7 +5,7 @@
 #include "../../../userland/win32/registry160.h"
 #include "../../../userland/win32/apps160.h"
 _Static_assert(sizeof(editor158)==4644,"legacy view offsets");
-typedef struct {app_slot117 app,network160;unsigned kind;union {editor159_wire wire;panel159_wire panel;font160_wire font;dos164_wire dos;};} graph_slot159;
+typedef struct {app_slot117 app,network160;unsigned kind,view_w168,view_h168,net_status169;union {editor159_wire wire;panel159_wire panel;font160_wire font;dos164_wire dos;explorer168_wire explorer;};} graph_slot159;
 static graph_slot159 *graph159[9];
 static const struct graph_desc160 *pending160;
 #include "launch160.h"
@@ -52,7 +52,7 @@ static int graph_start159(shell_state54*s,graph_slot159*g,unsigned kind){
  const struct graph_desc160*d=pending160;pending160=0;
  if(!d||d->kind!=kind){d=0;for(unsigned i=0;i<sizeof graph_apps160/sizeof graph_apps160[0];i++)if(graph_apps160[i].kind==kind){d=&graph_apps160[i];break;}}
  if(!d||boot_subsystem160(s,"/WIN32/APPS/",d->name)!=2)return 0;
- const char*path=d->path;g->kind=kind;
+ const char*path=d->path;g->kind=kind;g->view_w168=g->view_h168=g->net_status169=0;
  g->app.loader=allocate(s->env,sizeof(*g->app.loader));if(!g->app.loader)return 0;
  zero(g->app.loader,sizeof(*g->app.loader));g->app.invoke=s->invoke;g->app.invoke.service.loader=g->app.loader;
  g->app.invoke.service.extension=ul_shell_service54;g->app.invoke.service.extension_ctx=&s->service;
@@ -94,27 +94,36 @@ static panel159_wire *boot_panel159(const ul32*q){
  if(op==7){if(g){graph_release159(s,g);release(s->env,g);graph159[slot-4]=0;}return 0;}
  if(op==0){if(!g){g=allocate(s->env,sizeof *g);if(!g)return 0;zero(g,sizeof *g);graph159[slot-4]=g;}else graph_release159(s,g);zero(&g->panel,sizeof g->panel);if(!graph_start159(s,g,kind))return 0;}
  if(!g||!g->app.loader||g->kind!=kind||op>(kind==APP160_DOS?5u:3u))return 0;
+ if(op==1&&(kind==APP160_CALC||kind==APP160_FONT))return &g->panel;
+ if(op==1&&kind==APP160_EXPLORER){if((!q[2]&&!q[3])||(q[2]==g->view_w168&&q[3]==g->view_h168))return &g->panel;g->view_w168=q[2];g->view_h168=q[3];}
  if(op==1&&kind==APP160_DOS&&q[2]==g->dos.cols&&q[3]==g->dos.rows)return &g->panel;
  ul_process*p=ul_process_find(&s->processes,g->app.pid);ul32 result,va=UL_STACK_TOP-UL_STACK_SIZE;
  panel159_wire*w=&g->panel;w->version=PANEL159_ABI;w->op=op;w->kind=kind;w->slot=slot;w->a=q[2];w->b=q[3];
  /* REGEDIT receives a read-only snapshot of the live kernel CM records.
   * The process never gets a kernel pointer or the ability to write them. */
  if(p&&kind==REG160_KIND&&!ul_copy46(&s->shared.platform,p->space,va+sizeof *w,(void*)0x30000u,REG160_BYTES,1)){graph_release159(s,g);return 0;}
- if(!p||!ul_copy46(&s->shared.platform,p->space,va,w,sizeof *w,1)||!ul_call_entry50(&g->app.invoke,p->pid,p->entry,&va,1,0,&result)||result||!ul_copy46(&s->shared.platform,p->space,va,w,sizeof *w,0)||w->version!=PANEL159_ABI||w->op!=op||w->kind!=kind||w->slot!=slot||w->a!=q[2]||w->b!=q[3]||w->mode>(kind==APP160_DOS?4u:kind==APP160_EXPLORER?2u:1u)||w->adapter>1||w->automatic>1||w->focus>4||w->help>1||w->selected>((kind==REG160_KIND||kind==APP160_EXPLORER||kind==APP160_FONT)?11u:1u)||w->available>3){graph_release159(s,g);return 0;}
+ if(!p||!ul_copy46(&s->shared.platform,p->space,va,w,sizeof *w,1)||!ul_call_entry50(&g->app.invoke,p->pid,p->entry,&va,1,0,&result)||result||!ul_copy46(&s->shared.platform,p->space,va,w,sizeof *w,0)||w->version!=PANEL159_ABI||w->op!=op||w->kind!=kind||w->slot!=slot||w->a!=q[2]||w->b!=q[3]||w->mode>(kind==APP160_DOS?5u:kind==APP160_EXPLORER?2u:1u)||w->adapter>1||w->automatic>1||w->focus>4||w->help>1||w->selected>((kind==REG160_KIND||kind==APP160_EXPLORER||kind==APP160_FONT)?11u:kind==APP160_DOS?2u:1u)||w->available>3){graph_release159(s,g);return 0;}
  for(unsigned i=0;i<5;i++){w->fields[i][15]=0;}
  for(unsigned i=0;i<12;i++){w->lines[i][47]=0;if(kind==REG160_KIND)w->lines[i][23]=0;}
  if(kind==APP160_DOS){dos164_wire*d=&g->dos;if(!ul_copy46(&s->shared.platform,p->space,va+sizeof *w,&d->cols,sizeof *d-sizeof *w,0)||!d->cols||d->cols>=DOS164_COLS||!d->rows||d->rows>DOS164_ROWS||d->caret_col>=d->cols||(d->caret_row!=0xffffffffu&&d->caret_row>=d->rows)){graph_release159(s,g);return 0;}if(d->max_scroll>65535)d->max_scroll=65535;if(d->scroll>d->max_scroll)d->scroll=d->max_scroll;for(unsigned i=0;i<d->rows;i++)d->cells[i][d->cols]=0;}
- if(kind==APP160_FONT){if(!ul_copy46(&s->shared.platform,p->space,va+sizeof *w,g->font.mask,sizeof g->font.mask+sizeof g->font.ready,0)||g->font.ready>1){graph_release159(s,g);return 0;}}
+ if(kind==APP160_FONT){if(!ul_copy46(&s->shared.platform,p->space,va+sizeof *w,g->font.mask,sizeof g->font-sizeof *w,0)||g->font.ready>1){graph_release159(s,g);return 0;}}
+ if(kind==APP160_EXPLORER){explorer168_wire*e=&g->explorer;if(!ul_copy46(&s->shared.platform,p->space,va+sizeof *w,&e->split,sizeof *e-sizeof *w,0)||e->split<80||e->split>800||!e->rows||e->rows>EXP168_ROWS){graph_release159(s,g);return 0;}for(unsigned j=0;j<2;j++){if(e->top[j]>e->total[j]||e->total[j]>0x100000u||e->left[j]>e->max_left[j]||e->max_left[j]>512){graph_release159(s,g);return 0;}for(unsigned i=0;i<EXP168_ROWS;i++){e->pane[j][i].label[EXP168_LABEL-1]=0;if(e->pane[j][i].depth>128)e->pane[j][i].depth=128;}}}
  w->status[95]=0;
- if(kind==APP160_DOS&&op!=4&&(w->mode==3||w->mode==4||(op==5&&g->network160.pid))){
+ if(kind==APP160_DOS&&op!=4&&(w->mode==3||w->mode==4||w->mode==5||(op==5&&g->network160.pid))){
+  static const char*const names[]={"PING.EXE","IPCONFIG.EXE","FTP.EXE"};
+  static const char*const packed[]={"PING    EXE","IPCONFIGEXE","FTP     EXE"};
   rede_app70 r={0};r.version=REDE_APP70_ABI;
-  if(w->mode==3){r.op=APP70_START;const char*name="PING.EXE";for(unsigned i=0;name[i];i++)r.program[i]=name[i];for(unsigned i=0;i<sizeof w->status&&w->status[i];i++)r.input[i]=w->status[i];
-   if(g->network160.pid)app_error70(&r,"PING already running.\n");
-   else if(!app_start_slot160(s,&g->network160,"PING    EXE",p->space))app_error70(&r,"PING.EXE missing or invalid in WIN32/APPS/NET.\n");
+  if(w->mode==3){r.op=APP70_START;const char*name=names[w->selected];for(unsigned i=0;name[i];i++)r.program[i]=name[i];for(unsigned i=0;i<sizeof w->status&&w->status[i];i++)r.input[i]=w->status[i];
+   if(g->network160.pid)app_error70(&r,"Network program already running.\n");
+   else if(!app_start_slot160(s,&g->network160,packed[w->selected],p->space))app_error70(&r,"Network EXE missing or invalid in WIN32/APPS/NET.\n");
    else app_run117(s,&g->network160,&r);
-  }else if(g->network160.pid){r.op=w->mode==4?APP70_STOP:APP70_STEP;app_run117(s,&g->network160,&r);}else app_error70(&r,"No PING running.\n");
-  if(r.length||r.status!=APP70_RUNNING||w->mode==3){zero(w->lines,sizeof w->lines);for(unsigned i=0;i<r.length;i++)((ul8*)w->lines)[i]=r.output[i];ul32 next[5]={4,slot,r.length,r.status,kind};return boot_panel159(next);}
+  }else if(g->network160.pid){r.op=w->mode==4?APP70_STOP:w->mode==5?APP70_INPUT:APP70_STEP;if(r.op==APP70_INPUT)for(unsigned i=0;i<sizeof w->status&&w->status[i];i++)r.input[i]=w->status[i];app_run117(s,&g->network160,&r);}else app_error70(&r,"No network program running.\n");
+  /* Do not retain input, including a password, in the supervisor snapshot. */
+  zero(r.input,sizeof r.input);
+  unsigned previous=g->net_status169;g->net_status169=r.status;
+  if(r.length||r.status!=previous||w->mode>=3){zero(w->lines,sizeof w->lines);for(unsigned i=0;i<r.length;i++)((ul8*)w->lines)[i]=r.output[i];zero(w->status,sizeof w->status);for(unsigned i=0;i<sizeof r.prompt&&r.prompt[i]&&i+1<sizeof w->status;i++)w->status[i]=r.prompt[i];ul32 next[5]={4,slot,r.length,r.status,kind};return boot_panel159(next);}
  }
+
  return w;
 }
 
@@ -129,11 +138,11 @@ static int boot_graph_tick160(const ul32*unused){
   unsigned slot=graph_next160;graph_next160=(graph_next160+1)%9;
   graph_slot159*g=graph159[slot];if(!g||!g->app.loader)continue;
   ul32 q[5]={g->kind==APP160_DOS?5u:1u,slot+4,0,0,g->kind};unsigned before,after;
-  if(g->kind==1)continue; /* editor has no autonomous work; input drives its snapshots */
+  if(g->kind==1||g->kind==APP160_EXPLORER||g->kind==APP160_FONT||g->kind==APP160_CALC)continue; /* editor has no autonomous work; input drives its snapshots */
   if(g->kind==APP160_DOS){if(!g->panel.available)continue;}
   else if((int)(now-graph_panel_due164[slot])<0)continue;
   graph_panel_due164[slot]=now+10;
-  {unsigned bytes=(g->kind==APP160_DOS?sizeof g->dos:g->kind==APP160_FONT?sizeof g->font:sizeof g->panel)-24;before=graph_hash160((ul8*)&g->panel+24,bytes);if(!boot_panel159(q))return (int)(0x100u+slot+4);after=graph_hash160((ul8*)&g->panel+24,bytes);}
+  {unsigned bytes=(g->kind==APP160_DOS?sizeof g->dos:g->kind==APP160_FONT?sizeof g->font:g->kind==APP160_EXPLORER?sizeof g->explorer:sizeof g->panel)-24;before=graph_hash160((ul8*)&g->panel+24,bytes);if(!boot_panel159(q))return (int)(0x100u+slot+4);after=graph_hash160((ul8*)&g->panel+24,bytes);}
   return before!=after?(int)(slot+4):0;
  }return 0;
 }

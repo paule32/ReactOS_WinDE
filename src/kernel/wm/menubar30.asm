@@ -6,6 +6,7 @@ APP_MENU_TAB equ 38 ; legacy ABI/test constant; actual widths are measured
 APP_MENU_W equ 168
 APP_MENU_ROW equ 18
 APP_MENU_COUNT equ 4
+APP_MENU_CONTEXT168 equ 5
 
 ; Draw the inactive bar into the window's own packed surface (local coords).
 wm_menu_bar:
@@ -34,7 +35,9 @@ wm_menu_bar:
  xor edx,edx
  call ui_menu_normal
  inc ebp
- cmp ebp,APP_MENU_COUNT
+ mov eax,[app_menu_draw_owner161]
+ call wm_menu_count168
+ cmp ebp,edx
  jb .tabs
  popad
  ret
@@ -50,6 +53,20 @@ wm_menu_heading161:
  mov edi,4
 .next:
  mov esi,[app_menu_titles+ebx*4]
+ cmp ebp,4
+ jb .normal168
+ cmp ebp,WM_MAX155
+ ja .normal168
+ cmp byte [sm_window_kind155+ebp-1],6
+ jne .calc168
+ mov esi,[exp_menu_titles168+ebx*4]
+ jmp .width
+.calc168:
+ cmp byte [sm_window_kind155+ebp-1],9
+ jne .normal168
+ mov esi,[calc_menu_titles168+ebx*4]
+ jmp .width
+.normal168:
  cmp ebx,2
  jne .width
  cmp ebp,4
@@ -89,7 +106,9 @@ wm_menu_tab_at161:
  cmp [app_menu_hit_x161],eax
  jb .found
  inc ecx
- cmp ecx,APP_MENU_COUNT
+ mov eax,ebx
+ call wm_menu_count168
+ cmp ecx,edx
  jb .next
  stc
  jmp .out
@@ -100,6 +119,21 @@ wm_menu_tab_at161:
  pop ebx
  pop eax
  ret
+
+wm_menu_count168:
+ mov edx,4
+ cmp eax,4
+ jb .done
+ cmp eax,WM_MAX155
+ ja .done
+ cmp byte [sm_window_kind155+eax-1],6
+ jne .calc
+ mov edx,5
+ ret
+.calc: cmp byte [sm_window_kind155+eax-1],9
+ jne .done
+ mov edx,3
+.done: ret
 
 ; EAX handle -> EAX index into the per-application table group.
 wm_menu_kind:
@@ -149,9 +183,23 @@ wm_menu_layout:
  call sh_visible
  jc .bad
  mov ecx,[app_menu_tab]
- cmp ecx,APP_MENU_COUNT
+ cmp ecx,APP_MENU_CONTEXT168
  ja .bad
  je .context161
+ call wm_menu_count168
+ cmp ecx,edx
+ jae .bad
+ cmp eax,4
+ jb .normal168
+ cmp byte [sm_window_kind155+eax-1],6
+ jne .calc168
+ mov esi,[exp_menu_groups168+ecx*4]
+ jmp .table161
+.calc168: cmp byte [sm_window_kind155+eax-1],9
+ jne .normal168
+ mov esi,[calc_menu_groups168+ecx*4]
+ jmp .table161
+.normal168:
  call wm_menu_kind
  shl eax,4
  mov esi,[app_menu_groups+eax+ecx*4]
@@ -183,7 +231,7 @@ wm_menu_layout:
  push ebx
  mov eax,[app_menu_owner]
  mov ecx,[app_menu_tab]
- cmp ecx,4
+ cmp ecx,APP_MENU_CONTEXT168
  je .context_x161
  call wm_menu_heading161
  mov [app_menu_tab_w161],edx
@@ -202,7 +250,7 @@ wm_menu_layout:
  push eax
  mov eax,ecx
  add eax,[app_menu_tab_w161]
- cmp dword [app_menu_tab],4
+ cmp dword [app_menu_tab],APP_MENU_CONTEXT168
  je .head_ok161
  mov esi,[edi+WM_X]
  add esi,[edi+WM_W]
@@ -218,7 +266,7 @@ wm_menu_layout:
 .x: mov [app_menu_x],ecx
  mov eax,[edi+WM_Y]
  add eax,APP_MENU_Y+APP_MENU_H
- cmp dword [app_menu_tab],4
+ cmp dword [app_menu_tab],APP_MENU_CONTEXT168
  jne .normal_y161
  mov eax,[app_menu_context_y161]
  mov ebx,[edi+WM_Y]
@@ -359,7 +407,7 @@ wm_menu_hover:
  call wm_menu_request161
  jmp .done
 .heading:
- cmp dword [app_menu_tab],4
+ cmp dword [app_menu_tab],APP_MENU_CONTEXT168
  je .done
  mov eax,[app_menu_owner]
  call sh_visible
@@ -453,17 +501,24 @@ wm_menu_key:
  cmp eax,0x50
  je .down
  jmp .used
-.left: cmp dword [app_menu_tab],4
+.left: cmp dword [app_menu_tab],APP_MENU_CONTEXT168
  je .used
+ mov eax,[app_menu_owner]
+ call wm_menu_count168
  mov ecx,[app_menu_tab]
  dec ecx
- and ecx,3
+ jns .switch
+ lea ecx,[edx-1]
  jmp .switch
-.right: cmp dword [app_menu_tab],4
+.right: cmp dword [app_menu_tab],APP_MENU_CONTEXT168
  je .used
+ mov eax,[app_menu_owner]
+ call wm_menu_count168
  mov ecx,[app_menu_tab]
  inc ecx
- and ecx,3
+ cmp ecx,edx
+ jb .switch
+ xor ecx,ecx
 .switch:
  mov eax,[app_menu_owner]
  call wm_menu_open
@@ -520,6 +575,17 @@ wm_menu_execute:
  jle .done
  mov ebp,[app_menu_owner]
  call wm_menu_close
+%ifdef SHELL54
+ cmp ebx,40
+ jne .normal168
+ mov eax,2
+ mov ecx,309
+ xor edx,edx
+ call panel_call159
+ call panel_changed159
+ jmp .done
+.normal168:
+%endif
  cmp ebx,20
  jb .old_command158
  cmp ebx,31
@@ -590,7 +656,7 @@ wm_menu_overlay:
  je .done
  call wm_menu_layout
  jc .close
- cmp dword [app_menu_tab],4
+ cmp dword [app_menu_tab],APP_MENU_CONTEXT168
  je .popup161
  mov eax,[app_menu_tab_x]
  mov ebx,[app_menu_y]
@@ -784,7 +850,13 @@ app_menu_x dd 0
 app_menu_y dd 0
 app_menu_h dd 0
 app_menu_tab_x dd 0
-app_menu_titles dd menu_file,menu_edit,menu_view,menu_help
+app_menu_titles dd menu_file,menu_edit,menu_view,menu_help,menu_help
+exp_menu_titles168 dd menu_file,menu_edit,menu_view,menu_tools168,menu_help
+calc_menu_titles168 dd menu_edit,menu_view,menu_help
+exp_menu_groups168 dd menu_settings_file,menu_disabled,menu_exp_view168,menu_disabled,menu_keys
+calc_menu_groups168 dd menu_disabled,menu_disabled,menu_keys
+menu_exp_view168 dd 1,mi_refresh,40
+menu_tools168 db "Tools",0
 ; Groups: regular window, Explorer, Font Viewer, Settings, Console.
 app_menu_groups:
  dd menu_generic_file,menu_disabled,menu_generic_view,menu_keys
@@ -1080,7 +1152,7 @@ wm_menu_capture161:
  add ecx,[app_menu_w158]
  mov edx,ebx
  add edx,[app_menu_h]
- cmp dword [app_menu_tab],4
+ cmp dword [app_menu_tab],APP_MENU_CONTEXT168
  je .clip
  sub ebx,APP_MENU_H
  cmp eax,[app_menu_tab_x]

@@ -107,16 +107,21 @@ input_idle:
  call btn_cancel167
  call dlg_button_cancel167
 .no_cancel167:
+%endif
+%ifdef SHELL54
+ cmp byte [wm_switch_active154],0
+ jne .global_switch169
  call launch_message_key160
  jc .key_log
+.global_switch169:
 %endif
+ call wm_switch_key154
+ jc .key_log
  call ed_modal_key158
  jc .key_log
  call wm_alt_close164
  jc .key_log
  call ed_alt_close158
- jc .key_log
- call wm_switch_key154
  jc .key_log
  call sh_key155
  jc .key_log
@@ -127,7 +132,18 @@ input_idle:
  call ed_key158
  jc .key_log
  call sm_extra_key155
- jc .key_log
+ jnc .not_extra169
+%ifdef SHELL54
+ mov eax,[wm_focus]
+ cmp eax,4
+ jb .key_log
+ cmp eax,WM_MAX155
+ ja .key_log
+ cmp byte [sm_window_kind155+eax-1],7
+ je .loop
+%endif
+ jmp .key_log
+.not_extra169:
 %endif
  call native_key
 %endif
@@ -236,6 +252,12 @@ input_idle:
  je .cursor
 %if STAGE >= 30
 %ifdef SHELL54
+ cmp byte [comp_dirty],8
+ jne .explorer_next169
+ mov byte [comp_dirty],0
+ call exp_fast169
+ jmp .painted
+.explorer_next169:
  cmp byte [comp_dirty],7
  jne .system_next164
  mov byte [comp_dirty],0

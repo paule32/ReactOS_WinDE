@@ -171,6 +171,16 @@ native_action:
  pop eax
  ret
 .legacy160:
+ cmp eax,'e'
+ je .no_app168
+ cmp eax,'E'
+ je .no_app168
+ cmp eax,'f'
+ je .no_app168
+ cmp eax,'F'
+ jne .other168
+.no_app168: ret
+.other168:
 %endif
 %if STAGE >= 29
  cmp eax,'e'
