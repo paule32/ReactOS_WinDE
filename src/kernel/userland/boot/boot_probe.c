@@ -26,7 +26,7 @@ static int boot_test(boot_env50*e,fat32*fs){ul_shared50*sh=allocate(e,sizeof(*sh
  for(ul32 i=0;i<UL_SHARED_LIMIT;i++)if(sh->pages[i].refs)goto done;
  ok=1;
  done:if(initialized){if(a->processes&&a->pid&&!close_process(ps,a))ok=0;if(b->processes&&b->pid&&!close_process(ps,b))ok=0;}
- release(e,b);release(e,a);release(e,ps);release(e,sh);if(((block50*)ARENA)->size!=ARENA_SIZE||((block50*)ARENA)->used)ok=0;return ok;}
+ release(e,b);release(e,a);release(e,ps);release(e,sh);if(((block50*)ARENA)->size!=arena_committed178||((block50*)ARENA)->used)ok=0;return ok;}
 static int boot_main(boot_env50*e){ul16 tr;ul32 before,lo,hi,handler;int ok;fat32 fs;ata_disk disk={0x1f0,0x3f6,1,0,0};
  __asm__ volatile("str %0":"=r"(tr));if(!e||!e->directory||!e->esp0||!e->idt||!e->pa||!e->pf||!e->free_pages||tr!=0x28||cr3()!=(ul32)e->directory)return 0;
  if(ata_pio_identify(&disk)||fat_mount(&fs,&disk,ata_pio_read,0,disk.sectors)||!fixture_disk(&fs)){message("UL50 SELFTEST SKIP (dedicated fixture disk missing/mismatch)\n");return 2;}

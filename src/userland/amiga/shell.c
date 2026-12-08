@@ -1,6 +1,13 @@
 #include "amiga174.h"
-static char image[13]="DF0.ADF", cwd[128]="", pending[128];
-static int pending_kind;
+static char image[13]="DF0.ADF", pending[128];
+static int pending_kind, mounted, active, target, gui_pending=-1;
+static char drives[A177_DRIVES][13], directories[A177_DRIVES][128];
+#define cwd (directories[active])
+#define HISTORY179 32
+static char history179[HISTORY179][A174_INPUT+1], draft179[A174_INPUT+1];
+static int history_count179, history_pos179;
+static void prompt179(amiga174*r){r->active_drive=mounted?active:-1;}
+
 static unsigned len(const char*s){unsigned n=0;while(s[n])n++;return n;}
 static void cp(char*d,unsigned n,const char*s){unsigned i=0;while(i+1<n&&s[i]){d[i]=s[i];i++;}d[i]=0;}
 static int upper(int c){return c>='a'&&c<='z'?c-32:c;}
@@ -8,28 +15,135 @@ static int eq(const char*a,const char*b){while(*a&&upper(*a)==upper(*b)){a++;b++
 static void append(amiga174*r,const char*s){do{if(r->count==A174_ROWS){for(int i=1;i<A174_ROWS;i++)cp(r->lines[i-1],A174_COLS+1,r->lines[i]);r->count--;}
  char*d=r->lines[r->count++];unsigned i=0;while(*s&&*s!='\n'&&i<A174_COLS)d[i++]=*s++;d[i]=0;if(*s=='\n')s++;}while(*s);}
 static int cat(char*d,unsigned n,const char*s){unsigned a=len(d),b=len(s);if(a+b>=n)return 0;cp(d+a,n-a,s);return 1;}
-static int path(char*d,const char*s){d[0]=0;if(*s=='/')s++;else cp(d,128,cwd);if(*s&&*d&&!cat(d,128,"/"))return 0;return cat(d,128,s);}
+static int path(char*d,const char*s,int drive){
+ d[0]=0;
+ if(len(s)>=4&&upper(s[0])=='D'&&upper(s[1])=='F'&&s[2]>='0'&&s[2]<'0'+A177_DRIVES&&s[3]==':')s+=4;
+ else if(*s!='/')cp(d,128,directories[drive]);
+ while(*s=='/')s++;
+ while(*s){
+  char part[31];unsigned n=0;
+  while(*s&&*s!='/'){if(n==30||*s==':')return 0;part[n++]=*s++;}
+  part[n]=0;while(*s=='/')s++;
+  if(eq(part,"."))continue;
+  if(eq(part,"..")){unsigned k=len(d);while(k&&d[k-1]!='/')k--;if(k)k--;d[k]=0;continue;}
+  if(*d&&!cat(d,128,"/"))return 0;
+  if(!cat(d,128,part))return 0;
+ }
+ return 1;
+}
+static void sync_mounts(amiga174*r){for(int i=0;i<A177_DRIVES;i++)cp(r->mounts[i],13,drives[i]);}
+static int drive_arg(const char*s){return len(s)>=4&&upper(s[0])=='D'&&upper(s[1])=='F'&&s[2]>='0'&&s[2]<'0'+A177_DRIVES&&s[3]==':'?s[2]-'0':-1;}
+static void history_save179(amiga174*r){
+ if(r->len){
+  if(history_count179==HISTORY179){for(int i=1;i<HISTORY179;i++)cp(history179[i-1],A174_INPUT+1,history179[i]);history_count179--;}
+  cp(history179[history_count179++],A174_INPUT+1,r->input);
+ }
+ history_pos179=history_count179;draft179[0]=0;
+}
+static void history_move179(amiga174*r,int up){
+ if(up){if(!history_pos179)return;if(history_pos179==history_count179)cp(draft179,sizeof draft179,r->input);history_pos179--;}
+ else {if(history_pos179==history_count179)return;history_pos179++;}
+ cp(r->input,sizeof r->input,history_pos179==history_count179?draft179:history179[history_pos179]);r->len=r->caret=(int)len(r->input);
+}
+static unsigned refresh177;
+static amiga_entry177 old_items177[A177_ENTRIES];
+static int old_count177;
+static int overlaps177(const amiga_entry177*a,int x,int y,int w){return x<a->x+amiga_entry_width177(a)&&x+w>a->x&&y<a->y+64&&y+64>a->y;}
+static void place177(amiga_drawer177*d,amiga_entry177*e,int j){
+ for(int k=0;k<old_count177;k++)if(eq(old_items177[k].name,e->name)){e->x=old_items177[k].x;e->y=old_items177[k].y;return;}
+ int width=amiga_entry_width177(e);for(int cell=0;cell<3*A177_ENTRIES;cell++){int x=24+(cell%3)*112,y=27+(cell/3)*68,used=0;for(int k=0;k<old_count177;k++)if(overlaps177(&old_items177[k],x,y,width))used=1;for(int k=0;k<j;k++)if(overlaps177(&d->item[k],x,y,width))used=1;if(!used){e->x=(short)x;e->y=(short)y;return;}}
+ e->x=24;e->y=27+3*A177_ENTRIES*68;
+}
+static void refresh_drives177(amiga174*r,int a,int b){for(int i=0;i<A174_WINDOWS;i++)if(r->wm.win[i].open&&r->wm.win[i].kind==A177_DRAWER&&(r->drawers[i].drive==a||r->drawers[i].drive==b))refresh177|=1u<<i;}
+static void gui_command(amiga174*r);
+static void next_refresh177(amiga174*r){
+ gui_pending=-1;r->gui_action=0;r->gui_slot=-1;
+ for(int i=0;i<A174_WINDOWS;i++)if(refresh177&(1u<<i)){refresh177&=~(1u<<i);if(!r->wm.win[i].open||!drives[r->drawers[i].drive][0])continue;r->gui_slot=i;r->gui_action=1;gui_command(r);return;}
+}
+static void gui_command(amiga174*r){
+ int i=r->gui_slot;if(!r->gui_action||i<0||i>=A174_WINDOWS)return;
+ amiga_drawer177*d=&r->drawers[i];if(d->drive<0||d->drive>=A177_DRIVES||!drives[d->drive][0])return;
+ gui_pending=i;int ok=1;
+ if(r->gui_action==3){
+  int a=r->transfer_drive,b=r->transfer_dest_drive,j=r->transfer_index;
+  if(a<0||a>=A177_DRIVES||b<0||b>=A177_DRIVES||!drives[a][0]||!drives[b][0]||j<0||j>=r->transfer_count||j>=A177_ENTRIES){ok=0;goto bad;}
+  char path[128];cp(path,sizeof path,r->transfer_parent);if(*path)ok=cat(path,sizeof path,"/");ok=ok&&cat(path,sizeof path,r->transfer_names[j]);
+  cp(r->program,sizeof r->program,"FILEOP.EXE");cp(r->argument,sizeof r->argument,drives[a]);ok=ok&&cat(r->argument,sizeof r->argument,r->transfer_mode==2?"|D":r->transfer_mode==1?"|M":"|C")&&cat(r->argument,sizeof r->argument,path);
+  if(r->transfer_mode!=2)ok=ok&&cat(r->argument,sizeof r->argument,"\x1f")&&cat(r->argument,sizeof r->argument,drives[b])&&cat(r->argument,sizeof r->argument,"\x1f")&&cat(r->argument,sizeof r->argument,r->transfer_dest);
+ }else{
+  cp(r->argument,sizeof r->argument,drives[d->drive]);cat(r->argument,sizeof r->argument,"|");
+  if(r->gui_action==2){char path[128];cp(path,sizeof path,d->path);if(*path)ok=cat(path,sizeof path,"/");ok=ok&&cat(path,sizeof path,r->folder);cp(r->program,sizeof r->program,"MKDIR.EXE");ok=ok&&cat(r->argument,sizeof r->argument,path);}
+  else{cp(r->program,sizeof r->program,"DIR.EXE");cat(r->argument,sizeof r->argument,":GUI/");cat(r->argument,sizeof r->argument,d->path);old_count177=d->count;for(int j=0;j<d->count;j++)old_items177[j]=d->item[j];d->count=0;d->overflow=0;r->marks[i]=0;}
+ }
+ bad:if(!ok){r->program[0]=0;cp(r->notice,sizeof r->notice,"Invalid selection or path too long");next_refresh177(r);}
+}
+static void gui_result(amiga174*r){
+ int i=gui_pending;amiga_drawer177*d=&r->drawers[i];r->program[0]=0;r->wm.dirty=1;
+ if(r->gui_action==3){cp(r->notice,sizeof r->notice,r->output);refresh_drives177(r,r->transfer_drive,r->transfer_dest_drive);if(r->success==1&&++r->transfer_index<r->transfer_count){gui_command(r);return;}next_refresh177(r);if(!r->program[0])AmigaWindowEvent174(r);return;}
+ if(r->gui_action==2){cp(r->notice,sizeof r->notice,r->output);if(r->success==1)refresh_drives177(r,d->drive,d->drive);next_refresh177(r);if(!r->program[0])AmigaWindowEvent174(r);return;}
+ if(r->success){const char*p=r->output;while(*p){int kind=*p++;if(kind=='S'){unsigned a=0,b=0;while(*p>='0'&&*p<='9')a=a*10+(unsigned)(*p++-'0');if(*p=='/')p++;while(*p>='0'&&*p<='9')b=b*10+(unsigned)(*p++-'0');d->free_blocks=a;d->total_blocks=b;for(int z=0;z<A174_WINDOWS;z++)if(r->wm.win[z].open&&r->wm.win[z].kind==A177_DRAWER&&r->drawers[z].drive==d->drive){r->drawers[z].free_blocks=a;r->drawers[z].total_blocks=b;}while(*p&&*p!='\n')p++;if(*p)p++;continue;}int dir=kind=='D';char name[31];unsigned n=0;while(*p&&*p!='\n'){if(n<30)name[n++]=*p;p++;}if(*p)p++;name[n]=0;if(!n)continue;if(d->count==A177_ENTRIES){d->overflow=1;continue;}int j=d->count++;amiga_entry177*e=&d->item[j];cp(e->name,sizeof e->name,name);e->dir=dir;place177(d,e,j);}}
+ else{cp(r->notice,sizeof r->notice,r->output);d->count=0;}
+ if(r->success!=2){next_refresh177(r);if(!r->program[0])AmigaWindowEvent174(r);}
+}
 int amiga_entry(amiga174*r){
  if(r->op==A174_GEOMETRY){AmigaGeometry174(r);return 0;}
- if(r->op==A174_WM_INIT||r->op==A174_MOUSE){AmigaWindowEvent174(r);if(r->wm.shell_opened)pending_kind=0;r->program[0]=0;return 0;}
+ if(r->op==A174_WM_INIT||r->op==A174_MOUSE){if(r->op==A174_WM_INIT){mounted=0;pending_kind=0;active=0;history_count179=history_pos179=0;draft179[0]=0;r->format_progress=0;gui_pending=-1;refresh177=0;for(int i=0;i<A177_DRIVES;i++){drives[i][0]=0;directories[i][0]=0;}}sync_mounts(r);prompt179(r);AmigaWindowEvent174(r);if(r->wm.shell_opened){pending_kind=0;r->caret=0;}r->program[0]=0;gui_command(r);return 0;}
  r->program[0]=0;r->close=0;
- if(r->op==A174_INIT){r->count=r->len=0;r->input[0]=0;pending_kind=0;return 0;}
- if(r->op==A174_RESULT){if(r->output[0])append(r,r->output);if(r->success==1){if(pending_kind==1){cp(image,sizeof image,pending);cwd[0]=0;}else if(pending_kind==2)cp(cwd,sizeof cwd,pending);}if(r->success!=2)pending_kind=0;AmigaWindowEvent174(r);return 0;}
+ if(r->op==A174_INIT){r->count=r->len=r->caret=0;r->input[0]=0;pending_kind=0;return 0;}
+ if(r->op==A174_RESULT){if(gui_pending>=0){gui_result(r);return 0;}if(pending_kind==4&&r->success==2&&r->output[0]=='P'){
+ unsigned n=0;const char*t=r->output+1;while(*t>='0'&&*t<='9'&&n<=100)n=n*10+(unsigned)(*t++-'0');r->format_progress=(int)(n<=100?n+1:101);AmigaWindowEvent174(r);return 0;}
+ if(pending_kind==4&&r->success!=2)r->format_progress=0;
+ if(r->output[0]){append(r,r->output);}
+ if(r->success==1){if(pending_kind==1||pending_kind==4){if(target>=0){if(!eq(drives[target],pending))directories[target][0]=0;cp(image,sizeof image,pending);cp(drives[target],13,pending);active=target;mounted=1;sync_mounts(r);}else append(r,"Image created; all DF0-DF9 mountpoints occupied.");}else if(pending_kind==2){active=target;cp(cwd,sizeof cwd,pending);mounted=1;cp(image,sizeof image,drives[active]);}else if(pending_kind==3)refresh_drives177(r,target,target);}if(r->success!=2)pending_kind=0;prompt179(r);AmigaWindowEvent174(r);if(refresh177)next_refresh177(r);return 0;}
  if(r->op!=A174_KEY)return 0;
- unsigned a=r->ascii;if((r->flags&1))return 0;
- if(a==8||r->scan==14){if(r->len)r->input[--r->len]=0;AmigaWindowEvent174(r);return 0;}
- if(a!=13&&r->scan!=0x1c){if(a>=32&&a<=255&&r->len<A174_INPUT){r->input[r->len++]=(char)a;r->input[r->len]=0;}AmigaWindowEvent174(r);return 0;}
- char line[A174_INPUT+9]="1.SYS:> ";cat(line,sizeof line,r->input);append(r,line);
+ if((r->scan&255)==0x1d||r->dialog||r->wm.front!=r->wm.shell_slot||((r->scan&255)==0x53&&(!r->ascii||r->ascii==127||(r->flags&2))&&amiga_starter_id181(r->wm.selection)&&r->wm.selected_window<0)){AmigaWindowEvent174(r);gui_command(r);return 0;}
+ unsigned a=r->ascii;if((r->flags&1)){r->wm.dirty=0;r->wm.dirty_slot=-1;return 0;}
+ if(r->caret<0||r->caret>r->len)r->caret=r->len;
+ unsigned scan=r->scan&0xff;
+ int cols=1,slot=r->wm.shell_slot;
+ if(slot>=0&&slot<A174_WINDOWS){cols=(r->wm.win[slot].w-39)/7;if(cols<1)cols=1;}
+ if(!a||(r->flags&2)||a==127)switch(scan){
+ case 0x4b: if(r->caret>0)r->caret--;goto changed;
+ case 0x4d: if(r->caret<r->len)r->caret++;goto changed;
+ case 0x48: if(history_pos179==history_count179&&r->len+8>=cols&&r->caret+8>=cols)r->caret=r->caret>cols?r->caret-cols:0;else history_move179(r,1);goto changed;
+ case 0x50: if(history_pos179==history_count179&&r->len+8>=cols&&r->caret<r->len)r->caret=r->caret+cols<r->len?r->caret+cols:r->len;else history_move179(r,0);goto changed;
+ case 0x47: r->caret=0;goto changed;
+ case 0x4f: r->caret=r->len;goto changed;
+ case 0x49: case 0x51: goto changed;
+ case 0x53:
+  if(r->caret<r->len){for(int i=r->caret;i<r->len;i++)r->input[i]=r->input[i+1];r->len--;}
+  goto changed;
+ default: break;
+ }
+ if(a==8||scan==14){
+  if(r->caret>0){r->caret--;for(int i=r->caret;i<r->len;i++)r->input[i]=r->input[i+1];r->len--;}
+  goto changed;
+ }
+ if(a!=13&&scan!=0x1c){
+  if(a>=32&&a<=255&&r->len<A174_INPUT){for(int i=r->len;i>=r->caret;i--)r->input[i+1]=r->input[i];r->input[r->caret++]=(char)a;r->len++;}
+  goto changed;
+ }
+ goto execute;
+ changed: AmigaWindowEvent174(r);return 0;
+ execute: ;
+ history_save179(r);char line[A174_INPUT+9]="1.SYS:> ";if(mounted){line[2]='D';line[3]='F';line[4]=(char)('0'+active);}cat(line,sizeof line,r->input);append(r,line);
  char *s=r->input;while(*s==' ')s++;char *arg=s;while(*arg&&*arg!=' ')arg++;if(*arg)*arg++=0;while(*arg==' ')arg++;
+ if(len(s)>4&&upper(s[0])=='S'&&upper(s[1])=='Y'&&upper(s[2])=='S'&&s[3]==':'){s+=4;if(*s=='/')s++;}
  unsigned cmdlen=len(s);if(cmdlen>4&&eq(s+cmdlen-4,".EXE"))s[cmdlen-4]=0;
  if(eq(s,"CLEAR")||eq(s,"CLS"))r->count=0;
  else if(eq(s,"ECHO"))append(r,arg);
- else if(eq(s,"HELP"))append(r,"FORMAT [name.ADF], MOUNT name.ADF, CD path, MKDIR path, DIR [path], ECHO, CLEAR, VERSION, EXIT");
- else if(eq(s,"VERSION"))append(r,"ReactOS DE AmigaShell PE32 174");
+ else if(eq(s,"HELP"))append(r,"SYS:, DF0:-DF9:, CLOCK, CALC, FORMAT, MOUNT, UNMOUNT, CD, MKDIR, DIR, ECHO, CLEAR, VERSION, EXIT");
+ else if(eq(s,"VERSION"))append(r,"ReactOS DE AmigaShell PE32 182");
+ else if(eq(s,"CLOCK")||eq(s,"CALC")){int id=eq(s,"CLOCK")?A181_CLOCK_ICON:A181_CALC_ICON;prompt179(r);r->len=r->caret=0;r->input[0]=0;r->op=A181_START;r->utility_key=id;AmigaWindowEvent174(r);r->op=A174_KEY;return 0;}
+ else if(eq(s,"SYS:")|| (eq(s,"CD")&&(eq(arg,"SYS:")||eq(arg,"SYS:/")))){mounted=0;append(r,"SYS:/ (read-only)");cp(r->program,sizeof r->program,"DIR.EXE");cp(r->argument,sizeof r->argument,":SYS");}
+ else if(eq(s,"DIR")&&(eq(arg,"SYS:")||eq(arg,"SYS:/")||(!mounted&&(!*arg||eq(arg,"/"))))){cp(r->program,sizeof r->program,"DIR.EXE");cp(r->argument,sizeof r->argument,":SYS");}
+ else if(eq(s,"MKDIR")&&(eq(arg,"SYS:")||(len(arg)>=4&&upper(arg[0])=='S'&&upper(arg[1])=='Y'&&upper(arg[2])=='S'&&arg[3]==':')||(!mounted&&drive_arg(arg)<0))){append(r,"SYS: is read-only. Select a mounted DF drive.");}
  else if(eq(s,"EXIT"))r->close=1;
- else if(eq(s,"FORMAT")||eq(s,"MOUNT")){const char*f=*arg?arg:"DF0.ADF";if(len(f)>=sizeof image)append(r,"Invalid ADF filename (8.3)");else{cp(pending,sizeof pending,f);pending_kind=1;cp(r->program,sizeof r->program,eq(s,"FORMAT")?"FORMAT.EXE":"DIR.EXE");cp(r->argument,sizeof r->argument,f);cat(r->argument,sizeof r->argument,"|");}}
- else if(eq(s,"DIR")||eq(s,"MKDIR")||eq(s,"CD")){char p[128];if(eq(s,"CD")&&eq(arg,"..")){cp(p,sizeof p,cwd);unsigned n=len(p);while(n&&p[n-1]!='/')n--;if(n)n--;p[n]=0;}else if(!path(p,arg)){append(r,"Path too long");goto end;}
- if(eq(s,"MKDIR")&&!*arg){append(r,"Usage: MKDIR path");goto end;}cp(r->program,sizeof r->program,eq(s,"MKDIR")?"MKDIR.EXE":"DIR.EXE");cp(r->argument,sizeof r->argument,image);cat(r->argument,sizeof r->argument,"|");cat(r->argument,sizeof r->argument,p);if(eq(s,"CD")){cp(pending,sizeof pending,p);pending_kind=2;}}
+ else if(eq(s,"UNMOUNT")){int d=drive_arg(arg);if(d<0)d=active;drives[d][0]=0;directories[d][0]=0;if(d==active){mounted=0;for(int j=0;j<A177_DRIVES;j++)if(drives[j][0]){active=j;mounted=1;cp(image,sizeof image,drives[j]);break;}}sync_mounts(r);append(r,"ADF unmounted.");}
+ else if(eq(s,"FORMAT")||eq(s,"MOUNT")){const char*f=*arg?arg:"DF0.ADF";if(upper(f[0])=='C'&&f[1]==':'){f+=2;if(*f=='/'||*f=='\\')f++;}if(len(f)>=sizeof image)append(r,"Invalid ADF filename (8.3)");else{target=-1;for(int i=0;i<A177_DRIVES;i++)if(eq(f,drives[i])){target=i;break;}if(target<0)for(int i=0;i<A177_DRIVES;i++)if(!drives[i][0]){target=i;break;}if(target<0&&eq(s,"MOUNT")){append(r,"DF0: through DF9: are already mounted.");goto end;}cp(pending,sizeof pending,f);pending_kind=eq(s,"FORMAT")?4:1;cp(r->program,sizeof r->program,eq(s,"FORMAT")?"FORMAT.EXE":"MOUNT.EXE");cp(r->argument,sizeof r->argument,f);cat(r->argument,sizeof r->argument,eq(s,"FORMAT")?"|":"|:MOUNT");}}
+ else if(drive_arg(s)>=0&&len(s)==4&&!*arg){int d=drive_arg(s);if(!drives[d][0])append(r,"Drive not mounted.");else{active=d;mounted=1;cp(image,sizeof image,drives[d]);char current[140]="DF0:/";current[2]=(char)('0'+d);cat(current,sizeof current,cwd);append(r,current);cp(r->program,sizeof r->program,"DIR.EXE");cp(r->argument,sizeof r->argument,image);cat(r->argument,sizeof r->argument,"|");cat(r->argument,sizeof r->argument,cwd);}}
+ else if(eq(s,"DIR")||eq(s,"MKDIR")||eq(s,"CD")){int d=drive_arg(arg);if(d<0)d=active;if(!drives[d][0]||(!mounted&&drive_arg(arg)<0)){append(r,"No ADF mounted. Use FORMAT or MOUNT.");goto end;}char p[128];if(!path(p,arg,d)){append(r,"Invalid or too long ADF path");goto end;}
+ if(eq(s,"MKDIR")&&!*arg){append(r,"Usage: MKDIR path");goto end;}cp(r->program,sizeof r->program,eq(s,"MKDIR")?"MKDIR.EXE":"DIR.EXE");cp(r->argument,sizeof r->argument,drives[d]);cat(r->argument,sizeof r->argument,"|");if(eq(s,"CD"))cat(r->argument,sizeof r->argument,":CD/");cat(r->argument,sizeof r->argument,p);if(eq(s,"CD")){cp(pending,sizeof pending,p);pending_kind=2;target=d;}else if(eq(s,"MKDIR")){pending_kind=3;target=d;}}
  else if(*s)append(r,"Unknown command. Type HELP.");
- end:r->len=0;r->input[0]=0;AmigaWindowEvent174(r);return 0;
+ end:prompt179(r);r->len=r->caret=0;r->input[0]=0;AmigaWindowEvent174(r);return 0;
 }

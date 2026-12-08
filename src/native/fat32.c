@@ -49,6 +49,28 @@ fail:f->write=0;return -1;
 }
 /* Scan from a hint; allocation reserves FAT before exposing the cluster. */
 static int alloc_from(fat32*f,u32 hint,u32*out){u8 b[512]={0};u32 v,c=valid(f,hint)?hint:2;if(!f->write)return -1;for(u32 i=0;i<f->clusters;i++){if(next(f,c,&v))return -1;if(!v){if(setnext(f,c,0xfffffff))return -1;for(u32 s=0;s<f->spc;s++)if(f->write(f->ctx,f->data+(c-2)*f->spc+s,b)){setnext(f,c,0);return -1;}*out=c;return 0;}if(!valid(f,++c))c=2;}return -1;}
+/* Allocate a contiguous run in a single FAT sector. Keep mirror verification
+ * and zero every sector before linking the run to a visible file. */
+static int alloc_run179(fat32*f,u32 hint,u32 limit,u32*first,u32*last,u32*count){
+ u8 a[512],b[512],z[512]={0};u32 c=valid(f,hint)?hint:2,scanned=0;
+ if(!f->write||!limit)return -1;
+ while(scanned<f->clusters){u32 l=f->fat+c/128,idx=c%128,n=128-idx;
+  if(n>f->clusters-(c-2))n=f->clusters-(c-2);
+  if(n>f->clusters-scanned)n=f->clusters-scanned;
+  if(f->read(f->ctx,l,a))return -1;
+  if(f->nf==2&&(f->read(f->ctx,l+f->spf,b)||!same_sector(a,b)))goto fail;
+  u32 i=0;while(i<n&&(le(a+(idx+i)*4)&0xfffffff))i++;
+  if(i==n){scanned+=n;c+=n;if(!valid(f,c))c=2;continue;}
+  u32 run=1;while(i+run<n&&run<limit&&!(le(a+(idx+i+run)*4)&0xfffffff))run++;
+  u32 begin=c+i;
+  for(u32 j=0;j<run;j++)for(u32 k=0;k<f->spc;k++)if(f->write(f->ctx,f->data+(begin+j-2)*f->spc+k,z))return -1;
+  for(u32 j=0;j<run;j++){u8*p=a+(idx+i+j)*4;put32(p,(le(p)&0xf0000000)|(j+1==run?0xfffffff:begin+j+1));}
+  if(f->write(f->ctx,l,a)||(f->nf==2&&f->write(f->ctx,l+f->spf,a)))goto fail;
+  *first=begin;*last=begin+run-1;*count=run;return 0;
+ }
+ return -1;
+fail:f->write=0;return -1;
+}
 int fat_alloc_cluster(fat32*f,u32*out){return alloc_from(f,2,out);}
 static int free_chain(fat32*f,u32 c){if(!c)return 0;for(u32 hops=0;hops<f->clusters;hops++){u32 n;if(!valid(f,c)||next(f,c,&n)||(!valid(f,n)&&n<0xffffff8)||setnext(f,c,0))return -1;if(n>=0xffffff8)return 0;c=n;}return -1;}
 static int name_ok(const char*p){if(!p||p[0]==' ')return 0;for(u32 i=0;i<11;i++){u8 c=p[i];if(!c||!((c>='A'&&c<='Z')||(c>='0'&&c<='9')||c==' '||c=='_'||c=='-'))return 0;}return p[11]==0||p[11]=='/';}
@@ -77,7 +99,7 @@ static int commit_size(fatfile*f,u32 first,u32 size){u8 b[512];fat32*v=f->fs;if(
 /* Append a separately allocated chain. Commit the directory size last.
    After an ambiguous media failure, prefer leaked allocation to cross-links. */
 int fat_grow(fatfile*f,u32 size){fat32*v=f->fs;u32 cb=v->spc*512,need=size/cb+(size%cb!=0),c=f->first,last=0,count=0,n,head=0,tail=0;u8 zero[512]={0};if(size<f->size||!v->write||need>v->clusters)return -1;if(size==f->size)return 0;while(c){if(!valid(v,c)||count++>=v->clusters||next(v,c,&n))return -1;last=c;if(n>=0xffffff8)break;c=n;if(!c)return -1;}u32 old=f->size,pos=f->pos;u32 existing=count>0xffffffffu/cb?0xffffffffu:count*cb;if(existing>size)existing=size;if(existing>old){fatfile z=*f;z.size=existing;z.pos=old;while(z.pos<existing){u32 bytes=existing-z.pos,done;if(bytes>512)bytes=512;if(fat_write(&z,zero,bytes,&done)||done!=bytes)return -1;}}
- while(count<need){if(alloc_from(v,tail?tail+1:last+1,&n)){free_chain(v,head);return -1;}if(tail){if(setnext(v,tail,n))return -1;}else head=n;tail=n;count++;}
+ while(count<need){u32 end,run;if(alloc_run179(v,tail?tail+1:last+1,need-count,&n,&end,&run)){free_chain(v,head);return -1;}if(tail){if(setnext(v,tail,n))return -1;}else head=n;tail=end;count+=run;}
  if(head&&last&&setnext(v,last,head))return -1;
  if(commit_size(f,f->first?f->first:head,size))return -1;
  f->pos=pos;return 0;

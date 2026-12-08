@@ -125,9 +125,11 @@ ps2_init:
  call ps2_mouse_cmd
  jc .fail
 %if STAGE >= 30
- ; Both the dBASE and Windows desktop understand the wheel event ABI.
- ; Preserve legacy three-byte packets on the two retro boot targets.
+ ; dBASE, Windows and Amiga consume the common signed wheel event.
+ ; Only C64 retains the legacy three-byte mouse packets.
  cmp dword [BI+BI_TARGET],BOOT_TARGET_TEXTUI
+ je .probe_wheel153
+ cmp dword [BI+BI_TARGET],BOOT_TARGET_AMIGA
  je .probe_wheel153
  cmp dword [BI+BI_TARGET],BOOT_TARGET_DESKTOP
  jne .enable_mouse

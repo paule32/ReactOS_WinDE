@@ -10,7 +10,7 @@
 #include "../../../common/sha25675.h"
 #include "../../../common/clock152.h"
 #include "net_hashes70.h"
-#define ARENA_SIZE (2u*1024u*1024u)
+#define ARENA_SIZE (4u*1024u*1024u)
 #include "boot_support.h"
 #include "ahci_boot.h"
 #ifdef REDE_USB_KERNEL69

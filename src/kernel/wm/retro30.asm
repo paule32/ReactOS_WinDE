@@ -170,6 +170,7 @@ retro_exchange174:
 %ifdef SHELL54
  cmp byte [retro_pe174],1
  jne .done
+.next:
  NC_ENTER
  push dword 1
  call [RETRO_EXCHANGE174]
@@ -190,9 +191,34 @@ retro_exchange174:
  push edx
  call [RETRO_EXCHANGE174]
  NC_EXIT
+ cmp byte [retro_pe174],1
+ je .next
 .done:
 %endif
  ret
+; Called from idle (not the IRQ). Poll at 4 Hz, the supervisor only
+; updates an open clock when its decoded RTC seconds actually change.
+retro_tick181:
+%ifdef SHELL54
+ pushad
+ cmp byte [retro_pe174],1
+ jne .done
+ mov eax,[timer_ticks]
+ mov edx,eax
+ sub eax,[retro_tick_last181]
+ cmp eax,25
+ jb .done
+ mov [retro_tick_last181],edx
+ NC_ENTER
+ push dword 4
+ call [RETRO_EXCHANGE174]
+ NC_EXIT
+ call retro_exchange174
+.done:
+ popad
+%endif
+ ret
+retro_tick_last181 dd 0
 retro_pe174 db 0
 retro_target dd 0
 retro_wb_active db 0

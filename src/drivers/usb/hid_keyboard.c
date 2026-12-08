@@ -12,6 +12,51 @@ static int find_boot(const u8*b,u32 n,hid_interface*out,u8 protocol){
 }
 int hid_find_boot(const u8*b,u32 n,hid_interface*out){return find_boot(b,n,out,1);}
 int hid_find_boot_mouse(const u8*b,u32 n,hid_interface*out){return find_boot(b,n,out,2);}
+/* Locate the report descriptor belonging to the selected alternate-zero
+ * interface. No assumptions about the order of other interfaces. */
+u32 hid_mouse_descriptor_length182(const u8*b,u32 n,u8 iface){
+ if(!b||n<9||b[0]<9||b[0]>n)return 0;
+ int selected=0;
+ for(u32 p=b[0];p<n;){
+  if(n-p<2)return 0;
+  u32 len=b[p];if(len<2||len>n-p)return 0;
+  if(b[p+1]==4){if(len<9)return 0;selected=b[p+2]==iface&&b[p+3]==0;}
+  else if(b[p+1]==0x21&&selected){
+   if(len<6||b[p+5]>(len-6)/3)return 0;
+   for(u32 j=0;j<b[p+5];j++){u32 k=p+6+3*j;if(b[k]==0x22){u32 size=b[k+1]|((u32)b[k+2]<<8);return size<=256?size:0;}}
+  }
+  p+=len;
+ }
+ return 0;
+}
+/* Accept only the layout understood by hid_mouse_report: three low button
+ * bits, padding, signed relative X/Y/Wheel. Reject report IDs, Push/Pop,
+ * absolute axes and unsupported field arrangements; retain boot fallback. */
+int hid_mouse_wheel_layout182(const u8*b,u32 n){
+ if(!b||!n||n>256)return 0;
+ u32 page=0,size=0,count=0,offset=0,usage[8],used=0,lo=0,hi=0;int range=0,negative=0;
+ for(u32 i=0;i<n;){
+  u32 prefix=b[i++],bytes=prefix&3u;if(bytes==3)bytes=4;if(prefix==0xfe||bytes>n-i)return 0;
+  u32 value=0;for(u32 j=0;j<bytes;j++)value|=(u32)b[i+j]<<(8*j);int sign=bytes&&(b[i+bytes-1]&128);i+=bytes;
+  u32 type=(prefix>>2)&3,tag=prefix>>4;
+  if(type==1){switch(tag){case 0:page=value;break;case 1:negative=sign;break;case 7:size=value;break;case 9:count=value;break;case 8:case 10:case 11:return 0;default:break;}}
+  else if(type==2){if(tag==0){if(used==8)return 0;usage[used++]=value;}else if(tag==1){lo=value;range=1;}else if(tag==2){hi=value;range=1;}else if(tag==10)return 0;}
+  else if(type==0){
+   if(tag==8){
+    if(!size||!count||size>32||count>32||size*count>32-offset)return 0;
+    if(value&1){if(offset<3||offset+size*count>8)return 0;}
+    else if((value&7)==2&&page==9&&size==1&&offset==0&&count==3){if(range){if(lo!=1||hi!=3)return 0;}else if(used!=3||usage[0]!=1||usage[1]!=2||usage[2]!=3)return 0;}
+    else if((value&7)==6&&page==1&&size==8&&negative&&offset>=8&&!(offset&7)){
+     if(range||used!=count)return 0;
+     for(u32 j=0;j<count;j++){u32 axis=(offset-8)/8+j;if(axis>2||usage[j]!=(axis==0?0x30u:axis==1?0x31u:0x38u))return 0;}
+    }else return 0;
+    offset+=size*count;
+   }
+   used=0;range=0;lo=hi=0;
+  }
+ }
+ return offset==32;
+}
 /* Boot mouse: buttons, signed X and Y. Compatible four-byte mouse reports
  * (including QEMU usb-mouse) append a signed wheel delta, positive up. */
 int hid_mouse_report(const u8*r,u32 n,u8*previous,hid_event*e){
@@ -45,5 +90,7 @@ void hid_report(hid_keyboard*s,const u8*r,u32 now){if(!s||!r)return;for(u32 i=2;
   enqueue(s,(hid_event){1,0x0f,0,1u|4u});
  if((s->previous[0]&4)&&!(r[0]&4))
   enqueue(s,(hid_event){1,0x38,0,1u});
+ if((s->previous[0]&0x11)&&!(r[0]&0x11))enqueue(s,(hid_event){1,0x1d,0,1u});
+ if(!(s->previous[0]&0x11)&&(r[0]&0x11))enqueue(s,(hid_event){1,0x1d,0,0});
  for(u32 i=2;i<8;i++){u8 k=r[i];if(!k||contains(s->previous,k))continue;int duplicate=0;for(u32 j=2;j<i;j++)if(r[j]==k)duplicate=1;if(duplicate)continue;if(k==57)s->caps^=1;hid_event e=translate(k,r[0],s->caps);enqueue(s,e);if(k==43&&(r[0]&4))s->repeat=0;else if(e.scan&&k!=57&&!(k>=58&&k<=69)){s->repeat=k;s->deadline=now+50;}}if(!contains(r,s->repeat)||(s->repeat==43&&(r[0]&4)))s->repeat=0;for(u32 i=0;i<8;i++)s->previous[i]=r[i];}
 int hid_next(hid_keyboard*s,u32 now,hid_event*e){if(!s||!e)return 0;if(s->tail==s->head&&s->repeat&&(int32_t)(now-s->deadline)>=0){enqueue(s,translate(s->repeat,s->previous[0],s->caps));s->deadline=now+5;}if(s->tail==s->head)return 0;*e=s->queue[s->tail];s->tail=(s->tail+1)&15;return 1;}

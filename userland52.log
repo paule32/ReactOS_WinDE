@@ -1,5 +1,5 @@
 IDT SELFTEST OK
-REACTOS DE STAGE 175
+REACTOS DE STAGE 183
 VIDEO=GRAPHICS VMM SELFTEST OK
 HEAP SELFTEST OK
 IRQ0 SELFTEST OK
@@ -30,6 +30,7 @@ RAM FAT12 OK
 FS SELFTEST OK
 FAT WRITE SELFTEST OK
 INPUT SELFTEST OK
+PS2 WHEEL READY
 PS2 INIT OK
 GFX SELFTEST OK
 WM SELFTEST OK
@@ -57,4 +58,4 @@ NET30 ARP GATEWAY OK
 NET30 ICMP ECHO REPLY
 AMIGA WORKBENCH MOUSE OK
 INPUT MOUSE OK
-fodirhelp                                                                                                                                                                                                                                                                                             ddddddddddddddddddddddddddddddddddddddddddddddddddddddddxxxxxxxxxxxxdirxxxxxxxdorhelp
+mount cccvdf0,asdfdf...

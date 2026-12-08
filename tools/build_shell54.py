@@ -16,7 +16,7 @@ GUI_NAMES=tuple(GUI_APPS)
 DESKTOP_NAMES=('WDM.DLL','USER32.DLL','WDMHOST.EXE')
 GRAPH_APPS=(('GEDIT.EXE','EDIT.EXE',1,'Text Editor'),('GSET.EXE','SETTINGS.EXE',3,'Network Settings'),('GHELP.EXE','HELP.EXE',4,'ReactOS DE Help'),('REGEDIT.EXE','REGEDIT.EXE',5,'Registry Editor'),('EXPLORER.EXE','EXPLORER.EXE',6,'Explorer'),('CMD.EXE','CMD.EXE',7,'DOS Prompt'),('FONTVIEW.EXE','FONTVIEW.EXE',8,'Font Viewer'),('CALC.EXE','CALC.EXE',9,'Calculator'),('SYSINFO.EXE','SYSINFO.EXE',10,'System Information'),('WINDOW.EXE','WINDOW.EXE',11,'New Window'),('NETWORK.EXE','NETWORK.EXE',12,'Network Neighborhood'),('RECYCLE.EXE','RECYCLE.EXE',13,'Recycle Bin'))
 GRAPH_IPCONFIG='GIPCFG.EXE'  # Internal build/USB name, published as IPCONFIG.EXE.
-AMIGA_APPS={'AMISHELL.EXE':'AMISHELL.EXE','AWDM.DLL':'WDM.DLL','AFORMAT.EXE':'FORMAT.EXE','AMKDIR.EXE':'MKDIR.EXE','ADIR.EXE':'DIR.EXE'}
+AMIGA_APPS={'AMISHELL.EXE':'AMISHELL.EXE','AWDM.DLL':'WDM.DLL','AFORMAT.EXE':'FORMAT.EXE','AMKDIR.EXE':'MKDIR.EXE','ADIR.EXE':'DIR.EXE','ADF.DLL':'ADF.DLL','AMOUNT.EXE':'MOUNT.EXE','AFILEOP.EXE':'FILEOP.EXE','ACLOCK.EXE':'CLOCK.EXE','ACALC.EXE':'CALC.EXE'}
 NET_NAMES=(*AMIGA_APPS,'WS2_32.DLL','CRYPTO.DLL','CABINET.DLL',*NET_APPS,GRAPH_IPCONFIG,*GUI_NAMES,*DESKTOP_NAMES,*(a[0] for a in GRAPH_APPS))
 def build(cc=None,link=None,out=None,pack=False):
     cc,link=pe_tools(cc,link)
@@ -74,14 +74,17 @@ def build(cc=None,link=None,out=None,pack=False):
     # The import name must match the published DLL, not the build filename.
     # Link with WDM.DLL basename in a separate directory.
     ad=out/'amiga174';ad.mkdir(exist_ok=True)
-    subprocess.run([*link,'/dll','/noentry','/machine:x86','/nodefaultlib','/safeseh:no','/dynamicbase:no','/base:0x67000000','/out:'+str(ad/'WDM.DLL'),'/implib:'+str(ad/'WDM.lib'),str(out/'amiga_wdm174.obj')],check=True)
+    subprocess.run([*link,'/dll','/noentry','/machine:x86','/nodefaultlib','/safeseh:no','/dynamicbase:no','/base:0x67000000','/out:'+str(ad/'WDM.DLL'),'/implib:'+str(ad/'WDM.lib'),str(out/'amiga_wdm174.obj'),rt],check=True)
     (out/'AWDM.DLL').write_bytes((ad/'WDM.DLL').read_bytes())
     def amiga_exe(name,entry,base,objects):
         subprocess.run([*link,'/entry:'+entry,'/subsystem:console','/machine:x86','/nodefaultlib','/safeseh:no','/dynamicbase:no','/base:'+hex(base),'/stack:65536,65536','/out:'+str(out/name),*objects],check=True)
     amiga_exe('AMISHELL.EXE','amiga_entry',0x67100000,[compile(amiga/'shell.c','amiga_shell174'),rt,str(ad/'WDM.lib')])
-    adf=compile(amiga/'adf.c','amiga_adf174')
-    for i,name in enumerate(('AFORMAT.EXE','AMKDIR.EXE','ADIR.EXE')):
-        amiga_exe(name,'app_entry',0x67200000+i*0x100000,[compile(amiga/'tools.c','amiga_tool174_'+str(i),'-DAMIGA_TOOL_ROLE='+str(i+1)),adf,rt,str(out/'KERNEL32.lib')])
+    dll('ADF',0x67500000,compile(amiga/'adf.c','amiga_adf176','-DADF176_BUILD'),rt)
+    adf=str(out/'ADF.lib')
+    for i,name in enumerate(('AFORMAT.EXE','AMKDIR.EXE','ADIR.EXE','AMOUNT.EXE','AFILEOP.EXE')):
+        amiga_exe(name,'app_entry',(0x67600000+(i-3)*0x100000 if i>=3 else 0x67200000+i*0x100000),[compile(amiga/'tools.c','amiga_tool174_'+str(i),'-DAMIGA_TOOL_ROLE='+str(i+1)),adf,rt,str(out/'KERNEL32.lib')])
+    for i,name in enumerate(('ACLOCK.EXE','ACALC.EXE')):
+        amiga_exe(name,'amiga_utility_entry',0x67800000+i*0x100000,[compile(amiga/'util181.c','amiga_utility181_'+str(i),'-DAMIGA_UTIL_ROLE='+str(i+1)),rt])
     if pack:
         try:
             from .pack_pe120 import pack_directory

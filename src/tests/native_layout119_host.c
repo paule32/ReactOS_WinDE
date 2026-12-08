@@ -31,9 +31,9 @@ int main(void){
     for(unsigned i=0;i<4096;i++)assert(stage[CODE_BYTES+i]==0x5a&&dest[HIGH_BYTES+i]==0xa5);
     for(unsigned i=0;i<NATIVE_SECTORS;i++)assert(native_sector119(465+i)==NATIVE_STAGE_BASE+i*512);
     map_count=0;assert(usable119()==1);
-    map_count=1;region(0,0x100000,0x100000,1,1);assert(usable119()==0);
-    region(0,0x100000,0xc0000,1,1);assert(usable119()==1);
-    region(0,0x100000,0x100000,1,1);map_count=2;
+    map_count=1;region(0,0x100000,NATIVE_BSS_END-0x100000,1,1);assert(usable119()==0);
+    region(0,0x100000,NATIVE_BSS_END-0x100000-4096,1,1);assert(usable119()==1);
+    region(0,0x100000,NATIVE_BSS_END-0x100000,1,1);map_count=2;
     region(1,NATIVE_LOAD_BASE,4096,2,1);assert(usable119()==1);
     region(1,NATIVE_LOAD_BASE,4096,2,0);assert(usable119()==0);
     region(1,NATIVE_BSS_END,4096,2,1);assert(usable119()==0);

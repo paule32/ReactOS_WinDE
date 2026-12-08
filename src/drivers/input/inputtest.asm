@@ -210,6 +210,9 @@ input_idle:
 %endif
  cmp dword [BI+BI_TARGET],BOOT_TARGET_AMIGA
  jne .desktop_finish
+%ifdef NATIVE28
+ call retro_tick181
+%endif
  jmp .finish
 .desktop_finish:
 %endif

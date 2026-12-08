@@ -7,7 +7,7 @@ STAGE_BASE = 0x40000
 RAMDISK_STAGE = 0x70000
 LOAD_BASE = 0x1A0000
 CODE_END = 0x1D0000
-BSS_END = 0x200000
+BSS_END = 0x210000
 STACK_TOP = 0x78000
 CODE_BYTES = CODE_END - LOAD_BASE
 BSS_BYTES = BSS_END - CODE_END
@@ -53,7 +53,7 @@ SECTIONS {{
   . = 0x{CODE_END:x};
   .bss (NOLOAD) : {{ __native_bss_start = .; *(.bss*) *(COMMON) __native_bss_end = .; }}
   ASSERT(__native_bss_start == 0x{CODE_END:x}, "native BSS alignment changed")
-  ASSERT(. <= 0x{BSS_END:x}, "native BSS exceeds 192 KiB")
+  ASSERT(. <= 0x{BSS_END:x}, "native BSS exceeds 256 KiB")
   /DISCARD/ : {{ *(.comment*) *(.note*) *(.eh_frame*) *(.llvm_addrsig) }}
 }}
 '''
@@ -63,7 +63,7 @@ SECTIONS {{
 def validate_layout():
     if not (STAGE_BASE == 0x40000 and STAGE_BASE + CODE_BYTES <= RAMDISK_STAGE and
             RAMDISK_STAGE + 64 * 512 <= STACK_TOP == 0x78000 and
-            0x194000 <= LOAD_BASE < CODE_END < BSS_END <= 0x200000 and
+            0x194000 <= LOAD_BASE < CODE_END < BSS_END <= 0x210000 and
             all(x % 4096 == 0 for x in (STAGE_BASE, LOAD_BASE, CODE_END, BSS_END))):
         raise ValueError('native layout overlaps staging, DMA, stack or PMM reservation')
     if 17 + 384 + 64 + SECTORS + 256 + 9 + 256 > 2880:

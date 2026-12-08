@@ -3,6 +3,11 @@ LIMIT equ 0x10000000
 PAGES equ LIMIT/4096
 BITMAP equ PMM_BITMAP_BASE
 OWNED equ PMM_OWNED_BASE
+%if STAGE >= 30
+PMM_FIRST equ NATIVE_BSS_END/4096
+%else
+PMM_FIRST equ 512
+%endif
 pmm_init:
  cmp dword [BI+BI_MAP],MAP
  jne .fail
@@ -59,9 +64,12 @@ pmm_init:
  xor ebp,ebp
  call map_pass
  mov edi,BITMAP
- mov ecx,16
- mov eax,-1
- rep stosd
+ xor eax,eax
+.reserve_low:
+ bts dword [BITMAP],eax
+ inc eax
+ cmp eax,PMM_FIRST
+ jb .reserve_low
  ; Reserve framebuffer pages even if BIOS E820 marks them usable.
  cmp dword [BI+BI_VIDEO],1
  jne .count
@@ -159,7 +167,7 @@ map_pass:
  jnz .entry
  ret
 alloc_page:
- mov eax,512
+ mov eax,PMM_FIRST
 .scan:
  cmp eax,PAGES
  jae .fail
@@ -179,7 +187,7 @@ alloc_page:
 free_page:
  test eax,4095
  jnz .fail
- cmp eax,0x200000
+ cmp eax,PMM_FIRST*4096
  jb .fail
  cmp eax,LIMIT
  jae .fail
@@ -205,9 +213,9 @@ alloc_pages105:
  mov ebx,[esp+20]
  test ebx,ebx
  jz .bad
- cmp ebx,PAGES-512
+ cmp ebx,PAGES-PMM_FIRST
  ja .bad
- mov ecx,512
+ mov ecx,PMM_FIRST
  xor edx,edx
 .scan:
  cmp ecx,PAGES
@@ -261,7 +269,7 @@ free_pages105:
  test esi,4095
  jnz .bad
  shr esi,12
- cmp esi,512
+ cmp esi,PMM_FIRST
  jb .bad
  cmp esi,PAGES
  jae .bad

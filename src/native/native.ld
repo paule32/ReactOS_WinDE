@@ -25,6 +25,6 @@ SECTIONS {
   . = 0x1d0000;
   .bss (NOLOAD) : { __native_bss_start = .; *(.bss*) *(COMMON) __native_bss_end = .; }
   ASSERT(__native_bss_start == 0x1d0000, "native BSS alignment changed")
-  ASSERT(. <= 0x200000, "native BSS exceeds 192 KiB")
+  ASSERT(. <= 0x210000, "native BSS exceeds 256 KiB")
   /DISCARD/ : { *(.comment*) *(.note*) *(.eh_frame*) *(.llvm_addrsig) }
 }

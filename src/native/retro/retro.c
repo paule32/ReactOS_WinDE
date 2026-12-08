@@ -68,10 +68,12 @@ static u32 previous,last_click;
 static char shell_lines[SHELL_ROWS][SHELL_COLS+1],shell_input[A174_INPUT+1];
 static amiga174 request174;static int external174,pending174;
 static int damage_l,damage_t,damage_r=W,damage_b=H;
-static int shell_count,shell_len;
+static int shell_count,shell_len,shell_caret;
 static int screen_top;
 static int clip_l,clip_t,clip_r,clip_b;
 static char memory_text[32];
+static u32 free177,total177;
+static void format_memory(u32 pages);
 static const char *const names[]={"RAM DISK","Workbench1.3","Utilities","System","Expansion","Empty","Shell","Prefs","Trashcan","Preferences","CopyPrefs","Pointer","Printer","Serial","About","AmigaShell"};
 #include "../../userland/amiga/layout174.h"
 static const char *const tabs[]={"Workbench","Disk","Special"};
@@ -84,12 +86,12 @@ static void clip(int l,int t,int r,int b){clip_l=clamp(l,damage_l,damage_r);clip
 static void full_clip(void){clip(0,0,W,H);}
 static void desktop_clip(void){clip(WB_LEFT,screen_top+WB_BAR,WB_RIGHT,WB_BOTTOM);}
 static int screen_offset(void){return screen_top-WB_MARGIN;}
-static void box(int x,int y,int w,int h,u16 c){if(w<=0||h<=0)return;int x0=clamp(x,clip_l,clip_r),x1=clamp(x+w,clip_l,clip_r),y0=clamp(y,clip_t,clip_b),y1=clamp(y+h,clip_t,clip_b);for(int j=y0;j<y1;j++)for(int i=x0;i<x1;i++)scene[j*W+i]=c;}
+static void box(int x,int y,int w,int h,u16 c){if(w<=0||h<=0)return;int x0=clamp(x,clip_l,clip_r),x1=clamp(x+w,clip_l,clip_r),y0=clamp(y,clip_t,clip_b),y1=clamp(y+h,clip_t,clip_b);if(x0>=x1||y0>=y1)return;for(int j=y0;j<y1;j++)for(int i=x0;i<x1;i++)scene[j*W+i]=c;}
 static void frame(int x,int y,int w,int h,u16 c){box(x,y,w,1,c);box(x,y+h-1,w,1,c);box(x,y,1,h,c);box(x+w-1,y,1,h,c);}
 static int slen(const char*s){int n=0;while(s[n])n++;return n;}
 /* Use the existing kernel bitmap glyphs, vertically doubled for the tall
  * narrow appearance of the reference. No bundled host fonts. */
-static void text(int x,int y,const char*s,u16 c){while(*s){u32 n=0;while(font_chars[n]&&font_chars[n]!=(u8)*s)n++;if(font_chars[n])for(int row=0;row<7;row++){u8 b=font_rows[n*7+(u32)row];for(int i=0;i<5;i++)if(b&(16>>i))box(x+i,y+row*2,1,2,c);}x+=7;s++;}}
+static void text(int x,int y,const char*s,u16 c){if(y+14<=clip_t||y>=clip_b)return;while(*s&&x+5<=clip_l){x+=7;s++;}while(*s&&x<clip_r){u32 n=0;while(font_chars[n]&&font_chars[n]!=(u8)*s)n++;if(font_chars[n])for(int row=0;row<7;row++){u8 b=font_rows[n*7+(u32)row];for(int i=0;i<5;i++)if(b&(16>>i))box(x+i,y+row*2,1,2,c);}x+=7;s++;}}
 static void bevel(int x,int y,int w,int h){box(x,y,w,h,WHITE);frame(x,y,w,h,BLACK);box(x+2,y+h-3,w-3,1,GRAY);box(x+w-3,y+2,1,h-3,GRAY);}
 static void gadget(int x,int y,int kind){bevel(x,y,18,18);if(kind==0){box(x+5,y+5,8,8,BLACK);box(x+7,y+7,4,4,WHITE);}else if(kind==1){frame(x+4,y+3,10,9,BLACK);frame(x+7,y+7,8,8,BLACK);}else{frame(x+4,y+4,10,10,BLACK);box(x+5,y+10,8,2,BLACK);}}
 /* Original four-colour pixel art: white highlights, black outlines,
@@ -112,14 +114,23 @@ static void drawer(int m,int y,int id){
  box(x+23,y+19,18,5,BLACK);box(x+25,y+20,14,2,ORANGE);
  if(id==5)box(x+10,y+29,44,2,GRAY);
 }
+static void line181(int x,int y,int x1,int y1,u16 c,int thick){
+ int dx=x1>x?x1-x:x-x1,dy=y1>y?y1-y:y-y1,sx=x<x1?1:-1,sy=y<y1?1:-1,e=dx-dy;
+ for(;;){box(x,y,thick,thick,c);if(x==x1&&y==y1)break;int e2=e*2;if(e2>-dy){e-=dy;x+=sx;}if(e2<dx){e+=dx;y+=sy;}}
+}
+static void circle181(int x,int y,int r,u16 c){int edge=r;for(int j=0;j<=r;j++){while(edge*edge+j*j>r*r)edge--;box(x-edge,y+j,2*edge+1,1,c);if(j)box(x-edge,y-j,2*edge+1,1,c);}}
 static void icon(const Icon *a,int ox,int oy){
  int x=a->x+ox,y=a->y+oy,id=a->id;
+ if(x-2>=clip_r||x+a->w+2<=clip_l||y-2>=clip_b||y+a->h+2<=clip_t)return;
  /* Compute visible glyph width and label position BEFORE positioning art.
   * The five-pixel last glyph has no trailing two-pixel character spacing. */
  int tw=slen(a->name)*7-2,tx=x+(a->w-tw)/2,m=tx+tw/2,ty=y+a->h-15;
  u16 label=WHITE;
  if(selection==id){box(tx-2,ty-1,tw+4,16,ORANGE);label=BLACK;}
- if(id<2)floppy(m,y,id==0);
+ if(id<2||(id>=A177_DISK_ID&&id<A177_DISK_ID+A177_DRIVES))floppy(m,y,id==0);
+ else if(id==A181_CLOCK_ICON){circle181(m,y+22,22,BLACK);circle181(m,y+22,20,WHITE);for(int i=0;i<60;i+=5)box(m+amiga_sin181(i)*17/1000,y+22-amiga_sin181(i+15)*17/1000,2,2,BLACK);line181(m,y+22,m+8,y+12,BLACK,2);line181(m,y+22,m+12,y+29,BLACK,2);}
+ else if(id==A181_CALC_ICON){bevel(m-22,y+1,44,43);box(m-18,y+5,36,9,BLACK);text(m+9,y+3,"0",WHITE);for(int row=0;row<3;row++)for(int col=0;col<4;col++){box(m-18+col*9,y+17+row*8,7,6,BLACK);box(m-17+col*9,y+18+row*8,5,4,ORANGE);}}
+ else if(id>=A177_ENTRY_ID)drawer(m,y,2);
  else if(id>=2&&id<=5)drawer(m,y,id);
  else if(id==6){bevel(m-28,y+1,56,35);box(m-25,y+4,50,27,BLACK);box(m-23,y+6,46,23,BLUE);text(m-19,y+8,"1>",WHITE);box(m-4,y+19,6,2,ORANGE);}
  else if(id==7||id==9||id==10){bevel(m-30,y+9,60,25);box(m-20,y+1,40,9,BLACK);box(m-18,y+3,36,5,ORANGE);for(int i=0;i<3;i++){box(m-23,y+15+i*6,45,2,BLACK);box(m-17+i*13,y+13+i*6,6,6,ORANGE);frame(m-17+i*13,y+13+i*6,6,6,BLACK);}if(id==10){bevel(m+20,y+3,14,24);}}
@@ -151,13 +162,16 @@ static const Icon *drawer_icons(int kind,u32 *count){
  *count=0;if(kind==1){*count=sizeof mainicons/sizeof *mainicons;return mainicons;}
  if(kind==7){*count=sizeof prefsicons/sizeof *prefsicons;return prefsicons;}return 0;
 }
+static int starter_icon181(int index,int parent,Icon*a){amiga_starter181*t=&request174.starters[index];if(!external174||!t->visible||t->parent!=parent)return 0;*a=(Icon){t->x,t->y,100,64,A181_CLOCK_ICON+index,index?"Calculator":"Clock"};return 1;}
 static int shell_cols(const Win*v){return clamp((v->w-39)/7,1,A174_INPUT+8);}
 static int shell_wrap(int n,int cols){return n?(n+cols-1)/cols:1;}
 static int shell_rows(const Win*v){int cols=shell_cols(v),n=0;for(int i=0;i<shell_count;i++)n+=shell_wrap(slen(shell_lines[i]),cols);return n+(8+shell_len)/cols+1;}
 static void content_size(const Win *v,int *w,int *h){
  u32 count;const Icon *a=drawer_icons(v->kind,&count);*w=0;*h=0;
- for(u32 i=0;i<count;i++){int r=a[i].x-15+a[i].w+4,b=a[i].y-23+a[i].h+4;if(r>*w)*w=r;if(b>*h)*h=b;}
- if(v->kind==14){*w=230;*h=80;}
+ for(u32 i=0;i<count;i++){amiga_offset177 o=external174?request174.offsets[v-win][a[i].id]:(amiga_offset177){0};int r=a[i].x+o.x-15+a[i].w+4,b=a[i].y+o.y-23+a[i].h+4;if(r>*w)*w=r;if(b>*h)*h=b;}
+ for(int i=0;i<2;i++){Icon icon;if(starter_icon181(i,v->kind,&icon)){if(icon.x+104>*w)*w=icon.x+104;if(icon.y+68>*h)*h=icon.y+68;}}
+ if(external174&&v->kind==A177_DRAWER){amiga_drawer177*d=&request174.drawers[v-win];for(int i=0;i<d->count;i++){int x=d->item[i].x+amiga_entry_width177(&d->item[i]),y=d->item[i].y+68;if(x>*w)*w=x;if(y>*h)*h=y;}}
+ else if(v->kind==14){*w=230;*h=80;}
  else if(v->kind==15){*w=v->w-37;*h=shell_rows(v)*16+4;}
 }
 static int scroll_max(const Win *v,int axis){int w,h;content_size(v,&w,&h);int n=axis?h-(v->h-45):w-(v->w-37);return n>0?n:0;}
@@ -186,23 +200,74 @@ static void draw_scrollbars(const Win *v){
  box(x+w-18,b.pos,12,b.len,BLUE);scroll_thumb(x+w-18,b.thumb,12,b.thumb_len);
  box(a.pos,y+h-18,a.len,12,BLUE);scroll_thumb(a.thumb,y+h-18,a.thumb_len,12);
 }
+/* Text remains in the bounded logical-line buffer. Only visible wrapped
+ * rows are rasterized into the existing backbuffer, no pixel allocation. */
+static void shell_row182(int x,int y,const char*s,int n){
+ if(y+14<=clip_t||y>=clip_b||n<=0)return;
+ char row[A174_COLS+1];for(int i=0;i<n;i++)row[i]=s[i];row[n]=0;text(x,y,row,WHITE);
+}
 static void shell_render(const Win *v){
  int x=v->x+17,y=v->y+screen_offset()+25-v->sy,cols=shell_cols(v),row=0;
- for(int i=0;i<shell_count;i++){int n=slen(shell_lines[i]);for(int j=0;j<n;j++){char c[2]={shell_lines[i][j],0};text(x+(j%cols)*7,y+(row+j/cols)*16,c,WHITE);}row+=shell_wrap(n,cols);}
- const char *prompt="1.SYS:> ";for(int j=0;j<8+shell_len;j++){char c[2]={j<8?prompt[j]:shell_input[j-8],0};text(x+(j%cols)*7,y+(row+j/cols)*16,c,WHITE);}
- int pos=8+shell_len;if(front==shell_slot)box(x+(pos%cols)*7,y+(row+pos/cols)*16,7,14,CURSOR_COLOR);
+ for(int i=0;i<shell_count;i++){
+  int n=slen(shell_lines[i]),rows=shell_wrap(n,cols);
+  if(y+(row+rows)*16>clip_t&&y+row*16<clip_b){
+   for(int j=0;j<n;j+=cols){int k=n-j;if(k>cols)k=cols;shell_row182(x,y+(row+j/cols)*16,shell_lines[i]+j,k);}
+  }
+  row+=rows;if(y+row*16>=clip_b)return;
+ }
+ char line[A174_INPUT+9]="1.SYS:> ";if(external174&&request174.active_drive>=0&&request174.active_drive<A177_DRIVES){line[2]='D';line[3]='F';line[4]=(char)('0'+request174.active_drive);}
+ for(int j=0;j<shell_len;j++)line[8+j]=shell_input[j];
+ for(int j=0;j<8+shell_len;j+=cols){int k=8+shell_len-j;if(k>cols)k=cols;shell_row182(x,y+(row+j/cols)*16,line+j,k);}
+ int caret=external174?shell_caret:shell_len,pos=8+caret;
+ if(front==shell_slot){int cx=x+(pos%cols)*7,cy=y+(row+pos/cols)*16;if(cy+14>clip_t&&cy<clip_b){box(cx,cy,7,14,CURSOR_COLOR);if(caret<shell_len){char c[2]={shell_input[caret],0};text(cx,cy,c,BLACK);}}}
+}
+static const char*title177(int n){if(win[n].kind==A181_CLOCK)return "Clock V1.0";if(win[n].kind==A181_CALC)return "Calc V1.0";if(external174&&win[n].kind==A177_DRAWER){amiga_drawer177*d=&request174.drawers[n];if(d->path[0])return d->path;return amiga_disk_name178(d->drive);}return names[win[n].kind];}
+static void utility_render181(int n,int x,int y,int w,int h){
+ const amiga_util181*u=&request174.utilities[n];
+ clip(clamp(x+4,WB_LEFT,WB_RIGHT),clamp(y+22,screen_top+WB_BAR,WB_BOTTOM),clamp(x+w-4,WB_LEFT,WB_RIGHT),clamp(y+h-4,screen_top+WB_BAR,WB_BOTTOM));
+ box(x+4,y+22,w-8,h-26,BLUE);
+ if(win[n].kind==A181_CLOCK){int r=(w-20)/2;if((h-58)/2<r)r=(h-58)/2;int cx=x+w/2,cy=y+24+(h-36)/2;
+  circle181(cx,cy,r,BLACK);circle181(cx,cy,r-2,WHITE);
+  for(int i=0;i<60;i++){int outer=r-3,inner=outer-(i%5==0?8:3);int sx=amiga_sin181(i),sy=-amiga_sin181(i+15);line181(cx+sx*inner/1000,cy+sy*inner/1000,cx+sx*outer/1000,cy+sy*outer/1000,BLACK,i%5==0?2:1);}
+  if(u->valid){line181(cx,cy,cx+u->hx*r/100,cy+u->hy*r/100,BLACK,3);line181(cx,cy,cx+u->mx*r/100,cy+u->my*r/100,BLACK,2);line181(cx,cy,cx+u->sx*r/100,cy+u->sy*r/100,CURSOR_COLOR,1);circle181(cx,cy,3,BLACK);text(x+w-25,y+25,u->pm?"PM":"AM",WHITE);}else text(x+10,y+25,"No RTC",WHITE);
+ }else{
+  box(x+4,y+22,w-8,h-26,BLACK);frame(x+5,y+25,w-10,23,WHITE);const char*d=u->display[0]?u->display:"0";text(x+w-9-slen(d)*7,y+30,d,WHITE);
+  const char*labels[20]={"7","8","9","CA","CE","4","5","6","*","/","1","2","3","+","-","0",".","<-","+-","="};
+  for(int row=0;row<4;row++)for(int col=0;col<5;col++){int l=x+5+col*(w-10)/5,t=y+52+row*(h-75)/4,r=x+5+(col+1)*(w-10)/5,b=y+52+(row+1)*(h-75)/4;frame(l+2,t+2,r-l-4,b-t-4,WHITE);const char*label=labels[row*5+col];text(l+(r-l-slen(label)*7)/2,t+(b-t-14)/2,label,WHITE);}
+ }
+ desktop_clip();frame(x+w-20,y+h-20,16,16,BLACK);box(x+w-18,y+h-18,12,12,WHITE);for(int i=0;i<3;i++){int q=4+i*4;box(x+w-7-q,y+h-7,q,1,BLACK);box(x+w-7,y+h-7-q,1,q+1,BLACK);}
 }
 static void draw_window(int n){Win *v=win+n;int x=v->x,y=v->y+screen_offset(),w=v->w,h=v->h;if(!v->open||x>=damage_r||x+w<=damage_l||y>=damage_b||y+h<=damage_t)return;box(x,y,w,h,WHITE);frame(x,y,w,h,BLACK);frame(x+2,y+2,w-4,h-4,BLACK);box(x+4,y+22,w-26,h-45,BLUE);box(x+5,y+23,9,h-48,ORANGE);gadget(x+3,y+3,0);gadget(x+w-40,y+3,1);gadget(x+w-21,y+3,2);
  clip(clamp(x+24,WB_LEFT,WB_RIGHT),clamp(y+3,screen_top+WB_BAR,WB_BOTTOM),clamp(x+w-42,WB_LEFT,WB_RIGHT),clamp(y+21,screen_top+WB_BAR,WB_BOTTOM));
- text(x+24,y+4,names[v->kind],BLACK);desktop_clip();
- int line=x+26+slen(names[v->kind])*7;for(int i=0;i<4;i++)box(line,y+5+i*3,x+w-43-line,1,BLACK);
+ text(x+24,y+4,title177(n),BLACK);desktop_clip();
+ int line=x+26+slen(title177(n))*7;for(int i=0;i<4;i++)box(line,y+5+i*3,x+w-43-line,1,BLACK);
+ if(external174&&amiga_util_kind181(v->kind)){utility_render181(n,x,y,w,h);return;}
  draw_scrollbars(v);
- if(v->kind!=15){box(x+5,y+23,9,16,BLACK);text(x+7,y+24,"F",WHITE);box(x+5,y+h-39,9,16,BLACK);text(x+7,y+h-38,"E",WHITE);}
+ if(v->kind!=15){
+  int hbar=h-78;
+  if(external174&&v->kind==A177_DRAWER){
+   const amiga_drawer177*d=&request174.drawers[n];
+   /* The gauge uses filesystem block counts, never PMM/RAM values. */
+   int fill=(int)amiga_disk_visible182(d->free_blocks,d->total_blocks,(unsigned)hbar);
+   box(x+5,y+39,9,hbar,BLUE);
+   box(x+5,y+39+hbar-fill,9,fill,CURSOR_COLOR);
+  }else if(external174&&total177){
+   /* Preserve the legacy RAM gauge for non-disk drawers. */
+   unsigned frac=free177<=0xffffffffu/(unsigned)hbar?free177*(unsigned)hbar/total177:free177/(total177/(unsigned)hbar+1u);
+   int fill=clamp((int)frac,0,hbar);
+   box(x+5,y+39,9,hbar,BLUE);
+   box(x+5,y+39+hbar-fill,9,fill,CURSOR_COLOR);
+  }
+  box(x+5,y+23,9,16,BLACK);text(x+7,y+24,"F",WHITE);
+  box(x+5,y+h-39,9,16,BLACK);text(x+7,y+h-38,"E",WHITE);
+ }
  else box(x+5,y+23,9,h-48,BLUE);
  frame(x+w-20,y+h-20,16,16,BLACK);for(int i=0;i<3;i++){int q=4+i*4;box(x+w-7-q,y+h-7,q,1,BLACK);box(x+w-7,y+h-7-q,1,q+1,BLACK);}
  clip(clamp(x+15,WB_LEFT,WB_RIGHT),clamp(y+23,screen_top+WB_BAR,WB_BOTTOM),clamp(x+w-22,WB_LEFT,WB_RIGHT),clamp(y+h-22,screen_top+WB_BAR,WB_BOTTOM));
  u32 count;const Icon *a=drawer_icons(v->kind,&count);int old=selection;selection=v->selected;
- for(u32 i=0;i<count;i++)icon(a+i,x-v->sx,y-v->sy);
+ for(u32 i=0;i<count;i++){amiga_offset177 o=external174?request174.offsets[n][a[i].id]:(amiga_offset177){0};icon(a+i,x-v->sx+o.x,y-v->sy+o.y);}
+ for(int i=0;i<2;i++){Icon a1;if(starter_icon181(i,v->kind,&a1))icon(&a1,x-v->sx,y-v->sy);}
+ if(external174&&v->kind==A177_DRAWER){amiga_drawer177*d=&request174.drawers[n];for(int i=0;i<d->count;i++){amiga_entry177*e=&d->item[i];Icon a1={e->x,e->y,amiga_entry_width177(e),64,A177_ENTRY_ID+i,e->name};if(request174.marks[n]&(1u<<i))selection=a1.id;else selection=-1;if(e->dir)icon(&a1,x-v->sx,y-v->sy);else{int xx=x-v->sx+e->x,yy=y-v->sy+e->y;int iw=amiga_entry_width177(e),ix=xx+(iw-37)/2;bevel(ix,yy,37,43);for(int j=0;j<4;j++)box(ix+6,yy+8+j*6,22,1,BLACK);int tw=slen(e->name)*7;text(xx+(iw-tw)/2,yy+49,e->name,selection==a1.id?ORANGE:WHITE);}}if(d->overflow)text(x+18,y+h-38,"More entries: use DIR",WHITE);}
  selection=old;
  if(v->kind==14){text(x+24-v->sx,y+35-v->sy,"ReactOS DE Workbench preview",WHITE);text(x+24-v->sx,y+59-v->sy,"Native RGB565 / USB HID",WHITE);text(x+24-v->sx,y+83-v->sy,"No AmigaOS emulation",WHITE);}
  else if(v->kind==15)shell_render(v);
@@ -212,7 +277,9 @@ static void draw_scene(void){
  full_clip();box(0,0,W,H,BACKDROP);
  desktop_clip();box(WB_LEFT,screen_top+WB_BAR,WB_RIGHT-WB_LEFT,WB_BOTTOM-screen_top-WB_BAR,BLUE);
  int old=selection;if(selected_window>=0)selection=-1;
- for(u32 i=0;i<sizeof diskicons/sizeof *diskicons;i++)icon(diskicons+i,0,screen_offset());
+ for(u32 i=0;i<sizeof diskicons/sizeof *diskicons;i++){amiga_offset177 o=external174?request174.offsets[WB_WINDOWS][i]:(amiga_offset177){0};icon(diskicons+i,o.x,screen_offset()+o.y);}
+ if(external174)for(int i=0;i<A177_DRIVES;i++)if(request174.mounts[i][0]){Icon a={amiga_disk_x178(i),amiga_disk_y178(i),100,58,A177_DISK_ID+i,amiga_disk_name178(i)};amiga_offset177 o=request174.offsets[WB_WINDOWS][a.id];icon(&a,o.x,screen_offset()+o.y);}
+ for(int i=0;i<2;i++){Icon a;if(starter_icon181(i,-1,&a))icon(&a,0,screen_offset());}
  selection=old;for(int i=0;i<WB_WINDOWS;i++)draw_window(order[i]);
  /* The screen title is above every window. The exposed backdrop is never
   * part of the window clipping region. */
@@ -222,6 +289,11 @@ static void draw_scene(void){
  else for(int i=0;i<3;i++){int x=49+i*112;if(menu==i)box(x,screen_top+2,112,19,BLACK);text(x+4,screen_top+4,tabs[i],menu==i?WHITE:BLACK);}
  gadget(WB_RIGHT-38,screen_top+2,1);gadget(WB_RIGHT-19,screen_top+2,2);
  if(menu>=0){int x=49+menu*112,y=screen_top+22;bevel(x,y,158,66);for(int i=0;i<3;i++){if(hover==i)box(x+2,y+2+i*20,154,20,BLACK);text(x+7,y+5+i*20,items[menu][i],hover==i?WHITE:BLACK);}}
+ if(external174){desktop_clip();if(request174.context_slot>=0&&!request174.dialog){int x=request174.context_x,y=request174.context_y;bevel(x,y,210,144);const char*names[]={"Cut","Copy","Paste","Select All","Delete","New          >"};const char*keys[]={"CTRL + X","CTRL + C","CTRL + V","CTRL + A","Del",""};for(int i=0;i<6;i++){int yy=y+5+i*20+(i>=4?20:0);text(x+6,yy,names[i],BLACK);text(x+140,yy,keys[i],BLACK);}box(x+4,y+86,202,1,BLACK);if(request174.context_new){bevel(x+210,y+120,98,22);text(x+216,y+124,"Folder",BLACK);}}
+ if(request174.format_progress){int y=clamp(260,screen_top+WB_BAR,WB_BOTTOM-112),pct=clamp(request174.format_progress-1,0,100);bevel(229,y,342,112);text(240,y+8,"Format ADF image",BLACK);text(240,y+31,"Allocating and initializing OFS",BLACK);frame(244,y+56,310,24,BLACK);box(246,y+58,306,20,BLUE);box(246,y+58,306*pct/100,20,CURSOR_COLOR);char value[5];int n=0;if(pct==100)value[n++]='1';if(pct>=10)value[n++]=(char)('0'+(pct/10)%10);value[n++]=(char)('0'+pct%10);value[n++]='%';value[n]=0;text(385,y+86,value,BLACK);}
+ else if(request174.dialog==2){int y=clamp(260,screen_top+WB_BAR,WB_BOTTOM-112);bevel(229,y,342,112);text(240,y+5,"Confirm Delete",BLACK);text(240,y+28,"Delete selected files and folders?",BLACK);text(240,y+46,"All subfolders will be deleted.",BLACK);bevel(246,y+68,90,25);text(260,y+74,"Ok",BLACK);bevel(350,y+68,90,25);text(364,y+74,"Cancel",BLACK);}
+ else if(request174.dialog){int y=clamp(260,screen_top+WB_BAR,WB_BOTTOM-112);bevel(229,y,342,112);text(240,y+5,"New Folder",BLACK);box(242,y+26,312,27,BLUE);text(247,y+32,request174.folder,WHITE);box(247+request174.dialog_caret*7,y+32,7,14,CURSOR_COLOR);const char*buttons[]={"Ok","Cancel","Help"};for(int i=0;i<3;i++){bevel(246+i*104,y+68,90,25);text(260+i*104,y+74,buttons[i],BLACK);}if(request174.notice[0])text(240,y+95,request174.notice,BLACK);}
+ else if(request174.notice[0]){box(WB_LEFT,WB_BOTTOM-18,WB_RIGHT-WB_LEFT,18,WHITE);text(WB_LEFT+5,WB_BOTTOM-16,request174.notice,BLACK);}}
  full_clip();
 }
 static void copy_rect(int x,int y,int w,int h){int x1=clamp(x+w,0,W),y1=clamp(y+h,0,H);x=clamp(x,0,W);y=clamp(y,0,H);for(int j=y;j<y1;j++)for(int i=x;i<x1;i++)screen[(u32)j*stride+(u32)i]=scene[j*W+i];}
@@ -231,12 +303,42 @@ static const char pointer[16][17]={
  "KKKKKKKKKK......","KWWWWWWKK.......","KWOOOOOK........","KWOOOOK.........","KWOOOOOK........","KWOOOOOOK.......","KWOKOOOOOK......","KK..KOOOOOK.....","K....KOOOOOK....","......KOOOOOK...",".......KOOOOOK..","........KOOOOOK.",".........KOOOK..","..........KKK...","................","................"};
 static void cursor(void){for(int y=0;y<16&&my+y<WB_BOTTOM;y++)for(int x=0;x<16&&mx+x<WB_RIGHT;x++){char c=pointer[y][x];if(c!='.')screen[(u32)(my+y)*stride+(u32)(mx+x)]=c=='K'?BLACK:c=='W'?WHITE:RGB(238,71,29);}}
 static void publish(void){draw_scene();copy_rect(0,0,W,H);cursor();}
+static void redraw_region183(int l,int t,int r,int b){
+ damage_l=clamp(l,WB_LEFT,WB_RIGHT);damage_t=clamp(t,screen_top+WB_BAR,WB_BOTTOM);damage_r=clamp(r,damage_l,WB_RIGHT);damage_b=clamp(b,damage_t,WB_BOTTOM);
+ if(damage_l<damage_r&&damage_t<damage_b){draw_scene();copy_rect(damage_l,damage_t,damage_r-damage_l,damage_b-damage_t);}
+ damage_l=damage_t=0;damage_r=W;damage_b=H;full_clip();
+}
+static void publish_region182(int l,int t,int r,int b,int ox,int oy){
+ redraw_region183(l,t,r,b);copy_rect(ox,oy,16,16);cursor();
+}
+static void publish_icon183(int n,int ox,int oy){
+ Win*v=win+n;
+ amiga_rect183 a=request174.icon_damage[0],b=request174.icon_damage[1];
+ /* Nearby moves usually overlap. Merge only when the bounding rectangle
+  * is cheaper than two separate transfers; distant moves stay separate. */
+ int l=a.l<b.l?a.l:b.l,t=a.t<b.t?a.t:b.t,r=a.r>b.r?a.r:b.r,bot=a.b>b.b?a.b:b.b;
+ if(a.l<a.r&&a.t<a.b&&b.l<b.r&&b.t<b.b&&(r-l)*(bot-t)<=(a.r-a.l)*(a.b-a.t)+(b.r-b.l)*(b.b-b.t))redraw_region183(l,t,r,bot);
+ else{redraw_region183(a.l,a.t,a.r,a.b);redraw_region183(b.l,b.t,b.r,b.b);}
+ int y=v->y+screen_offset();
+ if(request174.icon_tracks&1u)redraw_region183(v->x+34,y+v->h-18,v->x+v->w-41,y+v->h-6);
+ if(request174.icon_tracks&2u)redraw_region183(v->x+v->w-18,y+42,v->x+v->w-6,y+v->h-42);
+ copy_rect(ox,oy,16,16);cursor();
+}
 static void publish_drag(Win old,Win now,int ox,int oy){
  int l=old.x<now.x?old.x:now.x,t=old.y<now.y?old.y:now.y,r=old.x+old.w>now.x+now.w?old.x+old.w:now.x+now.w,b=old.y+old.h>now.y+now.h?old.y+old.h:now.y+now.h;
- damage_l=clamp(l,WB_LEFT,WB_RIGHT);damage_t=clamp(t+screen_offset(),screen_top+WB_BAR,WB_BOTTOM);damage_r=clamp(r,damage_l,WB_RIGHT);damage_b=clamp(b+screen_offset(),damage_t,WB_BOTTOM);
- draw_scene();copy_rect(damage_l,damage_t,damage_r-damage_l,damage_b-damage_t);damage_l=damage_t=0;damage_r=W;damage_b=H;full_clip();copy_rect(ox,oy,16,16);cursor();
+ publish_region182(l,t+screen_offset(),r,b+screen_offset(),ox,oy);
 }
-static void request_shell174(unsigned op){request174.op=op;request174.count=shell_count;request174.len=shell_len;request174.close=0;request174.program[0]=0;for(int i=0;i<shell_count;i++)for(int j=0;j<=SHELL_COLS;j++)request174.lines[i][j]=shell_lines[i][j];for(int j=0;j<=shell_len;j++)request174.input[j]=shell_input[j];pending174=1;}
+static void publish_content182(Win v,int ox,int oy){
+ int y=v.y+screen_offset();
+ /* Client and both scrollbar tracks, not the title, gauge or outer frame. */
+ publish_region182(v.x+5,y+23,v.x+v.w-3,y+v.h-3,ox,oy);
+}
+static void request_shell174(unsigned op){request174.op=op;request174.close=0;request174.program[0]=0;request174.wm.dirty=0;request174.wm.dirty_slot=-1;
+ /* request174 already contains the prior validated shell state on pointer
+  * and RTC events. The renderer never mutates its text while external. */
+ if(op!=A174_MOUSE&&op!=A181_TICK){request174.count=shell_count;request174.len=shell_len;request174.caret=shell_caret;for(int i=0;i<shell_count;i++)for(int j=0;j<=SHELL_COLS;j++)request174.lines[i][j]=shell_lines[i][j];for(int j=0;j<=shell_len;j++)request174.input[j]=shell_input[j];}
+ pending174=1;
+}
 
 #ifndef REDE_FREESTANDING
 static void open_icon(int id){
@@ -248,7 +350,7 @@ static void open_icon(int id){
  int d=(n%8)*22;
  if(id==1&&n==0)win[n]=(Win){66,90,478,200,1,1,0,0,-1};
  else if(id==7&&n==1)win[n]=(Win){228,310,420,193,1,7,0,0,-1};
- else if(id==6){win[n]=(Win){40,350,720,200,1,15,0,0,-1};shell_slot=n;shell_count=shell_len=0;shell_input[0]=0;if(external174)request_shell174(A174_INIT);
+ else if(id==6){win[n]=(Win){40,350,720,200,1,15,0,0,-1};shell_slot=n;shell_count=shell_len=shell_caret=0;shell_input[0]=0;if(external174)request_shell174(A174_INIT);
 #ifdef REDE_FREESTANDING
  else {const char*e="AMISHELL.EXE unavailable";int i=0;while(e[i]){shell_lines[0][i]=e[i];i++;}shell_lines[0][i]=0;shell_count=1;}
 #endif
@@ -326,7 +428,9 @@ static void shell_execute(void){
 }
 #endif
 void retro_wb_key(u32 scan,u32 ascii,u32 flags){
- if(!scene||!screen||shell_slot<0||front!=shell_slot||(flags&1)||menu>=0||drag!=DRAG_NONE)return;
+ if(!scene||!screen||((flags&1)&&(scan&255)!=0x1d)||menu>=0||(drag!=DRAG_NONE&&(scan&255)!=0x1d))return;
+ if(!external174&&(shell_slot<0||front!=shell_slot))return;
+ if(external174&&!request174.dialog&&(scan&255)!=0x1d){int del=(scan&255)==0x53&&(!ascii||ascii==127||(flags&2));int starter=del&&amiga_starter_id181(selection)&&(selected_window<0||selected_window==front);if(!starter&&(front<0||(front!=shell_slot&&win[front].kind!=A177_DRAWER&&win[front].kind!=A181_CALC)))return;}
  if(external174){request_shell174(A174_KEY);request174.scan=scan;request174.ascii=ascii;request174.flags=flags;return;}
 #ifndef REDE_FREESTANDING
  if(ascii==13||scan==0x1c)shell_execute();
@@ -341,16 +445,23 @@ void retro_wb_key(u32 scan,u32 ascii,u32 flags){
 void *retro_wb_exchange174(unsigned op){
  if(op==0){external174=1;request_shell174(A174_WM_INIT);return 0;}
  if(op==1)return pending174?&request174:0;
+ if(op==4){if(external174&&!pending174&&drag==DRAG_NONE){for(int i=0;i<WB_WINDOWS;i++)if(win[i].open&&win[i].kind==A181_CLOCK){request_shell174(A181_TICK);request174.utility_slot=-1;break;}}return 0;}
  if(op==3){external174=pending174=0;const char*t="WDM.DLL unavailable";int i=0;while(t[i]){memory_text[i]=t[i];i++;}memory_text[i]=0;publish();return 0;}
  if(!pending174||op!=2)return 0;
  pending174=0;
+ if(request174.total_pages){free177=request174.free_pages;total177=request174.total_pages;format_memory(free177);}
  amiga_wm174*m=&request174.wm;int ox=mx,oy=my,n=m->dirty_slot;Win old={0};if(n>=0&&n<WB_WINDOWS)old=win[n];
  for(int i=0;i<WB_WINDOWS;i++){win[i]=m->win[i];order[i]=m->order[i];}front=m->front;mx=m->mx;my=m->my;selection=m->selection;drag=m->drag;menu=m->menu;hover=m->hover;selected_window=m->selected_window;screen_top=m->screen_top;shell_slot=m->shell_slot;
- shell_count=clamp(request174.count,0,SHELL_ROWS);shell_len=clamp(request174.len,0,A174_INPUT);for(int i=0;i<shell_count;i++)for(int j=0;j<=SHELL_COLS;j++)shell_lines[i][j]=request174.lines[i][j];for(int j=0;j<=shell_len;j++)shell_input[j]=request174.input[j];
- if(m->dirty==1)publish();else if(m->dirty==2&&n>=0&&n<WB_WINDOWS)publish_drag(old,win[n],ox,oy);else if(mx!=ox||my!=oy){copy_rect(ox,oy,16,16);cursor();}return 0;
+ if((request174.op!=A174_MOUSE&&request174.op!=A181_TICK)||m->shell_opened){shell_count=clamp(request174.count,0,SHELL_ROWS);shell_len=clamp(request174.len,0,A174_INPUT);shell_caret=clamp(request174.caret,0,shell_len);for(int i=0;i<shell_count;i++)for(int j=0;j<=SHELL_COLS;j++)shell_lines[i][j]=request174.lines[i][j];for(int j=0;j<=shell_len;j++)shell_input[j]=request174.input[j];}
+ if(m->dirty==1)publish();else if(m->dirty==2&&n>=0&&n<WB_WINDOWS)publish_drag(old,win[n],ox,oy);
+ else if(m->dirty==A182_DIRTY_CONTENT&&n>=0&&n<WB_WINDOWS)publish_content182(win[n],ox,oy);
+ else if(m->dirty==A183_DIRTY_ICON&&n>=0&&n<WB_WINDOWS)publish_icon183(n,ox,oy);
+ else if(m->dirty==A182_DIRTY_CONTEXT&&request174.context_slot>=0){int x=request174.context_x,y=request174.context_y;publish_region182(x,y,x+(request174.context_new?308:210),y+144,ox,oy);}
+ else if(mx!=ox||my!=oy){copy_rect(ox,oy,16,16);cursor();}
+ if(request174.format_progress){request174.op=A179_FORMAT_STEP;pending174=1;}return 0;
 }
 
-int retro_wb_start(u16 *surface,volatile u16 *fb,u32 pitch,const u8 *chars,const u8 *rows,u32 free_pages){if(!surface||!fb||!chars||!rows||pitch<1600||(pitch&1)||pitch>65536)return -1;scene=surface;screen=fb;stride=pitch/2;font_chars=chars;font_rows=rows;format_memory(free_pages);external174=pending174=0;defaults();mx=664;my=236;
+int retro_wb_start(u16 *surface,volatile u16 *fb,u32 pitch,const u8 *chars,const u8 *rows,u32 free_pages){if(!surface||!fb||!chars||!rows||pitch<1600||(pitch&1)||pitch>65536)return -1;scene=surface;screen=fb;stride=pitch/2;font_chars=chars;font_rows=rows;format_memory(free_pages);free177=free_pages;total177=0;external174=pending174=0;defaults();mx=664;my=236;
 #ifndef REDE_FREESTANDING
  previous=0;last_click=0;
 #endif

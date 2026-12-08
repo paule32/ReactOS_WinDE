@@ -101,7 +101,19 @@ static int enumerate(u16 p){
  if(kind==2){if(!hid_find_boot(b,total,&iface))kind=0;else if(!hid_find_boot_mouse(b,total,&iface))kind=1;else return -1;}
  else if(kind?hid_find_boot_mouse(b,total,&iface):hid_find_boot(b,total,&iface))return -1;
  if(low_speed&&iface.maxpacket>8)return -1;
- if(control(0,9,iface.config,0,0)||control(0x21,11,0,iface.iface,0))return -1;/* SET_IDLE optional: boot protocol is mandatory. */
+ if(control(0,9,iface.config,0,0))return -1;
+ /* Boot protocol often suppresses the wheel. For Amiga, select report
+  * protocol only when the descriptor proves the decoder's exact layout. */
+ int report=0;
+ if(want_mouse==1&&kind&&iface.maxpacket>=4){
+  u32 size=hid_mouse_descriptor_length182(b,total,iface.iface);
+  if(size&&!control(0x81,6,0x2200,iface.iface,(u16)size)){
+   for(u32 i=0;i<size;i++)b[i]=d[i];
+   if(hid_mouse_wheel_layout182(b,size)&&!control(0x21,11,1,iface.iface,0))report=1;
+  }
+ }
+ if(!report&&control(0x21,11,0,iface.iface,0))return -1;
+ if(report)usb_log("USB HID AMIGA WHEEL REPORT READY\n");
  if(control(0x21,10,0,iface.iface,0)&&!io)return -1;
  want_mouse=kind;toggle=0;return 0;
 }
