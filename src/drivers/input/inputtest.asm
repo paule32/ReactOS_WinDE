@@ -94,7 +94,12 @@ input_idle:
 %if STAGE >= 30
  ; Retro screens must never invoke Windows application handlers.
  cmp dword [BI+BI_TARGET],BOOT_TARGET_AMIGA
- je .key_log
+ jne .not_amiga_key173
+%ifdef NATIVE28
+ call retro_wb_key173
+%endif
+ jmp .key_log
+.not_amiga_key173:
  cmp dword [BI+BI_TARGET],BOOT_TARGET_C64
  je .key_log
 %endif
@@ -178,7 +183,7 @@ input_idle:
 %if STAGE >= 30
  jmp .mouse_done
 .amiga_mouse:
- and dword [edi+12],7 ; retro Workbench retains the legacy button ABI
+ ; Preserve the signed wheel byte for Workbench scrolling.
 %ifdef NATIVE28
  call retro_wb_event
 %endif

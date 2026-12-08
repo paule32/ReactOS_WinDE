@@ -1,18 +1,28 @@
 """Package the selected stage floppy image as an El Torito BIOS CD."""
+# Source ZIP upgrades can preserve both mtime and size, making timestamp-based
+# .pyc validation accept obsolete modules. Isolate bytecode reads for this
+# invocation AND all Python subprocesses, without deleting the user's caches.
+import os
+import sys
+import tempfile
+if __name__ == '__main__':
+    _build_cache = tempfile.TemporaryDirectory(prefix='rede-build-cache-')
+    sys.pycache_prefix = _build_cache.name
+    sys.dont_write_bytecode = True
+    os.environ['PYTHONPYCACHEPREFIX'] = _build_cache.name
+    os.environ['PYTHONDONTWRITEBYTECODE'] = '1'
+
 from pathlib import Path
 import shutil
 import subprocess
-import tempfile
 import argparse
 from export_fixtures import export_fixtures
 from boot_layout import KERNEL_LBA, TEXTUI_OFFSET, native_lba, amiga_png_lba, AMIGA_PNG_MAX, SECTOR_BYTES, c64_rom_lba, C64_ROM_BYTES, kernel_bytes, kernel_disk_bytes
 from amiga_asset import SIGNATURE
 from tools.pack_kernel import unpack_kernel_image, packed_info
 import struct
-import sys
 import hashlib
-import os
-from tools.build_stamp160 import verify, KERNEL_MARKER, RELEASE
+from tools.build_stamp160 import verify, KERNEL_MARKER, RELEASE, validate_kernel_release
 
 ROOT = Path(__file__).resolve().parent
 
@@ -20,18 +30,22 @@ ROOT = Path(__file__).resolve().parent
 def stage_win32_apps(tree, shell_files):
     """Place trusted graphical applications and the graphical console network tools."""
     apps=tree/'WIN32/APPS'; apps.mkdir(parents=True,exist_ok=True)
-    from tools.build_shell54 import GRAPH_APPS
+    from tools.build_shell54 import GRAPH_APPS, GRAPH_IPCONFIG
     for internal,name,_,_ in GRAPH_APPS:
         (apps/name).write_bytes(shell_files.pop(internal))
     net=apps/'NET'; net.mkdir()
     (net/'PING.EXE').write_bytes(shell_files.pop('PING.EXE'))
-    for name in ('IPCONFIG.EXE', 'FTP.EXE'):
-        if name in shell_files:
-            (net/name).write_bytes(shell_files[name])
+    if 'IPCONFIG.EXE' in shell_files or GRAPH_IPCONFIG in shell_files:
+        if 'IPCONFIG.EXE' not in shell_files or GRAPH_IPCONFIG not in shell_files:
+            raise ValueError('Both IPCONFIG PE32 variants are required; rebuild with build.py')
+        (net/'IPCONFIG.EXE').write_bytes(shell_files.pop(GRAPH_IPCONFIG))
+    if 'FTP.EXE' in shell_files:
+        (net/'FTP.EXE').write_bytes(shell_files['FTP.EXE'])
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--version", action="version", version=RELEASE)
     parser.add_argument('--stage', type=int, choices=(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30), default=30)
     parser.add_argument('--test-fault', action='store_true')
     parser.add_argument('--test-pagefault', action='store_true')
@@ -84,8 +98,7 @@ def main():
         try:
             info = packed_info(kernel_blob)
             kernel_image = unpack_kernel_image(kernel_blob[:info.packed_size])
-            if KERNEL_MARKER not in kernel_image:
-                raise ValueError('missing current kernel release marker')
+            validate_kernel_release(kernel_image)
             if len(kernel_image) != kernel_bytes(args.stage):
                 raise ValueError('incorrect expanded kernel size')
         except ValueError as exc:
@@ -136,8 +149,8 @@ def main():
         if args.stage >= 30:
             from tools.desktop_assets156 import stage_iso_assets
             stage_iso_assets(tree, ROOT)
-            (tree / "amiga").mkdir()
-            (tree / "amiga/boot.png").write_bytes(data[asset_offset+8:asset_offset+8+length])
+            (tree / "AMIGA").mkdir()
+            (tree / "AMIGA/boot.png").write_bytes(data[asset_offset+8:asset_offset+8+length])
             (tree / "c64").mkdir()
             (tree / "c64/chargen-901225-01.bin").write_bytes(data[rom_offset+8:rom_offset+8+C64_ROM_BYTES])
         if shell_files:
@@ -151,6 +164,10 @@ def main():
                 (tree/'MODULES').mkdir()
                 for name,payload in modules.items(): (tree/'MODULES'/name).write_bytes(payload)
             stage_win32_apps(tree, shell_files)
+            from tools.build_shell54 import AMIGA_APPS
+            amiga_apps=tree/'AMIGA/APPS';amiga_apps.mkdir(parents=True,exist_ok=True)
+            for internal,name in AMIGA_APPS.items():
+                (amiga_apps/name).write_bytes(shell_files.pop(internal))
             shutil.copytree(ROOT/'data/help',tree/'WIN32/HELP',dirs_exist_ok=True)
             (tree/'DBASE').mkdir()
             for name,payload in shell_files.items():
@@ -175,11 +192,19 @@ def main():
                    '-extract', '/BUILD.ID', check_id.relative_to(output.parent).as_posix()]
         if shell_files:
             check_apps = workspace / 'verified-apps'
-            extract += ['-extract', '/WIN32/APPS', check_apps.relative_to(output.parent).as_posix()]
+            check_amiga = workspace / 'verified-amiga'
+            check_ipconfig = workspace / 'verified-ipconfig-dbase.exe'
+            extract += ['-extract', '/AMIGA/APPS', check_amiga.relative_to(output.parent).as_posix(), '-extract', '/WIN32/APPS', check_apps.relative_to(output.parent).as_posix(),
+                        '-extract', '/DBASE/IPCONFIG.EXE', check_ipconfig.relative_to(output.parent).as_posix()]
         subprocess.run(['xorriso', '-osirrox', 'on', '-indev', candidate_rel, *extract], cwd=output.parent, check=True)
         if check_id.read_bytes() != (tree / 'BUILD.ID').read_bytes():
             raise SystemExit('ISO build identity differs; ISO was not updated.')
         if shell_files:
+            if check_ipconfig.read_bytes() != (tree/'DBASE/IPCONFIG.EXE').read_bytes():
+                raise SystemExit('ISO dBASE IPCONFIG differs; ISO was not updated.')
+            for app in (tree/'AMIGA/APPS').iterdir():
+                if (check_amiga/app.name).read_bytes()!=app.read_bytes():
+                    raise SystemExit(f'ISO Amiga application differs: {app.name}')
             for app in (tree / 'WIN32/APPS').rglob('*'):
                 if not app.is_file(): continue
                 relative = app.relative_to(tree / 'WIN32/APPS')

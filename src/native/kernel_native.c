@@ -266,4 +266,7 @@ static editor158 *native_editor158(u32 op,u32 slot,u32 a,u32 b){
 }
 struct editor_exports158 {u32 magic;editor158*(*dispatch)(u32,u32,u32,u32);int (*mono)(u8*,const u8*,u32);};
 __attribute__((used,section(".native_editor158"))) const struct editor_exports158 rede_editor158={0x38354445u,native_editor158,native_mono_prepare163};
+struct retro_exports173 {u32 magic;void (*key)(u32,u32,u32);};
+__attribute__((used,aligned(4),section(".native_retro173"))) const struct retro_exports173 rede_retro173={0x33374257u,retro_wb_key};
+__attribute__((used,aligned(4),section(".native_retro174"))) void *(*const rede_retro174)(unsigned)=retro_wb_exchange174;
 #endif

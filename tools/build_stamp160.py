@@ -2,12 +2,29 @@
 import hashlib
 import json
 import os
+import re
 from pathlib import Path
 import tempfile
 from datetime import datetime, timezone
 
-RELEASE = 'Stage 169'
-KERNEL_MARKER = b'REACTOS DE STAGE 169'
+# The assembler's actual release string is the single source of truth.
+# Read the source, not a second independently maintained Python constant.
+_KERNEL_SOURCE = Path(__file__).resolve().parents[1] / 'src/kernel/kernel.asm'
+_markers = re.findall(rb"^release160fix1\s+db\s+'(REACTOS DE STAGE ([0-9]+))',10,0\s*$",
+                      _KERNEL_SOURCE.read_bytes(), re.MULTILINE)
+if len(_markers) != 1:
+    raise ValueError(f'Expected exactly one kernel release marker in {_KERNEL_SOURCE}')
+KERNEL_MARKER, _release_number = _markers[0]
+RELEASE = 'Stage ' + _release_number.decode('ascii')
+
+
+def validate_kernel_release(kernel_image):
+    # Match the entire NUL-terminated debug string, not a prefix of Stage 1710.
+    found = re.findall(rb'REACTOS DE STAGE [0-9]+(?=\n\x00)', kernel_image)
+    if found != [KERNEL_MARKER]:
+        actual = ', '.join(x.decode('ascii') for x in found) or '(none)'
+        raise ValueError(f'kernel release mismatch: expected {KERNEL_MARKER.decode("ascii")}; found {actual}')
+
 
 
 def digest(path):

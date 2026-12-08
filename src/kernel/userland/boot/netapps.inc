@@ -1,21 +1,23 @@
 /* Run only build-bound cooperative PE32 applications. Untrusted arbitrary
  * executables cannot be run on this non-preemptive ring-3 trampoline. */
 #define PING_ISO_PATH160 "WIN32      /APPS       /NET        /PING    EXE"
-#define IPCONFIG_ISO_PATH169 "WIN32      /APPS       /NET        /IPCONFIGEXE"
+#define IPCONFIG_ISO_PATH170 "WIN32      /APPS       /NET        /IPCONFIGEXE"
+#define IPCONFIG_DBASE_PATH170 "DBASE      /IPCONFIGEXE"
+#define IPCONFIG_GRAPH_PACKED170 "GIPCFG  EXE"
 #define FTP_ISO_PATH169 "WIN32      /APPS       /NET        /FTP     EXE"
 static int app_equal70(const char*a,const char*b){while(*a&&*b&&*a==*b){a++;b++;}return *a==*b;}
 static int app_image70(void*ctx,const char*path,const ul_backend*b,ul8**out,ul32*n){
  shell_state54*s=ctx;const char*prefix="DBASE      /";*out=0;*n=0;
  const char*packed=0;
  if(app_equal70(path,PING_ISO_PATH160))packed="PING    EXE";
- else if(app_equal70(path,IPCONFIG_ISO_PATH169))packed="IPCONFIGEXE";
+ else if(app_equal70(path,IPCONFIG_ISO_PATH170))packed=IPCONFIG_GRAPH_PACKED170;
  else if(app_equal70(path,FTP_ISO_PATH169))packed="FTP     EXE";
  for(unsigned i=0;i<sizeof graph_apps160/sizeof graph_apps160[0];i++)if(app_equal70(path,graph_apps160[i].path)){packed=graph_apps160[i].internal;break;}
- if(!packed){for(unsigned i=0;i<12;i++)if(!path[i]||path[i]!=prefix[i])return 0;packed=path+12;if(app_equal70(packed,"PING    EXE"))return 0;for(unsigned i=0;i<sizeof graph_apps160/sizeof graph_apps160[0];i++)if(app_equal70(packed,graph_apps160[i].internal))return 0;}
+ if(!packed){for(unsigned i=0;i<12;i++)if(!path[i]||path[i]!=prefix[i])return 0;packed=path+12;if(app_equal70(packed,"PING    EXE")||app_equal70(packed,IPCONFIG_GRAPH_PACKED170))return 0;for(unsigned i=0;i<sizeof graph_apps160/sizeof graph_apps160[0];i++)if(app_equal70(packed,graph_apps160[i].internal))return 0;}
  for(unsigned i=0;i<sizeof net_images70/sizeof net_images70[0];i++)if(app_equal70(packed,net_images70[i].packed)){
   int ok=s->service.cd&&iso_image55(s->service.cd,path,b,out,n);
 #ifdef REDE_USB_BOOT69
-  if(!ok&&usb_media){ul32 generation=0;fat32*f=usb_media_lookup69(usb_media,'E',0,&generation);if(f&&generation==boot_generation69)ok=ul_fat_image(f,(app_equal70(packed,"PING    EXE")||app_equal70(packed,"IPCONFIGEXE")||app_equal70(packed,"FTP     EXE"))?packed:path+12,b,out,n);}
+  if(!ok&&usb_media){ul32 generation=0;fat32*f=usb_media_lookup69(usb_media,'E',0,&generation);if(f&&generation==boot_generation69)ok=ul_fat_image(f,(app_equal70(packed,"PING    EXE")||app_equal70(packed,"IPCONFIGEXE")||app_equal70(packed,IPCONFIG_GRAPH_PACKED170)||app_equal70(packed,"FTP     EXE"))?packed:path+12,b,out,n);}
 #endif
   if(!ok)return 0;
   ul8 hash[32];sha256_sum75(*out,*n,hash);unsigned diff=0;for(unsigned j=0;j<32;j++)diff|=hash[j]^net_images70[i].hash[j];if(*n!=net_images70[i].size||diff){b->release(b->ctx,*out);*out=0;*n=0;return 0;}return 1;
@@ -52,10 +54,10 @@ static app_slot117*app_owner_slot141(shell_state54*s,ul32 space){
  for(unsigned i=0;i<GUI_LIMIT;i++)if(s->gui[i].id&&s->gui[i].kind==GUI_CONSOLE&&s->gui[i].space141==space)return &s->gui[i].command141;
  return space==s->service.shell_space70?&s->app70:0;
 }
-static int app_start_slot160(shell_state54*s,app_slot117*slot,const char*name,ul32 caller){
+static int app_start_slot160(shell_state54*s,app_slot117*slot,const char*name,ul32 caller,int graphical){
  char path[sizeof PING_ISO_PATH160]="DBASE      /";
- const char*netpath=app_equal70(name,"PING    EXE")?PING_ISO_PATH160:app_equal70(name,"IPCONFIGEXE")?IPCONFIG_ISO_PATH169:app_equal70(name,"FTP     EXE")?FTP_ISO_PATH169:0;
- if(netpath){for(unsigned i=0;i<sizeof path;i++)path[i]=netpath[i];}
+ const char*netpath=app_equal70(name,"PING    EXE")?PING_ISO_PATH160:app_equal70(name,"IPCONFIGEXE")?(graphical?IPCONFIG_ISO_PATH170:IPCONFIG_DBASE_PATH170):app_equal70(name,"FTP     EXE")?FTP_ISO_PATH169:0;
+ if(netpath){unsigned i=0;do{path[i]=netpath[i];}while(netpath[i++]);}
  else for(unsigned i=0;i<12;i++)path[12+i]=name[i];
  slot->loader=allocate(s->env,sizeof(*slot->loader));if(!slot->loader)return 0;
  zero(slot->loader,sizeof(*slot->loader));slot->invoke=s->invoke;slot->invoke.service.loader=slot->loader;
@@ -65,6 +67,7 @@ static int app_start_slot160(shell_state54*s,app_slot117*slot,const char*name,ul
  slot->pid=p->pid;slot->owner141=caller;if(slot!=&s->ftp117)s->service.foreground141++;
  else{s->service.ftp_active117=1;s->service.ftp_space117=p->space;}
  if(app_equal70(name,"PING    EXE"))message("PING160 RING3 LOAD /WIN32/APPS/NET/PING.EXE\n");
+ if(app_equal70(name,"IPCONFIGEXE"))message(graphical?"IPCONFIG170 RING3 LOAD /WIN32/APPS/NET/IPCONFIG.EXE\n":"IPCONFIG170 RING3 LOAD /DBASE/IPCONFIG.EXE\n");
  message("NET70 RING3 APP LOADED\n");return 1;
 }
 static int app_call70(void*ctx,rede_app70*r){shell_state54*s=ctx;app_slot117*slot;ul32 caller=s->service.app_caller141;app_slot117*own=app_owner_slot141(s,caller);
@@ -74,7 +77,7 @@ static int app_call70(void*ctx,rede_app70*r){shell_state54*s=ctx;app_slot117*slo
   if((s->ftp117.pid||s->service.foreground141)&&(net_eq92(r->program,"modload")||net_eq92(r->program,"modunload")||net_eq92(r->program,"modstart")||net_eq92(r->program,"modstop")))return app_error70(r,"Stop FTP before changing kernel modules.\n");
   if(kmod_app91(r))return 0;
   const char*name=0;for(unsigned i=0;i<sizeof net_images70/sizeof net_images70[0];i++)if(net_images70[i].executable&&app_equal70(r->program,net_images70[i].name)){name=net_images70[i].packed;break;}if(!name)return app_error70(r,"Program is not in the trusted network application set.\n");
-  slot=ftp?&s->ftp117:own;if(!app_start_slot160(s,slot,name,caller))return app_error70(r,"Network PE missing, changed, or could not be loaded. Rebuild ISO.\n");
+  slot=ftp?&s->ftp117:own;if(!app_start_slot160(s,slot,name,caller,0))return app_error70(r,"Network PE missing, changed, or could not be loaded. Rebuild ISO.\n");
  }else{slot=s->ftp117.pid&&!s->ftp117.background&&s->ftp117.owner141==caller?&s->ftp117:own;if(!slot||!slot->pid)return app_error70(r,"No program active in this console.\n");}
  return app_run117(s,slot,r);
 }

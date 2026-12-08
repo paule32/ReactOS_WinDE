@@ -7,15 +7,20 @@ static int eq(const char*a,const char*b){while(*a&&upper(*a)==upper(*b)){a++;b++
 static char *text(char*p,const char*s){while(*s)*p++=*s++;*p=0;return p;}
 static char *number(char*p,u32 v){char b[10];u32 n=0;do{b[n++]=(char)('0'+v%10);v/=10;}while(v);while(n)*p++=b[--n];*p=0;return p;}
 static char *addr(char*p,u32 ip){for(u32 i=0;i<4;i++){p=number(p,(ip>>(24-i*8))&255);if(i!=3)*p++='.';}*p=0;return p;}
+#ifndef REDE_FREESTANDING
 static void address(con_state*s,const char*label,u32 ip){char b[80];addr(text(b,label),ip);con_output(s,b);}
+#endif
 static int parse_ip(const char*p,u32*out){u32 ip=0;for(u32 i=0;i<4;i++){u32 n=0,k=0;while(*p>='0'&&*p<='9'){if(++k>3)return -1;n=n*10+(u32)(*p++-'0');}if(!k||n>255)return -1;ip=(ip<<8)|n;if(i<3&&*p++!='.')return -1;}if(*p)return -1;*out=ip;return 0;}
 static int due(u32 now,u32 deadline){return (int32_t)(now-deadline)>=0;}
 static int allowed(u32 ip){return ip&&ip!=0xffffffffu&&(ip>>24)>0&&(ip>>24)<224;}
+/* Historical host-only console model; never compiled into the guest kernel. */
+#ifndef REDE_FREESTANDING
 static void ipconfig(con_state*s,net_state*n,const char*arg){if(eq(arg,"/?")){con_output(s,"IPCONFIG.EXE [/ALL]");return;}if(*arg&&!eq(arg,"/all")){con_output(s,"Usage: IPCONFIG.EXE [/ALL]");return;}
  con_output(s,"ReactOS DE IP configuration");con_output(s,"");con_output(s,"Loopback adapter (local)");address(s,"IPv4 address     : ",NET_IP(127,0,0,1));address(s,"Subnet mask      : ",NET_IP(255,0,0,0));if(!n){con_output(s,"Ethernet adapter: RTL8139 not available");return;}con_output(s,"Ethernet adapter: RTL8139");
  if(*arg){char b[80],*p=text(b,"Physical address : ");const char*hex="0123456789ABCDEF";for(u32 i=0;i<6;i++){if(i)*p++='-';*p++=hex[n->mac[i]>>4];*p++=hex[n->mac[i]&15];}*p=0;con_output(s,b);con_output(s,"DHCP enabled     : Yes");}
  if(n->state!=NET_BOUND)con_output(s,"DHCP configuration pending");
  address(s,"IPv4 address     : ",n->state==NET_BOUND?n->ip:0);address(s,"Subnet mask      : ",n->state==NET_BOUND?n->mask:0);address(s,"Default gateway  : ",n->state==NET_BOUND?n->gateway:0);address(s,"DNS server       : ",n->state==NET_BOUND?n->dns:0);if(*arg)address(s,"DHCP server      : ",n->state==NET_BOUND?n->server:0);}
+#endif
 enum { DNS_SEND=1,DNS_WAIT,ECHO_SEND,ECHO_WAIT,ECHO_DELAY };
 void con_net_cancel(con_state*s,net_state*n){if(n){if(s->job.socket>0)net_udp_close(n,s->job.socket);net_ping_cancel(n);}s->job.socket=0;s->job.phase=0;}
 static void summary(con_state*s,net_state*n){char b[100],*p=text(b,"Packets: Sent = ");p=number(p,s->job.sent);p=text(p,", Received = ");p=number(p,s->job.received);p=text(p,", Lost = ");if(s->job.sent)number(p,s->job.sent-s->job.received);else text(p,"n/a (no packets sent)");con_output(s,b);if(!s->job.sent)con_output(s,"No packets sent.");if(s->job.sent<s->job.attempts)con_output(s,"Some attempts failed before a packet could be sent.");con_net_cancel(s,n);}
@@ -37,7 +42,13 @@ int con_ping_start(con_state*s,net_state*n,const char*host,u32 count){con_net_jo
  /* Dedicated socket, never consume DHCP or diagnostic echo traffic. */
  for(u32 i=0;i<8;i++){int h=net_udp_bind(n,(u16)(49152u+((n->now+i)&0x3fffu)));if(h>0){j->socket=h;break;}}
  if(!j->socket){con_output(s,"No free DNS socket");return 1;}j->phase=DNS_SEND;j->deadline=n->now+300;con_output(s,"Resolving host name...");return 1;}
-int con_net_command(con_state*s,net_state*n,const char*cmd,const char*arg){if(eq(cmd,"ipconfig")||eq(cmd,"ipconfig.exe")){ipconfig(s,n,arg);return 1;}
+int con_net_command(con_state*s,net_state*n,const char*cmd,const char*arg){if(eq(cmd,"ipconfig")||eq(cmd,"ipconfig.exe")){
+#ifndef REDE_FREESTANDING
+ ipconfig(s,n,arg);
+#else
+ con_output(s,"IPCONFIG.EXE requires a Ring-3 console (dBASE or DOS Prompt).");
+#endif
+ return 1;}
  if(!eq(cmd,"ping")&&!eq(cmd,"ping.exe"))return 0;
  char host[CON_LINE];u32 count;
  if(eq(arg,"/?")||parse_args(arg,host,&count)){con_output(s,"Usage: PING.EXE [-n count] IPv4-address | hostname");con_output(s,"count: 1-100 (default 4); Ctrl+C cancels");return 1;}

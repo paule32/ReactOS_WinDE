@@ -1,5 +1,5 @@
 IDT SELFTEST OK
-REACTOS DE STAGE 168
+REACTOS DE STAGE 175
 VIDEO=GRAPHICS VMM SELFTEST OK
 HEAP SELFTEST OK
 IRQ0 SELFTEST OK
@@ -30,7 +30,6 @@ RAM FAT12 OK
 FS SELFTEST OK
 FAT WRITE SELFTEST OK
 INPUT SELFTEST OK
-PS2 WHEEL READY
 PS2 INIT OK
 GFX SELFTEST OK
 WM SELFTEST OK
@@ -43,21 +42,10 @@ NET30 RTL8139 READY
 NET30 RTL8139 READY
 USB UHCI NOT FOUND
 GFX VESA OK
-DESKTOP BOOT BUFFER READY
-COMPOSITOR INIT OK
-COMPOSITOR SELFTEST OK
-WM FRAME SELFTEST OK
-WM CURSOR SELFTEST OK
-DESKTOP FIRST FRAME OK
-UI156 MICROSOFT SANS SERIF READY
-UI157 ISO ICON CACHE READY
-UI157 SMOOTH BRAND READY
-EDITOR FONT FILE: /WIN32/FONTS/consolab.ttf
-UI158 MONOSPACE READY
-EDITOR FONT: CONSOLAS BOLD
-WDM153 RING3 READY
-WM DESKTOP OK
-SHELL DESKTOP OK
+AMIGA PM32 PAGING OK
+AMIGA PNG DISPLAY OK
+AMIGA174 RING3 SHELL /AMIGA/APPS/AMISHELL.EXE READY
+AMIGA WORKBENCH DISPLAY OK
 ReactOS DE Stage 30: PMM SELFTEST OKNET30 DHCP BOUND 10.0.2.15
 NET30 GATEWAY 10.0.2.2
 NET30 DNS 10.0.2.3
@@ -67,6 +55,6 @@ NET30 GATEWAY 0.0.0.0
 NET30 DNS 10.0.3.3
 NET30 ARP GATEWAY OK
 NET30 ICMP ECHO REPLY
+AMIGA WORKBENCH MOUSE OK
 INPUT MOUSE OK
-GFX CURSOR MOVE OK
-PANEL159 RING3 APP LOADED
+fodirhelp                                                                                                                                                                                                                                                                                             ddddddddddddddddddddddddddddddddddddddddddddddddddddddddxxxxxxxxxxxxdirxxxxxxxdorhelp

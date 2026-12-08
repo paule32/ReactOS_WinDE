@@ -40,6 +40,11 @@ SECTIONS {{
   ASSERT(ADDR(.native_layout) == 0x{LOAD_BASE+META_OFFSET:x}, "native layout metadata offset changed")
   .native_editor158 : {{ KEEP(*(.native_editor158)) }}
   ASSERT(ADDR(.native_editor158) == 0x{LOAD_BASE+META_OFFSET+16:x}, "editor API offset changed")
+  .native_retro173 : {{ KEEP(*(.native_retro173)) }}
+  ASSERT(ADDR(.native_retro173) == 0x{LOAD_BASE+0xdc:x}, "Workbench keyboard API offset changed")
+  ASSERT(SIZEOF(.native_retro173) == 8, "Workbench keyboard API size changed")
+  .native_retro174 : {{ KEEP(*(.native_retro174)) }}
+  ASSERT(ADDR(.native_retro174) == 0x1a00e4, "Workbench exchange offset changed")
   .text : {{ *(.text*) }}
   .rodata : {{ *(.rodata*) }}
   .data : {{ *(.data*) }}

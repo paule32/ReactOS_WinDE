@@ -15,7 +15,9 @@ GUI_APPS={'DNSSET.EXE':1,'NICSET.EXE':2,'FTPSET.EXE':4,'TBLDSG.EXE':5,'TBLEDIT.E
 GUI_NAMES=tuple(GUI_APPS)
 DESKTOP_NAMES=('WDM.DLL','USER32.DLL','WDMHOST.EXE')
 GRAPH_APPS=(('GEDIT.EXE','EDIT.EXE',1,'Text Editor'),('GSET.EXE','SETTINGS.EXE',3,'Network Settings'),('GHELP.EXE','HELP.EXE',4,'ReactOS DE Help'),('REGEDIT.EXE','REGEDIT.EXE',5,'Registry Editor'),('EXPLORER.EXE','EXPLORER.EXE',6,'Explorer'),('CMD.EXE','CMD.EXE',7,'DOS Prompt'),('FONTVIEW.EXE','FONTVIEW.EXE',8,'Font Viewer'),('CALC.EXE','CALC.EXE',9,'Calculator'),('SYSINFO.EXE','SYSINFO.EXE',10,'System Information'),('WINDOW.EXE','WINDOW.EXE',11,'New Window'),('NETWORK.EXE','NETWORK.EXE',12,'Network Neighborhood'),('RECYCLE.EXE','RECYCLE.EXE',13,'Recycle Bin'))
-NET_NAMES=('WS2_32.DLL','CRYPTO.DLL','CABINET.DLL',*NET_APPS,*GUI_NAMES,*DESKTOP_NAMES,*(a[0] for a in GRAPH_APPS))
+GRAPH_IPCONFIG='GIPCFG.EXE'  # Internal build/USB name, published as IPCONFIG.EXE.
+AMIGA_APPS={'AMISHELL.EXE':'AMISHELL.EXE','AWDM.DLL':'WDM.DLL','AFORMAT.EXE':'FORMAT.EXE','AMKDIR.EXE':'MKDIR.EXE','ADIR.EXE':'DIR.EXE'}
+NET_NAMES=(*AMIGA_APPS,'WS2_32.DLL','CRYPTO.DLL','CABINET.DLL',*NET_APPS,GRAPH_IPCONFIG,*GUI_NAMES,*DESKTOP_NAMES,*(a[0] for a in GRAPH_APPS))
 def build(cc=None,link=None,out=None,pack=False):
     cc,link=pe_tools(cc,link)
     out=Path(out or ROOT/'dist/shell54').resolve();out.mkdir(parents=True,exist_ok=True)
@@ -41,6 +43,9 @@ def build(cc=None,link=None,out=None,pack=False):
     for i,(name,source) in enumerate(NET_APPS.items()):
         app=compile(src/'userland/netapps'/source,'netapp_'+name.split('.')[0])
         subprocess.run([*link,'/entry:app_entry','/subsystem:console','/machine:x86','/nodefaultlib','/safeseh:no','/dynamicbase:no','/base:'+hex(0x63000000+i*0x100000),'/stack:65536,65536','/out:'+str(out/name),app,rt,*([share_hash] if name=='FTPSRV.EXE' else []),str(out/'KERNEL32.lib'),str(out/'WS2_32.lib')],check=True)
+    # Separate PE image and preferred base; command implementation is shared.
+    app=compile(src/'userland/netapps/ipconfig.c','graph_ipconfig170')
+    subprocess.run([*link,'/entry:app_entry','/subsystem:console','/machine:x86','/nodefaultlib','/safeseh:no','/dynamicbase:no','/base:0x63e00000','/stack:65536,65536','/out:'+str(out/GRAPH_IPCONFIG),app,rt,str(out/'KERNEL32.lib'),str(out/'WS2_32.lib')],check=True)
     defs=('-DREDE_NETWORK70=1','-DREDE_SHELL54=1','-DREDE_TEXTUI_MODULE=1','-DREDE_FREESTANDING=1','-DREDE_EMBEDDED_HELP=1','-I'+str(out))
     objs=[compile(src/'native/textui/textui.c','shell32',*defs,'-DREDE_GUI_EXTERNAL=1','-DREDE_EDIT_EXTERNAL=1','-DREDE_DYNAMIC_CLIP=1','-Wno-unused-function','-Wno-unused-variable'),compile(shell/'fsproxy.c','fsproxy54',*defs),compile(src/'native/runtime.c','runtime54',*defs),share_hash]
     subprocess.run([*link,'/entry:shell_entry','/subsystem:console','/machine:x86','/nodefaultlib','/safeseh:no','/dynamicbase:no','/base:0x62000000','/stack:65536,65536','/out:'+str(out/'SHELL32.EXE'),*objs,str(out/'KERNEL32.lib'),str(out/'TVISION.lib')],check=True)
@@ -64,6 +69,19 @@ def build(cc=None,link=None,out=None,pack=False):
         if role==8:
             extra=[compile(src/'native'/file, 'graph_font160_'+Path(file).stem,*defs) for file in ('ttf.c','raster.c')]
         subprocess.run([*link,'/entry:panel_entry159','/subsystem:windows','/machine:x86','/nodefaultlib','/safeseh:no','/dynamicbase:no','/opt:ref','/base:0x66000000','/stack:65536,65536','/out:'+str(out/internal),obj,rt,*extra,*([objs[1]] if role==7 else []),str(out/'KERNEL32.lib')],check=True)
+    amiga=src/'userland/amiga'
+    compile(amiga/'wdm.c','amiga_wdm174','-DAMIGA_WDM_BUILD')
+    # The import name must match the published DLL, not the build filename.
+    # Link with WDM.DLL basename in a separate directory.
+    ad=out/'amiga174';ad.mkdir(exist_ok=True)
+    subprocess.run([*link,'/dll','/noentry','/machine:x86','/nodefaultlib','/safeseh:no','/dynamicbase:no','/base:0x67000000','/out:'+str(ad/'WDM.DLL'),'/implib:'+str(ad/'WDM.lib'),str(out/'amiga_wdm174.obj')],check=True)
+    (out/'AWDM.DLL').write_bytes((ad/'WDM.DLL').read_bytes())
+    def amiga_exe(name,entry,base,objects):
+        subprocess.run([*link,'/entry:'+entry,'/subsystem:console','/machine:x86','/nodefaultlib','/safeseh:no','/dynamicbase:no','/base:'+hex(base),'/stack:65536,65536','/out:'+str(out/name),*objects],check=True)
+    amiga_exe('AMISHELL.EXE','amiga_entry',0x67100000,[compile(amiga/'shell.c','amiga_shell174'),rt,str(ad/'WDM.lib')])
+    adf=compile(amiga/'adf.c','amiga_adf174')
+    for i,name in enumerate(('AFORMAT.EXE','AMKDIR.EXE','ADIR.EXE')):
+        amiga_exe(name,'app_entry',0x67200000+i*0x100000,[compile(amiga/'tools.c','amiga_tool174_'+str(i),'-DAMIGA_TOOL_ROLE='+str(i+1)),adf,rt,str(out/'KERNEL32.lib')])
     if pack:
         try:
             from .pack_pe120 import pack_directory

@@ -115,7 +115,7 @@ static panel159_wire *boot_panel159(const ul32*q){
   rede_app70 r={0};r.version=REDE_APP70_ABI;
   if(w->mode==3){r.op=APP70_START;const char*name=names[w->selected];for(unsigned i=0;name[i];i++)r.program[i]=name[i];for(unsigned i=0;i<sizeof w->status&&w->status[i];i++)r.input[i]=w->status[i];
    if(g->network160.pid)app_error70(&r,"Network program already running.\n");
-   else if(!app_start_slot160(s,&g->network160,packed[w->selected],p->space))app_error70(&r,"Network EXE missing or invalid in WIN32/APPS/NET.\n");
+   else if(!app_start_slot160(s,&g->network160,packed[w->selected],p->space,1))app_error70(&r,"Network EXE missing or invalid in WIN32/APPS/NET.\n");
    else app_run117(s,&g->network160,&r);
   }else if(g->network160.pid){r.op=w->mode==4?APP70_STOP:w->mode==5?APP70_INPUT:APP70_STEP;if(r.op==APP70_INPUT)for(unsigned i=0;i<sizeof w->status&&w->status[i];i++)r.input[i]=w->status[i];app_run117(s,&g->network160,&r);}else app_error70(&r,"No network program running.\n");
   /* Do not retain input, including a password, in the supervisor snapshot. */

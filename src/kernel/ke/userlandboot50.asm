@@ -30,6 +30,14 @@ ul_launch160:
  mov eax,40
  mov edx,edi
  jmp ul_shell_call54
+ul_amiga_start174:
+ mov eax,48
+ mov edx,ul_boot_env50
+ jmp ul_shell_call54
+ul_amiga_event174:
+ mov eax,52
+ mov edx,edi
+ jmp ul_shell_call54
 ul_graph_tick160:
  mov eax,44
  xor edx,edx

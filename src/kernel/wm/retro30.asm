@@ -4,6 +4,9 @@ RETRO_MAGIC equ NATIVE_BASE+0x8c
 RETRO_C64 equ NATIVE_BASE+0x90
 RETRO_WB_START equ NATIVE_BASE+0x94
 RETRO_WB_MOUSE equ NATIVE_BASE+0x98
+RETRO_KEY_MAGIC equ NATIVE_BASE+0xdc
+RETRO_WB_KEY equ NATIVE_BASE+0xe0
+RETRO_EXCHANGE174 equ NATIVE_BASE+0xe4
 RETRO_SURFACE equ COMP_BOOT_END
 RETRO_END equ RETRO_SURFACE+0x100000
 ; EAX=3 C64, 4 Workbench. Keep RAM only for the interactive Workbench.
@@ -61,6 +64,28 @@ retro_boot:
  test eax,eax
  jnz .release_bad
  mov byte [retro_wb_active],1
+%ifdef SHELL54
+ cmp dword [RETRO_EXCHANGE174],NATIVE_LOAD_BASE
+ jb .pe_ready174
+ cmp dword [RETRO_EXCHANGE174],NATIVE_CODE_END
+ jae .pe_ready174
+ call ul_amiga_start174
+ cmp eax,1
+ jne .no_pe174
+ NC_ENTER
+ push dword 0
+ call [RETRO_EXCHANGE174]
+ NC_EXIT
+ mov byte [retro_pe174],1
+ call retro_exchange174
+ jmp .pe_ready174
+.no_pe174:
+ NC_ENTER
+ push dword 3
+ call [RETRO_EXCHANGE174]
+ NC_EXIT
+.pe_ready174:
+%endif
  mov esi,retro_wb_ok
  call debug_string
  popad
@@ -111,6 +136,7 @@ retro_wb_event:
  push dword [edi+4]
  call [RETRO_WB_MOUSE]
  NC_EXIT
+ call retro_exchange174
  cmp byte [retro_wb_mouse_seen],0
  jne .done
  mov byte [retro_wb_mouse_seen],1
@@ -119,6 +145,55 @@ retro_wb_event:
 .done:
  popad
  ret
+; EDI common keyboard event from USB HID or PS/2, in idle context.
+retro_wb_key173:
+ pushad
+ cmp byte [retro_wb_active],1
+ jne .done
+ cmp dword [RETRO_KEY_MAGIC],0x33374257
+ jne .done
+ cmp dword [RETRO_WB_KEY],NATIVE_LOAD_BASE
+ jb .done
+ cmp dword [RETRO_WB_KEY],NATIVE_CODE_END
+ jae .done
+ NC_ENTER
+ push dword [edi+12]
+ push dword [edi+8]
+ push dword [edi+4]
+ call [RETRO_WB_KEY]
+ NC_EXIT
+ call retro_exchange174
+.done:
+ popad
+ ret
+retro_exchange174:
+%ifdef SHELL54
+ cmp byte [retro_pe174],1
+ jne .done
+ NC_ENTER
+ push dword 1
+ call [RETRO_EXCHANGE174]
+ NC_EXIT
+ test eax,eax
+ jz .done
+ mov edi,eax
+ call ul_amiga_event174
+ cmp eax,1
+ je .apply
+ mov byte [retro_pe174],0
+ mov edx,3
+ jmp .reply
+.apply:
+ mov edx,2
+.reply:
+ NC_ENTER
+ push edx
+ call [RETRO_EXCHANGE174]
+ NC_EXIT
+.done:
+%endif
+ ret
+retro_pe174 db 0
 retro_target dd 0
 retro_wb_active db 0
 retro_wb_mouse_seen db 0

@@ -1,8 +1,19 @@
+# Source ZIP upgrades can preserve both mtime and size, making timestamp-based
+# .pyc validation accept obsolete modules. Isolate bytecode reads for this
+# invocation AND all Python subprocesses, without deleting the user's caches.
+import os
+import sys
+import tempfile
+if __name__ == '__main__':
+    _build_cache = tempfile.TemporaryDirectory(prefix='rede-build-cache-')
+    sys.pycache_prefix = _build_cache.name
+    sys.dont_write_bytecode = True
+    os.environ['PYTHONPYCACHEPREFIX'] = _build_cache.name
+    os.environ['PYTHONDONTWRITEBYTECODE'] = '1'
+
 from pathlib import Path
 import argparse
 import subprocess
-import sys
-import os
 import shutil
 from make_fat import volume
 from make_pe import make_pe
@@ -13,8 +24,11 @@ from export_fixtures import export_fixtures
 from boot_layout import kernel_bytes, kernel_disk_bytes, pad_kernel, fat_lba, native_lba, SECTOR_BYTES, RAMDISK_SECTORS, native_sectors, FLOPPY_BYTES
 from tools.pack_kernel import pack_kernel_image, packed_info, unpack_kernel_image
 
+from tools.build_stamp160 import invalidate, source_digest, finish, atomic_write, RELEASE, validate_kernel_release
+
 root = Path(__file__).resolve().parent
 parser = argparse.ArgumentParser()
+parser.add_argument("--version", action="version", version=RELEASE)
 parser.add_argument('--stage', type=int, choices=(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30), default=30)
 parser.add_argument('--test-fault', action='store_true')
 parser.add_argument('--test-pagefault', action='store_true')
@@ -27,7 +41,6 @@ parser.add_argument('--usb-boot', action='store_true', help='Stage 30 BIOS EDD b
 parser.add_argument('--pack-pe', action='store_true', help='Stage 120: compress PE32 userland code and add CABINET loader wrappers')
 args = parser.parse_args()
 os.chdir(root)
-from tools.build_stamp160 import invalidate, source_digest, finish, atomic_write
 image = root / f'reactos-de-stage{args.stage}{"-pagefault" if args.test_pagefault else "-fault" if args.test_fault else "-userland-test" if args.userland_test else "-legacy-textui" if args.legacy_textui else "-iso-only" if args.iso_only else "-usb-boot" if args.usb_boot else ""}.img'
 # A failed or interrupted build must not leave a valid stamp for its old image.
 invalidate(image)
@@ -120,6 +133,10 @@ for name, source, size in modules:
         else:
             print(f'NASM kernel: {used} / {TEXTUI_OFFSET} bytes, {TEXTUI_OFFSET-used} bytes before text UI')
             print(f'Text UI payload: {len(tui)} bytes; combined kernel image: {size} bytes')
+        try:
+            validate_kernel_release(data)
+        except ValueError as exc:
+            raise SystemExit(f"Kernel build verification failed: {exc}") from exc
         packed = pack_kernel_image(data)
         info = packed_info(packed)
         disk_size = kernel_disk_bytes(args.stage)

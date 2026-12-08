@@ -5,4 +5,6 @@
 void retro_c64_draw(const u8 *rom,u16 *surface);
 int retro_wb_start(u16 *surface,volatile u16 *fb,u32 pitch,const u8 *chars,const u8 *rows,u32 free_pages);
 void retro_wb_mouse(int dx,int dy,u32 buttons,u32 ticks);
+void retro_wb_key(u32 scan,u32 ascii,u32 flags);
+void *retro_wb_exchange174(unsigned op);
 #endif
