@@ -1,0 +1,6 @@
+Stage 184 manual inspection summary
+----------------------------------
+- C64 boot path changed from static draw to persistent interactive renderer.
+- Keyboard routing for BOOT_TARGET_C64 enabled in inputtest.asm.
+- Cursor blinking wired through retro_tick181.
+- No automatic full project build was executed in this environment.

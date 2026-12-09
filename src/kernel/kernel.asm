@@ -709,7 +709,7 @@ amiga_title db 'AMIGA 500 SIMULATOR PREVIEW',0
 video_text db 'VIDEO=TEXT ',0
 video_graphics db 'VIDEO=GRAPHICS ',0
 %if STAGE >= 30
-release160fix1 db 'REACTOS DE STAGE 183',10,0
+release160fix1 db 'REACTOS DE STAGE 185',10,0
 %endif
 %if STAGE >= 30
 ready db 'ReactOS DE Stage 30: PMM SELFTEST OK',0

@@ -9,12 +9,14 @@ RETRO_WB_KEY equ NATIVE_BASE+0xe0
 RETRO_EXCHANGE174 equ NATIVE_BASE+0xe4
 RETRO_SURFACE equ COMP_BOOT_END
 RETRO_END equ RETRO_SURFACE+0x100000
-; EAX=3 C64, 4 Workbench. Keep RAM only for the interactive Workbench.
+; EAX=3 C64, 4 Workbench. Keep RAM for interactive retro targets.
 retro_boot:
  pushfd
  cli
  pushad
  mov [retro_target],eax
+ mov byte [retro_wb_active],0
+ mov byte [retro_c64_active],0
  cmp dword [NATIVE_BASE],0x344e4452
  jne .bad
  cmp dword [RETRO_MAGIC],0x31544552
@@ -37,20 +39,24 @@ retro_boot:
  cmp dword [C64_ROM_BASE+4],C64_ROM_BYTES
  jne .release_bad
  NC_ENTER
+ push dword [gfx_pitch]
+ push dword [gfx_base]
  push dword RETRO_SURFACE
  push dword C64_ROM_BASE+8
  call [RETRO_C64]
  NC_EXIT
- push ebx
- xor eax,eax
- xor ebx,ebx
- mov ecx,800
- mov esi,600
- mov ebp,RETRO_SURFACE
- call gfx_bitblt
- pop ebx
- mov ebp,1
- jmp .release
+ test eax,eax
+ jnz .release_bad
+ mov byte [retro_c64_active],1
+ mov eax,[timer_ticks]
+ mov [retro_run_last185],eax
+ mov dword [retro_blink_phase185],0
+ mov esi,retro_c64_ok
+ call debug_string
+ popad
+ popfd
+ clc
+ ret
 .wb:
  NC_ENTER
  push dword [pmm_free]
@@ -111,8 +117,6 @@ retro_boot:
 .released:
  test ebp,ebp
  jz .bad
- mov esi,retro_c64_ok
- call debug_string
  popad
  popfd
  clc
@@ -149,7 +153,10 @@ retro_wb_event:
 retro_wb_key173:
  pushad
  cmp byte [retro_wb_active],1
+ je .active
+ cmp byte [retro_c64_active],1
  jne .done
+.active:
  cmp dword [RETRO_KEY_MAGIC],0x33374257
  jne .done
  cmp dword [RETRO_WB_KEY],NATIVE_LOAD_BASE
@@ -199,8 +206,36 @@ retro_exchange174:
 ; Called from idle (not the IRQ). Poll at 4 Hz, the supervisor only
 ; updates an open clock when its decoded RTC seconds actually change.
 retro_tick181:
-%ifdef SHELL54
  pushad
+ cmp byte [retro_c64_active],1
+ jne .amiga_tick
+ ; C64 KERNAL toggles its cursor after 20 60-Hz jiffies.
+ ; 100-Hz PIT: accumulate 3 units per tick, toggle at 100.
+ mov eax,[timer_ticks]
+ mov edx,eax
+ sub eax,[retro_run_last185]
+ jz .done
+ mov [retro_run_last185],edx
+ imul eax,eax,3
+ add eax,[retro_blink_phase185]
+ xor edx,edx
+ mov ecx,100
+ div ecx
+ mov [retro_blink_phase185],edx
+ test eax,1
+ jz .c64_step
+ NC_ENTER
+ push dword 5
+ call [RETRO_EXCHANGE174]
+ NC_EXIT
+.c64_step:
+ NC_ENTER
+ push dword 6
+ call [RETRO_EXCHANGE174]
+ NC_EXIT
+ jmp .done
+.amiga_tick:
+%ifdef SHELL54
  cmp byte [retro_pe174],1
  jne .done
  mov eax,[timer_ticks]
@@ -214,14 +249,17 @@ retro_tick181:
  call [RETRO_EXCHANGE174]
  NC_EXIT
  call retro_exchange174
+%endif
 .done:
  popad
-%endif
  ret
+retro_run_last185 dd 0
+retro_blink_phase185 dd 0
 retro_tick_last181 dd 0
 retro_pe174 db 0
 retro_target dd 0
 retro_wb_active db 0
+retro_c64_active db 0
 retro_wb_mouse_seen db 0
 retro_c64_ok db 'C64 ROM DISPLAY OK',10,0
 retro_wb_ok db 'AMIGA WORKBENCH DISPLAY OK',10,0

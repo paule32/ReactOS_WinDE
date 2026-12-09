@@ -94,14 +94,15 @@ input_idle:
 %if STAGE >= 30
  ; Retro screens must never invoke Windows application handlers.
  cmp dword [BI+BI_TARGET],BOOT_TARGET_AMIGA
- jne .not_amiga_key173
+ je .retro_key173
+ cmp dword [BI+BI_TARGET],BOOT_TARGET_C64
+ jne .not_retro_key173
+.retro_key173:
 %ifdef NATIVE28
  call retro_wb_key173
 %endif
  jmp .key_log
-.not_amiga_key173:
- cmp dword [BI+BI_TARGET],BOOT_TARGET_C64
- je .key_log
+.not_retro_key173:
 %endif
 %ifdef NATIVE28
 %if STAGE >= 30
@@ -209,7 +210,10 @@ input_idle:
 .not_textui:
 %endif
  cmp dword [BI+BI_TARGET],BOOT_TARGET_AMIGA
+ je .retro_finish185
+ cmp dword [BI+BI_TARGET],BOOT_TARGET_C64
  jne .desktop_finish
+.retro_finish185:
 %ifdef NATIVE28
  call retro_tick181
 %endif

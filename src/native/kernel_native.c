@@ -234,7 +234,7 @@ u32 con6_magic;int (*con_tick)(con_state*,u32);void (*con_select)(con_state*,u32
 #ifdef REDE_PNG30
 u32 png_magic; int (*png_render)(const u8*,u32,u16*,u32,u32,void*,u32);
 #ifdef REDE_RETRO30
-u32 retro_magic; void (*c64_draw)(const u8*,u16*); int (*wb_start)(u16*,volatile u16*,u32,const u8*,const u8*,u32); void (*wb_mouse)(int,int,u32,u32);u32 ui_magic;int (*ui_prepare)(u8*,const u8*,u32);
+u32 retro_magic; int (*c64_draw)(const u8*,u16*,volatile u16*,u32); int (*wb_start)(u16*,volatile u16*,u32,const u8*,const u8*,u32); void (*wb_mouse)(int,int,u32,u32);u32 ui_magic;int (*ui_prepare)(u8*,const u8*,u32);
 u32 net70_magic;int (*net70_call)(rede_net70*);
 u32 net92_magic;int (*net92_bind)(const net_service91*);
 u32 net105_magic;int (*net105_start)(u32,u32(*)(u32),int(*)(u32,u32));int (*net105_driver)(const rtl_service105*);

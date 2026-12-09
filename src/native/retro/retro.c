@@ -34,30 +34,15 @@ _Static_assert(sizeof(void *) == 4, "Retro kernel requires 32-bit pointers");
 #define BLACK 0u
 #define ORANGE RGB(255,136,0)
 #define GRAY RGB(170,170,170)
-#define C64_BORDER RGB(87,87,255)
-#define C64_BG RGB(0,0,168)
-#define C64_FG RGB(87,255,255)
-/* 40 columns * 25 rows, 2x nearest-neighbour scaling. Both ROM banks
- * are traversed in order, repeating after 512 glyphs (no PETSCII remap). */
-void retro_c64_draw(const u8 *rom,u16 *surface){
- for(u32 i=0;i<W*H;i++)surface[i]=C64_BORDER;
- for(u32 cell=0;cell<1000;cell++){
-  u32 x=80+(cell%40)*16,y=100+(cell/40)*16;
-  const u8 *glyph=rom+(cell&511u)*8;
-  for(u32 gy=0;gy<8;gy++)for(u32 gx=0;gx<8;gx++){
-   u16 color=(glyph[gy]&(0x80u>>gx))?C64_FG:C64_BG;
-   u16 *p=surface+(y+gy*2)*W+x+gx*2;
-   p[0]=p[1]=p[W]=p[W+1]=color;
-  }
- }
-}
-/* Workbench owns its background surface only while boot target 4 is active.
- * UI changes redraw this RAM surface once; motion restores only the old
- * cursor rectangle and draws the new cursor. Hardware pitch may exceed W*2. */
 typedef amiga_window174 Win;
 typedef struct {int pos,len,thumb,thumb_len,max,view;} Scroll;
 typedef struct {int x,y,w,h,id;const char *name;} Icon;
 static u16 *scene;static volatile u16 *screen;static u32 stride;
+#include "c64_editor185.inc"
+#include "c64_basic185.inc"
+/* Workbench owns its background surface only while boot target 4 is active.
+ * UI changes redraw this RAM surface once; motion restores only the old
+ * cursor rectangle and draws the new cursor. */
 static const u8 *font_chars,*font_rows;
 static Win win[WB_WINDOWS];static int order[WB_WINDOWS],front,mx,my,selection,drag,menu,hover,selected_window,shell_slot;
 #ifndef REDE_FREESTANDING
@@ -428,7 +413,9 @@ static void shell_execute(void){
 }
 #endif
 void retro_wb_key(u32 scan,u32 ascii,u32 flags){
- if(!scene||!screen||((flags&1)&&(scan&255)!=0x1d)||menu>=0||(drag!=DRAG_NONE&&(scan&255)!=0x1d))return;
+ if(!scene||!screen||((flags&1)&&(scan&255)!=0x1d))return;
+ if(c64_active){c64_key185(scan,ascii,flags);return;}
+ if(menu>=0||(drag!=DRAG_NONE&&(scan&255)!=0x1d))return;
  if(!external174&&(shell_slot<0||front!=shell_slot))return;
  if(external174&&!request174.dialog&&(scan&255)!=0x1d){int del=(scan&255)==0x53&&(!ascii||ascii==127||(flags&2));int starter=del&&amiga_starter_id181(selection)&&(selected_window<0||selected_window==front);if(!starter&&(front<0||(front!=shell_slot&&win[front].kind!=A177_DRAWER&&win[front].kind!=A181_CALC)))return;}
  if(external174){request_shell174(A174_KEY);request174.scan=scan;request174.ascii=ascii;request174.flags=flags;return;}
@@ -443,6 +430,8 @@ void retro_wb_key(u32 scan,u32 ascii,u32 flags){
 }
 /* Called on the kernel stack between native input and supervisor invocation. */
 void *retro_wb_exchange174(unsigned op){
+ if(op==5){if(c64_active&&!basic_running){c64_cursor_on=!c64_cursor_on;c64_mark(c64_cx,c64_cy);c64_present();}return 0;}
+ if(op==6){if(c64_active&&basic_running){c64_mark(c64_cx,c64_cy);basic_step();c64_mark(c64_cx,c64_cy);c64_present();}return 0;}
  if(op==0){external174=1;request_shell174(A174_WM_INIT);return 0;}
  if(op==1)return pending174?&request174:0;
  if(op==4){if(external174&&!pending174&&drag==DRAG_NONE){for(int i=0;i<WB_WINDOWS;i++)if(win[i].open&&win[i].kind==A181_CLOCK){request_shell174(A181_TICK);request174.utility_slot=-1;break;}}return 0;}
@@ -461,7 +450,7 @@ void *retro_wb_exchange174(unsigned op){
  if(request174.format_progress){request174.op=A179_FORMAT_STEP;pending174=1;}return 0;
 }
 
-int retro_wb_start(u16 *surface,volatile u16 *fb,u32 pitch,const u8 *chars,const u8 *rows,u32 free_pages){if(!surface||!fb||!chars||!rows||pitch<1600||(pitch&1)||pitch>65536)return -1;scene=surface;screen=fb;stride=pitch/2;font_chars=chars;font_rows=rows;format_memory(free_pages);free177=free_pages;total177=0;external174=pending174=0;defaults();mx=664;my=236;
+int retro_wb_start(u16 *surface,volatile u16 *fb,u32 pitch,const u8 *chars,const u8 *rows,u32 free_pages){if(!surface||!fb||!chars||!rows||pitch<1600||(pitch&1)||pitch>65536)return -1;scene=surface;screen=fb;stride=pitch/2;font_chars=chars;font_rows=rows;c64_active=0;format_memory(free_pages);free177=free_pages;total177=0;external174=pending174=0;defaults();mx=664;my=236;
 #ifndef REDE_FREESTANDING
  previous=0;last_click=0;
 #endif
