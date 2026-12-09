@@ -9,7 +9,10 @@ Preview ReactOS DE 1.0
 ![December 2026-12-01](img/screen0001.png)
 
 Preview AMIGA 500
-![December 2026-12-01](img/screen0002.png)
+![December 2026-12-01](img/screen2000.png)
+
+Preview Commodore C= 64
+![December 2026-12-01](img/screen1000.png)
 
 ## Dokumentation
 

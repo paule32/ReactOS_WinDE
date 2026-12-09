@@ -1,21 +1,10 @@
+*.bin
 *.img
 *.iso
 /dist/
 /_site/
 __pycache__/
+
+# Required, user-provided character ROM (not a generated binary).
+!/src/apps/c64/chargen-901225-01.bin
 /tmp
-boot.bin
-hello20.bin
-kernel.bin
-kernel3220.bin
-loader.bin
-ntdll20.bin
-pe_demo.bin
-wdm_demo.bin
-win32_demo.bin
-kernel.pak
-/assets/start
-userland52.log
-userland52.log
-kernel.pak
-userland52.log

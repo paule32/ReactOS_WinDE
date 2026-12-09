@@ -138,3 +138,30 @@ reactos-de/dist/shell54-packed120/TVISION.DLL
 reactos-de/dist/shell54-packed120/WS2_32.DLL
 reactos-de/dist/shell54/CABINET.DLL
 reactos-de/dist/shell54/CABINET.lib
+
+Stage 150: typed dBASE exceptions and checked integer arithmetic in DBASEC.EXE.
+Stage159: source only; separate graphical PE32 editor/settings/help, unchanged dBASE editor. See docs/STAGE159_WIN32_APPS.md. Full guest boot unverified.
+
+Stage160: graphical PE32 launch, cooperative dispatch, registry and indexed editor; see docs/STAGE160_PE32_REGISTRY.md. Full guest boot unverified.
+
+Stage160 Fix1: verified boot image provenance and transactional ISO publication; source-only. NASM/xorriso/QEMU unverified. See docs/STAGE160_FIX1_BUILD.md.
+
+Stage 160 Fix 2: source-only; generated PE32 and supervisor binaries not
+included. See docs/STAGE160_FIX2_KERNEL_PING.md for verified host tests and
+remaining full-build/guest verification limitations.
+
+Stage 161: source-only; graphical PE32 editor and window-menu dirty rectangles.
+See docs/STAGE161_EDITOR_MENUS.md for tests and limitations.
+
+Stage 162: source-only; graphical editor scrollbar arrows and hit testing.
+See docs/STAGE162_SCROLLBARS.md for host checks and guest limitations.
+
+Stage 165: source-only; graphical DIR wildcard masks and compact Window 2 controls.
+See docs/STAGE165_DOS_MASKS_CONTROLS.md for host tests and guest limitations.
+
+Stage 166: source-only; graphical DOS history scrollbar and modeless PE32
+editor file chooser. See docs/STAGE166_FILE_DIALOGS.md for tests and limits.
+
+Stage 167: source-only; removes demo label from application decorations, clears
+file-dialog clients, implements shared graphical push-button capture and
+selected ComboBox colors. Normal PE32 GUI; dBASE editor unchanged.
