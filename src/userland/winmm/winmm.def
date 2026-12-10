@@ -1,0 +1,11 @@
+LIBRARY WINMM.DLL
+EXPORTS
+waveOutOpen=_waveOutOpen@24
+waveOutPrepareHeader=_waveOutPrepareHeader@12
+waveOutWrite=_waveOutWrite@12
+waveOutUnprepareHeader=_waveOutUnprepareHeader@12
+waveOutReset=_waveOutReset@4
+waveOutClose=_waveOutClose@4
+waveOutGetNumDevs=_waveOutGetNumDevs@0
+waveOutSetVolume=_waveOutSetVolume@8
+waveOutGetVolume=_waveOutGetVolume@8

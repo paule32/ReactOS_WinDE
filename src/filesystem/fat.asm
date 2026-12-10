@@ -3,6 +3,7 @@
 FAT_BUF equ 0x28000
 FAT_NEXT equ 0x28200
 FAT_DATA equ 0x28400
+
 fat_mount:
  mov byte [fat_mounted],0
  mov byte [fat_opened],0

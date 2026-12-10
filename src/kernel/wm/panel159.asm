@@ -18,6 +18,7 @@ DOS_SCROLL166 equ DOS_CELLS164+8192
 DOS_MAX166 equ DOS_SCROLL166+4
 DOS_CELL164 equ 7
 DOS_LINE164 equ 10
+
 panel_kind159:
  cmp eax,4
  jb .no
@@ -31,6 +32,7 @@ panel_kind159:
  ret
 .no: stc
  ret
+
 panel_call159:
  cmp byte [comp_ready],1
  jne .bad
@@ -48,6 +50,7 @@ panel_call159:
  jne .done
 .bad: xor eax,eax
 .done: ret
+
 panel_reset159:
  pushad
  call panel_kind159
@@ -63,6 +66,7 @@ panel_reset159:
  call wm_destroy
 .done: popad
  ret
+
 panel_release159:
  pushad
  call panel_kind159
@@ -74,6 +78,7 @@ panel_release159:
  call panel_call159
 .done: popad
  ret
+
 panel_draw159:
  pushad
  mov [btn_paint167],ebp
@@ -646,6 +651,7 @@ panel_click159:
 .pass: popad
  clc
  ret
+
 panel_key159:
  pushad
  mov eax,ebp
@@ -662,6 +668,7 @@ panel_key159:
 .pass: popad
  clc
  ret
+
 panel_changed159:
  test eax,eax
  jz .dirty

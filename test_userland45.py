@@ -1,4 +1,4 @@
-import errno, pathlib, platform, shutil, subprocess, tempfile, unittest
+import errno, pathlib, platform, re, shutil, subprocess, tempfile, unittest
 ROOT=pathlib.Path(__file__).parent
 class Tests(unittest.TestCase):
  @unittest.skipUnless(platform.system()=='Linux' and platform.machine() in ('x86_64','i686','i386') and shutil.which('gcc') and shutil.which('ld'),'Linux x86 with GCC/LD required')
@@ -21,7 +21,7 @@ class Tests(unittest.TestCase):
   with tempfile.TemporaryDirectory() as td:
    t=pathlib.Path(td);apps=ROOT/'src/userland/apps';tv=ROOT/'src/userland/tvision'
    # Use the same source logic and assertions as the machine-code harness.
-   src=(ROOT/'src/tests/userland45_pe_host.c').read_text();body=src[src.index(' setup();data[0]'):src.index(' terminate(0);')];setup=src[src.index('static int event('):src.index('void _start(')]
+   src=(ROOT/'src/tests/userland45_pe_host.c').read_text();body=src[re.search(r'\bsetup\(\);\s*data\[0\]',src).start():src.index('terminate(0);')];setup=src[src.index('static int event('):src.index('void _start(')]
    (t/'test.c').write_text('#include "app.h"\n#include <assert.h>\n#define CHECK(x) assert(x)\ntypedef unsigned int ul32;typedef unsigned char ul8;typedef int (*entry_fn)(app45*);\nextern int editor_entry(app45*),dbfdes_entry(app45*),dbfedit_entry(app45*);\nstatic app45 a;static tv_cell cells[80*25];static unsigned char data[65536];\n'+setup+'int main(void){entry_fn ed=editor_entry,des=dbfdes_entry,db=dbfedit_entry;ul32 hdr,rec;\n'+body+'\nreturn 0;}')
    objs=[]
    for name in ('editor','dbfdes','dbfedit'):

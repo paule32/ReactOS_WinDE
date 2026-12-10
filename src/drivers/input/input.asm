@@ -48,6 +48,7 @@ input_pop:
  popfd
  stc
  ret
+
 input_key:
  movzx ebx,al
  cmp al,0xe0
@@ -262,12 +263,15 @@ input_key:
  mov eax,1
  call input_push
  ret
+
 input_map:
  db 0,27,'1234567890',0,0,8,9
  db 'qwertzuiop',0,0,13,0,'asdfghjkl',0,0,0,0,'#','yxcvbnm',',.-',0,0,0,' '
+
 input_shiftmap:
  db 0,27,'!"',0,'$%&/()=', '?',0,8,9
  db 'QWERTZUIOP',0,0,13,0,'ASDFGHJKL',0,0,0,0,39,'YXCVBNM',';:_',0,0,0,' '
+
 input_mouse:
  movzx esi,byte [input_mouse_count]
  test esi,esi

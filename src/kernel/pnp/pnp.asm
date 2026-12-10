@@ -66,6 +66,7 @@ pnp_virtual_node:
  jmp pnp_get_node
 .bad: stc
  ret
+
 pnp_start_device:
  OB_ENTER
  call pnp_virtual_node
@@ -80,6 +81,7 @@ pnp_start_device:
  xor eax,eax
  OB_OK
 .bad: OB_BAD
+
 pnp_stop_device:
  OB_ENTER
  call pnp_virtual_node
@@ -91,6 +93,7 @@ pnp_stop_device:
  xor eax,eax
  OB_OK
 .bad: OB_BAD
+
 pnp_remove_device:
  OB_ENTER
  call pnp_virtual_node
@@ -105,5 +108,6 @@ align 4
 pnp_count dd 0
 pnp_virtual dd -1
 pnp_demo_id db 'ROOT',92,'REDEDEMO',0
+
 pnp_demo_id_end:
 pnp_count_msg db 'PnP nodes (hex): ',0

@@ -112,6 +112,7 @@ pmm_init:
  ret
 .fail: stc
  ret
+
 map_pass:
  mov ecx,[BI+BI_COUNT]
  mov esi,MAP
@@ -166,6 +167,7 @@ map_pass:
  dec ecx
  jnz .entry
  ret
+
 alloc_page:
  mov eax,PMM_FIRST
 .scan:
@@ -184,6 +186,7 @@ alloc_page:
 .fail: xor eax,eax
  stc
  ret
+
 free_page:
  test eax,4095
  jnz .fail

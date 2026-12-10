@@ -94,6 +94,7 @@ thread_sleep:
  popfd
  stc
  ret
+
 thread_exit:
  cli
  mov ebx,[current_thread]

@@ -210,6 +210,7 @@ abi22_name db 'Abi22Driver',0
 abi22_devname db 'Abi22Device',0
 abi22_start_name db 'Start',0
 abi22_ok db 'ABI22 SELFTEST OK',10,0
+
 abi22_ok_end:
 abi22_error db 'ABI22 SELFTEST ERROR',10,0
 align 4

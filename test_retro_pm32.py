@@ -22,8 +22,9 @@ class RetroPM32(unittest.TestCase):
         for entry in ('c64_mode:', 'amiga_mode:'):
             self.assertIn(entry, loader)
         self.assertRegex(loader, r'lgdt \[gdtr\]\s+mov eax,cr0\s+or eax,1\s+mov cr0,eax\s+jmp 0x08:protected')
-        self.assertIn('bits 32\nprotected:', loader)
-        self.assertIn('jmp 0x08:KERNEL', loader.split('bits 32\nprotected:',1)[1])
+        protected = re.search(r'(?m)^bits 32\s+protected:', loader)
+        self.assertIsNotNone(protected)
+        self.assertIn('jmp 0x08:KERNEL', loader[protected.end():])
         self.assertIn('dq 0,0x00cf9a000000ffff,0x00cf92000000ffff', loader)
         kernel = (ROOT/'src/kernel/kernel.asm').read_text()
         self.assertLess(kernel.index('call vmm_init'), kernel.index('.gfx_c64:'))

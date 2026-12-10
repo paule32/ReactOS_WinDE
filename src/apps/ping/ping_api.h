@@ -6,11 +6,12 @@
 #define REDE_PING_IMAGE 0x54620000u
 #define REDE_PING_ABI 0x31474e50u
 #define REDE_PING_CAP 128u
-typedef struct {
+typedef struct
+{
     unsigned magic;
     void *context;
-    void (*output)(void *,const char *);
-    int (*start)(void *,const char *,unsigned);
+    void (*output)(void *, const char *);
+    int (*start)(void *, const char *, unsigned);
 } rede_ping_api;
-int ping_entry(const rede_ping_api *,const char *);
+int ping_entry(const rede_ping_api *, const char *);
 #endif

@@ -808,6 +808,7 @@ wm_menu_enabled161:
 %endif
 .disabled: stc
  ret
+
 wm_menu_check161:
  pushad
  add eax,4
@@ -1135,6 +1136,7 @@ wm_menu_copy161:
  jnz .row
  popad
  ret
+
 wm_menu_capture161:
  pushad
  mov byte [app_menu_cache161],0
@@ -1189,6 +1191,7 @@ wm_menu_capture161:
  mov byte [app_menu_uncached161],0
 .done: popad
  ret
+
 wm_menu_fast161:
  pushad
  cmp byte [app_menu_uncached161],0
@@ -1264,6 +1267,7 @@ wm_menu_key_width161:
  pop ecx
  pop ebx
  ret
+
 wm_menu_key_draw161:
  pushad
  mov edi,app_menu_key_buf161

@@ -2,6 +2,7 @@
 pic_wait:
  out 0x80,al
  ret
+
 pic_init:
  push eax
  mov al,0xff
@@ -34,6 +35,7 @@ pic_init:
  out 0xa1,al
  pop eax
  ret
+
 pic_enable_timer:
  mov al,0xfe
  out 0x21,al

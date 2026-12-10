@@ -41,6 +41,8 @@ def stage_win32_apps(tree, shell_files):
         (net/'IPCONFIG.EXE').write_bytes(shell_files.pop(GRAPH_IPCONFIG))
     if 'FTP.EXE' in shell_files:
         (net/'FTP.EXE').write_bytes(shell_files['FTP.EXE'])
+    if 'AUDIOTST.EXE' in shell_files:
+        (apps/'AUDIOTST.EXE').write_bytes(shell_files['AUDIOTST.EXE'])
 
 
 def main():
@@ -175,6 +177,8 @@ def main():
             # Read-only sample: exercise the full UTF-8 repertoire in SHELL32.
             from tools.utf8_sample60 import write_sample
             write_sample(tree/'DBASE/UTF8TEST.TXT')
+            from tools.audio_demo189 import write_sample as write_audio_demo
+            write_audio_demo(tree/'DBASE/TONE189.WAV')
         # Create and verify a candidate beside the final ISO. Never overwrite
         # the previous ISO if mkisofs or the El Torito/read-back check fails.
         candidate = workspace / 'candidate.iso'

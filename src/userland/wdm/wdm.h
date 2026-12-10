@@ -18,13 +18,23 @@
 #define WDM153_RESIZE 16u
 #define WDM153_DRAG_MOVED 1u
 #define WDM153_RELEASE 2u
-enum {WDM153_INIT=0,WDM153_WHEEL,WDM153_FRAME,WDM153_TOGGLE,WDM153_MOVE,WDM153_SIZE,WDM153_CYCLE};
-typedef struct {
- uint32_t version,op;
- int32_t x,y,w,h;             /* rectangle, or FRAME local pointer */
- int32_t a,b,c,d;             /* per-operation input (see policy.c) */
- uint32_t flags,id;
- int32_t result,rx,ry,rw,rh; /* response only */
+enum
+{
+    WDM153_INIT = 0,
+    WDM153_WHEEL,
+    WDM153_FRAME,
+    WDM153_TOGGLE,
+    WDM153_MOVE,
+    WDM153_SIZE,
+    WDM153_CYCLE
+};
+typedef struct
+{
+    uint32_t version, op;
+    int32_t x, y, w, h; /* rectangle, or FRAME local pointer */
+    int32_t a, b, c, d; /* per-operation input (see policy.c) */
+    uint32_t flags, id;
+    int32_t result, rx, ry, rw, rh; /* response only */
 } wdm_request153;
 #if defined(_WIN32) && defined(REDE_WDM_BUILD)
 #define WDM_API __declspec(dllexport)
@@ -41,7 +51,7 @@ typedef struct {
 #define USER_API
 #endif
 WDM_API int WdmInitialize(void);
-WDM_API int WdmDispatch(wdm_request153*);
+WDM_API int WdmDispatch(wdm_request153 *);
 USER_API int UserDesktopInitialize(void);
-USER_API int UserDesktopDispatch(wdm_request153*);
+USER_API int UserDesktopDispatch(wdm_request153 *);
 #endif

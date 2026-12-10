@@ -335,6 +335,7 @@ sm_reset155:
  mov dword [sm_third_sel155],0
  mov dword [sm_key_level155],1
  ret
+
 sm_close155:
  mov byte [sh_menu],0
  call sm_reset155
@@ -401,6 +402,7 @@ sm_cache_capture157:
  mov byte [sm_cache_valid157],1
 .done: popad
  ret
+
 sm_request157:
  cmp byte [sm_cache_valid157],1
  jne .full
@@ -459,6 +461,7 @@ sm_fast_paint157:
  jmp wm_paint
 sm_cache_valid157 db 0
 sm_fast_frames157 dd 0
+
 sh_hover155:
  pushad
  cmp byte [sh_menu],1
@@ -1670,6 +1673,7 @@ sh_start_button157:
  call ui_title_text
  popad
  ret
+
 sh_menu_paint157:
  pushad
  cmp byte [sh_menu],1
@@ -1754,6 +1758,7 @@ sh_clock_tick155:
  mov byte [comp_dirty],1
 .done: popad
  ret
+
 sm_bcd155:
  push edx
  mov edx,eax
@@ -1916,6 +1921,7 @@ sm_switch_cell155:
  add ebx,[sm_switch_y155]
  add ebx,34
  ret
+
 sm_left_arrow155:
  pushad
  mov ecx,1
@@ -1941,6 +1947,7 @@ sm_left_arrow155:
  call gfx_fillrect
  popad
  ret
+
 sm_right_arrow155:
  pushad
  mov ecx,1
@@ -2045,6 +2052,7 @@ sm_desktop_cell155:
  imul edi,ebp,16
  add edi,sm_desktop_items155
  ret
+
 desktop_icons155:
  pushad
  xor ebp,ebp
@@ -2069,6 +2077,7 @@ desktop_icons155:
  jb .loop
  popad
  ret
+
 desktop_shortcut155:
  pushad
  xor ebp,ebp
@@ -2236,11 +2245,13 @@ launch_message160:
  mov byte [comp_dirty],1
  popad
  ret
+
 launch_message_close160:
  mov byte [launch_modal160],0
  mov byte [launch_pressed160],0
  mov byte [comp_dirty],1
  ret
+
 launch_message_key160:
  cmp byte [launch_modal160],0
  je .pass
@@ -2255,6 +2266,7 @@ launch_message_key160:
  ret
 .pass: clc
  ret
+
 launch_message_mouse160:
  cmp byte [launch_modal160],0
  je .pass
@@ -2292,6 +2304,7 @@ launch_message_mouse160:
  ret
 .pass: clc
  ret
+
 launch_message_draw160:
  cmp byte [launch_modal160],1
  jne .done

@@ -16,6 +16,7 @@
 FW_FAT equ 0x20200
 FW_MIRROR equ 0x20400
 FW_ROOT equ 0x20600
+
 fw_check:
  cmp byte [block_device],0
  jne .bad

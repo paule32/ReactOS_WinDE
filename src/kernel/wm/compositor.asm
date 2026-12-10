@@ -66,6 +66,7 @@ COMP_MENU_BUTTON3 equ COMP_CTL+0x76000
 COMP_FONT_PREVIEW equ COMP_CTL+0x80000 ; 256 KiB, cached font preview
 COMP_FONT_STAGING equ COMP_CTL+0xc0000 ; 256 KiB, candidate preview
 COMP_BYTES equ 0x400000
+
 comp_init:
  pushfd
  cli
@@ -303,8 +304,10 @@ comp_window_blit:
 comp_present_cursor:
  mov byte [comp_only_cursor],1
  jmp comp_publish
+
 comp_present:
  mov byte [comp_only_cursor],0
+
 comp_publish:
  pushad
 %if STAGE >= 30

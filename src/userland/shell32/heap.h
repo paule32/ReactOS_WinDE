@@ -12,13 +12,13 @@
 #define MEM_RELEASE 0x8000u
 #define PAGE_READWRITE 4u
 #define HEAP_ZERO_MEMORY 8u
-K32_API void *VirtualAlloc(void*,uint32_t,uint32_t,uint32_t);
-K32_API int VirtualFree(void*,uint32_t,uint32_t);
+K32_API void *VirtualAlloc(void *, uint32_t, uint32_t, uint32_t);
+K32_API int VirtualFree(void *, uint32_t, uint32_t);
 K32_API void *GetProcessHeap(void);
-K32_API void *HeapAlloc(void*,uint32_t,uint32_t);
-K32_API void *HeapReAlloc(void*,uint32_t,void*,uint32_t);
-K32_API int HeapFree(void*,uint32_t,void*);
+K32_API void *HeapAlloc(void *, uint32_t, uint32_t);
+K32_API void *HeapReAlloc(void *, uint32_t, void *, uint32_t);
+K32_API int HeapFree(void *, uint32_t, void *);
 K32_API uint32_t RedeClipboardSize(void);
-K32_API int RedeClipboardSet(const void*,uint32_t);
-K32_API int RedeClipboardGet(void*,uint32_t);
+K32_API int RedeClipboardSet(const void *, uint32_t);
+K32_API int RedeClipboardGet(void *, uint32_t);
 #endif

@@ -24,6 +24,7 @@ wm_raise:
 .last: mov [wm_zorder+WM_MAX155-1],al
 .done: popad
  ret
+
 wm_pick_focus:
  pushad
  mov ecx,WM_MAX155-1
@@ -41,6 +42,7 @@ wm_pick_focus:
  mov [wm_focus],eax
  popad
  ret
+
 wm_cycle:
  pushad
  mov eax,[wm_focus]
@@ -63,6 +65,7 @@ wm_cycle:
 wm_click_reset:
  mov dword [wm_click_target],0
  ret
+
 wm_click_motion:
  pushad
  cmp dword [wm_click_target],0
@@ -420,6 +423,7 @@ desktop_icon_draw:
  call gfx_textout
  popad
  ret
+
 desktop_icon_press:
  pushad
  mov eax,[gfx_cursor_x]
@@ -444,6 +448,7 @@ desktop_icon_press:
 .pass: popad
  clc
  ret
+
 desktop_icon_motion:
  pushad
  cmp byte [desktop_icon_capture],1

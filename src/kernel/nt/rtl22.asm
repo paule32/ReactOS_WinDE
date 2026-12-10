@@ -11,6 +11,7 @@ RtlCopyMemory:
  pop edi
  pop esi
  ret 12
+
 RtlMoveMemory:
  push esi
  push edi
@@ -38,6 +39,7 @@ RtlMoveMemory:
  pop edi
  pop esi
  ret 12
+
 RtlZeroMemory:
  push edi
  mov edi,[esp+8]
@@ -47,6 +49,7 @@ RtlZeroMemory:
  rep stosb
  pop edi
  ret 8
+
 RtlFillMemory:
  push edi
  mov edi,[esp+8]

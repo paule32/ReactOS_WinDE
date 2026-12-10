@@ -10,6 +10,7 @@ mock_rtc:
 .rtc_bad:
  stc
  ret
+
 mock_key:
  cmp ah,1
  jne .read_key
@@ -19,15 +20,19 @@ mock_key:
  mov ax,word ptr [key_value]
  mov byte ptr [key_pending],0
  ret
+
 text_mode:
  mov byte ptr [chosen],1
  ret
+
 desktop_mode:
  mov byte ptr [chosen],2
  ret
+
 c64_mode:
  mov byte ptr [chosen],3
  ret
+
 amiga_mode:
  mov byte ptr [chosen],4
  ret
@@ -35,11 +40,14 @@ amiga_mode:
 run_boot_menu:
  lea rax,[rip+boot_menu]
  jmp run_common
+
 run_menu_loop:
  lea rax,[rip+main_bootmenu_loop]
  jmp run_common
+
 run_menu_draw:
  lea rax,[rip+boot_menu_draw]
+
 run_common:
  push rbx
  push rbp

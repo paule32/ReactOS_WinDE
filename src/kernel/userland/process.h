@@ -9,14 +9,35 @@
 /* Backend owns page tables and physical pages, and must enforce user permissions.
    map copies bytes, does not retain source. destroy releases every owned page.
    All calls serialized by caller; no concurrent execution or scheduling. */
-typedef struct {void*ctx;void*(*alloc)(void*,ul32);void(*release)(void*,void*);int(*create)(void*,ul32*);int(*map)(void*,ul32,ul32,const ul8*,ul32,ul32);void(*destroy)(void*,ul32);} ul_backend;
-typedef struct {ul32 pid,space,state,entry,stack,exit_code,base,size;} ul_process;
-typedef struct {ul_backend ops;ul32 next_pid;ul_process slots[UL_PROCESS_LIMIT];} ul_processes;
-enum {UL_READY=1,UL_RUNNING=2,UL_EXITED=3};
-int ul_process_init(ul_processes*,const ul_backend*);
-ul_process*ul_process_create(ul_processes*,const ul8*,ul32,ul32);
-int ul_process_start(ul_processes*,ul32);
-int ul_process_exit(ul_processes*,ul32,ul32);
-int ul_process_reap(ul_processes*,ul32);
-ul_process*ul_process_find(ul_processes*,ul32);
+typedef struct
+{
+    void *ctx;
+    void *(*alloc)(void *, ul32);
+    void (*release)(void *, void *);
+    int (*create)(void *, ul32 *);
+    int (*map)(void *, ul32, ul32, const ul8 *, ul32, ul32);
+    void (*destroy)(void *, ul32);
+} ul_backend;
+typedef struct
+{
+    ul32 pid, space, state, entry, stack, exit_code, base, size;
+} ul_process;
+typedef struct
+{
+    ul_backend ops;
+    ul32 next_pid;
+    ul_process slots[UL_PROCESS_LIMIT];
+} ul_processes;
+enum
+{
+    UL_READY = 1,
+    UL_RUNNING = 2,
+    UL_EXITED = 3
+};
+int ul_process_init(ul_processes *, const ul_backend *);
+ul_process *ul_process_create(ul_processes *, const ul8 *, ul32, ul32);
+int ul_process_start(ul_processes *, ul32);
+int ul_process_exit(ul_processes *, ul32, ul32);
+int ul_process_reap(ul_processes *, ul32);
+ul_process *ul_process_find(ul_processes *, ul32);
 #endif

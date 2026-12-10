@@ -61,6 +61,7 @@ native_boot:
 .done:
  popad
  ret
+
 native_save:
  cmp byte [native_ready],1
  jne .done
@@ -122,6 +123,7 @@ native_save_result:
 .done:
  popad
  ret
+
 native_idle:
  pushad
  cmp byte [native_ready],1
@@ -387,6 +389,7 @@ native_action:
  mov byte [comp_dirty],1
 .done: popad
  ret
+
 native_draw:
 %if STAGE >= 29
  cmp byte [exp_active],1
@@ -676,6 +679,7 @@ native_currentversion db 'CurrentVersion',0
 native_fonts_key db 'Fonts',0
 native_font_value db 'SystemFont',0
 native_installed db 'SYSTEM.TTF',0
+
 native_installed_end:
 native_mount_msg db 'NATIVE FAT32 MOUNT OK',10,0
 native_fail_msg db 'NATIVE FAT32 NOT AVAILABLE',10,0

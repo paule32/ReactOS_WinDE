@@ -1,6 +1,7 @@
 ; Microsoft Sans Serif: loaded once from ISO by desktop_font156.
 UI_STRIDE equ 257
 UI_STYLE equ 95*UI_STRIDE
+
 ui_font_init:
  mov byte [ui_font_ready],0
  mov byte [COMP_UI_ATLAS+3*UI_STYLE],0
@@ -36,13 +37,16 @@ ui_title_text:
  pushad
  mov ebp,COMP_UI_ATLAS
  jmp ui_draw
+
 ui_menu_bold:
  pushad
  mov ebp,COMP_UI_ATLAS+UI_STYLE
  jmp ui_draw
+
 ui_menu_normal:
  pushad
  mov ebp,COMP_UI_ATLAS+2*UI_STYLE
+
 ui_draw:
  push dword [gfx_width]
  cmp ecx,[gfx_width]
@@ -115,9 +119,11 @@ ui_title_width164:
  pushad
  mov ebp,COMP_UI_ATLAS
  jmp ui_width164
+
 ui_menu_width153:
  pushad
  mov ebp,COMP_UI_ATLAS+2*UI_STYLE
+
 ui_width164:
  xor eax,eax
 .next:

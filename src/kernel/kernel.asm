@@ -8,6 +8,7 @@ bits 32
 %include "bootinfo.inc"
 %include "bootlayout.inc"
 org KERNEL
+
 start:
  cld
  cmp esi,BI
@@ -368,6 +369,7 @@ idle:
 %ifdef NATIVE28
  call native_idle
 %if STAGE >= 30
+ call pcm_idle187
  call net30_idle
  %ifdef SHELL54
  call textui30_idle70
@@ -414,6 +416,7 @@ halt:
  cli
  hlt
  jmp halt
+
 text_string:
  mov ah,0x0f
 .next:
@@ -423,6 +426,7 @@ text_string:
  stosw
  jmp .next
 .done: ret
+
 hex32:
  mov edx,eax
  mov ecx,8
@@ -435,6 +439,7 @@ hex32:
  stosw
  loop .next
  ret
+
 fill_screen:
  mov edi,[BI+BI_FB]
  mov edx,[BI+BI_PITCH]
@@ -709,7 +714,7 @@ amiga_title db 'AMIGA 500 SIMULATOR PREVIEW',0
 video_text db 'VIDEO=TEXT ',0
 video_graphics db 'VIDEO=GRAPHICS ',0
 %if STAGE >= 30
-release160fix1 db 'REACTOS DE STAGE 185',10,0
+release160fix1 db 'REACTOS DE STAGE 189',10,0
 %endif
 %if STAGE >= 30
 ready db 'ReactOS DE Stage 30: PMM SELFTEST OK',0
@@ -977,6 +982,7 @@ page_b dd 0
 %include "userlandboot50.asm"
 ; build.py links and appends the C module exactly at this aligned label.
 align 16, db 0
+
 ul_boot_module50:
 %endif
 ; Default/direct NASM builds retain the original fixed-size guard.

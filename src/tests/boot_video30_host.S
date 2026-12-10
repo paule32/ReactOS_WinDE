@@ -157,6 +157,7 @@ unmap_page:
  ret
 .bad: stc
  ret
+
 free_page:
  push ecx
  mov ecx,[freed_count]
@@ -193,4 +194,5 @@ real_guard_after: .word 0xa55a
 .bss
 .balign 4096
 COMP_BOOT_FB: .zero 1048576
+
 COMP_BOOT_END:

@@ -196,6 +196,7 @@ gfx_textout:
 debug_string:
 wm_click_reset:
  ret
+
 wm_get:
  cmp eax,3
  jne .bad
@@ -207,10 +208,12 @@ wm_get:
 sh_visible: jmp wm_get
 wm_hit: mov eax,3
  ret
+
 wm_raise:
  mov [wm_focus],eax
  ret
 sh_activate: jmp wm_raise
+
 wm_geometry_dirty:
  mov BYTE PTR [comp_dirty],1
  ret
@@ -269,4 +272,5 @@ con_test_view: .space 8192
 con_test_cells: .space 16384
 con_test_clip: .space 16384
 con_test_stack: .space 32768
+
 con_test_stack_end:

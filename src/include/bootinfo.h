@@ -5,7 +5,8 @@
 #define REDE_BI_MAGIC 0x32454452u
 #define REDE_BI_LEGACY_SIZE 40u
 #define REDE_BI_TARGET_SIZE 44u
-static inline int rede_bootinfo_header_valid(const uint32_t *b) {
+static inline int rede_bootinfo_header_valid(const uint32_t *b)
+{
     return b && b[0] == REDE_BI_MAGIC &&
            (b[1] == REDE_BI_LEGACY_SIZE || b[1] == REDE_BI_TARGET_SIZE);
 }

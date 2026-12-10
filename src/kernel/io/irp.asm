@@ -45,6 +45,7 @@ io_irp_check:
 .bad:
  stc
  ret
+
 io_free_irp:
  IO_ENTER
  call io_irp_check

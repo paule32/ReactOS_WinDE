@@ -144,6 +144,7 @@ user_enter:
  xor edi,edi
  xor ebp,ebp
  iretd
+
 user_return:
  cli
  mov ax,0x10
@@ -276,6 +277,7 @@ user_pf_probe:
  ret
 
 align 8
+
 user_gdt:
  dq 0,0x00cf9a000000ffff,0x00cf92000000ffff
  dq 0x00cffa000000ffff,0x00cff2000000ffff

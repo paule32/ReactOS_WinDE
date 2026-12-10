@@ -3,6 +3,7 @@ ExFreePool:
  mov eax,[esp+4]
  call kfree
  ret 4
+
 ZwClose:
  mov eax,[esp+4]
  call ob_close
@@ -12,6 +13,7 @@ ZwClose:
 .bad:
  mov eax,0xc0000008 ; STATUS_INVALID_HANDLE
  ret 4
+
 ObfDereferenceObject: ; x86 fastcall: ECX, not stack
  mov eax,ecx
  call ob_dereference
@@ -61,6 +63,7 @@ RtlInitAnsiString:
 .done:
  pop ebx
  ret 8
+
 RtlInitUnicodeString:
  mov edx,[esp+4]
  mov eax,[esp+8]
@@ -82,6 +85,7 @@ RtlInitUnicodeString:
  mov [edx+2],cx
 .done:
  ret 8
+
 KeQueryTickCount:
  pushfd
  cli

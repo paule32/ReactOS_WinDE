@@ -149,6 +149,7 @@ kmalloc:
  call heap_alloc_tag
  pop edx
  ret
+
 heap_alloc_tag:
  pushfd
  cli

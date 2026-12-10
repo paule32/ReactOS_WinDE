@@ -10,6 +10,7 @@ T_READY equ 1
 T_SLEEP equ 2
 T_DEAD equ 3
 THREAD_STACK equ 4096
+
 scheduler_init:
  mov dword [threads+T_STATE],T_READY
  mov dword [current_thread],0

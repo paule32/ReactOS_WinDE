@@ -6,10 +6,36 @@
 #define REDE_NET70_MAGIC 0x3037544eu
 #define REDE_NET70_DATA 512u
 /* All numeric IPv4 addresses and ports are host-order. No user pointers. */
-enum { N70_INFO=1,N70_PING_START,N70_PING_POLL,N70_PING_CANCEL,
-       N70_TCP_CONNECT,N70_TCP_STATUS,N70_TCP_SEND,N70_TCP_RECV,N70_TCP_CLOSE,
-       N70_TCP_LISTEN,N70_TCP_ACCEPT,N70_TCP_ABORT,
-       N70_DNS_START,N70_DNS_POLL,N70_DNS_CANCEL,N70_RESET,N70_DEVICE78, N105_ARP, N105_ROUTE, N105_CONFIG, N105_STATS, N105_CAPTURE, N105_ADAPTERS, N113_DNS_CONTROL, N121_NIC_CONFIG, N127_TCP_DIAG, N159_NIC_CONFIG };
+enum
+{
+    N70_INFO = 1,
+    N70_PING_START,
+    N70_PING_POLL,
+    N70_PING_CANCEL,
+    N70_TCP_CONNECT,
+    N70_TCP_STATUS,
+    N70_TCP_SEND,
+    N70_TCP_RECV,
+    N70_TCP_CLOSE,
+    N70_TCP_LISTEN,
+    N70_TCP_ACCEPT,
+    N70_TCP_ABORT,
+    N70_DNS_START,
+    N70_DNS_POLL,
+    N70_DNS_CANCEL,
+    N70_RESET,
+    N70_DEVICE78,
+    N105_ARP,
+    N105_ROUTE,
+    N105_CONFIG,
+    N105_STATS,
+    N105_CAPTURE,
+    N105_ADAPTERS,
+    N113_DNS_CONTROL,
+    N121_NIC_CONFIG,
+    N127_TCP_DIAG,
+    N159_NIC_CONFIG
+};
 /* N159_NIC_CONFIG: peer = NIC index, handle 0=query, 1=static, 2=DHCP.
  * dns=primary, ttl=secondary, port reports static/released flags. */
 /* N127_TCP_DIAG: peer=adapter index. N105_STATS: optional high word of
@@ -17,7 +43,12 @@ enum { N70_INFO=1,N70_PING_START,N70_PING_POLL,N70_PING_CANCEL,
 #define N127_REFUSED (-15)
 #define N127_NO_ROUTE (-16)
 #define N127_NO_SLOTS (-17)
-typedef struct {uint32_t syn_rx,synack_tx,wire_established,no_listener,bad_tcp,local_connect,local_refused,accept_count,route_wait,timeout,ether_rx,ether_tx,ether_drop,driver_errors;} rede_tcp127;
+typedef struct
+{
+    uint32_t syn_rx, synack_tx, wire_established, no_listener, bad_tcp, local_connect,
+        local_refused, accept_count, route_wait, timeout, ether_rx, ether_tx, ether_drop,
+        driver_errors;
+} rede_tcp127;
 /* N121_NIC_CONFIG: peer = adapter index (0=A, 1=B); handle=0 read,
  * handle=1 apply ip/mask/gateway (0 means no default route). No selection
  * change. Query returns current values, state, port flags, and local=other
@@ -44,15 +75,37 @@ typedef struct {uint32_t syn_rx,synack_tx,wire_established,no_listener,bad_tcp,l
 #define N113_DNS_ARP (-10)
 #define N113_DNS_TRANSPORT (-11)
 #define N113_DNS_OTHER (-12)
-typedef struct {uint32_t primary,secondary,server,udp_tx,udp_rx,ignored,tcp_queries,cache_hits,arp_waits,attempts,last_rc,rcode,txid,wire_rx,wire_drop,wire_checksum,wire_oversize;} rede_dns113;
+typedef struct
+{
+    uint32_t primary, secondary, server, udp_tx, udp_rx, ignored, tcp_queries, cache_hits,
+        arp_waits, attempts, last_rc, rcode, txid, wire_rx, wire_drop, wire_checksum, wire_oversize;
+} rede_dns113;
 #define N105_HOP 8u
 #define N105_TRACE 16u
 #define N105_STATIC 32u
 #define N105_RELEASED 64u
-typedef struct {uint32_t index,pci,status,state,ip,mask,gateway,dns,dma;uint8_t mac[6],pad[2];} rede_adapter105;
-typedef struct {uint32_t ip,mask,gateway;} rede_route105;
-typedef struct {uint32_t ip,expires;uint8_t mac[6],pad[2];} rede_arp105;
-enum { N70_OK=0,N70_ERROR=-1,N70_AGAIN=-2,N70_TIMEOUT=-3,N70_OFFLINE=-4 };
+typedef struct
+{
+    uint32_t index, pci, status, state, ip, mask, gateway, dns, dma;
+    uint8_t mac[6], pad[2];
+} rede_adapter105;
+typedef struct
+{
+    uint32_t ip, mask, gateway;
+} rede_route105;
+typedef struct
+{
+    uint32_t ip, expires;
+    uint8_t mac[6], pad[2];
+} rede_arp105;
+enum
+{
+    N70_OK = 0,
+    N70_ERROR = -1,
+    N70_AGAIN = -2,
+    N70_TIMEOUT = -3,
+    N70_OFFLINE = -4
+};
 /* Stage 92: response acknowledgement, no change to wire structure size.
  * PING_POLL state: bit 0 submitted, bit 1 validated echo, bit 2 local.
  * INFO handle: adapter status; port/local: diagnostic echo TX/RX counts;
@@ -65,17 +118,30 @@ enum { N70_OK=0,N70_ERROR=-1,N70_AGAIN=-2,N70_TIMEOUT=-3,N70_OFFLINE=-4 };
 #define N92_DIAG_VERSION 1u
 #define N92_PCI_NONE 0xffffffffu
 /* Optional N70_INFO data; length identifies the extension. */
-typedef struct {uint32_t version,pci,io_bar,driver_errors,module_active;} rede_net_diag92;
-enum { N92_NIC_UNKNOWN, N92_NIC_READY, N92_NIC_MISSING,
-       N92_NIC_DMA, N92_NIC_INIT, N92_NIC_LOST, N92_NIC_BAR };
+typedef struct
+{
+    uint32_t version, pci, io_bar, driver_errors, module_active;
+} rede_net_diag92;
+enum
+{
+    N92_NIC_UNKNOWN,
+    N92_NIC_READY,
+    N92_NIC_MISSING,
+    N92_NIC_DMA,
+    N92_NIC_INIT,
+    N92_NIC_LOST,
+    N92_NIC_BAR
+};
 /* DEVICE78: state bit 0 C mounted, bit 1 C writable, bit 2 D ready,
  * bit 3 USB driver enabled, bit 4 E mounted, bit 5 E writable;
  * length=0, ip=C sectors, peer=E sectors, handle=E media generation. */
-typedef struct {
- uint32_t version,op; int32_t result;
- uint32_t ip,mask,gateway,dns,now,peer,port,local,handle,length,rtt,ttl,state;
- uint8_t mac[6],reserved[2];
- uint8_t data[REDE_NET70_DATA];
+typedef struct
+{
+    uint32_t version, op;
+    int32_t result;
+    uint32_t ip, mask, gateway, dns, now, peer, port, local, handle, length, rtt, ttl, state;
+    uint8_t mac[6], reserved[2];
+    uint8_t data[REDE_NET70_DATA];
 } rede_net70;
 #if defined(_WIN32) && defined(REDE_K32_BUILD)
 #define NET70_KAPI __declspec(dllexport)
@@ -84,5 +150,5 @@ typedef struct {
 #else
 #define NET70_KAPI
 #endif
-NET70_KAPI uint32_t RedeNetCall(rede_net70*);
+NET70_KAPI uint32_t RedeNetCall(rede_net70 *);
 #endif

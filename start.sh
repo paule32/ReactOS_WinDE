@@ -18,6 +18,9 @@ done
     -debugcon file:userland52.log \
     -global isa-debugcon.iobase=0xe9 \
     \
+    -audiodev sdl,id=audio0,in.voices=0,out.voices=1,out.frequency=48000,out.channels=2,out.format=s16 \
+    -device AC97,audiodev=audio0 \
+    \
     -netdev "user,id=net0,net=10.0.2.0/24,${FTP_FORWARD}" \
     -device rtl8139,netdev=net0,mac=52:54:00:12:34:56 \
     \

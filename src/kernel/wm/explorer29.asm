@@ -90,6 +90,7 @@ exp_action:
  mov byte [comp_dirty],1
 .done: popad
  ret
+
 exp_draw:
  pushad
  mov eax,6

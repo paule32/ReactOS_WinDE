@@ -17,6 +17,7 @@ sched_worker_a:
 .bad:
  mov byte [worker_error],1
  ret
+
 sched_worker_b:
  mov ecx,0x5678abcd
 .loop:
@@ -35,6 +36,7 @@ sched_worker_b:
 .bad:
  mov byte [worker_error],1
  ret
+
 scheduler_selftest:
  call scheduler_init
  mov eax,sched_worker_a

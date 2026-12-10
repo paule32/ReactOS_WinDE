@@ -14,6 +14,7 @@ usb30_boot:
  mov byte [usb30_enabled],1
 .done: popad
  ret
+
 usb30_idle:
  pushad
  cmp byte [usb30_enabled],1

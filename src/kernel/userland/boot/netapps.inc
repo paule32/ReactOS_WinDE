@@ -4,80 +4,300 @@
 #define IPCONFIG_ISO_PATH170 "WIN32      /APPS       /NET        /IPCONFIGEXE"
 #define IPCONFIG_DBASE_PATH170 "DBASE      /IPCONFIGEXE"
 #define IPCONFIG_GRAPH_PACKED170 "GIPCFG  EXE"
+#define AUDIO_ISO_PATH189 "WIN32      /APPS       /AUDIOTSTEXE"
 #define FTP_ISO_PATH169 "WIN32      /APPS       /NET        /FTP     EXE"
-static int app_equal70(const char*a,const char*b){while(*a&&*b&&*a==*b){a++;b++;}return *a==*b;}
-static int app_image70(void*ctx,const char*path,const ul_backend*b,ul8**out,ul32*n){
- shell_state54*s=ctx;const char*prefix="DBASE      /";*out=0;*n=0;
- const char*packed=0;
- if(app_equal70(path,PING_ISO_PATH160))packed="PING    EXE";
- else if(app_equal70(path,IPCONFIG_ISO_PATH170))packed=IPCONFIG_GRAPH_PACKED170;
- else if(app_equal70(path,FTP_ISO_PATH169))packed="FTP     EXE";
- for(unsigned i=0;i<sizeof graph_apps160/sizeof graph_apps160[0];i++)if(app_equal70(path,graph_apps160[i].path)){packed=graph_apps160[i].internal;break;}
- if(!packed){for(unsigned i=0;i<12;i++)if(!path[i]||path[i]!=prefix[i])return 0;packed=path+12;if(app_equal70(packed,"PING    EXE")||app_equal70(packed,IPCONFIG_GRAPH_PACKED170))return 0;for(unsigned i=0;i<sizeof graph_apps160/sizeof graph_apps160[0];i++)if(app_equal70(packed,graph_apps160[i].internal))return 0;}
- for(unsigned i=0;i<sizeof net_images70/sizeof net_images70[0];i++)if(app_equal70(packed,net_images70[i].packed)){
-  int ok=s->service.cd&&iso_image55(s->service.cd,path,b,out,n);
+static int app_equal70(const char *a, const char *b)
+{
+    while (*a && *b && *a == *b)
+    {
+        a++;
+        b++;
+    }
+    return *a == *b;
+}
+static int app_image70(void *ctx, const char *path, const ul_backend *b, ul8 **out, ul32 *n)
+{
+    shell_state54 *s = ctx;
+    const char *prefix = "DBASE      /";
+    *out = 0;
+    *n = 0;
+    const char *packed = 0;
+    if (app_equal70(path, PING_ISO_PATH160))
+        packed = "PING    EXE";
+    else if (app_equal70(path, IPCONFIG_ISO_PATH170))
+        packed = IPCONFIG_GRAPH_PACKED170;
+    else if (app_equal70(path,AUDIO_ISO_PATH189))
+        packed="AUDIOTSTEXE";
+    else if (app_equal70(path, FTP_ISO_PATH169))
+        packed = "FTP     EXE";
+    for (unsigned i = 0; i < sizeof graph_apps160 / sizeof graph_apps160[0]; i++)
+        if (app_equal70(path, graph_apps160[i].path))
+        {
+            packed = graph_apps160[i].internal;
+            break;
+        }
+    if (!packed)
+    {
+        for (unsigned i = 0; i < 12; i++)
+            if (!path[i] || path[i] != prefix[i])
+                return 0;
+        packed = path + 12;
+        if (app_equal70(packed, "PING    EXE") || app_equal70(packed, IPCONFIG_GRAPH_PACKED170))
+            return 0;
+        for (unsigned i = 0; i < sizeof graph_apps160 / sizeof graph_apps160[0]; i++)
+            if (app_equal70(packed, graph_apps160[i].internal))
+                return 0;
+    }
+    for (unsigned i = 0; i < sizeof net_images70 / sizeof net_images70[0]; i++)
+        if (app_equal70(packed, net_images70[i].packed))
+        {
+            int ok = s->service.cd && iso_image55(s->service.cd, path, b, out, n);
 #ifdef REDE_USB_BOOT69
-  if(!ok&&usb_media){ul32 generation=0;fat32*f=usb_media_lookup69(usb_media,'E',0,&generation);if(f&&generation==boot_generation69)ok=ul_fat_image(f,(app_equal70(packed,"PING    EXE")||app_equal70(packed,"IPCONFIGEXE")||app_equal70(packed,IPCONFIG_GRAPH_PACKED170)||app_equal70(packed,"FTP     EXE"))?packed:path+12,b,out,n);}
+            if (!ok && usb_media)
+            {
+                ul32 generation = 0;
+                fat32 *f = usb_media_lookup69(usb_media, 'E', 0, &generation);
+                if (f && generation == boot_generation69)
+                    ok = ul_fat_image(f,
+                                      (app_equal70(packed, "PING    EXE") ||
+                                       app_equal70(packed, "IPCONFIGEXE") ||
+                                       app_equal70(packed, IPCONFIG_GRAPH_PACKED170) ||
+                                       app_equal70(packed, "FTP     EXE") || app_equal70(packed,"AUDIOTSTEXE"))
+                                          ? packed
+                                          : path + 12,
+                                      b, out, n);
+            }
 #endif
-  if(!ok)return 0;
-  ul8 hash[32];sha256_sum75(*out,*n,hash);unsigned diff=0;for(unsigned j=0;j<32;j++)diff|=hash[j]^net_images70[i].hash[j];if(*n!=net_images70[i].size||diff){b->release(b->ctx,*out);*out=0;*n=0;return 0;}return 1;
- }return 0;
+            if (!ok)
+                return 0;
+            ul8 hash[32];
+            sha256_sum75(*out, *n, hash);
+            unsigned diff = 0;
+            for (unsigned j = 0; j < 32; j++)
+                diff |= hash[j] ^ net_images70[i].hash[j];
+            if (*n != net_images70[i].size || diff)
+            {
+                b->release(b->ctx, *out);
+                *out = 0;
+                *n = 0;
+                return 0;
+            }
+            return 1;
+        }
+    return 0;
 }
 /* One cooperative foreground command per console and a system-wide FTP service. */
-static int app_error70(rede_app70*r,const char*msg){r->status=APP70_FAILED;r->length=0;while(*msg&&r->length<sizeof r->output)r->output[r->length++]=(ul8)*msg++;return 0;}
-static void app_release117(shell_state54*s,app_slot117*slot){
- if(!slot->loader)return;
- ul_process*p=ul_process_find(&s->processes,slot->pid);if(p){ul32 pid=p->pid;ul_net_release117(&s->service,p->space);if(p->state!=UL_EXITED)ul_process_exit(&s->processes,pid,0);(void)ul_loader_destroy50(slot->loader);(void)ul_process_reap(&s->processes,pid);}
- if(slot==&s->ftp117){s->service.ftp_active117=0;s->service.ftp_space117=0;}
- else if(slot->pid&&s->service.foreground141)s->service.foreground141--;
- release(s->env,slot->loader);zero(slot,sizeof *slot);
+static int app_error70(rede_app70 *r, const char *msg)
+{
+    r->status = APP70_FAILED;
+    r->length = 0;
+    while (*msg && r->length < sizeof r->output)
+        r->output[r->length++] = (ul8)*msg++;
+    return 0;
 }
-static int app_run117(shell_state54*s,app_slot117*slot,rede_app70*r){
- ul32 result;ul_process*p=ul_process_find(&s->processes,slot->pid);if(!p){app_release117(s,slot);return app_error70(r,"No network program active.\n");}
- /* Request is at the bottom of the mapped 64 KiB user stack. */
- ul32 va=UL_STACK_TOP-UL_STACK_SIZE;r->status=APP70_RUNNING;r->length=0;r->prompt[0]=0;
- if(!ul_copy46(&s->shared.platform,p->space,va,r,sizeof *r,1)||!ul_call_entry50(&slot->invoke,p->pid,p->entry,&va,1,0,&result)||result||!ul_copy46(&s->shared.platform,p->space,va,r,sizeof *r,0)||r->length>sizeof r->output||r->status<APP70_RUNNING||r->status>APP70_BACKGROUND||(r->status==APP70_BACKGROUND&&slot!=&s->ftp117)){
-  app_release117(s,slot);return app_error70(r,"Network program stopped after execution error.\n");
- }
- /* Never return password input to the shell or retain it on the stack. */
- zero(r->input,sizeof r->input);ul8 wiped[sizeof(rede_app70)]={0};(void)ul_copy46(&s->shared.platform,p->space,va,wiped,sizeof wiped,1);
- if(r->status==APP70_BACKGROUND){slot->background=1;slot->owner141=0;}
- if(r->status==APP70_DONE||r->status==APP70_FAILED||r->op==APP70_STOP){if(r->status!=APP70_FAILED)r->status=APP70_DONE;app_release117(s,slot);}return 0;
+static void app_release117(shell_state54 *s, app_slot117 *slot)
+{
+    if (!slot->loader)
+        return;
+    ul_process *p = ul_process_find(&s->processes, slot->pid);
+    if (p)
+    {
+        ul32 pid = p->pid;
+        ul_net_release117(&s->service, p->space);
+        if(s->service.pcm_call187) {
+            rede_pcm187 audio={0}; audio.version=PCM187_ABI; audio.op=PCM189_CLOSE; audio.queued=p->space;
+            (void)s->service.pcm_call187(&audio,0);
+        }
+        if (p->state != UL_EXITED)
+            ul_process_exit(&s->processes, pid, 0);
+        (void)ul_loader_destroy50(slot->loader);
+        (void)ul_process_reap(&s->processes, pid);
+    }
+    if (slot == &s->ftp117)
+    {
+        s->service.ftp_active117 = 0;
+        s->service.ftp_space117 = 0;
+    }
+    else if (slot->pid && s->service.foreground141)
+        s->service.foreground141--;
+    release(s->env, slot->loader);
+    zero(slot, sizeof *slot);
 }
-static void app_cleanup70(shell_state54*s){
- /* Normal shutdown first gives the FTP process a chance to remove partial
+static int app_run117(shell_state54 *s, app_slot117 *slot, rede_app70 *r)
+{
+    ul32 result;
+    ul_process *p = ul_process_find(&s->processes, slot->pid);
+    if (!p)
+    {
+        app_release117(s, slot);
+        return app_error70(r, "No network program active.\n");
+    }
+    /* Request is at the bottom of the mapped 64 KiB user stack. */
+    ul32 va = UL_STACK_TOP - UL_STACK_SIZE;
+    r->status = APP70_RUNNING;
+    r->length = 0;
+    r->prompt[0] = 0;
+    if (!ul_copy46(&s->shared.platform, p->space, va, r, sizeof *r, 1) ||
+        !ul_call_entry50(&slot->invoke, p->pid, p->entry, &va, 1, 0, &result) || result ||
+        !ul_copy46(&s->shared.platform, p->space, va, r, sizeof *r, 0) ||
+        r->length > sizeof r->output || r->status < APP70_RUNNING || r->status > APP70_BACKGROUND ||
+        (r->status == APP70_BACKGROUND && slot != &s->ftp117))
+    {
+        app_release117(s, slot);
+        return app_error70(r, "Network program stopped after execution error.\n");
+    }
+    /* Never return password input to the shell or retain it on the stack. */
+    zero(r->input, sizeof r->input);
+    ul8 wiped[sizeof(rede_app70)] = {0};
+    (void)ul_copy46(&s->shared.platform, p->space, va, wiped, sizeof wiped, 1);
+    if (r->status == APP70_BACKGROUND)
+    {
+        slot->background = 1;
+        slot->owner141 = 0;
+    }
+    if (r->status == APP70_DONE || r->status == APP70_FAILED || r->op == APP70_STOP)
+    {
+        if (r->status != APP70_FAILED)
+            r->status = APP70_DONE;
+        app_release117(s, slot);
+    }
+    return 0;
+}
+static void app_cleanup70(shell_state54 *s)
+{
+    /* Normal shutdown first gives the FTP process a chance to remove partial
   * temporary uploads and close all listeners. A fault still releases TCP. */
- app_slot117*slots[2]={&s->app70,&s->ftp117};for(unsigned i=0;i<2;i++){app_slot117*t=slots[i];if(t->pid){rede_app70 r={0};r.version=REDE_APP70_ABI;r.op=APP70_STOP;(void)app_run117(s,t,&r);}app_release117(s,t);}
+    app_slot117 *slots[2] = {&s->app70, &s->ftp117};
+    for (unsigned i = 0; i < 2; i++)
+    {
+        app_slot117 *t = slots[i];
+        if (t->pid)
+        {
+            rede_app70 r = {0};
+            r.version = REDE_APP70_ABI;
+            r.op = APP70_STOP;
+            (void)app_run117(s, t, &r);
+        }
+        app_release117(s, t);
+    }
 }
-static void app_stop_slot141(shell_state54*s,app_slot117*t){if(t->pid){rede_app70 r={0};r.version=REDE_APP70_ABI;r.op=APP70_STOP;(void)app_run117(s,t,&r);}app_release117(s,t);}
-static app_slot117*app_owner_slot141(shell_state54*s,ul32 space){
- for(unsigned i=0;i<GUI_LIMIT;i++)if(s->gui[i].id&&s->gui[i].kind==GUI_CONSOLE&&s->gui[i].space141==space)return &s->gui[i].command141;
- return space==s->service.shell_space70?&s->app70:0;
+static void app_stop_slot141(shell_state54 *s, app_slot117 *t)
+{
+    if (t->pid)
+    {
+        rede_app70 r = {0};
+        r.version = REDE_APP70_ABI;
+        r.op = APP70_STOP;
+        (void)app_run117(s, t, &r);
+    }
+    app_release117(s, t);
 }
-static int app_start_slot160(shell_state54*s,app_slot117*slot,const char*name,ul32 caller,int graphical){
- char path[sizeof PING_ISO_PATH160]="DBASE      /";
- const char*netpath=app_equal70(name,"PING    EXE")?PING_ISO_PATH160:app_equal70(name,"IPCONFIGEXE")?(graphical?IPCONFIG_ISO_PATH170:IPCONFIG_DBASE_PATH170):app_equal70(name,"FTP     EXE")?FTP_ISO_PATH169:0;
- if(netpath){unsigned i=0;do{path[i]=netpath[i];}while(netpath[i++]);}
- else for(unsigned i=0;i<12;i++)path[12+i]=name[i];
- slot->loader=allocate(s->env,sizeof(*slot->loader));if(!slot->loader)return 0;
- zero(slot->loader,sizeof(*slot->loader));slot->invoke=s->invoke;slot->invoke.service.loader=slot->loader;
- slot->invoke.service.extension=ul_shell_service54;slot->invoke.service.extension_ctx=&s->service;
- ul_process*p=ul_spawn_source50(slot->loader,&s->processes,&s->shared.platform,&s->shared,&s->service.fs,path,0,"DBASE      ",ul_dll_invoke50,&slot->invoke,app_image70,s);
- if(!p){app_release117(s,slot);return 0;}
- slot->pid=p->pid;slot->owner141=caller;if(slot!=&s->ftp117)s->service.foreground141++;
- else{s->service.ftp_active117=1;s->service.ftp_space117=p->space;}
- if(app_equal70(name,"PING    EXE"))message("PING160 RING3 LOAD /WIN32/APPS/NET/PING.EXE\n");
- if(app_equal70(name,"IPCONFIGEXE"))message(graphical?"IPCONFIG170 RING3 LOAD /WIN32/APPS/NET/IPCONFIG.EXE\n":"IPCONFIG170 RING3 LOAD /DBASE/IPCONFIG.EXE\n");
- message("NET70 RING3 APP LOADED\n");return 1;
+static app_slot117 *app_owner_slot141(shell_state54 *s, ul32 space)
+{
+    for (unsigned i = 0; i < GUI_LIMIT; i++)
+        if (s->gui[i].id && s->gui[i].kind == GUI_CONSOLE && s->gui[i].space141 == space)
+            return &s->gui[i].command141;
+    return space == s->service.shell_space70 ? &s->app70 : 0;
 }
-static int app_call70(void*ctx,rede_app70*r){shell_state54*s=ctx;app_slot117*slot;ul32 caller=s->service.app_caller141;app_slot117*own=app_owner_slot141(s,caller);
- if(r->op==APP70_START){int ftp=app_equal70(r->program,"FTPSRV.EXE");
-  if(ftp&&(net_eq92(r->input,"STATUS")||net_eq92(r->input,"STOP"))){if(!s->ftp117.pid)return app_error70(r,"FTP server not running.\n");r->op=net_eq92(r->input,"STOP")?APP70_STOP:APP70_STATUS;return app_run117(s,&s->ftp117,r);}
-  if((!own&&!ftp)||(own&&own->pid)||(s->ftp117.pid&&(ftp||(!s->ftp117.background&&s->ftp117.owner141==caller))))return app_error70(r,"A program is already active in this console or FTP is busy.\n");
-  if((s->ftp117.pid||s->service.foreground141)&&(net_eq92(r->program,"modload")||net_eq92(r->program,"modunload")||net_eq92(r->program,"modstart")||net_eq92(r->program,"modstop")))return app_error70(r,"Stop FTP before changing kernel modules.\n");
-  if(kmod_app91(r))return 0;
-  const char*name=0;for(unsigned i=0;i<sizeof net_images70/sizeof net_images70[0];i++)if(net_images70[i].executable&&app_equal70(r->program,net_images70[i].name)){name=net_images70[i].packed;break;}if(!name)return app_error70(r,"Program is not in the trusted network application set.\n");
-  slot=ftp?&s->ftp117:own;if(!app_start_slot160(s,slot,name,caller,0))return app_error70(r,"Network PE missing, changed, or could not be loaded. Rebuild ISO.\n");
- }else{slot=s->ftp117.pid&&!s->ftp117.background&&s->ftp117.owner141==caller?&s->ftp117:own;if(!slot||!slot->pid)return app_error70(r,"No program active in this console.\n");}
- return app_run117(s,slot,r);
+static int app_start_slot160(shell_state54 *s, app_slot117 *slot, const char *name, ul32 caller,
+                             int graphical)
+{
+    char path[sizeof PING_ISO_PATH160] = "DBASE      /";
+    const char *netpath = app_equal70(name, "PING    EXE") ? PING_ISO_PATH160
+                          : app_equal70(name, "IPCONFIGEXE")
+                              ? (graphical ? IPCONFIG_ISO_PATH170 : IPCONFIG_DBASE_PATH170)
+                          : app_equal70(name,"AUDIOTSTEXE") && graphical ? AUDIO_ISO_PATH189
+                          : app_equal70(name, "FTP     EXE") ? FTP_ISO_PATH169
+                                                             : 0;
+    if (netpath)
+    {
+        unsigned i = 0;
+        do
+        {
+            path[i] = netpath[i];
+        } while (netpath[i++]);
+    }
+    else
+        for (unsigned i = 0; i < 12; i++)
+            path[12 + i] = name[i];
+    slot->loader = allocate(s->env, sizeof(*slot->loader));
+    if (!slot->loader)
+        return 0;
+    zero(slot->loader, sizeof(*slot->loader));
+    slot->invoke = s->invoke;
+    slot->invoke.service.loader = slot->loader;
+    slot->invoke.service.extension = ul_shell_service54;
+    slot->invoke.service.extension_ctx = &s->service;
+    ul_process *p = ul_spawn_source50(slot->loader, &s->processes, &s->shared.platform, &s->shared,
+                                      &s->service.fs, path, 0, "DBASE      ", ul_dll_invoke50,
+                                      &slot->invoke, app_image70, s);
+    if (!p)
+    {
+        app_release117(s, slot);
+        return 0;
+    }
+    slot->pid = p->pid;
+    slot->owner141 = caller;
+    if (slot != &s->ftp117)
+        s->service.foreground141++;
+    else
+    {
+        s->service.ftp_active117 = 1;
+        s->service.ftp_space117 = p->space;
+    }
+    if (app_equal70(name, "PING    EXE"))
+        message("PING160 RING3 LOAD /WIN32/APPS/NET/PING.EXE\n");
+    if (app_equal70(name, "IPCONFIGEXE"))
+        message(graphical ? "IPCONFIG170 RING3 LOAD /WIN32/APPS/NET/IPCONFIG.EXE\n"
+                          : "IPCONFIG170 RING3 LOAD /DBASE/IPCONFIG.EXE\n");
+    message("NET70 RING3 APP LOADED\n");
+    return 1;
+}
+static int app_call70(void *ctx, rede_app70 *r)
+{
+    shell_state54 *s = ctx;
+    app_slot117 *slot;
+    ul32 caller = s->service.app_caller141;
+    app_slot117 *own = app_owner_slot141(s, caller);
+    if (r->op == APP70_START)
+    {
+        int ftp = app_equal70(r->program, "FTPSRV.EXE");
+        if (ftp && (net_eq92(r->input, "STATUS") || net_eq92(r->input, "STOP")))
+        {
+            if (!s->ftp117.pid)
+                return app_error70(r, "FTP server not running.\n");
+            r->op = net_eq92(r->input, "STOP") ? APP70_STOP : APP70_STATUS;
+            return app_run117(s, &s->ftp117, r);
+        }
+        if ((!own && !ftp) || (own && own->pid) ||
+            (s->ftp117.pid && (ftp || (!s->ftp117.background && s->ftp117.owner141 == caller))))
+            return app_error70(r, "A program is already active in this console or FTP is busy.\n");
+        if ((s->ftp117.pid || s->service.foreground141) &&
+            (net_eq92(r->program, "modload") || net_eq92(r->program, "modunload") ||
+             net_eq92(r->program, "modstart") || net_eq92(r->program, "modstop")))
+            return app_error70(r, "Stop FTP before changing kernel modules.\n");
+        if (kmod_app91(r))
+            return 0;
+        const char *name = 0;
+        for (unsigned i = 0; i < sizeof net_images70 / sizeof net_images70[0]; i++)
+            if (net_images70[i].executable && app_equal70(r->program, net_images70[i].name))
+            {
+                name = net_images70[i].packed;
+                break;
+            }
+        if (!name)
+            return app_error70(r, "Program is not in the trusted network application set.\n");
+        slot = ftp ? &s->ftp117 : own;
+        if (!app_start_slot160(s, slot, name, caller, 0))
+            return app_error70(
+                r, "Network PE missing, changed, or could not be loaded. Rebuild ISO.\n");
+    }
+    else
+    {
+        slot = s->ftp117.pid && !s->ftp117.background && s->ftp117.owner141 == caller ? &s->ftp117
+                                                                                      : own;
+        if (!slot || !slot->pid)
+            return app_error70(r, "No program active in this console.\n");
+    }
+    return app_run117(s, slot, r);
 }

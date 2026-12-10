@@ -290,10 +290,12 @@ u20_ilt dd 0
 u20_iat dd 0
 u20_target dd 0
 u20_bound dd 0
+
 u20_records:
  dd u20_nt_file,U20_NT,u20_nt_pages,u20_ntdll_dirs,u20_ntdll_meta,768,0x2103
  dd u20_k32_file,U20_K32,u20_k32_pages,u20_kernel32_dirs,u20_kernel32_meta,768,0x2103
  dd user_filename,U_BASE,user_pages+4,u20_hello_dirs,u20_hello_meta,1024,0x103
+
 u20_records_end:
 u20_nt_file db 'NTDLL   DLL'
 u20_k32_file db 'KERNEL32DLL'

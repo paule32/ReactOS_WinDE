@@ -6,41 +6,51 @@ ul_shell_start54:
  mov eax,8
  mov edx,ul_boot_env50
  jmp ul_shell_call54
+
 ul_shell_event54:
  mov eax,16
  mov edx,edi
  jmp ul_shell_call54
+
 ul_desktop_start153:
  mov eax,24
  mov edx,ul_boot_env50
  jmp ul_shell_call54
+
 ul_desktop_event153:
  mov eax,28
  mov edx,edi
  jmp ul_shell_call54
+
 ul_editor159:
  mov eax,32
  mov edx,edi
  jmp ul_shell_call54
+
 ul_panel159:
  mov eax,36
  mov edx,edi
  jmp ul_shell_call54
+
 ul_launch160:
  mov eax,40
  mov edx,edi
  jmp ul_shell_call54
+
 ul_amiga_start174:
  mov eax,48
  mov edx,ul_boot_env50
  jmp ul_shell_call54
+
 ul_amiga_event174:
  mov eax,52
  mov edx,edi
  jmp ul_shell_call54
+
 ul_graph_tick160:
  mov eax,44
  xor edx,edx
+
 ul_shell_call54:
  pushfd
  cli
@@ -115,11 +125,13 @@ ul_boot_test50:
 ul_boot_pa50:
  call alloc_page
  ret
+
 ul_boot_pf50:
  mov eax,[esp+8]
  call free_page
  ret
 align 4
+
 ul_boot_env50:
  dd 0,U_TSS+4,idt_table,ul_boot_pa50,ul_boot_pf50,pmm_free,pmm_total,timer_ticks,PMM_BITMAP_BASE
 ul_boot_active50 db 0

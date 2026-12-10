@@ -4,6 +4,7 @@ MAP equ 0x5000
 BITMAP equ 0x100000
 LIMIT equ 0x10000000 ; manage first 256 MiB
 PAGES equ LIMIT/4096
+
 start:
  xor ax,ax
  mov ds,ax
@@ -49,15 +50,18 @@ start:
  jne fallback
  mov byte [graphics],1
  jmp memory
+
 fallback:
  mov ax,3
  int 0x10
  mov si,vesa_error
  call puts
  jmp memory
+
 text_mode:
  mov ax,3
  int 0x10
+
 memory:
  xor ax,ax
  mov es,ax
@@ -100,6 +104,7 @@ memory:
  or eax,1
  mov cr0,eax
  jmp 0x08:protected
+
 fatal:
  mov ax,3
  int 0x10
@@ -108,6 +113,7 @@ fatal:
  cli
 .halt: hlt
  jmp .halt
+
 puts:
  lodsb
  test al,al
@@ -117,6 +123,7 @@ puts:
  int 0x10
  jmp puts
 .done: ret
+
 a20_test:
  pushf
  cli
@@ -162,6 +169,7 @@ graphics db 0
 align 4
 modeinfo times 256 db 0
 bits 32
+
 protected:
  mov ax,0x10
  mov ds,ax
@@ -250,6 +258,7 @@ protected:
  jz halt
  stosw
  jmp .print
+
 draw:
  ; green screen indicates successful initialization; honor pitch
  mov edi,[modeinfo+40]
@@ -265,6 +274,7 @@ draw:
  dec ebx
  jnz .row
  jmp halt
+
 pm_fail:
  cmp byte [graphics],0
  jne halt
@@ -272,6 +282,7 @@ pm_fail:
 halt: cli
  hlt
  jmp halt
+
 map_pass:
  movzx ecx,word [map_count]
  mov esi,MAP

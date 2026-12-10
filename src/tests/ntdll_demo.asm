@@ -48,9 +48,11 @@ org 0x60001000
  add esp,8
  push byte 42
  call NtTerminateProcess
+
 bad:
  push byte 1
  call NtTerminateProcess
 %include "ntdll.asm"
 message db 'Hello from Ring 3!',10
+
 message_end:

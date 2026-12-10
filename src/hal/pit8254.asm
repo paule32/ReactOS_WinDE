@@ -1,5 +1,6 @@
 ; PIT channel 0, mode 2, approximately 100 Hz.
 PIT_DIVISOR equ 11932
+
 pit_init:
  push eax
  mov al,0x34

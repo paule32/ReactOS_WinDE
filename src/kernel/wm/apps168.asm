@@ -28,6 +28,7 @@ cal_geo168:
  pop edx
  pop ecx
  ret
+
 cal_draw168:
  pushad
  mov eax,8
@@ -632,6 +633,7 @@ exp_scroll168:
  call panel_changed159
 .done: popad
  ret
+
 exp_capture168:
  pushad
  mov eax,[exp_capture_handle168]

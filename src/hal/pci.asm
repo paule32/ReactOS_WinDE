@@ -30,6 +30,7 @@ pci_read32:
  ret
 .bad: stc
  ret
+
 pci_read16:
  test eax,1
  jnz pci_read32.bad
@@ -46,6 +47,7 @@ pci_read16:
 .done:
  pop ecx
  ret
+
 pci_read8:
  push ecx
  mov ecx,eax

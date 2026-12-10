@@ -132,11 +132,14 @@ menu_shell54_error:
 menu_c64_error:
  mov si,c64_asset_error
  jmp menu_error_common
+
 menu_asset_error:
  mov si,amiga_asset_error
  jmp menu_error_common
+
 menu_vesa_error:
  mov si,vesa_error
+
 menu_error_common:
  push si
  mov ax,3
@@ -227,12 +230,14 @@ menu_error_common:
  jne fallback
  mov byte [graphics],1
  jmp memory
+
 fallback:
  mov ax,3
  int 0x10
  mov si,vesa_error
  call puts
  jmp memory
+
 text_mode:
  mov ax,3
  int 0x10
@@ -521,6 +526,7 @@ modeinfo times 256 db 0
 ; Stage 30: stage in conventional RAM, then relocate after A20/PM entry.
 ; Fixed 1.44 MiB floppy geometry (also El Torito emulation).
 bits 16
+
 load_kernel:
 %if STAGE >= 30
  mov word [kernel_load_end],FAT_LBA
@@ -599,6 +605,7 @@ load_kernel:
  mov es,ax
  stc
  ret
+
 kernel_parse_header:
  pushad
  push es
@@ -948,6 +955,7 @@ edd_seg68 dw 0
 edd_lba68 dq 0
 %endif
 bits 32
+
 protected:
  mov ax,0x10
  mov ds,ax
@@ -1005,6 +1013,7 @@ protected:
 %endif
  mov esi,BI
  jmp 0x08:KERNEL
+
 pm_fatal:
  cli
 .halt:
@@ -1183,6 +1192,7 @@ boot_progress_init:
  jmp boot_progress_update_zero
 .gfx:
  call boot_clear_graphics
+
 boot_progress_update_zero:
  xor eax,eax
  jmp boot_progress_update_bytes

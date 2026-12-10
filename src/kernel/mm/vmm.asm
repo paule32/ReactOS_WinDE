@@ -88,8 +88,10 @@ vmm_selftest:
  ; Real not-present read; handler resumes only the exact test instruction.
  mov byte [pf_seen],0
  mov byte [pf_armed],1
+
 pf_probe:
  mov eax,[VMM_ALIAS]
+
 pf_resume:
  mov byte [pf_armed],0
  cmp byte [pf_seen],1
@@ -98,6 +100,7 @@ pf_resume:
  call debug_string
  clc
  ret
+
 vmm_test_bad:
  stc
  ret

@@ -79,6 +79,7 @@ gfx_cursor_show:
 .done:
  popad
  ret
+
 gfx_cursor_hide:
  pushad
  cmp byte [gfx_cursor_visible],1

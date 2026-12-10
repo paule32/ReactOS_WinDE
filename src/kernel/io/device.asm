@@ -38,6 +38,7 @@ io_create_device:
  call ob_dereference
 .bad:
  IO_BAD
+
 io_delete_device:
  IO_ENTER
  cmp dword [io_busy],0

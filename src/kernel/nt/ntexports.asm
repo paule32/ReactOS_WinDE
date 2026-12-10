@@ -72,6 +72,7 @@ nt_name_RedeIoGetRequest db 'RedeIoGetRequest',0
 nt_name_RedeIoCompleteRequest db 'RedeIoCompleteRequest',0
 %endif
 align 4
+
 nt_export_table:
  dd pe_dll_name,pe_import_name,pe_demo_add_one
  NT_ENTRY pe_dll_name,ExAllocatePoolWithTag

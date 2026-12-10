@@ -279,6 +279,7 @@ cm_query_value:
  rep movsb
  CM_OK
 .bad: CM_BAD
+
 cm_delete_value:
  CM_ENTER
  call cm_key
@@ -395,6 +396,7 @@ cm_init:
 .ok: CM_OK
 .bad: CM_BAD
 cm_next dd 0
+
 cm_boot_tree:
  dd 1,cm_machine,1,cm_user,2,cm_system,2,cm_software,2,cm_hardware
  dd 4,cm_controlset,7,cm_services,7,cm_control,7,cm_enum

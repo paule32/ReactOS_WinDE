@@ -378,6 +378,7 @@ wb_rects:
  dd 350,404,38,9,WB_ORANGE
  dd 356,390,24,7,WB_BLACK
  dd 359,392,18,3,WB_WHITE
+
 wb_rects_end:
 wb_labels:
  dd 8,6,WB_BLACK,wb_release
@@ -398,6 +399,7 @@ wb_labels:
  dd 395,385,WB_WHITE,wb_copyprefs
  dd 255,425,WB_WHITE,wb_printer
  dd 352,425,WB_WHITE,wb_serial
+
 wb_labels_end:
 wb_release db 'Workbench release,    847680 free memory',0
 wb_window1 db 'Workbench 1.3',0

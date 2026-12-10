@@ -10,6 +10,7 @@ GetStdHandle:
  mov eax,-1
  ret 4
  times 0x40-($-$$) db 0x90
+
 WriteFile:
  push ebp
  mov ebp,esp
@@ -31,6 +32,7 @@ WriteFile:
  pop ebp
  ret 20
  times 0x80-($-$$) db 0x90
+
 GetTickCount:
  push byte 0
  mov eax,esp
@@ -46,6 +48,7 @@ GetTickCount:
  xor eax,eax
  ret
  times 0xc0-($-$$) db 0x90
+
 ExitProcess:
  push dword [esp+4]
  call [dword 0x60021288]

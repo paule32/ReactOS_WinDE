@@ -50,9 +50,9 @@ class Stage170(unittest.TestCase):
                 stage_win32_apps(Path(d),files)
     def test_dispatch(self):
         net=(K/'boot/netapps.inc').read_text();editor=(K/'boot/editor159.inc').read_text()
-        self.assertIn('graphical?IPCONFIG_ISO_PATH170:IPCONFIG_DBASE_PATH170',net)
-        self.assertIn('app_start_slot160(s,slot,name,caller,0)',net)
-        self.assertIn('app_start_slot160(s,&g->network160,packed[w->selected],p->space,1)',editor)
+        self.assertRegex(net, r'graphical\s*\?\s*IPCONFIG_ISO_PATH170\s*:\s*IPCONFIG_DBASE_PATH170')
+        self.assertRegex(net, r'app_start_slot160\(s,\s*slot,\s*name,\s*caller,\s*0\)')
+        self.assertRegex(editor, r'app_start_slot160\(s,\s*&g->network160,\s*packed\[w->selected\],\s*p->space,\s*1\)')
     @unittest.skipUnless((PE/GRAPH_IPCONFIG).is_file() and shutil.which('gcc'),'PE build and GCC required')
     def test_real_pe_and_iso_loader(self):
         blobs=[(PE/n).read_bytes() for n in ('IPCONFIG.EXE',GRAPH_IPCONFIG)]

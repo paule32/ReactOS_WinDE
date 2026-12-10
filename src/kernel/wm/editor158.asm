@@ -561,6 +561,7 @@ ed_label158:
  call ui_menu_normal
  popad
  ret
+
 ed_button158:
  pushad
  push esi
@@ -1118,6 +1119,7 @@ ed_safe161:
  ret
 .bad: stc
  ret
+
 ed_mark161:
  mov byte [comp_valid+eax-1],0
  cmp eax,[wm_focus]
@@ -1133,6 +1135,7 @@ ed_mark161:
  ret
 .full: mov byte [comp_dirty],1
  ret
+
 ed_fast_paint161:
  pushad
  call ed_safe161
@@ -1258,6 +1261,7 @@ ed_arrow_draw162:
  jb .row
  popad
  ret
+
 ed_scroll_draw161:
  pushad
  test byte [ed_bars161+ebp-1],1
@@ -1733,6 +1737,7 @@ ed_dialog_open166:
  call wm_geometry_dirty
 .done: popad
  ret
+
 ed_dialog_detach166:
  pushad
  movzx eax,byte [ed_child166+ebp-1]
@@ -2821,6 +2826,7 @@ scroll_press166:
  jmp .page_send
 .cancel: mov dword [scroll_handle166],0
 .done: ret
+
 scroll_send166:
  mov ebp,[scroll_owner166]
  cmp byte [scroll_dos166],0

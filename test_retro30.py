@@ -53,7 +53,7 @@ class Assets(unittest.TestCase):
         self.assertIn('mov bx,0x4114',loader)
         self.assertIn('mov eax,BOOT_TARGET_C64\n call retro_boot',k)
         self.assertIn('call wb_wait_splash\n%ifdef NATIVE28\n mov eax,BOOT_TARGET_AMIGA\n call retro_boot\n jnc .gfx_checked',k)
-        self.assertIn('0x31544552u,retro_c64_draw,retro_wb_start,retro_wb_mouse',native)
+        self.assertRegex(native, r'0x31544552u,\s*retro_c64_draw,\s*retro_wb_start,\s*retro_wb_mouse')
         self.assertIn('push dword C64_ROM_BASE+8',bridge)
         self.assertIn('push dword [pmm_free]',bridge)
         self.assertIn('call [RETRO_WB_MOUSE]',bridge)

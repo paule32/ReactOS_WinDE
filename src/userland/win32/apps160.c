@@ -5,49 +5,309 @@
 #ifndef APP160_ROLE
 #error APP160_ROLE required
 #endif
-static void cp(char*d,unsigned cap,const char*s){unsigned i=0;while(i+1<cap&&s[i]){d[i]=s[i];i++;}d[i]=0;}
-static int eq160(const char*a,const char*b){while(*a&&*b){char x=*a++,y=*b++;if(x>='a'&&x<='z')x-=32;if(y>='a'&&y<='z')y-=32;if(x!=y)return 0;}return !*a&&!*b;}
-static unsigned len(const char*s){unsigned n=0;while(s[n])n++;return n;}
-static void zero160(void*p,unsigned n){unsigned char*b=p;while(n--)*b++=0;}
-static void add(char*d,unsigned cap,const char*s){unsigned n=len(d);if(n<cap)cp(d+n,cap-n,s);}
-static void dec(char*d,unsigned v){char b[11];unsigned n=0;do{b[n++]=(char)('0'+v%10);v/=10;}while(v);while(n)*d++=b[--n];*d=0;}
-static void reset_view(panel159_wire*w){w->mode=w->adapter=w->available=w->automatic=w->focus=w->help=w->selected=0;zero160(w->fields,sizeof w->fields);zero160(w->lines,sizeof w->lines);w->status[0]=0;}
-#if APP160_ROLE==6 || APP160_ROLE==8
-static char path[256],names[12][256];static unsigned attrs[12],sizes[12],page,count,sel,cd,preview;
-static unsigned last_click,last_tick;
-static int cat(char*d,unsigned cap,const char*base,const char*name){unsigned n=len(base),m=len(name);if(n+m+2>cap)return 0;cp(d,cap,base);if(n&&d[n-1]!='/')d[n++]='/';cp(d+n,cap-n,name);return 1;}
-static void shortname160(char*d,const char*s){unsigned n=0;for(unsigned i=0;i<8&&s[i]!=' ';i++)d[n++]=s[i];if(s[8]!=' '){d[n++]='.';for(unsigned i=8;i<11&&s[i]!=' ';i++)d[n++]=s[i];}d[n]=0;}
-static int fat_command160(char*out,unsigned cap,const char*base,const char*name){
- cp(out,cap,"C:/");for(const char*p=base;*p;){char n[16];shortname160(n,p);if(len(out)+len(n)+2>cap)return 0;add(out,cap,n);add(out,cap,"/");p+=11;if(*p=='/')p++;else if(*p)return 0;}
- char n[16];shortname160(n,name);if(len(out)+len(n)+1>cap)return 0;add(out,cap,n);return 1;
+static void cp(char *d, unsigned cap, const char *s)
+{
+    unsigned i = 0;
+    while (i + 1 < cap && s[i])
+    {
+        d[i] = s[i];
+        i++;
+    }
+    d[i] = 0;
 }
-static int list160(void){count=0;if(cd){rede_cd56 r={0};r.version=REDE54_ABI;r.op=R56_NEXT;cp(r.path,sizeof r.path,path);unsigned skip=page*12;while(count<12){if(RedeCdNext(&r))return 0;if(!r.result)break;if(skip){skip--;continue;}cp(names[count],256,r.name);attrs[count]=r.attr;sizes[count++]=r.size;}}
- else{rede_request54 r={0};r.version=REDE54_ABI;r.op=R54_MOUNT;if(RedeFsCall(&r))return 0;rede_dirent54 e[12];zero160(&r,sizeof r);r.version=REDE54_ABI;r.op=R54_LIST;r.offset=page*12;r.length=12;r.buffer=(uint32_t)(uintptr_t)e;cp(r.path,sizeof r.path,path);if(RedeFsCall(&r)||r.result>12)return 0;count=r.result;for(unsigned i=0;i<count;i++){cp(names[i],256,e[i].name);attrs[i]=e[i].attr;sizes[i]=e[i].size;}}
- if(sel>=count)sel=count?count-1:0;return 1;}
-static void parent160(void){unsigned n=len(path),root=cd?3:0;if(n<=root)return;while(n>root&&path[n-1]!='/')n--;path[n>root?n-1:root]=0;page=sel=preview=0;}
-static int read160(const char*name,void*b,unsigned n,unsigned offset,unsigned*got){char full[256];if(!cat(full,sizeof full,path,name))return 0;if(cd){rede_cd56 r={0};r.version=REDE54_ABI;r.op=R56_READ;r.offset=offset;r.length=n;r.buffer=(uint32_t)(uintptr_t)b;cp(r.path,256,full);if(RedeCdRead(&r)||r.result>n)return 0;*got=r.result;return 1;}rede_request54 r={0};r.version=REDE54_ABI;r.op=R54_READ;r.offset=offset;r.length=n;r.buffer=(uint32_t)(uintptr_t)b;cp(r.path,256,full);if(RedeFsCall(&r)||r.result>n)return 0;*got=r.result;return 1;}
+static int eq160(const char *a, const char *b)
+{
+    while (*a && *b)
+    {
+        char x = *a++, y = *b++;
+        if (x >= 'a' && x <= 'z')
+            x -= 32;
+        if (y >= 'a' && y <= 'z')
+            y -= 32;
+        if (x != y)
+            return 0;
+    }
+    return !*a && !*b;
+}
+static unsigned len(const char *s)
+{
+    unsigned n = 0;
+    while (s[n])
+        n++;
+    return n;
+}
+static void zero160(void *p, unsigned n)
+{
+    unsigned char *b = p;
+    while (n--)
+        *b++ = 0;
+}
+static void add(char *d, unsigned cap, const char *s)
+{
+    unsigned n = len(d);
+    if (n < cap)
+        cp(d + n, cap - n, s);
+}
+static void dec(char *d, unsigned v)
+{
+    char b[11];
+    unsigned n = 0;
+    do
+    {
+        b[n++] = (char)('0' + v % 10);
+        v /= 10;
+    } while (v);
+    while (n)
+        *d++ = b[--n];
+    *d = 0;
+}
+static void reset_view(panel159_wire *w)
+{
+    w->mode = w->adapter = w->available = w->automatic = w->focus = w->help = w->selected = 0;
+    zero160(w->fields, sizeof w->fields);
+    zero160(w->lines, sizeof w->lines);
+    w->status[0] = 0;
+}
+#if APP160_ROLE==6 || APP160_ROLE==8
+static char path[256], names[12][256];
+static unsigned attrs[12], sizes[12], page, count, sel, cd, preview;
+static unsigned last_click, last_tick;
+static int cat(char *d, unsigned cap, const char *base, const char *name)
+{
+    unsigned n = len(base), m = len(name);
+    if (n + m + 2 > cap)
+        return 0;
+    cp(d, cap, base);
+    if (n && d[n - 1] != '/')
+        d[n++] = '/';
+    cp(d + n, cap - n, name);
+    return 1;
+}
+static void shortname160(char *d, const char *s)
+{
+    unsigned n = 0;
+    for (unsigned i = 0; i < 8 && s[i] != ' '; i++)
+        d[n++] = s[i];
+    if (s[8] != ' ')
+    {
+        d[n++] = '.';
+        for (unsigned i = 8; i < 11 && s[i] != ' '; i++)
+            d[n++] = s[i];
+    }
+    d[n] = 0;
+}
+static int fat_command160(char *out, unsigned cap, const char *base, const char *name)
+{
+    cp(out, cap, "C:/");
+    for (const char *p = base; *p;)
+    {
+        char n[16];
+        shortname160(n, p);
+        if (len(out) + len(n) + 2 > cap)
+            return 0;
+        add(out, cap, n);
+        add(out, cap, "/");
+        p += 11;
+        if (*p == '/')
+            p++;
+        else if (*p)
+            return 0;
+    }
+    char n[16];
+    shortname160(n, name);
+    if (len(out) + len(n) + 1 > cap)
+        return 0;
+    add(out, cap, n);
+    return 1;
+}
+static int list160(void)
+{
+    count = 0;
+    if (cd)
+    {
+        rede_cd56 r = {0};
+        r.version = REDE54_ABI;
+        r.op = R56_NEXT;
+        cp(r.path, sizeof r.path, path);
+        unsigned skip = page * 12;
+        while (count < 12)
+        {
+            if (RedeCdNext(&r))
+                return 0;
+            if (!r.result)
+                break;
+            if (skip)
+            {
+                skip--;
+                continue;
+            }
+            cp(names[count], 256, r.name);
+            attrs[count] = r.attr;
+            sizes[count++] = r.size;
+        }
+    }
+    else
+    {
+        rede_request54 r = {0};
+        r.version = REDE54_ABI;
+        r.op = R54_MOUNT;
+        if (RedeFsCall(&r))
+            return 0;
+        rede_dirent54 e[12];
+        zero160(&r, sizeof r);
+        r.version = REDE54_ABI;
+        r.op = R54_LIST;
+        r.offset = page * 12;
+        r.length = 12;
+        r.buffer = (uint32_t)(uintptr_t)e;
+        cp(r.path, sizeof r.path, path);
+        if (RedeFsCall(&r) || r.result > 12)
+            return 0;
+        count = r.result;
+        for (unsigned i = 0; i < count; i++)
+        {
+            cp(names[i], 256, e[i].name);
+            attrs[i] = e[i].attr;
+            sizes[i] = e[i].size;
+        }
+    }
+    if (sel >= count)
+        sel = count ? count - 1 : 0;
+    return 1;
+}
+static void parent160(void)
+{
+    unsigned n = len(path), root = cd ? 3 : 0;
+    if (n <= root)
+        return;
+    while (n > root && path[n - 1] != '/')
+        n--;
+    path[n > root ? n - 1 : root] = 0;
+    page = sel = preview = 0;
+}
+static int read160(const char *name, void *b, unsigned n, unsigned offset, unsigned *got)
+{
+    char full[256];
+    if (!cat(full, sizeof full, path, name))
+        return 0;
+    if (cd)
+    {
+        rede_cd56 r = {0};
+        r.version = REDE54_ABI;
+        r.op = R56_READ;
+        r.offset = offset;
+        r.length = n;
+        r.buffer = (uint32_t)(uintptr_t)b;
+        cp(r.path, 256, full);
+        if (RedeCdRead(&r) || r.result > n)
+            return 0;
+        *got = r.result;
+        return 1;
+    }
+    rede_request54 r = {0};
+    r.version = REDE54_ABI;
+    r.op = R54_READ;
+    r.offset = offset;
+    r.length = n;
+    r.buffer = (uint32_t)(uintptr_t)b;
+    cp(r.path, 256, full);
+    if (RedeFsCall(&r) || r.result > n)
+        return 0;
+    *got = r.result;
+    return 1;
+}
 #endif
 #if APP160_ROLE==6
 #include "explorer168.h"
 #endif
 #if APP160_ROLE==8
 static raster_work workspace;
-static unsigned char *font_data;static unsigned font_size,character='A',glyph_ready,glyph_char;static ttf face;static unsigned char glyph_mask[4096];
+static unsigned char *font_data;
+static unsigned font_size, character = 'A', glyph_ready, glyph_char;
+static ttf face;
+static unsigned char glyph_mask[4096];
 static unsigned char samples168[3][FONT168_H][FONT168_STRIDE];
 static void font_samples168(void);
-static int memread(void*c,u32 pos,void*out,u32 n){(void)c;if(pos>font_size||n>font_size-pos)return -1;for(u32 i=0;i<n;i++)((u8*)out)[i]=font_data[pos+i];return 0;}
-static int load_font(void){glyph_ready=0;glyph_char=0;if(!count||attrs[sel]&16||!sizes[sel])return 0;unsigned size=sizes[sel];unsigned char*p=HeapAlloc(GetProcessHeap(),0,size);if(!p)return 0;for(unsigned i=0;i<size;){unsigned n=size-i;if(n>4096)n=4096;unsigned got;if(!read160(names[sel],p+i,n,i,&got)||got!=n){HeapFree(GetProcessHeap(),0,p);return 0;}i+=n;}if(font_data)HeapFree(GetProcessHeap(),0,font_data);font_data=p;font_size=size;if(ttf_open(&face,0,memread,font_size)){HeapFree(GetProcessHeap(),0,font_data);font_data=0;font_size=0;return 0;}font_samples168();return 1;}
-static void font_samples168(void){
- static const char sentence[]="The quick Fox jumps over the lazy brown bear.";
- static const unsigned px[3]={12,18,26};
- unsigned char alpha[32*32],box[10];zero160(samples168,sizeof samples168);
- for(unsigned k=0;k<3;k++){unsigned x=0;for(unsigned i=0;sentence[i]&&x<FONT168_W;i++){
-  u32 g,off,n;u16 adv;if(ttf_glyph(&face,(unsigned char)sentence[i],&g)||ttf_advance(&face,g,&adv))continue;
-  if(!ttf_outline(&face,g,&off,&n)&&n>=10&&!memread(0,off,box,10)&&!ttf_raster_simple(&face,g,px[k],alpha,32,32,&workspace)){
-   int ymax=(int16_t)((unsigned)box[8]*256+box[9]);int xmin=(int16_t)((unsigned)box[2]*256+box[3]);int y0=(int)px[k]-ymax*(int)px[k]/(int)face.units;int x0=(int)x+xmin*(int)px[k]/(int)face.units;
-   for(int y=0;y<32;y++)for(int j=0;j<32;j++){int xx=x0+j,yy=y0+y;if(xx>=0&&xx<(int)FONT168_W&&yy>=0&&yy<(int)FONT168_H&&alpha[y*32+j]>=96)samples168[k][yy][xx/8]|=(unsigned char)(1u<<(xx&7));}
-  }x+=((unsigned)adv*px[k]+face.units/2)/face.units;
- }}
+static int memread(void *c, u32 pos, void *out, u32 n)
+{
+    (void)c;
+    if (pos > font_size || n > font_size - pos)
+        return -1;
+    for (u32 i = 0; i < n; i++)
+        ((u8 *)out)[i] = font_data[pos + i];
+    return 0;
+}
+static int load_font(void)
+{
+    glyph_ready = 0;
+    glyph_char = 0;
+    if (!count || attrs[sel] & 16 || !sizes[sel])
+        return 0;
+    unsigned size = sizes[sel];
+    unsigned char *p = HeapAlloc(GetProcessHeap(), 0, size);
+    if (!p)
+        return 0;
+    for (unsigned i = 0; i < size;)
+    {
+        unsigned n = size - i;
+        if (n > 4096)
+            n = 4096;
+        unsigned got;
+        if (!read160(names[sel], p + i, n, i, &got) || got != n)
+        {
+            HeapFree(GetProcessHeap(), 0, p);
+            return 0;
+        }
+        i += n;
+    }
+    if (font_data)
+        HeapFree(GetProcessHeap(), 0, font_data);
+    font_data = p;
+    font_size = size;
+    if (ttf_open(&face, 0, memread, font_size))
+    {
+        HeapFree(GetProcessHeap(), 0, font_data);
+        font_data = 0;
+        font_size = 0;
+        return 0;
+    }
+    font_samples168();
+    return 1;
+}
+static void font_samples168(void)
+{
+    static const char sentence[] = "The quick Fox jumps over the lazy brown bear.";
+    static const unsigned px[3] = {12, 18, 26};
+    unsigned char alpha[32 * 32], box[10];
+    zero160(samples168, sizeof samples168);
+    for (unsigned k = 0; k < 3; k++)
+    {
+        unsigned x = 0;
+        for (unsigned i = 0; sentence[i] && x < FONT168_W; i++)
+        {
+            u32 g, off, n;
+            u16 adv;
+            if (ttf_glyph(&face, (unsigned char)sentence[i], &g) || ttf_advance(&face, g, &adv))
+                continue;
+            if (!ttf_outline(&face, g, &off, &n) && n >= 10 && !memread(0, off, box, 10) &&
+                !ttf_raster_simple(&face, g, px[k], alpha, 32, 32, &workspace))
+            {
+                int ymax = (int16_t)((unsigned)box[8] * 256 + box[9]);
+                int xmin = (int16_t)((unsigned)box[2] * 256 + box[3]);
+                int y0 = (int)px[k] - ymax * (int)px[k] / (int)face.units;
+                int x0 = (int)x + xmin * (int)px[k] / (int)face.units;
+                for (int y = 0; y < 32; y++)
+                    for (int j = 0; j < 32; j++)
+                    {
+                        int xx = x0 + j, yy = y0 + y;
+                        if (xx >= 0 && xx < (int)FONT168_W && yy >= 0 && yy < (int)FONT168_H &&
+                            alpha[y * 32 + j] >= 96)
+                            samples168[k][yy][xx / 8] |= (unsigned char)(1u << (xx & 7));
+                    }
+            }
+            x += ((unsigned)adv * px[k] + face.units / 2) / face.units;
+        }
+    }
 }
 #endif
 #if APP160_ROLE==7
@@ -58,97 +318,513 @@ static void font_samples168(void){
 #include "../../native/console.h"
 static char gui_network_prompt169[32];
 static unsigned gui_drive164(void);
-static char *gui_prompt164(con_state*,char*);
-static int gui_command164(con_state*,fat32*,const char*,const char*);
+static char *gui_prompt164(con_state *, char *);
+static int gui_command164(con_state *, fat32 *, const char *, const char *);
 #include "../../native/console.c"
 #include "dos164.inc"
-static unsigned gui_drive164(void){return dos_drive164;}
-static con_state state;static fat32 fs;
-static unsigned net_status169,net_program169,net_used169,net_partial_used169;
-static char net_input169[96],net_partial169[CON_LINE];
-static const char*const net_names169[]={"PING","IPCONFIG","FTP"};
-static void net_wipe169(void*p,unsigned n){volatile unsigned char*d=p;while(n--)*d++=0;}
-static void net_clear_input169(void){net_wipe169(net_input169,sizeof net_input169);net_used169=0;net_wipe169(state.input,sizeof state.input);state.input_len=state.edit=0;}
-static void net_view_input169(void){for(unsigned i=0;i<net_used169;i++)state.input[i]=net_status169==APP70_SECRET?'*':net_input169[i];state.input[net_used169]=0;state.input_len=state.edit=net_used169;}
-static void net_flush169(void){if(net_partial_used169){net_partial169[net_partial_used169]=0;con_output(&state,net_partial169);net_partial_used169=0;}}
-static void net_receive169(panel159_wire*w,unsigned n,unsigned status){
- const char*data=(const char*)w->lines;
- for(unsigned i=0;i<n;i++){unsigned char ch=(unsigned char)data[i];if(ch==13)continue;if(ch==10){if(net_partial_used169)net_flush169();else con_output(&state,"");continue;}if(net_partial_used169==CON_LINE-1)net_flush169();net_partial169[net_partial_used169++]=printable(ch)?(char)ch:ch==9?' ':'.';}
- if(status!=APP70_RUNNING)net_flush169();
- unsigned next=status<=APP70_SECRET?status:0;
- if(next!=net_status169)net_clear_input169();
- net_status169=next;
- if(next==APP70_PROMPT||next==APP70_SECRET){cp(gui_network_prompt169,sizeof gui_network_prompt169,w->status);if(!gui_network_prompt169[0])cp(gui_network_prompt169,sizeof gui_network_prompt169,next==APP70_SECRET?"Password: ":"ftp> ");net_view_input169();}
- else gui_network_prompt169[0]=0;
- state.job.phase=next==APP70_RUNNING?1:0;
- net_wipe169(w->status,sizeof w->status);
+static unsigned gui_drive164(void)
+{
+    return dos_drive164;
 }
-static void net_key169(panel159_wire*w,unsigned key){
- if(key==3||key==27){net_clear_input169();gui_network_prompt169[0]=0;net_status169=APP70_RUNNING;state.job.phase=1;w->mode=4;return;}
- if(net_status169!=APP70_PROMPT&&net_status169!=APP70_SECRET)return;
- if(key==8){if(net_used169)net_input169[--net_used169]=0;}
- else if(key==13){char echo[CON_LINE+32];cp(echo,sizeof echo,gui_network_prompt169);if(net_status169!=APP70_SECRET)add(echo,sizeof echo,net_input169);con_output(&state,echo);cp(w->status,sizeof w->status,net_input169);w->mode=5;net_clear_input169();gui_network_prompt169[0]=0;net_status169=APP70_RUNNING;state.job.phase=1;return;}
- else if(printable(key)&&net_used169+1<sizeof net_input169){net_input169[net_used169++]=(char)key;net_input169[net_used169]=0;}
- net_view_input169();state.scroll=0;
+static con_state state;
+static fat32 fs;
+static unsigned net_status169, net_program169, net_used169, net_partial_used169;
+static char net_input169[96], net_partial169[CON_LINE];
+static const char *const net_names169[] = {"PING", "IPCONFIG", "FTP", "AUDIOTST"};
+static void net_wipe169(void *p, unsigned n)
+{
+    volatile unsigned char *d = p;
+    while (n--)
+        *d++ = 0;
 }
-int fat_enum(fat32*f,const char*p,u32*cursor,char name[12],u8*a){(void)f;rede_dirent54 e;rede_request54 r={0};r.version=REDE54_ABI;r.op=R54_LIST;r.offset=*cursor;r.length=1;r.buffer=(u32)(uintptr_t)&e;cp(r.path,256,p);if(RedeFsCall(&r)||r.result>1)return -1;if(!r.result)return 0;cp(name,12,e.name);*a=e.attr;(*cursor)++;return 1;}
+static void net_clear_input169(void)
+{
+    net_wipe169(net_input169, sizeof net_input169);
+    net_used169 = 0;
+    net_wipe169(state.input, sizeof state.input);
+    state.input_len = state.edit = 0;
+}
+static void net_view_input169(void)
+{
+    for (unsigned i = 0; i < net_used169; i++)
+        state.input[i] = net_status169 == APP70_SECRET ? '*' : net_input169[i];
+    state.input[net_used169] = 0;
+    state.input_len = state.edit = net_used169;
+}
+static void net_flush169(void)
+{
+    if (net_partial_used169)
+    {
+        net_partial169[net_partial_used169] = 0;
+        con_output(&state, net_partial169);
+        net_partial_used169 = 0;
+    }
+}
+static void net_receive169(panel159_wire *w, unsigned n, unsigned status)
+{
+    const char *data = (const char *)w->lines;
+    for (unsigned i = 0; i < n; i++)
+    {
+        unsigned char ch = (unsigned char)data[i];
+        if (ch == 13)
+            continue;
+        if (ch == 10)
+        {
+            if (net_partial_used169)
+                net_flush169();
+            else
+                con_output(&state, "");
+            continue;
+        }
+        if (net_partial_used169 == CON_LINE - 1)
+            net_flush169();
+        net_partial169[net_partial_used169++] = printable(ch) ? (char)ch : ch == 9 ? ' ' : '.';
+    }
+    if (status != APP70_RUNNING)
+        net_flush169();
+    unsigned next = status <= APP70_SECRET ? status : 0;
+    if (next != net_status169)
+        net_clear_input169();
+    net_status169 = next;
+    if (next == APP70_PROMPT || next == APP70_SECRET)
+    {
+        cp(gui_network_prompt169, sizeof gui_network_prompt169, w->status);
+        if (!gui_network_prompt169[0])
+            cp(gui_network_prompt169, sizeof gui_network_prompt169,
+               next == APP70_SECRET ? "Password: " : "ftp> ");
+        net_view_input169();
+    }
+    else
+        gui_network_prompt169[0] = 0;
+    state.job.phase = next == APP70_RUNNING ? 1 : 0;
+    net_wipe169(w->status, sizeof w->status);
+}
+static void net_key169(panel159_wire *w, unsigned key)
+{
+    if (key == 3 || key == 27)
+    {
+        net_clear_input169();
+        gui_network_prompt169[0] = 0;
+        net_status169 = APP70_RUNNING;
+        state.job.phase = 1;
+        w->mode = 4;
+        return;
+    }
+    if (net_status169 != APP70_PROMPT && net_status169 != APP70_SECRET)
+        return;
+    if (key == 8)
+    {
+        if (net_used169)
+            net_input169[--net_used169] = 0;
+    }
+    else if (key == 13)
+    {
+        char echo[CON_LINE + 32];
+        cp(echo, sizeof echo, gui_network_prompt169);
+        if (net_status169 != APP70_SECRET)
+            add(echo, sizeof echo, net_input169);
+        con_output(&state, echo);
+        cp(w->status, sizeof w->status, net_input169);
+        w->mode = 5;
+        net_clear_input169();
+        gui_network_prompt169[0] = 0;
+        net_status169 = APP70_RUNNING;
+        state.job.phase = 1;
+        return;
+    }
+    else if (printable(key) && net_used169 + 1 < sizeof net_input169)
+    {
+        net_input169[net_used169++] = (char)key;
+        net_input169[net_used169] = 0;
+    }
+    net_view_input169();
+    state.scroll = 0;
+}
+int fat_enum(fat32 *f, const char *p, u32 *cursor, char name[12], u8 *a)
+{
+    (void)f;
+    rede_dirent54 e;
+    rede_request54 r = {0};
+    r.version = REDE54_ABI;
+    r.op = R54_LIST;
+    r.offset = *cursor;
+    r.length = 1;
+    r.buffer = (u32)(uintptr_t)&e;
+    cp(r.path, 256, p);
+    if (RedeFsCall(&r) || r.result > 1)
+        return -1;
+    if (!r.result)
+        return 0;
+    cp(name, 12, e.name);
+    *a = e.attr;
+    (*cursor)++;
+    return 1;
+}
 #endif
 #if APP160_ROLE==9
 #include "calculator168.h"
 #endif
-uint32_t panel_entry159(panel159_wire*w){if(!w||w->version!=PANEL159_ABI||w->kind!=APP160_ROLE||w->op>(APP160_ROLE==7?5u:3u))return 1;unsigned op=w->op,a=w->a,b=w->b;
+uint32_t panel_entry159(panel159_wire *w)
+{
+    if (!w || w->version != PANEL159_ABI || w->kind != APP160_ROLE ||
+        w->op > (APP160_ROLE == 7 ? 5u : 3u))
+        return 1;
+    unsigned op = w->op, a = w->a, b = w->b;
 #if APP160_ROLE==7
- if(op==4){if(a>APP70_OUT||b<APP70_RUNNING||b>APP70_BACKGROUND)return 1;w->status[sizeof w->status-1]=0;net_receive169(w,a,b);}
+    if (op == 4)
+    {
+        if (a > APP70_OUT || b < APP70_RUNNING || b > APP70_BACKGROUND)
+            return 1;
+        w->status[sizeof w->status - 1] = 0;
+        net_receive169(w, a, b);
+    }
 #endif
- reset_view(w);
+    reset_view(w);
 #if APP160_ROLE==6
- explorer_entry168((explorer168_wire*)w,op,a,b);
+    explorer_entry168((explorer168_wire *)w, op, a, b);
 #elif APP160_ROLE==8
- if(op==0){page=count=sel=preview=last_click=0;cd=APP160_ROLE==8;cp(path,sizeof path,cd?"D:/WIN32/FONTS":"");}
- if(op==0||(!count&&!preview)){if(!list160())cp(w->status,96,"Directory unavailable");}
- if(op==3&&a==27&&preview)preview=0;
- else if(op==3&&(a==8||b==0x4b)){parent160();list160();}
- else if(op==3&&(a=='C'||a=='c'||a=='D'||a=='d')&&APP160_ROLE==6){cd=a=='D'||a=='d';cp(path,256,cd?"D:/":"");page=sel=preview=0;list160();}
- else if(!preview&&op==3&&b==0x48){if(sel)sel--;else if(page){page--;sel=11;list160();}}
- else if(!preview&&op==3&&b==0x50){if(sel+1<count)sel++;else if(count==12){page++;sel=0;if(!list160()||!count){page--;sel=11;list160();}}}
- else if(!preview&&op==3&&(b==0x49||b==0x51)){if(b==0x49&&page){page--;sel=0;list160();}else if(b==0x51&&count==12){page++;sel=0;if(!list160()||!count){page--;list160();}}}
- int open=op==3&&a==13;if(op==2&&a>=10&&a<22&&a-10<count){sel=a-10;open=last_click==a&&b-last_tick<=50;last_click=a;last_tick=b;}
- if(open&&!preview&&count){if(attrs[sel]&16){char next[256];if(cat(next,256,path,names[sel])){cp(path,256,next);page=sel=0;list160();}}
- else{
+    if (op == 0)
+    {
+        page = count = sel = preview = last_click = 0;
+        cd = APP160_ROLE == 8;
+        cp(path, sizeof path, cd ? "D:/WIN32/FONTS" : "");
+    }
+    if (op == 0 || (!count && !preview))
+    {
+        if (!list160())
+            cp(w->status, 96, "Directory unavailable");
+    }
+    if (op == 3 && a == 27 && preview)
+        preview = 0;
+    else if (op == 3 && (a == 8 || b == 0x4b))
+    {
+        parent160();
+        list160();
+    }
+    else if (op == 3 && (a == 'C' || a == 'c' || a == 'D' || a == 'd') && APP160_ROLE == 6)
+    {
+        cd = a == 'D' || a == 'd';
+        cp(path, 256, cd ? "D:/" : "");
+        page = sel = preview = 0;
+        list160();
+    }
+    else if (!preview && op == 3 && b == 0x48)
+    {
+        if (sel)
+            sel--;
+        else if (page)
+        {
+            page--;
+            sel = 11;
+            list160();
+        }
+    }
+    else if (!preview && op == 3 && b == 0x50)
+    {
+        if (sel + 1 < count)
+            sel++;
+        else if (count == 12)
+        {
+            page++;
+            sel = 0;
+            if (!list160() || !count)
+            {
+                page--;
+                sel = 11;
+                list160();
+            }
+        }
+    }
+    else if (!preview && op == 3 && (b == 0x49 || b == 0x51))
+    {
+        if (b == 0x49 && page)
+        {
+            page--;
+            sel = 0;
+            list160();
+        }
+        else if (b == 0x51 && count == 12)
+        {
+            page++;
+            sel = 0;
+            if (!list160() || !count)
+            {
+                page--;
+                list160();
+            }
+        }
+    }
+    int open = op == 3 && a == 13;
+    if (op == 2 && a >= 10 && a < 22 && a - 10 < count)
+    {
+        sel = a - 10;
+        open = last_click == a && b - last_tick <= 50;
+        last_click = a;
+        last_tick = b;
+    }
+    if (open && !preview && count)
+    {
+        if (attrs[sel] & 16)
+        {
+            char next[256];
+            if (cat(next, 256, path, names[sel]))
+            {
+                cp(path, 256, next);
+                page = sel = 0;
+                list160();
+            }
+        }
+        else
+        {
 #if APP160_ROLE==6
- unsigned n=len(names[sel]);if(cd&&n>4&&eq160(names[sel]+n-4,".EXE")&&(eq160(path,"D:/DBASE")||eq160(path,"D:/WIN32/APPS"))){if(cat(w->status,sizeof w->status,path,names[sel])){w->mode=2;return 0;}}
- if(!cd&&names[sel][8]=='E'&&names[sel][9]=='X'&&names[sel][10]=='E'&&fat_command160(w->status,sizeof w->status,path,names[sel])){w->mode=2;return 0;}
+            unsigned n = len(names[sel]);
+            if (cd && n > 4 && eq160(names[sel] + n - 4, ".EXE") &&
+                (eq160(path, "D:/DBASE") || eq160(path, "D:/WIN32/APPS")))
+            {
+                if (cat(w->status, sizeof w->status, path, names[sel]))
+                {
+                    w->mode = 2;
+                    return 0;
+                }
+            }
+            if (!cd && names[sel][8] == 'E' && names[sel][9] == 'X' && names[sel][10] == 'E' &&
+                fat_command160(w->status, sizeof w->status, path, names[sel]))
+            {
+                w->mode = 2;
+                return 0;
+            }
 #endif
 #if APP160_ROLE==8
- preview=load_font();if(!preview)cp(w->status,96,"Unsupported font or read failure");
+            preview = load_font();
+            if (!preview)
+                cp(w->status, 96, "Unsupported font or read failure");
 #else
- preview=1;
+            preview = 1;
 #endif
- }}
+        }
+    }
 #if APP160_ROLE==8
- font160_wire*fw=(font160_wire*)w;fw->ready=0;if(preview&&font_data){if(op==3&&a>=32&&a<=126)character=a;if(glyph_char!=character){u32 glyph;glyph_char=character;glyph_ready=!ttf_glyph(&face,character,&glyph)&&!ttf_raster_simple(&face,glyph,48,glyph_mask,64,64,&workspace);}fw->ready=glyph_ready;for(unsigned j=0;j<sizeof samples168;j++)((unsigned char*)fw->samples)[j]=((unsigned char*)samples168)[j];if(glyph_ready)for(unsigned j=0;j<sizeof glyph_mask;j++)fw->mask[j]=glyph_mask[j];cp(w->lines[0],48,names[sel]);cp(w->lines[1],48,"Glyph: ");w->lines[1][7]=(char)character;w->lines[1][8]=0;cp(w->lines[2],48,"Units per em: ");dec(w->lines[2]+14,face.units);cp(w->lines[3],48,"Glyphs: ");dec(w->lines[3]+8,face.count);cp(w->status,96,"Type a character | Esc: list");w->mode=1;return 0;}
+    font160_wire *fw = (font160_wire *)w;
+    fw->ready = 0;
+    if (preview && font_data)
+    {
+        if (op == 3 && a >= 32 && a <= 126)
+            character = a;
+        if (glyph_char != character)
+        {
+            u32 glyph;
+            glyph_char = character;
+            glyph_ready = !ttf_glyph(&face, character, &glyph) &&
+                          !ttf_raster_simple(&face, glyph, 48, glyph_mask, 64, 64, &workspace);
+        }
+        fw->ready = glyph_ready;
+        for (unsigned j = 0; j < sizeof samples168; j++)
+            ((unsigned char *)fw->samples)[j] = ((unsigned char *)samples168)[j];
+        if (glyph_ready)
+            for (unsigned j = 0; j < sizeof glyph_mask; j++)
+                fw->mask[j] = glyph_mask[j];
+        cp(w->lines[0], 48, names[sel]);
+        cp(w->lines[1], 48, "Glyph: ");
+        w->lines[1][7] = (char)character;
+        w->lines[1][8] = 0;
+        cp(w->lines[2], 48, "Units per em: ");
+        dec(w->lines[2] + 14, face.units);
+        cp(w->lines[3], 48, "Glyphs: ");
+        dec(w->lines[3] + 8, face.count);
+        cp(w->status, 96, "Type a character | Esc: list");
+        w->mode = 1;
+        return 0;
+    }
 #else
- if(preview){unsigned char bytes[96];unsigned got=0;cp(w->lines[0],48,"File preview");if(!read160(names[sel],bytes,sizeof bytes,0,&got))cp(w->lines[1],48,"Read error");else for(unsigned i=0;i<got;i++){const char*h="0123456789ABCDEF";unsigned r=i/12+1,c=i%12*3;w->lines[r][c]=h[bytes[i]>>4];w->lines[r][c+1]=h[bytes[i]&15];w->lines[r][c+2]=' ';}w->mode=1;cp(w->status,96,"Esc: return to directory");return 0;}
+    if (preview)
+    {
+        unsigned char bytes[96];
+        unsigned got = 0;
+        cp(w->lines[0], 48, "File preview");
+        if (!read160(names[sel], bytes, sizeof bytes, 0, &got))
+            cp(w->lines[1], 48, "Read error");
+        else
+            for (unsigned i = 0; i < got; i++)
+            {
+                const char *h = "0123456789ABCDEF";
+                unsigned r = i / 12 + 1, c = i % 12 * 3;
+                w->lines[r][c] = h[bytes[i] >> 4];
+                w->lines[r][c + 1] = h[bytes[i] & 15];
+                w->lines[r][c + 2] = ' ';
+            }
+        w->mode = 1;
+        cp(w->status, 96, "Esc: return to directory");
+        return 0;
+    }
 #endif
- for(unsigned i=0;i<count;i++){char name[256];if(cd)cp(name,256,names[i]);else shortname160(name,names[i]);cp(w->lines[i],48,(attrs[i]&16)?"[DIR] ":"      ");add(w->lines[i],48,name);}w->selected=sel;if(!w->status[0])cp(w->status,96,APP160_ROLE==8?"Enter: preview | PgUp/PgDn: page":"C/D: drive | Enter: open | Backspace: parent");
+    for (unsigned i = 0; i < count; i++)
+    {
+        char name[256];
+        if (cd)
+            cp(name, 256, names[i]);
+        else
+            shortname160(name, names[i]);
+        cp(w->lines[i], 48, (attrs[i] & 16) ? "[DIR] " : "      ");
+        add(w->lines[i], 48, name);
+    }
+    w->selected = sel;
+    if (!w->status[0])
+        cp(w->status, 96,
+           APP160_ROLE == 8 ? "Enter: preview | PgUp/PgDn: page"
+                            : "C/D: drive | Enter: open | Backspace: parent");
 #elif APP160_ROLE==7
- if(op==0){dos_reset164();con_init(&state);net_status169=net_program169=net_partial_used169=0;gui_network_prompt169[0]=0;net_clear_input169();}if(op==1&&a&&b){dos_cols164=a<CON_LINE?a:CON_LINE-1;dos_rows164=b<=CON_ROWS?b:CON_ROWS;}if(op==5)dos_step164(&state);if(op==2&&a==99)con_output(&state,"Program not found in WIN32/APPS catalog");else if(op==2&&(a==1||a==2))con_scroll(&state,(a==1?3:-3)*(int)(b&&b<=128?b:1));
- if(op==2&&a==3){state.scroll=b;state.sel_active=0;}
- if(op==3){unsigned key=a;if(!a){switch(b){case 0x48:key=CON_KEY_UP;break;case 0x50:key=CON_KEY_DOWN;break;case 0x4b:key=CON_KEY_LEFT;break;case 0x4d:key=CON_KEY_RIGHT;break;case 0x47:key=CON_KEY_HOME;break;case 0x4f:key=CON_KEY_END;break;case 0x53:key=CON_KEY_DELETE;break;case 0x49:con_scroll(&state,3);break;case 0x51:con_scroll(&state,-3);break;}}if(net_status169){net_key169(w,key);}else if(dos_job164.kind){if(key==3||key==27){dos_stop164(&state);con_output(&state,"^C");}}else if(key){u32 cap;fat32*f=key==13&&!shell_mount54(&fs,&cap)?&fs:0;int rc=con_key(&state,key,0,f);if(rc==1)w->mode=1;else if(rc==5){w->mode=2;cp(w->status,96,state.draft);}else if(rc>=6&&rc<=8){if(len(state.draft)>=sizeof w->status)con_output(&state,"Network arguments too long");else{net_program169=(unsigned)(rc-6);w->selected=net_program169;w->mode=3;cp(w->status,96,state.draft);}}}}
- dos164_wire*dw=(dos164_wire*)w;u32 meta[4];dw->cols=dos_cols164;dw->rows=dos_rows164;zero160(dw->cells,sizeof dw->cells);con_view(&state,dw->cols,dw->rows,(char*)dw->cells,meta);dw->scroll=meta[0];dw->max_scroll=meta[1];dw->caret_col=meta[2];dw->caret_row=meta[3];w->available=(dos_job164.kind||net_status169)?1u:0u;if(w->mode==0){if(net_status169){cp(w->status,96,net_names169[net_program169]);add(w->status,96,net_status169==APP70_RUNNING?" running | Ctrl+C: cancel":" | Enter: submit | Ctrl+C: cancel");}else cp(w->status,96,dos_job164.kind?"Reading | Ctrl+C: cancel":"DOS Prompt | PgUp/PgDn: scroll | HELP: commands");}
+    if (op == 0)
+    {
+        dos_reset164();
+        con_init(&state);
+        net_status169 = net_program169 = net_partial_used169 = 0;
+        gui_network_prompt169[0] = 0;
+        net_clear_input169();
+    }
+    if (op == 1 && a && b)
+    {
+        dos_cols164 = a < CON_LINE ? a : CON_LINE - 1;
+        dos_rows164 = b <= CON_ROWS ? b : CON_ROWS;
+    }
+    if (op == 5)
+        dos_step164(&state);
+    if (op == 2 && a == 99)
+        con_output(&state, "Program not found in WIN32/APPS catalog");
+    else if (op == 2 && (a == 1 || a == 2))
+        con_scroll(&state, (a == 1 ? 3 : -3) * (int)(b && b <= 128 ? b : 1));
+    if (op == 2 && a == 3)
+    {
+        state.scroll = b;
+        state.sel_active = 0;
+    }
+    if (op == 3)
+    {
+        unsigned key = a;
+        if (!a)
+        {
+            switch (b)
+            {
+            case 0x48:
+                key = CON_KEY_UP;
+                break;
+            case 0x50:
+                key = CON_KEY_DOWN;
+                break;
+            case 0x4b:
+                key = CON_KEY_LEFT;
+                break;
+            case 0x4d:
+                key = CON_KEY_RIGHT;
+                break;
+            case 0x47:
+                key = CON_KEY_HOME;
+                break;
+            case 0x4f:
+                key = CON_KEY_END;
+                break;
+            case 0x53:
+                key = CON_KEY_DELETE;
+                break;
+            case 0x49:
+                con_scroll(&state, 3);
+                break;
+            case 0x51:
+                con_scroll(&state, -3);
+                break;
+            }
+        }
+        if (net_status169)
+        {
+            net_key169(w, key);
+        }
+        else if (dos_job164.kind)
+        {
+            if (key == 3 || key == 27)
+            {
+                dos_stop164(&state);
+                con_output(&state, "^C");
+            }
+        }
+        else if (key)
+        {
+            u32 cap;
+            fat32 *f = key == 13 && !shell_mount54(&fs, &cap) ? &fs : 0;
+            int rc = con_key(&state, key, 0, f);
+            if (rc == 1)
+                w->mode = 1;
+            else if (rc == 5)
+            {
+                w->mode = 2;
+                cp(w->status, 96, state.draft);
+            }
+            else if (rc >= 6 && rc <= 9)
+            {
+                if (len(state.draft) >= sizeof w->status)
+                    con_output(&state, "Network arguments too long");
+                else
+                {
+                    net_program169 = (unsigned)(rc - 6);
+                    w->selected = net_program169;
+                    w->mode = 3;
+                    cp(w->status, 96, state.draft);
+                }
+            }
+        }
+    }
+    dos164_wire *dw = (dos164_wire *)w;
+    u32 meta[4];
+    dw->cols = dos_cols164;
+    dw->rows = dos_rows164;
+    zero160(dw->cells, sizeof dw->cells);
+    con_view(&state, dw->cols, dw->rows, (char *)dw->cells, meta);
+    dw->scroll = meta[0];
+    dw->max_scroll = meta[1];
+    dw->caret_col = meta[2];
+    dw->caret_row = meta[3];
+    w->available = (dos_job164.kind || net_status169) ? 1u : 0u;
+    if (w->mode == 0)
+    {
+        if (net_status169)
+        {
+            cp(w->status, 96, net_names169[net_program169]);
+            add(w->status, 96,
+                net_status169 == APP70_RUNNING ? " running | Ctrl+C: cancel"
+                                               : " | Enter: submit | Ctrl+C: cancel");
+        }
+        else
+            cp(w->status, 96,
+               dos_job164.kind ? "Reading | Ctrl+C: cancel"
+                               : "DOS Prompt | PgUp/PgDn: scroll | HELP: commands");
+    }
 #elif APP160_ROLE==9
- if(op==0){cal_reset168();cal_memory168=0;}else if(op==3)cal_input168(a);else if(op==2&&a>=100&&a<130)cal_input168(cal_keys168[a-100]);cal_view168(w);
+    if (op == 0)
+    {
+        cal_reset168();
+        cal_memory168 = 0;
+    }
+    else if (op == 3)
+        cal_input168(a);
+    else if (op == 2 && a >= 100 && a < 130)
+        cal_input168(cal_keys168[a - 100]);
+    cal_view168(w);
 #else
 #if APP160_ROLE==10
- cp(w->lines[0],48,"ReactOS DE 2026 / IA-32");cp(w->lines[1],48,"Desktop: 800 x 600 RGB565");cp(w->lines[2],48,"Independent PE32 process");
+    cp(w->lines[0], 48, "ReactOS DE 2026 / IA-32");
+    cp(w->lines[1], 48, "Desktop: 800 x 600 RGB565");
+    cp(w->lines[2], 48, "Independent PE32 process");
 #elif APP160_ROLE==11
- cp(w->lines[0],48,"Independent application window");
+    cp(w->lines[0], 48, "Independent application window");
 #elif APP160_ROLE==12
- cp(w->lines[0],48,"Network Neighborhood");cp(w->lines[1],48,"Use SETTINGS for adapter configuration.");
+    cp(w->lines[0], 48, "Network Neighborhood");
+    cp(w->lines[1], 48, "Use SETTINGS for adapter configuration.");
 #else
- cp(w->lines[0],48,"Recycle Bin");cp(w->lines[1],48,"No recycle service is installed.");
+    cp(w->lines[0], 48, "Recycle Bin");
+    cp(w->lines[1], 48, "No recycle service is installed.");
 #endif
- cp(w->status,96,"Ready");(void)op;(void)a;(void)b;
+    cp(w->status, 96, "Ready");
+    (void)op;
+    (void)a;
+    (void)b;
 #endif
- return 0;
+    return 0;
 }

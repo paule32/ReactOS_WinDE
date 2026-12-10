@@ -43,7 +43,7 @@ ORG 0x0500          ; Stage1 springt nach 0000:0500
 
 start_boot2:
     cli
-    
+
     ; Code- und Datensegmente angleichen
     mov ax, cs
     mov ds, ax
@@ -52,7 +52,7 @@ start_boot2:
     mov gs, ax
     mov ss, ax
     mov sp, 0x5000      ; irgendein Stack im ersten MB
-    
+
     sti
 
     mov [boot_drive], dl
@@ -73,7 +73,7 @@ start_boot2:
     mov ax, 0x8000
     mov es, ax          ; ES:BX = 8000:0000 → phys 0x80000
     mov bx, 0x0000
-    
+
     mov si, disk_address_packet
     mov dl, [boot_drive]
     mov ah, 0x42
@@ -92,36 +92,36 @@ boot_menu:
 
     mov ax, 0xB800
     mov es, ax
-    
+
     ; menu bar
     mov di, (0*80 + 0) * 2
     mov ax, 0x07DB
     mov cx, 80
-    .drawMenu:
+.drawMenu:
     stosw
     loop .drawMenu
     ; status
     mov di, (24*80 + 0) * 2
     mov ax, 0x07DB
     mov cx, 80
-    .drawStatus:
+.drawStatus:
     stosw
     loop .drawStatus
 
-    
+
     ; top
     mov di, (5*80 + 10) * 2
     mov ax, 0x1ECD
     mov cx, 60
-    .draw1:
+.draw1:
     stosw
     loop .draw1
-    
+
     ; bottom
     mov di, (15*80 + 10) * 2
     mov ax, 0x1ECD
     mov cx, 60
-    .draw2:
+.draw2:
     stosw
     loop .draw2
 
@@ -129,41 +129,41 @@ boot_menu:
     mov di, (6*80 + 10) * 2
     mov ax, 0x1EBA       ; AX = attr+char (AH=Attr, AL=Char)
     mov cx, 9            ; counter
-    .draw3:
+.draw3:
     stosw                ; schreibt an ES:DI und DI += 2
     add di, 160-2        ; nächste Zeile gleiche Spalte: +160 Bytes (80*2)
     loop .draw3
-    
+
     ; right
     mov di, (6*80 + 69) * 2
     mov ax, 0x1EBA       ; AX = attr+char (AH=Attr, AL=Char)
     mov cx, 9            ; counter
-    .draw4:
+.draw4:
     stosw                ; schreibt an ES:DI und DI += 2
     add di, 160-2        ; nächste Zeile gleiche Spalte: +160 Bytes (80*2)
     loop .draw4
-    
+
     ; links oben (Ecke)
     mov ax, 0xB800
     mov ds, ax
     mov di, (5*80 + 10)*2   ; y=5, x=10
     mov ax, 0x1EC9
     mov [di], ax
-    
+
     ; links unten (Ecke)
     mov ax, 0xB800
     mov ds, ax
     mov di, (15*80 + 10)*2   ; y=15, x=10
     mov ax, 0x1EC8
     mov [di], ax
-    
+
     ; rechts unten (Ecke)
     mov ax, 0xB800
     mov ds, ax
     mov di, (15*80 + 69)*2   ; y=15, x=69
     mov ax, 0x1EBC
     mov [di], ax
-    
+
     ; rechts oben (Ecke)
     mov ax, 0xB800
     mov ds, ax
@@ -178,13 +178,13 @@ boot_menu:
     mov di, (6*80 + 11)*2   ; Start: y=6, x=11
     mov ax, 0x1F20          ; ' ' (0x20) mit Attr 0x1F
     mov bx, 9               ; 9 Zeilen
-    .row:
+.row:
         mov cx, 58          ; 58 Zeichen pro Zeile
         rep stosw           ; füllt eine Zeile
         add di, 160 - 58*2  ; nächste Zeile: +160 bytes minus bereits geschriebene 58 bytes
         dec bx
         jnz .row
-    
+
     ; dbase (mitte)
     mov ax, 0xB800
     mov ds, ax
@@ -210,7 +210,7 @@ boot_menu:
     mov ax, 0x1EBA
     mov [di], ax
     ;
-    
+
     ; dbase logo
     push cs
     pop ds
@@ -220,37 +220,37 @@ boot_menu:
     mov ah, 0x1F
     mov si, msgDBASE
     cld
-    .loop:
+.loop:
     lodsb
     test al, al
     jz .endeDBstr
     stosw
     jmp .loop
-    .endeDBstr:
-    
+.endeDBstr:
+
     ; linke Ecke
     mov ax, 0xB800
     mov ds, ax
     mov di, (3*80 + 29)*2   ; y=15, x=69
     mov ax, 0x1EC9
     mov [di], ax
-    
+
     ; rechte Ecke
     mov ax, 0xB800
     mov ds, ax
     mov di, (3*80 + 50)*2   ; y=15, x=69
     mov ax, 0x1EBB
     mov [di], ax
-    
+
     ; balken-mitte (oben)
     ; top
     mov di, (3*80 + 30) * 2
     mov ax, 0x1ECD
     mov cx, 20
-    .draw5:
+.draw5:
     stosw
     loop .draw5
-    
+
     ; text unten
     push cs
     pop ds
@@ -260,26 +260,26 @@ boot_menu:
     mov ah, 0x1F
     mov si, msgDBASEenv
     cld
-    .loop2:
+.loop2:
     lodsb
     test al, al
     jz .endeDBstr2
     stosw
     jmp .loop2
-    .endeDBstr2:
+.endeDBstr2:
 
     ; balken-mitte unten (unten)
     mov di, (16*80 + 21) * 2
     mov ax, 0x1ECD
     mov cx, 36
-    .draw51:
+.draw51:
     stosw
     loop .draw51
     ; balken-mitte unten (oben)
     mov di, (14*80 + 21) * 2
     mov ax, 0x1ECD
     mov cx, 36
-    .draw52:
+.draw52:
     stosw
     loop .draw52
 
@@ -333,7 +333,7 @@ bcd_to_2ascii:
     add al, '0'
     add ah, '0'
     ret
-    
+
 show_time:
     mov ah, 0x02
     int 0x1A
@@ -400,12 +400,12 @@ ui_draw_texte:
     call ui_text_init
     mov bl, 0x1F
     call ui_draw_options_D
-    
+
     ; spacer line
     mov di, (10*80 + 14) * 2
     mov ax, 0x1E00 | '-'
     mov cx, 52
-    .draw1:
+.draw1:
     stosw
     loop .draw1
 
@@ -440,25 +440,28 @@ ui_draw_options_A:
     mov  si, msgDBASEtextmode80x25
     jmp  ui_puts_at
     ret
+
 ui_draw_options_B:
     mov  di, (9*80 + 16)*2
     mov  ah, bl
     mov  si, msgDBASEvesa800x600
     jmp  ui_puts_at
     ret
+
 ui_draw_options_C:
     mov  di, (11*80 + 16)*2
     mov  ah, bl
     mov  si, msgSTARTvesaC64
     jmp  ui_puts_at
     ret
+
 ui_draw_options_D:
     mov  di, (12*80 + 16)*2
     mov  ah, bl
     mov  si, msgSTARTvesaAmiga
     jmp  ui_puts_at
     ret
-    
+
 print_base_str:
     push cs
     pop ds
@@ -466,13 +469,13 @@ print_base_str:
     mov es, ax
     mov ah, bl
     cld
-    .loop:
+.loop:
     lodsb
     test al, al
     jz .endeDBstr
     stosw
     jmp .loop
-    .endeDBstr:
+.endeDBstr:
     ret
 
 ; ------------------------------------------------------------
@@ -503,7 +506,7 @@ ui_fill_bg:
 ; ------------------------------------------------------------
 main_bootmenu_loop:
     call show_time
-    
+
     ; Check ob Taste verfügbar (ZF=1 => keine Taste)
     mov ah, 0x01
     int 0x16
@@ -530,123 +533,123 @@ main_bootmenu_loop:
 on_up:
     call ui_draw_texte
     mov ah, [menuFlag]
-    
+
     cmp ah, 1
     je .print_optionB1
-    
+
     cmp ah, 2
     je .print_optionB2
-    
+
     cmp ah, 3
     je .print_optionB3
-    
+
     cmp ah, 4
     je .print_optionB4
-    
+
     cmp ah, 5
     je .print_optionB1
-    
+
     jmp main_bootmenu_loop
-    
-    .print_optionB1:
-    .print_optionB5:
+
+.print_optionB1:
+.print_optionB5:
     mov bl, 0x2F
     call ui_draw_options_D
     mov ah, 4
     mov [menuFlag], ah
     jmp main_bootmenu_loop
-    
-    .print_optionB4:
+
+.print_optionB4:
     mov bl, 0x2F
     call ui_draw_options_C
     mov ah, 3
     mov [menuFlag], ah
     jmp main_bootmenu_loop
-    
-    .print_optionB3:
+
+.print_optionB3:
     mov bl, 0x2F
     call ui_draw_options_B
     mov ah, 2
     mov [menuFlag], ah
     jmp main_bootmenu_loop
 
-    .print_optionB2:
+.print_optionB2:
     mov bl, 0x2F
     call ui_draw_options_A
     mov ah, 1
     mov [menuFlag], ah
     jmp main_bootmenu_loop
-    
+
 on_down:
     call ui_draw_texte
     mov ah, [menuFlag]
-    
+
     cmp ah, 5
     je .print_optionAdown0
-    
+
     cmp ah, 1
     je .print_optionAdown1
-    
+
     cmp ah, 2
     je .print_optionAdown2
-    
+
     cmp ah, 3
     je .print_optionAdown3
-    
+
     cmp ah, 4
     je .print_optionAdown4
     jmp main_bootmenu_loop
-    
-    
-    .print_optionAdown0:
+
+
+.print_optionAdown0:
     mov bl, 0x2F
     call ui_draw_options_A
     mov ah, 1
     mov [menuFlag], ah
     jmp main_bootmenu_loop
 
-    .print_optionAdown1:
+.print_optionAdown1:
     mov bl, 0x2F
     call ui_draw_options_B
     mov ah, 2
     mov [menuFlag], ah
     jmp main_bootmenu_loop
-    
-    .print_optionAdown2:
+
+.print_optionAdown2:
     mov bl, 0x2F
     call ui_draw_options_C
     mov ah, 3
     mov [menuFlag], ah
     jmp main_bootmenu_loop
-    
-    .print_optionAdown3:
+
+.print_optionAdown3:
     mov bl, 0x2F
     call ui_draw_options_D
     mov ah, 4
     mov [menuFlag], ah
     jmp main_bootmenu_loop
-    
-    .print_optionAdown4:
+
+.print_optionAdown4:
     mov bl, 0x2F
     call ui_draw_options_A
     mov ah, 1
     mov [menuFlag], ah
     jmp main_bootmenu_loop
-    
+
 on_enter:
     mov ah, [menuFlag]
     cmp ah, 1
     je enter_text_pm
-    
+
     cmp ah, 2
     je enter_vesa_800x600_pm
-    
+
     cmp ah, 3
     je c64_start
-    
+
     cmp ah, 4
     je amiga_start
-    
+
     jmp main_bootmenu_loop
 
 enter_vesa_800x600_pm:
@@ -660,14 +663,14 @@ enter_vesa_800x600_pm:
     ; -------------------------------------------------
     ; GDT laden, Protected Mode aktivieren
     ; -------------------------------------------------
-    A20ok2:
+A20ok2:
     sti
     call set_vesa_mode_800x600
-    
-    
+
+
     cli
     lgdt [gdt_descriptor]
-    
+
     mov eax, cr0
     or  eax, 1             ; PE-Bit setzen
     mov cr0, eax
@@ -685,7 +688,7 @@ amiga_start:
     pop  ds
     mov ax, ds
     mov es, ax
-    
+
     ; 1) Mode-Info holen
     sti
     mov ax, 0x4F01   ; VBE-Funktion: Get Mode Info
@@ -694,33 +697,33 @@ amiga_start:
     mov es, bx
     mov di, 0x2000  ; ES -> 0x2000 -> ES:DI = 0000:2000 (phys 0x00002000)
     int 0x10
-    
+
     cmp ax, 0x004F
     jne a__fail
 
     mov ax, 0x4F02
     mov bx, VBE_MODE_800x600
     int 0x10
-    
+
     cmp ax, 0x004F
     jne __fail_setmode
 
-    a__ok:
+a__ok:
     pop es
     pop ds
-    
+
     clc
-    
+
     ; -------------------------------------------------
     ; A20 aktivieren
     ; -------------------------------------------------
     call enable_a20
     call check_a20
     jz a20_failed          ; ZF=1 -> aus
-    
+
     cli
     lgdt [gdt_descriptor]
-    
+
     mov eax, cr0
     or  eax, 1             ; PE-Bit setzen
     mov cr0, eax
@@ -728,7 +731,7 @@ amiga_start:
     ; Far Jump in 32-Bit-Code (pm_entry)
     jmp 0x08:pm_entry_kernel_4    ; 0x08 = Code-Segment-Selector
 
-    a__fail:
+a__fail:
     pop es
     pop ds
     stc
@@ -743,7 +746,7 @@ c64_start:
     pop  ds
     mov ax, ds
     mov es, ax
-    
+
     ; 1) Mode-Info holen
     sti
     mov ax, 0x4F01   ; VBE-Funktion: Get Mode Info
@@ -752,14 +755,14 @@ c64_start:
     mov es, bx
     mov di, 0x2000  ; ES -> 0x2000 -> ES:DI = 0000:2000 (phys 0x00002000)
     int 0x10
-    
+
     cmp ax, 0x004F
     jne __fail
 
     mov ax, 0x4F02
     mov bx, VBE_MODE_640x400x256
     int 0x10
-    
+
     cmp ax, 0x004F
     jne __fail_setmode
 
@@ -791,23 +794,24 @@ c64_start:
     int 0x10
     cmp ax, 0x004F
     jne __fail
-    ooo:
-    __ok:
+
+ooo:
+__ok:
     pop es
     pop ds
-    
+
     clc
-    
+
     ; -------------------------------------------------
     ; A20 aktivieren
     ; -------------------------------------------------
     call enable_a20
     call check_a20
     jz a20_failed          ; ZF=1 -> aus
-    
+
     cli
     lgdt [gdt_descriptor]
-    
+
     mov eax, cr0
     or  eax, 1             ; PE-Bit setzen
     mov cr0, eax
@@ -815,12 +819,12 @@ c64_start:
     ; Far Jump in 32-Bit-Code (pm_entry)
     jmp 0x08:pm_entry_kernel_3    ; 0x08 = Code-Segment-Selector
 
-    __fail:
+__fail:
     pop es
     pop ds
     stc
     ret
-    
+
 enter_text_pm:
     ; -------------------------------------------------
     ; A20 aktivieren
@@ -832,28 +836,28 @@ enter_text_pm:
     mov si, msgA20OK
     call print_string
     jmp A20ok
-    
-    a20_failed:
+
+a20_failed:
     mov si, msgA20FAIL
     call print_string
     jmp $
-    
+
     ; -------------------------------------------------
     ; GDT laden, Protected Mode aktivieren
     ; -------------------------------------------------
-    A20ok:
+A20ok:
     cli
 
     lgdt [gdt_descriptor]
-    
+
     mov eax, cr0
     or  eax, 1             ; PE-Bit setzen
     mov cr0, eax
 
     ; Far Jump in 32-Bit-Code (pm_entry)
     jmp 0x08:pm_entry_kernel_2    ; 0x08 = Code-Segment-Selector
-    
-    
+
+
 load_error:
     mov si, msgB2Fail
     call print_string
@@ -876,16 +880,16 @@ enable_a20:
     or   al, 00000010b
     and  al, 11111110b
     out  0x92, al
-    
+
     mov ax, 0x2401
     int 0x15
     jc .via_kbd   ; wenn Fehler: Keyboard-Controller-Methode
 
     ret
-    
-    .via_kbd:
+
+.via_kbd:
     ; Sehr vereinfachte KBC-Methode (reicht fuer QEMU / Bochs)
-    .wait_input:
+.wait_input:
     in al, 0x64
     test al, 2
     jnz .wait_input
@@ -893,7 +897,7 @@ enable_a20:
     mov al, 0xD1
     out 0x64, al
 
-    .wait_input2:
+.wait_input2:
     in al, 0x64
     test al, 2
     jnz .wait_input2
@@ -937,7 +941,7 @@ print_hex8:
     mov al, ah            ; low nibble
     and al, 0x0F
     call print_hex_nibble
-    
+
     mov al, 13
     mov ah, 0x0E
     int 0x10
@@ -957,8 +961,10 @@ print_hex_nibble:
     jb digit
     add al, 'A' - 10
     jmp _out
+
 digit:
     add al, '0'
+
 _out:
     mov ah, 0x0E
     mov bh, 0
@@ -1010,7 +1016,7 @@ check_a20:
     pop ds
     popf
     ret
-    
+
 ; -------------------------------------------------
 ; VESA Mode 0x114 mit LFB setzen und Infos sichern
 ; -------------------------------------------------
@@ -1023,14 +1029,14 @@ set_vesa_mode_800x600:
     mov es, bx
     mov di, 0x2000  ; ES -> 0x2000 -> ES:DI = 0000:2000 (phys 0x00002000)
     int 0x10
-    
+
     cmp ax, 0x004F
     jne __fail_setmode
-    
+
     mov ax, 0x4F02
     mov bx, 0x4114
     int 0x10
-    
+
     cmp ax, 0x004F
     jne __fail_setmode
 
@@ -1040,20 +1046,24 @@ __fail_controller:
     mov si, msgVESA_failController
     call print_string
     jmp __failVESA
+
 __fail_modeinfo:
     mov si, msgVESA_failModeInfo
     call print_string
     jmp __failVESA
+
 __fail_unsupported:
     mov si, msgVESA_failUnsupported
     call print_string
     jmp __failVESA
+
 __fail_setmode:
     ;mov ax, 3
     ;int 0x10
     mov si, msgVESA_failSetmode
     call print_string
     jmp $
+
 __failVESA:
     pop es
     pop ds
@@ -1062,6 +1072,7 @@ __failVESA:
     ret
 
 BITS 32
+
 pm_entry_kernel_1:
     ; Segmente im Protected Mode setzen
     mov ax, 0x10          ; Data-Segment-Selector
@@ -1073,15 +1084,16 @@ pm_entry_kernel_1:
 
     ;mov dword [0xB8000], 0x07420741  ; "AB"
     mov esp, 0x0009F000   ; irgendein 32-Bit-Stack im oberen Bereich
-    
+
     ;mov dword [0xB8000], 0x072A072A  ; "**" (2 Zeichen) weiß auf schwarz
-    
+
     ; entrypoint steht als dword am Anfang des
     ; geladenen kernel.bin (kernel.ld)
     mov eax, [0x00080000]
     jmp eax
 
 BITS 32
+
 pm_entry_kernel_2:
     ; Segmente im Protected Mode setzen
     mov ax, 0x10          ; Data-Segment-Selector
@@ -1093,15 +1105,16 @@ pm_entry_kernel_2:
 
     ;mov dword [0xB8000], 0x07420741  ; "AB"
     mov esp, 0x0009F000   ; irgendein 32-Bit-Stack im oberen Bereich
-    
+
     mov dword [0xB8000], 0x072A072A  ; "**" (2 Zeichen) weiß auf schwarz
-    
+
     ; entrypoint steht als dword am Anfang des
     ; geladenen kernel.bin (kernel.ld)
     mov eax, [0x00080000 + 4]
     jmp eax
 
 BITS 32
+
 pm_entry_kernel_3:
     ; Segmente im Protected Mode setzen
     mov ax, 0x10          ; Data-Segment-Selector
@@ -1116,6 +1129,7 @@ pm_entry_kernel_3:
     jmp eax
 
 BITS 32
+
 pm_entry_kernel_4:
     ; Segmente im Protected Mode setzen
     mov ax, 0x10          ; Data-Segment-Selector
@@ -1150,6 +1164,7 @@ gdt_start:
 gdt_null:   dq 0
 gdt_code:   dq 0x00CF9A000000FFFF   ; base=0, limit=4GB, Code, RX
 gdt_data:   dq 0x00CF92000000FFFF   ; base=0, limit=4GB, Data, RW
+
 gdt_end:
 
 gdt_descriptor:

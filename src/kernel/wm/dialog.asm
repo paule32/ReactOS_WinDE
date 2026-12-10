@@ -73,6 +73,7 @@ dlg_pop:
 .empty: pop ebx
  stc
  ret
+
 dlg_dispatch:
  pushad
 .next: call dlg_pop
@@ -172,6 +173,7 @@ dlg_draw:
 %endif
 .done: popad
  ret
+
 dlg_draw_control:
  pushad
  cmp dword [edi+4],1
@@ -299,6 +301,7 @@ dlg_draw_control:
  popad
  ret
 align 4
+
 dlg_template:
 %if STAGE >= 30
  dd 1,1,16,65,180,16,dlg_label
@@ -307,6 +310,7 @@ dlg_template:
 %endif
  dd 2,2,16,90,90,24,dlg_button
  dd 3,3,16,120,190,24,dlg_check
+
 dlg_template_end:
 dlg_label db 'SETTINGS',0
 dlg_button db 'OK',0
@@ -377,12 +381,14 @@ dlg_button_event154:
  popad
  clc
  ret
+
 dlg_button_cancel167:
  cmp byte [dlg_button_state154],1
  jne .done
  mov byte [dlg_button_state154],2
  call dlg_button_dirty154
 .done: ret
+
 dlg_button_dirty154:
  mov byte [comp_valid+1],0
  mov byte [comp_dirty],1

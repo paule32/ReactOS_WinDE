@@ -11,6 +11,7 @@ ps2_wait_in:
  ret
 .ok: clc
  ret
+
 ps2_cmd:
  push eax
  call ps2_wait_in
@@ -19,6 +20,7 @@ ps2_cmd:
  out 0x64,al
  clc
 .bad: ret
+
 ps2_data:
  push eax
  call ps2_wait_in
@@ -27,6 +29,7 @@ ps2_data:
  out 0x60,al
  clc
 .bad: ret
+
 ps2_read:
  mov ecx,100000
 .loop:
@@ -40,6 +43,7 @@ ps2_read:
  in al,0x60
  clc
  ret
+
 ps2_key_cmd:
  call ps2_data
  jc .bad
@@ -51,6 +55,7 @@ ps2_key_cmd:
 .bad: ret
 .fail: stc
  ret
+
 ps2_mouse_cmd:
  push eax
  mov al,0xd4
@@ -67,6 +72,7 @@ ps2_mouse_cmd:
 .bad: ret
 .fail: stc
  ret
+
 ps2_init:
  pushfd
  cli

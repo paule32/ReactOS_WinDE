@@ -38,6 +38,12 @@ retro_boot:
  jne .release_bad
  cmp dword [C64_ROM_BASE+4],C64_ROM_BYTES
  jne .release_bad
+ ; The C64 BASIC interpreter uses x87 binary64 arithmetic.
+ mov eax,cr0
+ and eax,0xfffffff3
+ or eax,2
+ mov cr0,eax
+ fninit
  NC_ENTER
  push dword [gfx_pitch]
  push dword [gfx_base]
@@ -173,6 +179,7 @@ retro_wb_key173:
 .done:
  popad
  ret
+
 retro_exchange174:
 %ifdef SHELL54
  cmp byte [retro_pe174],1
@@ -216,6 +223,13 @@ retro_tick181:
  sub eax,[retro_run_last185]
  jz .done
  mov [retro_run_last185],edx
+ ; Recover up to eight missed 10 ms ticks; bound work on the idle stack.
+ mov ecx,eax
+ cmp ecx,8
+ jbe .bounded188
+ mov ecx,8
+.bounded188:
+ mov [retro_steps188],ecx
  imul eax,eax,3
  add eax,[retro_blink_phase185]
  xor edx,edx
@@ -233,6 +247,8 @@ retro_tick181:
  push dword 6
  call [RETRO_EXCHANGE174]
  NC_EXIT
+ dec dword [retro_steps188]
+ jnz .c64_step
  jmp .done
 .amiga_tick:
 %ifdef SHELL54
@@ -253,6 +269,7 @@ retro_tick181:
 .done:
  popad
  ret
+retro_steps188 dd 0
 retro_run_last185 dd 0
 retro_blink_phase185 dd 0
 retro_tick_last181 dd 0
@@ -265,3 +282,29 @@ retro_c64_ok db 'C64 ROM DISPLAY OK',10,0
 retro_wb_ok db 'AMIGA WORKBENCH DISPLAY OK',10,0
 retro_wb_mouse_ok db 'AMIGA WORKBENCH MOUSE OK',10,0
 retro_error db 'RETRO SURFACE OR ABI ERROR',10,0
+
+; Common audio polling, reached from idle in all four boot targets.
+pcm_idle187:
+ pushad
+ cmp dword [NATIVE_BASE],0x344e4452
+ jne .done
+ cmp dword [RETRO_EXCHANGE174],NATIVE_LOAD_BASE
+ jb .done
+ cmp dword [RETRO_EXCHANGE174],NATIVE_CODE_END
+ jae .done
+ NC_ENTER
+ push dword 7
+ call [RETRO_EXCHANGE174]
+ NC_EXIT
+ mov eax,[timer_ticks]
+ cmp eax,[pcm_tick188]
+ je .done
+ mov [pcm_tick188],eax
+ NC_ENTER
+ push dword 9
+ call [RETRO_EXCHANGE174]
+ NC_EXIT
+.done:
+ popad
+ ret
+pcm_tick188 dd 0

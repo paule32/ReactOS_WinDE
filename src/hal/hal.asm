@@ -5,6 +5,7 @@ hal_init:
  setnc byte [hal_rtc_valid]
  clc
  ret
+
 hal_selftest:
  call hal_init
  ; PCI may be absent on older PCs. CI requires PCI separately.

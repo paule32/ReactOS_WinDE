@@ -263,6 +263,7 @@ console_invalidate:
  call wm_geometry_dirty
  pop eax
  ret
+
 console_drag_finish:
  cmp byte [console_drag_pending],0
  je .done
@@ -282,6 +283,7 @@ console_reset_blink:
  mov [console_blink_at],eax
  pop eax
  ret
+
 console_tick:
  pushad
  cmp byte [comp_ready],1
@@ -319,6 +321,7 @@ console_tick:
  call console_invalidate
 .done: popad
  ret
+
 console_close_state:
  pushad
  mov byte [console_drag_pending],0
@@ -335,6 +338,7 @@ console_close_state:
  NC_EXIT
 .done: popad
  ret
+
 console_scroll:
  pushad
  NC_ENTER
@@ -350,6 +354,7 @@ console_draw_cached:
  pushad
  mov byte [console_fast152],1
  jmp console_draw.layout
+
 console_draw:
  pushad
  mov byte [console_fast152],0
@@ -670,6 +675,7 @@ console_select_at:
  call console_invalidate
  popad
  ret
+
 console_mouse_motion:
  pushad
  cmp byte [console_select_capture],1
@@ -727,6 +733,7 @@ console_copy:
  call [CON_COPY]
  NC_EXIT
  ret
+
 console_paste:
  pushad
  NC_ENTER

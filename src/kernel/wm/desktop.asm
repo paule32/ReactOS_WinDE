@@ -109,6 +109,7 @@ wm_draw_one:
 %endif
 .done: popad
  ret
+
 wm_paint:
  pushad
 %if STAGE >= 30

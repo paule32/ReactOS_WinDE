@@ -8,11 +8,13 @@ RedeCompleteIrp:
  call io_complete_request
  pop ebx
  ret 12
+
 wdm_dispatch:
  push edx
  push eax
  call [wdm_context]
  ret
+
 wdm_selftest:
  mov eax,wdm_before
  call heap_stats

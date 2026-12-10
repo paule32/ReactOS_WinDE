@@ -143,8 +143,10 @@ _start:
  jne fail
  xor edi,edi
  jmp finish
+
 fail:
  mov edi,r12d
+
 finish:
  mov eax,60
  syscall

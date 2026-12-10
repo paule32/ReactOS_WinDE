@@ -41,36 +41,36 @@ boot_menu_draw:
 
     mov ax, 0xB800
     mov es, ax
-    
+
     ; menu bar
     mov di, (0*80 + 0) * 2
     mov ax, 0x07DB
     mov cx, 80
-    .drawMenu:
+.drawMenu:
     stosw
     loop .drawMenu
     ; status
     mov di, (24*80 + 0) * 2
     mov ax, 0x07DB
     mov cx, 80
-    .drawStatus:
+.drawStatus:
     stosw
     loop .drawStatus
 
-    
+
     ; top
     mov di, (5*80 + 10) * 2
     mov ax, 0x1ECD
     mov cx, 60
-    .draw1:
+.draw1:
     stosw
     loop .draw1
-    
+
     ; bottom
     mov di, (15*80 + 10) * 2
     mov ax, 0x1ECD
     mov cx, 60
-    .draw2:
+.draw2:
     stosw
     loop .draw2
 
@@ -78,35 +78,35 @@ boot_menu_draw:
     mov di, (6*80 + 10) * 2
     mov ax, 0x1EBA       ; AX = attr+char (AH=Attr, AL=Char)
     mov cx, 9            ; counter
-    .draw3:
+.draw3:
     stosw                ; schreibt an ES:DI und DI += 2
     add di, 160-2        ; nächste Zeile gleiche Spalte: +160 Bytes (80*2)
     loop .draw3
-    
+
     ; right
     mov di, (6*80 + 69) * 2
     mov ax, 0x1EBA       ; AX = attr+char (AH=Attr, AL=Char)
     mov cx, 9            ; counter
-    .draw4:
+.draw4:
     stosw                ; schreibt an ES:DI und DI += 2
     add di, 160-2        ; nächste Zeile gleiche Spalte: +160 Bytes (80*2)
     loop .draw4
-    
+
     ; links oben (Ecke)
     mov di, (5*80 + 10)*2   ; y=5, x=10
     mov ax, 0x1EC9
     mov [es:di], ax
-    
+
     ; links unten (Ecke)
     mov di, (15*80 + 10)*2   ; y=15, x=10
     mov ax, 0x1EC8
     mov [es:di], ax
-    
+
     ; rechts unten (Ecke)
     mov di, (15*80 + 69)*2   ; y=15, x=69
     mov ax, 0x1EBC
     mov [es:di], ax
-    
+
     ; rechts oben (Ecke)
     mov di, (5*80 + 69)*2    ; y=5, x=10
     mov ax, 0x1EBB
@@ -119,13 +119,13 @@ boot_menu_draw:
     mov di, (6*80 + 11)*2   ; Start: y=6, x=11
     mov ax, 0x1F20          ; ' ' (0x20) mit Attr 0x1F
     mov bx, 9               ; 9 Zeilen
-    .row:
+.row:
         mov cx, 58          ; 58 Zeichen pro Zeile
         rep stosw           ; füllt eine Zeile
         add di, 160 - 58*2  ; nächste Zeile: +160 bytes minus bereits geschriebene 58 bytes
         dec bx
         jnz .row
-    
+
     ; dbase (mitte)
     mov di, (5*80 + 29)*2   ; y=15, x=69
     mov ax, 0x1EBC
@@ -143,7 +143,7 @@ boot_menu_draw:
     mov ax, 0x1EBA
     mov [es:di], ax
     ;
-    
+
     ; dbase logo
     push cs
     pop ds
@@ -153,33 +153,33 @@ boot_menu_draw:
     mov ah, 0x1F
     mov si, msgDBASE
     cld
-    .loop:
+.loop:
     lodsb
     test al, al
     jz .endeDBstr
     stosw
     jmp .loop
-    .endeDBstr:
-    
+.endeDBstr:
+
     ; linke Ecke
     mov di, (3*80 + 29)*2   ; y=15, x=69
     mov ax, 0x1EC9
     mov [es:di], ax
-    
+
     ; rechte Ecke
     mov di, (3*80 + 50)*2   ; y=15, x=69
     mov ax, 0x1EBB
     mov [es:di], ax
-    
+
     ; balken-mitte (oben)
     ; top
     mov di, (3*80 + 30) * 2
     mov ax, 0x1ECD
     mov cx, 20
-    .draw5:
+.draw5:
     stosw
     loop .draw5
-    
+
     ; text unten
     push cs
     pop ds
@@ -189,26 +189,26 @@ boot_menu_draw:
     mov ah, 0x1F
     mov si, msgDBASEenv
     cld
-    .loop2:
+.loop2:
     lodsb
     test al, al
     jz .endeDBstr2
     stosw
     jmp .loop2
-    .endeDBstr2:
+.endeDBstr2:
 
     ; balken-mitte unten (unten)
     mov di, (16*80 + 21) * 2
     mov ax, 0x1ECD
     mov cx, 36
-    .draw51:
+.draw51:
     stosw
     loop .draw51
     ; balken-mitte unten (oben)
     mov di, (14*80 + 21) * 2
     mov ax, 0x1ECD
     mov cx, 36
-    .draw52:
+.draw52:
     stosw
     loop .draw52
 
@@ -261,7 +261,7 @@ bcd_to_2ascii:
     add al, '0'
     add ah, '0'
     ret
-    
+
 show_time:
     pushad
     push ds
@@ -336,12 +336,12 @@ ui_draw_texte:
     call ui_text_init
     mov bl, 0x1F
     call ui_draw_options_D
-    
+
     ; spacer line
     mov di, (10*80 + 14) * 2
     mov ax, 0x1E00 | '-'
     mov cx, 52
-    .draw1:
+.draw1:
     stosw
     loop .draw1
 
@@ -376,25 +376,28 @@ ui_draw_options_A:
     mov  si, msgDBASEtextmode80x25
     jmp  ui_puts_at
     ret
+
 ui_draw_options_B:
     mov  di, (9*80 + 16)*2
     mov  ah, bl
     mov  si, msgDBASEvesa800x600
     jmp  ui_puts_at
     ret
+
 ui_draw_options_C:
     mov  di, (11*80 + 16)*2
     mov  ah, bl
     mov  si, msgSTARTvesaC64
     jmp  ui_puts_at
     ret
+
 ui_draw_options_D:
     mov  di, (12*80 + 16)*2
     mov  ah, bl
     mov  si, msgSTARTvesaAmiga
     jmp  ui_puts_at
     ret
-    
+
 print_base_str:
     push cs
     pop ds
@@ -402,13 +405,13 @@ print_base_str:
     mov es, ax
     mov ah, bl
     cld
-    .loop:
+.loop:
     lodsb
     test al, al
     jz .endeDBstr
     stosw
     jmp .loop
-    .endeDBstr:
+.endeDBstr:
     ret
 
 ; ------------------------------------------------------------
@@ -439,7 +442,7 @@ ui_fill_bg:
 ; ------------------------------------------------------------
 main_bootmenu_loop:
     call show_time
-    
+
     ; Check ob Taste verfügbar (ZF=1 => keine Taste)
     mov ah, 0x01
     int 0x16
@@ -479,123 +482,123 @@ main_bootmenu_loop:
 on_up:
     call ui_draw_texte
     mov ah, [menuFlag]
-    
+
     cmp ah, 1
     je .print_optionB1
-    
+
     cmp ah, 2
     je .print_optionB2
-    
+
     cmp ah, 3
     je .print_optionB3
-    
+
     cmp ah, 4
     je .print_optionB4
-    
+
     cmp ah, 5
     je .print_optionB1
-    
+
     jmp main_bootmenu_loop
-    
-    .print_optionB1:
-    .print_optionB5:
+
+.print_optionB1:
+.print_optionB5:
     mov bl, 0x2F
     call ui_draw_options_D
     mov ah, 4
     mov [menuFlag], ah
     jmp main_bootmenu_loop
-    
-    .print_optionB4:
+
+.print_optionB4:
     mov bl, 0x2F
     call ui_draw_options_C
     mov ah, 3
     mov [menuFlag], ah
     jmp main_bootmenu_loop
-    
-    .print_optionB3:
+
+.print_optionB3:
     mov bl, 0x2F
     call ui_draw_options_B
     mov ah, 2
     mov [menuFlag], ah
     jmp main_bootmenu_loop
 
-    .print_optionB2:
+.print_optionB2:
     mov bl, 0x2F
     call ui_draw_options_A
     mov ah, 1
     mov [menuFlag], ah
     jmp main_bootmenu_loop
-    
+
 on_down:
     call ui_draw_texte
     mov ah, [menuFlag]
-    
+
     cmp ah, 5
     je .print_optionAdown0
-    
+
     cmp ah, 1
     je .print_optionAdown1
-    
+
     cmp ah, 2
     je .print_optionAdown2
-    
+
     cmp ah, 3
     je .print_optionAdown3
-    
+
     cmp ah, 4
     je .print_optionAdown4
     jmp main_bootmenu_loop
-    
-    
-    .print_optionAdown0:
+
+
+.print_optionAdown0:
     mov bl, 0x2F
     call ui_draw_options_A
     mov ah, 1
     mov [menuFlag], ah
     jmp main_bootmenu_loop
 
-    .print_optionAdown1:
+.print_optionAdown1:
     mov bl, 0x2F
     call ui_draw_options_B
     mov ah, 2
     mov [menuFlag], ah
     jmp main_bootmenu_loop
-    
-    .print_optionAdown2:
+
+.print_optionAdown2:
     mov bl, 0x2F
     call ui_draw_options_C
     mov ah, 3
     mov [menuFlag], ah
     jmp main_bootmenu_loop
-    
-    .print_optionAdown3:
+
+.print_optionAdown3:
     mov bl, 0x2F
     call ui_draw_options_D
     mov ah, 4
     mov [menuFlag], ah
     jmp main_bootmenu_loop
-    
-    .print_optionAdown4:
+
+.print_optionAdown4:
     mov bl, 0x2F
     call ui_draw_options_A
     mov ah, 1
     mov [menuFlag], ah
     jmp main_bootmenu_loop
-    
+
 on_enter:
     mov ah, [menuFlag]
     cmp ah, 1
     je text_mode
-    
+
     cmp ah, 2
     je desktop_mode
-    
+
     cmp ah, 3
     je c64_mode
-    
+
     cmp ah, 4
     je amiga_mode
-    
+
     jmp main_bootmenu_loop
 
 ; Highlight current choice after a full screen redraw (initial entry / VESA error).

@@ -204,28 +204,34 @@ exit: mov eax,1
 /* Host-only PIT/PMM, window and action services. */
 timer_now: mov eax,[fake_ticks]
  ret
+
 fake_timer_irq:
  inc DWORD PTR [fake_ticks]
  inc DWORD PTR [fake_irqs]
  ret
+
 alloc_page:
  inc DWORD PTR [fake_allocs]
  mov eax,0x200000
  clc
  ret
+
 map_page:
  inc DWORD PTR [fake_maps]
  clc
  ret
+
 unmap_page:
  inc DWORD PTR [fake_unmaps]
  mov edx,0x200000
  clc
  ret
+
 free_page:
  inc DWORD PTR [fake_frees]
  clc
  ret
+
 sh_visible:
  cmp eax,1
  jb .not_visible
@@ -246,6 +252,7 @@ console_scroll: mov [scroll_value],eax
  ret
 dlg_post: mov [dialog_command],eax
  ret
+
 dlg_dispatch:
 wm_destroy:
 console_open:
@@ -253,6 +260,7 @@ wm_click_reset:
 wm_bevel:
 debug_string:
  ret
+
 ui_menu_bold:
 ui_menu_normal:
 gfx_textout:

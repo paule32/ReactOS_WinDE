@@ -41,6 +41,7 @@ net30_boot:
 .done:
  popad
  ret
+
 net30_idle:
  cmp byte [net30_enabled],1
  jne .done

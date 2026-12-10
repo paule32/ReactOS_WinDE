@@ -19,30 +19,103 @@
 #define REDE54_DATE 0x0142u
 #define REDE54_BEEP 0x0143u
 #define REDE56_CD 0x0144u
-enum { R56_STAT=1,R56_READ,R56_NEXT };
+enum
+{
+    R56_STAT = 1,
+    R56_READ,
+    R56_NEXT
+};
 /* UTF-8 path, absolute D:\\ or D:/; NEXT uses offset as opaque cursor. */
-typedef struct {uint32_t version,op,offset,length,buffer,result,size,attr;char path[256];char name[256];} rede_cd56;
+typedef struct
+{
+    uint32_t version, op, offset, length, buffer, result, size, attr;
+    char path[256];
+    char name[256];
+} rede_cd56;
 #define REDE54_INIT 0u
 #define REDE54_EVENT 1u
 #define REDE54_REFRESH 2u
-enum { R54_MOUNT=1,R54_OPEN,R54_CREATE,R54_READ,R54_WRITE,R54_EXTEND,
-       R54_TRUNCATE,R54_LIST,R54_FREE,R54_DIR,R54_MKDIR,R54_RMDIR,R54_DELETE,
-       R54_ATTR,R54_FORMAT_PREPARE,R54_FORMAT_COMMIT,R54_FORMAT_CANCEL,R54_USB_EJECT69,R54_DISKINFO115,R54_CHECK115,R54_DMAINFO115,R54_RENAME117,R54_REPLACE117,R54_LIST130,R54_RENAME_DIR130,R54_REMOVE_DIR130 };
+enum
+{
+    R54_MOUNT = 1,
+    R54_OPEN,
+    R54_CREATE,
+    R54_READ,
+    R54_WRITE,
+    R54_EXTEND,
+    R54_TRUNCATE,
+    R54_LIST,
+    R54_FREE,
+    R54_DIR,
+    R54_MKDIR,
+    R54_RMDIR,
+    R54_DELETE,
+    R54_ATTR,
+    R54_FORMAT_PREPARE,
+    R54_FORMAT_COMMIT,
+    R54_FORMAT_CANCEL,
+    R54_USB_EJECT69,
+    R54_DISKINFO115,
+    R54_CHECK115,
+    R54_DMAINFO115,
+    R54_RENAME117,
+    R54_REPLACE117,
+    R54_LIST130,
+    R54_RENAME_DIR130,
+    R54_REMOVE_DIR130
+};
 /* RENAME/REPLACE: path = source file, buffer/length = NUL-terminated
  * packed destination path. Same directory; REPLACE requires both files. */
 /* MOUNT/diagnostic result, size=free clusters on successful CHECK. */
-enum { D115_OK=0,D115_PROBE,D115_READ,D115_SIGNATURE,D115_OFFSET,D115_CAPACITY,D115_GEOMETRY,D115_MIRROR,D115_FATIO,D115_ROOT,D115_SCAN,D115_PENDING,D115_ROOT_CHAIN,D115_BLANK,D115_DMA };
-enum { DMA115_RECORD=1,DMA115_RANGE=2,DMA115_OWNERSHIP=4,DMA115_OVERLAP=8,
-       DMA115_MAPPING=16,DMA115_AHCI=32,DMA115_MAP_INVALID=64 };
+enum
+{
+    D115_OK = 0,
+    D115_PROBE,
+    D115_READ,
+    D115_SIGNATURE,
+    D115_OFFSET,
+    D115_CAPACITY,
+    D115_GEOMETRY,
+    D115_MIRROR,
+    D115_FATIO,
+    D115_ROOT,
+    D115_SCAN,
+    D115_PENDING,
+    D115_ROOT_CHAIN,
+    D115_BLANK,
+    D115_DMA
+};
+enum
+{
+    DMA115_RECORD = 1,
+    DMA115_RANGE = 2,
+    DMA115_OWNERSHIP = 4,
+    DMA115_OVERLAP = 8,
+    DMA115_MAPPING = 16,
+    DMA115_AHCI = 32,
+    DMA115_MAP_INVALID = 64
+};
 /* For diagnostic operations: offset=capacity, length=sectors/cluster,
  * buffer=failing LBA or invalid cluster, flags=ATA cmd/status/error/reason,
  * attr=ATA phase. No user pointer is interpreted for these operations. */
-typedef struct {
- uint32_t version,op,offset,length,buffer,flags,result,size,capacity,spc,writable,attr;
- char path[256];
+typedef struct
+{
+    uint32_t version, op, offset, length, buffer, flags, result, size, capacity, spc, writable,
+        attr;
+    char path[256];
 } rede_request54;
-typedef struct {char name[12];uint8_t attr,reserved;uint16_t date;uint32_t size;} rede_dirent54;
-typedef struct {rede_dirent54 base;uint16_t created,reserved;} rede_dirent130;
+typedef struct
+{
+    char name[12];
+    uint8_t attr, reserved;
+    uint16_t date;
+    uint32_t size;
+} rede_dirent54;
+typedef struct
+{
+    rede_dirent54 base;
+    uint16_t created, reserved;
+} rede_dirent130;
 #if defined(_WIN32) && defined(REDE_K32_BUILD)
 #define K32_API __declspec(dllexport)
 #elif defined(_WIN32)
@@ -50,17 +123,17 @@ typedef struct {rede_dirent54 base;uint16_t created,reserved;} rede_dirent130;
 #else
 #define K32_API
 #endif
-K32_API uint32_t RedeFsCall(rede_request54*);
+K32_API uint32_t RedeFsCall(rede_request54 *);
 /* Mount and eject helpers for the removable FAT namespace. The returned
  * generation in flags must be kept for file requests on the same medium. */
-K32_API uint32_t RedeMountVolume(rede_request54*,char);
-K32_API uint32_t RedeEjectVolume(rede_request54*,char);
-K32_API uint32_t RedeReadFile(rede_request54*);
-K32_API uint32_t RedeWriteFile(rede_request54*);
-K32_API uint32_t RedePresent(const uint16_t*,int);
+K32_API uint32_t RedeMountVolume(rede_request54 *, char);
+K32_API uint32_t RedeEjectVolume(rede_request54 *, char);
+K32_API uint32_t RedeReadFile(rede_request54 *);
+K32_API uint32_t RedeWriteFile(rede_request54 *);
+K32_API uint32_t RedePresent(const uint16_t *, int);
 K32_API uint32_t RedeGetDate(void);
 K32_API uint32_t RedeBeep(void);
-K32_API uint32_t RedeCdStat(rede_cd56*);
-K32_API uint32_t RedeCdRead(rede_cd56*);
-K32_API uint32_t RedeCdNext(rede_cd56*);
+K32_API uint32_t RedeCdStat(rede_cd56 *);
+K32_API uint32_t RedeCdRead(rede_cd56 *);
+K32_API uint32_t RedeCdNext(rede_cd56 *);
 #endif

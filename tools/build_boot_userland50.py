@@ -26,6 +26,8 @@ def build(base,cc=None,ld=None,objcopy=None,out=None,shell=False,iso_only=False,
         build_all(kmod_dir)
         from tools.build_driver105 import build as build_driver
         build_driver(kmod_dir/'rtl8139.sys')
+        from tools.build_audio189 import build as build_audio
+        build_audio(kmod_dir/'audio.sys')
         (out/'kmod_files91.h').write_text(kmod_header(kmod_dir))
         (out/'kmod_images91.h').write_text('\n'.join('static const unsigned char '+name+'[]={'+','.join(map(str,data))+'};' for name,data in [('kmod_peloader91',pe),('kmod_probe91',probe)]))
     if not shell:

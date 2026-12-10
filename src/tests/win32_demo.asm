@@ -34,9 +34,11 @@ org 0x60001000
  jne bad
  push byte 42
  call ExitProcess
+
 bad:
  push byte 1
  call ExitProcess
 %include "kernel32.asm"
 message db 'Hello from Ring 3!',10
+
 message_end:

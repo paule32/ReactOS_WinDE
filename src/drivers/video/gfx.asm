@@ -373,6 +373,7 @@ gfx_font_chars db 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!'
  db 0xc4,0xd6,0xdc,0xdf,0xe4,0xf6,0xfc ; CP1252 German glyphs
 %endif
  db 0
+
 gfx_font_rows:
  db 14,17,17,31,17,17,17 ; A
  db 30,17,17,30,17,17,30

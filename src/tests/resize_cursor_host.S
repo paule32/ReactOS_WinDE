@@ -346,8 +346,10 @@ _start:
  jne fail
  xor ebx,ebx
  jmp exit
+
 fail:
  mov ebx,[case_no]
+
 exit:
  mov eax,1
  int 0x80

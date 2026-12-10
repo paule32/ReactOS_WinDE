@@ -24,6 +24,7 @@ io_demo_dispatch:
 .complete:
  call io_complete_request
  ret
+
 io_selftest:
  pushad
  mov eax,[ob_count]

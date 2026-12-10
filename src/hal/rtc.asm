@@ -32,6 +32,7 @@ rtc_snapshot:
  pop esi
  pop ecx
  ret
+
 rtc_read:
  pushad
  mov ebx,8

@@ -25,6 +25,7 @@
 _start:
  lea esi,[cases]
  mov DWORD PTR [case_no],1
+
 loop_cases:
  reset
  mov eax,[esi]
@@ -171,29 +172,37 @@ loop_cases:
  check rect+12,300
  xor ebx,ebx
  jmp exit
+
 fail:
  mov ebx,[case_no]
+
 exit:
  mov eax,1
  int 0x80
+
 wm_get:
  cmp eax,2
  jne bad_get
  lea edi,[rect]
  clc
  ret
+
 bad_get:
  stc
  ret
+
 sh_visible:
  jmp wm_get
+
 sh_minimize:
  inc DWORD PTR [minimized]
  ret
+
 ed_close158:
 wm_destroy:
  inc DWORD PTR [destroyed]
  ret
+
 ed_is158:
  stc
  ret

@@ -7,6 +7,8 @@ def files(directory):
     result={name+'.kmod':(Path(directory)/(name+'.kmod')).read_bytes() for name in MODULES}
     driver=Path(directory)/'rtl8139.sys'
     if driver.is_file():result[driver.name]=driver.read_bytes()
+    audio=Path(directory)/'audio.sys'
+    if audio.is_file():result[audio.name]=audio.read_bytes()
     return result
 def header(directory):
     rows=[]
@@ -18,6 +20,7 @@ def verify_kernel(directory,kernel):
     if MARKER not in kernel:return {}
     result=files(directory)
     if b'/MODULES/rtl8139.sys' in kernel and 'rtl8139.sys' not in result:raise ValueError('Missing RTL8139.SYS')
+    if b'/MODULES/audio.sys' in kernel and 'audio.sys' not in result:raise ValueError('Missing AUDIO.SYS')
     for name,data in result.items():
         if hashlib.sha256(data).digest() not in kernel:raise ValueError('Stale kernel module: '+name)
     return result

@@ -8,36 +8,59 @@
 #include "../../userland/shell32/gui.h"
 #include "../../userland/shell32/memory.h"
 #include "../../userland/shell32/swap.h"
+#include "../../userland/shell32/pcm.h"
 #define NET117_OWNERS 224u
-typedef struct {ul32 space,handle;} net_owner117;
+typedef struct
+{
+    ul32 space, handle;
+} net_owner117;
 /* All mutable filesystem and device state belongs to this supervisor object. */
-typedef struct {
- fat32 fs;iso_fs55*cd;void*disk;sector_io read,write;
- int (*probe)(void*,ul32*);ul16 (*date)(void*);
- void (*present)(void*,const ul16*,int);void (*beep)(void*);void*ui;
- ul32 capacity,format_capacity,format_owner141;int mounted,locked,format_pending;
- int ftp_active117,net_tracking117; /* supervisor-owned network resource table */
- ul32 ftp_space117,ping_owner141,dns_owner141;
- unsigned foreground141;
- net_owner117 net_owners117[NET117_OWNERS];
- ul8 format_sector[512];
- /* Optional removable FAT volume lookup. Never falls back to C:. */
- fat32 *(*usb_fs)(void*,char,int,ul32*);
- int (*usb_eject)(void*,char,ul32);void *usb_ctx;
- int (*net_call70)(rede_net70*);
- int (*app_call70)(void*,rede_app70*);void *app_ctx70;ul32 shell_space70,app_caller141;
- int (*gui_call)(void*,rede_gui*);void *gui_ctx;ul32 gui_ftp_space,gui_console_space,gui_documents;rede_gui gui_wire;
- ul32 clipboard_base143,clipboard_size143;
- int (*memory_info)(void*,rede_memory*);void *memory_ctx;
- int (*swap_call144)(void*,rede_swap*);void *swap_ctx144;int swap_active144;
- const ata_diagnostic *(*ata_diag115)(void);
- unsigned (*dma_audit115)(void*,ul32*);void *dma_ctx115;
+typedef struct
+{
+    fat32 fs;
+    iso_fs55 *cd;
+    void *disk;
+    sector_io read, write;
+    int (*probe)(void *, ul32 *);
+    ul16 (*date)(void *);
+    void (*present)(void *, const ul16 *, int);
+    void (*beep)(void *);
+    void *ui;
+    ul32 capacity, format_capacity, format_owner141;
+    int mounted, locked, format_pending;
+    int ftp_active117, net_tracking117; /* supervisor-owned network resource table */
+    ul32 ftp_space117, ping_owner141, dns_owner141;
+    unsigned foreground141;
+    net_owner117 net_owners117[NET117_OWNERS];
+    ul8 format_sector[512];
+    /* Optional removable FAT volume lookup. Never falls back to C:. */
+    fat32 *(*usb_fs)(void *, char, int, ul32 *);
+    int (*usb_eject)(void *, char, ul32);
+    void *usb_ctx;
+    int (*net_call70)(rede_net70 *);
+    int (*app_call70)(void *, rede_app70 *);
+    void *app_ctx70;
+    ul32 shell_space70, app_caller141;
+    int (*gui_call)(void *, rede_gui *);
+    void *gui_ctx;
+    ul32 gui_ftp_space, gui_console_space, gui_documents;
+    rede_gui gui_wire;
+    ul32 clipboard_base143, clipboard_size143;
+    int (*memory_info)(void *, rede_memory *);
+    void *memory_ctx;
+    int (*swap_call144)(void *, rede_swap *);
+    void *swap_ctx144;
+    int swap_active144;
+    const ata_diagnostic *(*ata_diag115)(void);
+    unsigned (*dma_audit115)(void *, ul32 *);
+    void *dma_ctx115;
+    int (*pcm_call187)(rede_pcm187 *, const int16_t *);
 } ul_shell54;
-ul32 ul_shell_service54(void*,ul_platform43*,ul32,ul32,ul32,ul32);
-void ul_net_release117(ul_shell54*,ul32 space);
-void ul_net_reset117(ul_shell54*);
+ul32 ul_shell_service54(void *, ul_platform43 *, ul32, ul32, ul32, ul32);
+void ul_net_release117(ul_shell54 *, ul32 space);
+void ul_net_reset117(ul_shell54 *);
 /* Immutable boot bundle: exact same PE bytes as ISO /DBASE files. */
 #define UL_SHELL_BUNDLE_MAX 131072u
-int ul_shell_bundle54(const ul8*,ul32);
-int ul_shell_image54(void*,const char*,const ul_backend*,ul8**,ul32*);
+int ul_shell_bundle54(const ul8 *, ul32);
+int ul_shell_image54(void *, const char *, const ul_backend *, ul8 **, ul32 *);
 #endif

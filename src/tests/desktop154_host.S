@@ -293,6 +293,7 @@ wm_menu_close: mov DWORD PTR [app_menu_owner],0
 wm_click_reset: ret
 ui_menu_width153: mov eax,12
  ret
+
 ui_menu_normal:
  inc DWORD PTR [text_calls]
  mov [last_text_x],eax

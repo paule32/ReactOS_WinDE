@@ -49,6 +49,7 @@ fatw_selftest:
  stc
  ret
 fw_payload db 'ReactOS DE FAT12 write test',10
+
 fw_payload_end:
 fw_ok db 'FAT WRITE SELFTEST OK',10,0
 fw_error db 'FAT WRITE SELFTEST ERROR',10,0

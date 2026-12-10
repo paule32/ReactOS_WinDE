@@ -185,6 +185,7 @@ idt_common:
  call fill_screen
  ; Graphics mode currently uses blue stop color; full diagnostics on port E9.
  jmp halt
+
 stop_text:
  mov ah,0x1f
 .next: lodsb
@@ -193,6 +194,7 @@ stop_text:
  stosw
  jmp .next
 .done: ret
+
 stop_hex:
  mov edx,eax
  mov ecx,8
@@ -204,6 +206,7 @@ stop_hex:
  stosw
  loop .next
  ret
+
 debug_hex32:
  mov edx,eax
  mov ecx,8
@@ -222,6 +225,7 @@ eip_msg db ' EIP=0x',0
 cr2_msg db ' CR2=0x',0
 newline db 10,0
 align 4
+
 idt_stubs:
 %assign n 0
 %rep 32

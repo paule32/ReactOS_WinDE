@@ -63,6 +63,7 @@ ob_reference_handle:
  OB_OK
 .bad:
  OB_BAD
+
 ob_close:
  OB_ENTER
  call ob_decode

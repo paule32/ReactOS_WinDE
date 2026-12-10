@@ -8,3 +8,4 @@ __pycache__/
 # Required, user-provided character ROM (not a generated binary).
 !/src/apps/c64/chargen-901225-01.bin
 /tmp
+stage187-audio.wav

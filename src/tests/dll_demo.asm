@@ -52,9 +52,11 @@ org 0x60001000
  add esp,8
  push byte 42
  call [dword 0x6000128c] ; ExitProcess
+
 bad:
  push byte 1
  call [dword 0x6000128c]
  ud2
 message db 'Hello from Ring 3!',10
+
 message_end:

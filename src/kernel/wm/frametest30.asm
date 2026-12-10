@@ -136,9 +136,11 @@ wm_frame_selftest:
  popad
  stc
  ret
+
 wm_frame_test_click:
  call wm_frame_test_down
  jmp wm_frame_test_up
+
 wm_frame_test_down:
  push edi
  mov edi,wm_frame_test_event
@@ -146,6 +148,7 @@ wm_frame_test_down:
  call wm_input
  pop edi
  ret
+
 wm_frame_test_up:
  push edi
  mov edi,wm_frame_test_event
@@ -165,6 +168,7 @@ wm_frame_cases:
  dd 668,181,6,250,190,432,290
  dd 251,478,9,262,180,408,310
  dd 668,478,10,250,180,432,310
+
 wm_frame_cases_end:
 wm_frame_ok db 'WM FRAME SELFTEST OK',10,0
 wm_frame_error db 'WM FRAME SELFTEST ERROR',10,0

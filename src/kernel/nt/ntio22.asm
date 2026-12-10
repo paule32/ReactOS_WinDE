@@ -88,6 +88,7 @@ abi22_dispatch:
  pop edi
  pop ebx
  ret
+
 RedeIoCreateDevice:
  push esi
  mov eax,[esp+8]
@@ -101,6 +102,7 @@ RedeIoCreateDevice:
  xor eax,eax
  pop esi
  ret 8
+
 RedeIoDeleteDevice:
  mov eax,[esp+4]
  call io_delete_device
@@ -109,6 +111,7 @@ RedeIoDeleteDevice:
 .bad:
  mov eax,STATUS_INVALID_PARAMETER
  ret 4
+
 RedeIoAllocateIrp:
  push edi
  mov eax,[esp+8]
@@ -117,6 +120,7 @@ RedeIoAllocateIrp:
  call io_allocate_irp
  pop edi
  ret 12
+
 RedeIoFreeIrp:
  mov eax,[esp+4]
  call io_free_irp
@@ -125,6 +129,7 @@ RedeIoFreeIrp:
 .bad:
  mov eax,STATUS_INVALID_PARAMETER
  ret 4
+
 RedeIoCallDriver:
  mov eax,[esp+4]
  mov edx,[esp+8]
@@ -164,6 +169,7 @@ RedeIoGetRequest:
  popad
  popfd
  ret 8
+
 RedeIoCompleteRequest:
  push ebx
  mov eax,[esp+8]

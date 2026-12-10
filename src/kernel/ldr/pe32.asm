@@ -163,6 +163,7 @@ pe_validate:
  jne pe_bad
  clc
  ret
+
 pe_bad:
  stc
  ret
@@ -195,6 +196,7 @@ pe_load:
  call pe_unload
  stc
  ret
+
 pe_get_entrypoint:
  cmp dword [pe_base],0
  je pe_bad
@@ -202,6 +204,7 @@ pe_get_entrypoint:
  add eax,[pe_base]
  clc
  ret
+
 pe_unload:
  mov eax,[pe_allocation]
  call kfree

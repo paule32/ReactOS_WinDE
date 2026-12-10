@@ -5,164 +5,164 @@
 .globl ul_cpu_enter46,ul_cpu_gate46,ul_cpu_abort46
 .type ul_cpu_enter46,@function
 ul_cpu_enter46:
- pushfd
- cli
- cld
- push ebp
- push ebx
- push esi
- push edi
- mov edi,[esp+24] /* context */
- test edi,edi
- jz .Lfail
- cmp DWORD PTR [edi+28],0
- jne .Lfail
- mov eax,[edi]
- test eax,eax
- jz .Lfail
- cmp DWORD PTR [edi+4],0
- je .Lfail
- mov ecx,[esp+28] /* new CR3 */
- test ecx,4095
- jnz .Lfail
- test ecx,ecx
- jz .Lfail
- cmp DWORD PTR [esp+40],0
- je .Lfail
- mov edx,cr3
- mov ebx,[ul_cpu_current46]
- test ebx,ebx
- jz .Lparent_ok
- cmp DWORD PTR [ebx+40],1 /* outer call is suspended in its gate */
- jne .Lfail
- cmp edx,[ebx+16]
- jne .Lfail
+    pushfd
+    cli
+    cld
+    push ebp
+    push ebx
+    push esi
+    push edi
+    mov edi,[esp+24] /* context */
+    test edi,edi
+    jz .Lfail
+    cmp DWORD PTR [edi+28],0
+    jne .Lfail
+    mov eax,[edi]
+    test eax,eax
+    jz .Lfail
+    cmp DWORD PTR [edi+4],0
+    je .Lfail
+    mov ecx,[esp+28] /* new CR3 */
+    test ecx,4095
+    jnz .Lfail
+    test ecx,ecx
+    jz .Lfail
+    cmp DWORD PTR [esp+40],0
+    je .Lfail
+    mov edx,cr3
+    mov ebx,[ul_cpu_current46]
+    test ebx,ebx
+    jz .Lparent_ok
+    cmp DWORD PTR [ebx+40],1 /* outer call is suspended in its gate */
+    jne .Lfail
+    cmp edx,[ebx+16]
+    jne .Lfail
 .Lparent_ok:
- mov [edi+32],ebx
- mov [edi+36],ecx
- mov DWORD PTR [edi+40],0
- mov [edi+12],esp
- mov [edi+16],edx
- mov edx,[eax]
- mov [edi+20],edx
- mov [eax],esp /* hardware privilege stack grows below saved continuation */
- mov DWORD PTR [edi+24],0
- mov DWORD PTR [edi+28],1
- mov [ul_cpu_current46],edi
- mov eax,[esp+32] /* user EIP */
- mov edx,[esp+36] /* user ESP */
- mov cr3,ecx
- push 0x23
- push edx
+    mov [edi+32],ebx
+    mov [edi+36],ecx
+    mov DWORD PTR [edi+40],0
+    mov [edi+12],esp
+    mov [edi+16],edx
+    mov edx,[eax]
+    mov [edi+20],edx
+    mov [eax],esp /* hardware privilege stack grows below saved continuation */
+    mov DWORD PTR [edi+24],0
+    mov DWORD PTR [edi+28],1
+    mov [ul_cpu_current46],edi
+    mov eax,[esp+32] /* user EIP */
+    mov edx,[esp+36] /* user ESP */
+    mov cr3,ecx
+    push 0x23
+    push edx
  /* IF stays zero: this serialized bootstrap path must never preempt.
     A separate production scheduler/watchdog is needed before untrusted use. */
- push 2
- push 0x1b
- push eax
- mov ax,0x23
- mov ds,ax
- mov es,ax
- mov fs,ax
- mov gs,ax
- xor eax,eax
- xor ebx,ebx
- xor ecx,ecx
- xor edx,edx
- xor esi,esi
- xor edi,edi
- xor ebp,ebp
- iretd
+    push 2
+    push 0x1b
+    push eax
+    mov ax,0x23
+    mov ds,ax
+    mov es,ax
+    mov fs,ax
+    mov gs,ax
+    xor eax,eax
+    xor ebx,ebx
+    xor ecx,ecx
+    xor edx,edx
+    xor esi,esi
+    xor edi,edi
+    xor ebp,ebp
+    iretd
 .Lfail:
- xor eax,eax
- jmp .Lrestore
+    xor eax,eax
+    jmp .Lrestore
 .size ul_cpu_enter46,.-ul_cpu_enter46
 
 .type ul_cpu_gate46,@function
 ul_cpu_gate46:
- cli
- cld
- pushad
- mov ax,0x10
- mov ds,ax
- mov es,ax
- mov fs,ax
- mov gs,ax
- mov ebx,[ul_cpu_current46]
- test ebx,ebx
- jz .Lstray
- cmp DWORD PTR [esp+36],0x1b
- jne .Lstray
- mov ebp,esp
+    cli
+    cld
+    pushad
+    mov ax,0x10
+    mov ds,ax
+    mov es,ax
+    mov fs,ax
+    mov gs,ax
+    mov ebx,[ul_cpu_current46]
+    test ebx,ebx
+    jz .Lstray
+    cmp DWORD PTR [esp+36],0x1b
+    jne .Lstray
+    mov ebp,esp
  /* Pass the untouched trap frame. Restore kernel CR3 while servicing it. */
- mov eax,[ebx+16]
- mov cr3,eax
- mov DWORD PTR [ebx+40],1
- and esp,-16
- sub esp,8
- push ebp
- push DWORD PTR [ebx+8]
- call DWORD PTR [ebx+4]
- mov esp,ebp
- mov DWORD PTR [ebx+40],0
- test eax,eax
- jnz .Lreturn
+    mov eax,[ebx+16]
+    mov cr3,eax
+    mov DWORD PTR [ebx+40],1
+    and esp,-16
+    sub esp,8
+    push ebp
+    push DWORD PTR [ebx+8]
+    call DWORD PTR [ebx+4]
+    mov esp,ebp
+    mov DWORD PTR [ebx+40],0
+    test eax,eax
+    jnz .Lreturn
  /* Always reload CR3 to invalidate stale translations after map updates. */
- mov eax,[ebx+36]
- mov cr3,eax
- mov ax,0x23
- mov ds,ax
- mov es,ax
- mov fs,ax
- mov gs,ax
- popad
- iretd
+    mov eax,[ebx+36]
+    mov cr3,eax
+    mov ax,0x23
+    mov ds,ax
+    mov es,ax
+    mov fs,ax
+    mov gs,ax
+    popad
+    iretd
 .Lstray:
- test BYTE PTR [esp+36],3
- jnz .Lhalt
- mov DWORD PTR [esp+28],0xffffffff
- popad
- iretd
+    test BYTE PTR [esp+36],3
+    jnz .Lhalt
+    mov DWORD PTR [esp+28],0xffffffff
+    popad
+    iretd
 .size ul_cpu_gate46,.-ul_cpu_gate46
 .type ul_cpu_abort46,@function
 ul_cpu_abort46:
- cli
- cld
- mov ax,0x10
- mov ds,ax
- mov es,ax
- mov fs,ax
- mov gs,ax
- mov ebx,[ul_cpu_current46]
- test ebx,ebx
- jz .Lhalt
- mov eax,[esp+4]
- mov [ebx+24],eax
+    cli
+    cld
+    mov ax,0x10
+    mov ds,ax
+    mov es,ax
+    mov fs,ax
+    mov gs,ax
+    mov ebx,[ul_cpu_current46]
+    test ebx,ebx
+    jz .Lhalt
+    mov eax,[esp+4]
+    mov [ebx+24],eax
 .Lreturn:
- mov eax,[ebx+16]
- mov cr3,eax
- mov eax,[ebx]
- mov edx,[ebx+20]
- mov [eax],edx
- mov DWORD PTR [ebx+28],0
- mov DWORD PTR [ebx+40],0
- mov eax,[ebx+32]
- mov [ul_cpu_current46],eax
- mov DWORD PTR [ebx+32],0
- mov esp,[ebx+12]
- mov edx,[esp+40]
- mov eax,[ebx+24]
- mov [edx],eax
- mov eax,1
+    mov eax,[ebx+16]
+    mov cr3,eax
+    mov eax,[ebx]
+    mov edx,[ebx+20]
+    mov [eax],edx
+    mov DWORD PTR [ebx+28],0
+    mov DWORD PTR [ebx+40],0
+    mov eax,[ebx+32]
+    mov [ul_cpu_current46],eax
+    mov DWORD PTR [ebx+32],0
+    mov esp,[ebx+12]
+    mov edx,[esp+40]
+    mov eax,[ebx+24]
+    mov [edx],eax
+    mov eax,1
 .Lrestore:
- pop edi
- pop esi
- pop ebx
- pop ebp
- popfd
- ret
+    pop edi
+    pop esi
+    pop ebx
+    pop ebp
+    popfd
+    ret
 .Lhalt:
- hlt
- jmp .Lhalt
+    hlt
+    jmp .Lhalt
 .size ul_cpu_abort46,.-ul_cpu_abort46
 .data
 .align 4

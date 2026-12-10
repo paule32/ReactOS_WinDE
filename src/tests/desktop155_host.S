@@ -309,6 +309,7 @@ dump_pixels:
  pop rcx
  pop rax
  ret
+
 wm_paint:
  movzx eax,BYTE PTR [wm_switch_active154]
  mov [publish_active],eax

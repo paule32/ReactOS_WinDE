@@ -1,6 +1,7 @@
 bits 16
 org 0x7c00
 jmp 0:start
+
 start:
  cli
  xor ax,ax

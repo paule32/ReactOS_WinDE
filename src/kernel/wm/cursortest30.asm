@@ -103,6 +103,7 @@ wm_cursor_selftest:
  stc
  ret
 align 4
+
 wm_cursor_cases:
  dd 251,330,CUR_SIZEWE
  dd 668,330,CUR_SIZEWE
@@ -116,6 +117,7 @@ wm_cursor_cases:
  dd 400,300,CUR_ARROW ; client area
  dd 10,10,CUR_ARROW
  dd 250,580,CUR_ARROW ; taskbar
+
 wm_cursor_cases_end:
 wm_cursor_ok db 'WM CURSOR SELFTEST OK',10,0
 wm_cursor_error db 'WM CURSOR SELFTEST ERROR',10,0
