@@ -1112,4 +1112,18 @@ int fat_dos_attr(fat32 *f, const char *path, u8 set, u8 clear, u8 *out)
     }
     return 0;
 }
+/* Read or preserve the FAT modification date without changing other metadata. */
+int fat_date193(fat32 *f, const char *path, int set, u16 date, u16 *out)
+{
+    u8 e[32], b[512];
+    u32 dir, l, o;
+    const char *name;
+    if (parent(f,path,&dir,&name) || lookup(f,dir,name,e,&l,&o)) return -1;
+    *out=(u16)s16(e+24);
+    if (!set) return 0;
+    if (!f->write || (e[11]&1) || f->read(f->ctx,l,b)) return -1;
+    b[o+24]=(u8)date; b[o+25]=(u8)(date>>8);
+    if (f->write(f->ctx,l,b)) { f->write=0; return -1; }
+    *out=date; return 0;
+}
 #endif

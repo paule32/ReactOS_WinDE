@@ -8,6 +8,7 @@
 #define PTE_ADDR 0xfffff000u
 _Static_assert(ARENA_SIZE >= ARENA_MIN && ARENA_SIZE <= 0x400000u && !(ARENA_SIZE & 4095u),
                "arena must fit one page table");
+struct rede_messagebox193;
 typedef struct
 {
     ul32 *directory, *esp0, *idt;
@@ -15,6 +16,7 @@ typedef struct
     void (*pf)(void *, ul32);
     ul32 *free_pages, *total_pages, *ticks;
     const ul8 *pmm_bitmap;
+    int (*messagebox193)(const struct rede_messagebox193 *);
 } boot_env50;
 typedef struct
 {

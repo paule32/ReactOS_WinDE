@@ -1,8 +1,8 @@
 Format: KCP2 LZSS
 Unpacked bytes: 262144
-Packed bytes: 162991
-Saved bytes: 99153
+Packed bytes: 165992
+Saved bytes: 96152
 Load address: 0x100000
 Disk LBA: 17
-Read sectors: 319
-FNV-1a: E7D306EC
+Read sectors: 325
+FNV-1a: EFE4DC37

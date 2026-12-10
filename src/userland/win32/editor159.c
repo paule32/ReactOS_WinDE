@@ -9,6 +9,7 @@ typedef struct
 typedef struct
 {
     char name[128];
+    u32 selected;
 } entry166;
 typedef struct
 {
@@ -47,6 +48,7 @@ typedef struct
     location166 locations[32];
     u32 location_count, location_at;
     char longname[128];
+    u32 name_cursor193, name_focus193, slot193;
 } document159;
 static document159 document;
 static fat32 volume;
@@ -607,6 +609,28 @@ static int mount166(fat32 *fs, u32 drive)
            : drive >= 'E' && drive <= 'Z' ? !shell_mount_drive69(fs, &cap, (char)drive)
                                           : 0;
 }
+/* Read the diagnostic from the failed C: mount, not a second disk probe. */
+static const char *mount_reason196(u32 drive)
+{
+    if (drive != 'C') return "Drive unavailable or media removed.";
+    switch (shell_mount_error115())
+    {
+    case D115_PROBE:     return "C: unavailable: ATA IDENTIFY failed.";
+    case D115_READ:      return "C: unavailable: boot sector read failed.";
+    case D115_SIGNATURE: return "C: unavailable: unknown volume signature.";
+    case D115_OFFSET:    return "C: unavailable: unsupported partition offset.";
+    case D115_CAPACITY:  return "C: unavailable: volume capacity mismatch.";
+    case D115_GEOMETRY:  return "C: unavailable: invalid FAT32 geometry.";
+    case D115_MIRROR:    return "C: unavailable: FAT mirror mismatch.";
+    case D115_FATIO:     return "C: unavailable: FAT metadata read failed.";
+    case D115_ROOT:      return "C: unavailable: invalid root cluster.";
+    case D115_SCAN:      return "C: unavailable: invalid FAT allocation entry.";
+    case D115_PENDING:   return "C: unavailable: format confirmation pending.";
+    case D115_ROOT_CHAIN:return "C: unavailable: invalid root directory chain.";
+    case D115_BLANK:     return "C: unavailable: blank boot sector.";
+    default:            return "C: unavailable: filesystem service failed.";
+    }
+}
 static void free_lists166(document159 *e)
 {
     for (u32 i = 0; i < 2; i++)
@@ -634,6 +658,7 @@ static int append166(document159 *e, u32 axis, const char *name)
         e->lists[axis] = p;
         e->listcap[axis] = cap;
     }
+    e->lists[axis][e->counts[axis]].selected = 0;
     strcopy(e->lists[axis][e->counts[axis]++].name, name, 128);
     return 1;
 }
@@ -705,7 +730,13 @@ static void list(document159 *e, fat32 *fs)
             }
         }
     }
-    else if (!fs || !mount166(fs, drive) || !shortpath(e->dir, path))
+    else if (!fs || !mount166(fs, drive))
+    {
+        status(e, fs ? mount_reason196(drive) : "Drive unavailable: no filesystem context.");
+        page166(e);
+        return;
+    }
+    else if (!shortpath(e->dir, path))
         ok = 0;
     else
     {
@@ -778,6 +809,8 @@ static void navigate166(document159 *e, fat32 *fs, u32 drive, const char *dir, i
     strcopy(e->dir, dir, 128);
     e->dp = e->fp = 0;
     e->name[0] = e->longname[0] = 0;
+    e->name_cursor193 = 0;
+    e->name_focus193 = 1;
     if (record)
         remember166(e);
     list(e, fs);
@@ -809,17 +842,24 @@ static void dialog(document159 *e, fat32 *fs, u32 mode)
         strcopy(e->name, p + n, 16);
         strcopy(e->longname, p + n, 128);
     }
-    e->drives = 0;
+    e->name_cursor193 = length(e->longname);
+    e->name_focus193 = 1;
+    /* C: is the fixed system drive, not a removable-media probe result.
+     * Keep it selectable even if the current FAT mount fails. The actual
+     * directory read/mutation must still mount and validate the volume. */
+    e->drives = 1u << ('C' - 'A');
     rede_cd56 cd;
-    if (cdstat166("D:/", &cd) && (cd.attr & 16))
+    if ((cdstat166("D:/", &cd) && (cd.attr & 16)) || drive166(e) == 'D')
         e->drives |= 1u << ('D' - 'A');
     if (fs)
     {
-        for (u32 d = 'C'; d <= 'Z'; d++)
-            if (d != 'D' && mount166(fs, d))
+        fat32 probe = {0};
+        for (u32 d = 'E'; d <= 'Z'; d++)
+            if (mount166(&probe, d))
                 e->drives |= 1u << (d - 'A');
     }
-    if (!(e->drives & (1u << (drive166(e) - 'A'))))
+    if (drive166(e) < 'C' || drive166(e) > 'Z' ||
+        !(e->drives & (1u << (drive166(e) - 'A'))))
         e->drive = 'C';
     e->location_count = e->location_at = 0;
     char initial[128];
@@ -1070,6 +1110,7 @@ static void scroll166(document159 *e, u32 axis, u32 pos)
     *offset = pos;
     page166(e);
 }
+#include "folders193.inc"
 static void click(document159 *e, fat32 *fs, u32 id)
 {
     if (e->mode == 4)
@@ -1115,6 +1156,11 @@ static void click(document159 *e, fat32 *fs, u32 id)
     }
     if (e->mode != 1 && e->mode != 2)
         return;
+    if (id >= F193_NEW && id <= F193_DELETE) { folder_action193(e,fs,id); return; }
+    if (id == F193_NAMEFOCUS) { e->name_focus193=1; return; }
+    if (id == 407) { e->name_focus193=0; return; }
+    if (id >= F193_SELECT && id < F193_SELECT+24) { folder_select193(e,id-F193_SELECT,0); return; }
+    if (id >= 330 && id < 354) { folder_select193(e,id-330,1); return; }
     if (id == 3)
     {
         e->mode = e->pending = 0;
@@ -1208,6 +1254,8 @@ static void click(document159 *e, fat32 *fs, u32 id)
     {
         strcopy(e->name, n, 16);
         strcopy(e->longname, n, 128);
+        e->name_cursor193=length(e->longname);
+        e->name_focus193=1;
     }
 }
 static void edit_command161(document159 *e, u32 cmd)
@@ -1305,17 +1353,25 @@ static void key(document159 *e, fat32 *fs, u32 ch, u32 scan)
             click(e, fs, 1);
             return;
         }
-        if (!e->longname[0] && e->name[0])
-            strcopy(e->longname, e->name, 128);
-        u32 n = length(e->longname);
-        if (ch == 8 && n)
-            e->longname[n - 1] = 0;
-        else if (ch >= 32 && ch <= 126 && n + 1 < sizeof e->longname)
-        {
-            e->longname[n] = (char)ch;
-            e->longname[n + 1] = 0;
+        scan &= 255u;
+        if (ch==14 || ch==24 || ch==3 || ch==22 || ch==1 || (!ch && scan==0x53 && !e->name_focus193)) {
+            folder_action193(e,fs,ch==14?F193_NEW:ch==24?F193_CUT:ch==3?F193_COPY:ch==22?F193_PASTE:ch==1?F193_ALL:F193_DELETE); return;
         }
-        strcopy(e->name, e->longname, 16);
+        if (ch==9) { e->name_focus193 ^= 1; return; }
+        if (!e->name_focus193 && !ch) return;
+        e->name_focus193=1;
+        if (!e->longname[0] && e->name[0]) { strcopy(e->longname,e->name,128); e->name_cursor193=length(e->longname); }
+        u32 n=length(e->longname), at=e->name_cursor193;
+        if(at>n) at=n;
+        if (!ch && scan==0x4b) { if(at) --at; }
+        else if (!ch && scan==0x4d) { if(at<n) ++at; }
+        else if (!ch && scan==0x47) at=0;
+        else if (!ch && scan==0x4f) at=n;
+        else if (ch==8 && at) { --at; for(u32 i=at;i<n;i++) e->longname[i]=e->longname[i+1]; }
+        else if (!ch && scan==0x53 && at<n) { for(u32 i=at;i<n;i++) e->longname[i]=e->longname[i+1]; }
+        else if(ch>=32 && ch<=126 && n+1<sizeof e->longname) { for(u32 i=n+1;i>at;i--) e->longname[i]=e->longname[i-1]; e->longname[at++]=(char)ch; }
+        e->name_cursor193=at;
+        strcopy(e->name,e->longname,16);
         return;
     }
     e->manual = 0;
@@ -1605,6 +1661,9 @@ static void snapshot(document159 *e, editor159_wire *w)
     w->dialog_rows = e->dialog_rows ? e->dialog_rows : ED158_ROWS;
     w->dir_total = e->counts[0];
     w->file_total = e->counts[1];
+    w->name_cursor193=e->name_cursor193;
+    w->name_focus193=e->name_focus193;
+    w->dir_selected193=0;
     clear(w->dialog_dirs, sizeof w->dialog_dirs);
     clear(w->dialog_files, sizeof w->dialog_files);
     strcopy(w->dialog_name, e->longname[0] ? e->longname : e->name, sizeof w->dialog_name);
@@ -1612,8 +1671,10 @@ static void snapshot(document159 *e, editor159_wire *w)
     {
         for (u32 i = 0; i < w->dialog_rows; i++)
         {
-            if (e->dp + i < e->counts[0])
+            if (e->dp + i < e->counts[0]) {
                 strcopy(w->dialog_dirs[i], e->lists[0][e->dp + i].name, ED166_LABEL);
+                if(e->lists[0][e->dp+i].selected) w->dir_selected193 |= 1u<<i;
+            }
             if (e->fp + i < e->counts[1])
                 strcopy(w->dialog_files[i], e->lists[1][e->fp + i].name, ED166_LABEL);
         }
@@ -1691,7 +1752,7 @@ u32 graph_editor_entry(editor159_wire *w)
     if (!w || w->version != ED159_ABI || w->op > 11)
         return 1;
     document159 *e = &document;
-    u32 cap = 0;
+    e->slot193=w->slot;
     switch (w->op)
     {
     case 0:
@@ -1707,19 +1768,14 @@ u32 graph_editor_entry(editor159_wire *w)
         status(e, "New document");
         break;
     case 2:
-        if ((e->mode && (w->a == 13 || e->mode >= 3)) ||
-            (!e->mode && (w->a == 15 || w->a == 19 || w->a == 14)))
-            shell_mount54(&volume, &cap);
+        /* The actual list/load/save/folder action mounts its own target. */
         key(e, &volume, w->a, w->b);
         break;
     case 3:
         if (w->a >= 6 && !e->mode)
             edit_command161(e, w->a);
         else
-        {
-            shell_mount54(&volume, &cap);
             request(e, &volume, w->a);
-        }
         break;
     case 4:
         click(e, &volume, w->a);
@@ -1782,6 +1838,7 @@ u32 graph_editor_entry(editor159_wire *w)
     }
     if (!e->mode && (w->op == 2 || w->op == 3 || w->op == 4))
         relayout161(e, 0);
+    e->slot193=w->slot;
     snapshot(e, w);
     return 0;
 }

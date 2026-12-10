@@ -7,6 +7,12 @@
 #define REDE_CLIP_SIZE 0x014bu
 #define REDE_CLIP_SET 0x014cu
 #define REDE_CLIP_GET 0x014du
+#define REDE_FOLDER_CLIP_SIZE 0x0150u
+#define REDE_FOLDER_CLIP_SET 0x0151u
+#define REDE_FOLDER_CLIP_GET 0x0152u
+K32_API uint32_t RedeFolderClipboardSize(void);
+K32_API int RedeFolderClipboardSet(const void *, uint32_t);
+K32_API int RedeFolderClipboardGet(void *, uint32_t);
 #define MEM_COMMIT 0x1000u
 #define MEM_RESERVE 0x2000u
 #define MEM_RELEASE 0x8000u

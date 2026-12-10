@@ -62,7 +62,8 @@ enum
     R54_REPLACE117,
     R54_LIST130,
     R54_RENAME_DIR130,
-    R54_REMOVE_DIR130
+    R54_REMOVE_DIR130,
+    R54_DATE193 /* length=0 query; length=1 set offset as FAT modification date */
 };
 /* RENAME/REPLACE: path = source file, buffer/length = NUL-terminated
  * packed destination path. Same directory; REPLACE requires both files. */

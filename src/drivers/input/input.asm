@@ -1,15 +1,34 @@
 ; 32-entry single producer/consumer ring, 4 dwords per event.
 ; type 1 key: raw scan, ASCII (0 if none), flags (bit0 release, bit1 extended).
+; Stage 194: bit4 = typematic repeat (internal queue bookkeeping).
 ; Stage 147: Tab with left Alt has bit2 set, bit3 for Shift+Alt+Tab.
 ; type 2 mouse: signed dx, signed dy (screen direction), buttons in bits 0..2.
 ; Stage 30: bits 8..15 = signed wheel delta, positive scrolls up.
 input_push:
  pushad
+ ; Both producers enter with IRQs disabled. Coalesce pending repeats and
+ ; remove them immediately on key-up, before dispatch to ANY environment.
+ cmp eax,1
+ jne .publish
+ test edx,0x11
+ jz .publish
+ call input_prune_repeat194
+.publish:
  mov esi,[input_head]
  lea edi,[esi+1]
  and edi,31
  cmp edi,[input_tail]
- je .full
+ jne .store
+ ; A saturated queue must not swallow a break edge. Normal repeats are
+ ; coalesced above; on exceptional overflow prefer key-up to oldest event.
+ cmp eax,1
+ jne .full
+ test edx,1
+ jz .full
+ inc dword [input_tail]
+ and dword [input_tail],31
+ inc dword [input_dropped]
+.store:
  shl esi,4
  mov [input_queue+esi],eax
  mov [input_queue+esi+4],ebx
@@ -22,6 +41,53 @@ input_push:
  inc dword [input_dropped]
  popad
  ret
+; Stable in-place ring compaction: only matching repeated key makes are
+; removed. Preserve first makes, other keys, mouse movement/button edges.
+; EAX/EBX/ECX/EDX and all caller registers survive.
+input_prune_repeat194:
+ pushad
+ mov esi,[input_tail]
+ mov edi,esi
+.scan:
+ cmp esi,[input_head]
+ je .done
+ mov ebp,esi
+ shl ebp,4
+ cmp dword [input_queue+ebp],1
+ jne .keep
+ cmp [input_queue+ebp+4],ebx
+ jne .keep
+ mov ecx,[input_queue+ebp+12]
+ test ecx,0x10
+ jz .keep
+ xor ecx,edx
+ test ecx,2
+ jz .next
+.keep:
+ cmp esi,edi
+ je .advance
+ mov eax,edi
+ shl eax,4
+ mov ecx,[input_queue+ebp]
+ mov [input_queue+eax],ecx
+ mov ecx,[input_queue+ebp+4]
+ mov [input_queue+eax+4],ecx
+ mov ecx,[input_queue+ebp+8]
+ mov [input_queue+eax+8],ecx
+ mov ecx,[input_queue+ebp+12]
+ mov [input_queue+eax+12],ecx
+.advance:
+ inc edi
+ and edi,31
+.next:
+ inc esi
+ and esi,31
+ jmp .scan
+.done:
+ mov [input_head],edi
+ popad
+ ret
+
 ; EDI points to writable kernel buffer of 16 bytes, CF empty.
 input_pop:
  pushfd
@@ -36,6 +102,11 @@ input_pop:
  mov ecx,4
  cld
  rep movsd
+ ; Repeat marker is private to the queue; preserve the old consumer ABI.
+ cmp dword [edi-16],1
+ jne .popped194
+ and dword [edi-4],0xffffffef
+.popped194:
  inc eax
  and eax,31
  mov [input_tail],eax
@@ -64,6 +135,31 @@ input_key:
  or edx,1
 .make:
  and ebx,0x7f
+ ; PS/2 hardware typematic uses repeated make codes. Keep separate normal
+ ; and E0 scan identities; clear the held state on every break.
+ mov esi,ebx
+ test edx,2
+ jz .held_index194
+ add esi,128
+.held_index194:
+ test edx,1
+ jnz .held_up194
+ cmp byte [input_held194+esi],0
+ je .held_new194
+ or edx,0x10
+ ; Caps Lock must not toggle on a typematic make.
+ cmp ebx,0x3a
+ je .held_ignore194
+ jmp .held_done194
+.held_new194:
+ mov byte [input_held194+esi],1
+ jmp .held_done194
+.held_up194:
+ mov byte [input_held194+esi],0
+ jmp .held_done194
+.held_ignore194:
+ ret
+.held_done194:
 %if STAGE >= 30
  cmp ebx,0x1d
  jne .not_ctrl
@@ -357,3 +453,4 @@ input_packet times 3 db 0
 %endif
 align 4
 input_queue times 32*16 db 0
+input_held194 times 256 db 0

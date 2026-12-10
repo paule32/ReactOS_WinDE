@@ -20,6 +20,7 @@ FAT_CALL91(seek, fat_seek, (fatfile * f, u32 n), (f, n))
 #define fat_seek seek91
 #endif
 extern int fat_dos_attr(fat32 *, const char *, u8, u8, u8 *);
+extern int fat_date193(fat32 *, const char *, int, u16, u16 *);
 _Static_assert(sizeof(rede_request54) == 304, "ABI size");
 _Static_assert(sizeof(rede_dirent54) == 20, "ABI dirent size");
 _Static_assert(sizeof(rede_cd56) == 544, "CD ABI size");
@@ -48,7 +49,12 @@ static int probe(ul_shell54 *s)
 {
     ul32 n = 0;
     if (!s->probe || !s->read || s->probe(s->disk, &n) || !n)
+    {
+        s->capacity = 0;
+        s->mounted = 0;
+        s->fs = (fat32){0};
         return -1;
+    }
     s->capacity = n;
     return 0;
 }
@@ -212,7 +218,11 @@ static int format(ul_shell54 *s, ul32 op)
     s->format_pending = 0;
     if (!s->write || probe(s) || s->capacity != s->format_capacity || s->read(s->disk, 0, b) ||
         !fmt_same(b, s->format_sector))
+    {
+        s->mounted = 0;
+        s->fs = (fat32){0};
         return -1;
+    }
     s->mounted = 0;
     int rc = format_volume(s->disk, s->read, s->write, s->capacity);
     s->locked = rc != 0;
@@ -290,7 +300,7 @@ static int fileop(ul_shell54 *s, ul_platform43 *p, ul32 space, rede_request54 *r
     }
     if (r->op >= R54_FORMAT_PREPARE && r->op <= R54_FORMAT_CANCEL)
         return *r->path || (r->op != R54_FORMAT_CANCEL && (s->ftp_active117 || s->gui_documents ||
-                                                           s->foreground141 || s->swap_active144))
+                                                           s->foreground141 > (unsigned)(s->format_space197 && space == s->format_space197) || s->swap_active144))
                    ? -1
                    : format(s, r->op);
     if (!s->mounted || s->format_pending)
@@ -427,6 +437,15 @@ static int fileop(ul_shell54 *s, ul_platform43 *p, ul32 space, rede_request54 *r
             !regpath160((const char *)b))
             rc = fat_rename117(&s->fs, r->path, (const char *)b, r->op == R54_REPLACE117);
         break;
+    case R54_DATE193:
+    {
+        u16 date=0;
+        if (r->length<=1 && r->offset<=65535u && !r->flags && (!r->length || !regdir160(r->path))) {
+            rc=fat_date193(&s->fs,r->path,(int)r->length,(u16)r->offset,&date);
+            r->result=date;
+        }
+        break;
+    }
     case R54_ATTR:
         if (!(r->flags & ~0x2727u))
         {
@@ -507,7 +526,7 @@ static int usb_request69(ul_shell54 *s, ul_platform43 *p, ul32 space, rede_reque
     r->capacity = r->spc = r->writable = 0;
     if (drive < 'E' || drive > 'Z' || !s->usb_fs || !r->op ||
         (r->op > R54_USB_EJECT69 && r->op != R54_LIST130 && r->op != R54_RENAME_DIR130 &&
-         r->op != R54_REMOVE_DIR130 && r->op != R54_RENAME117 && r->op != R54_REPLACE117) ||
+         r->op != R54_REMOVE_DIR130 && r->op != R54_RENAME117 && r->op != R54_REPLACE117 && r->op != R54_DATE193) ||
         (r->op >= R54_FORMAT_PREPARE && r->op <= R54_FORMAT_CANCEL))
         return -1;
     rede_request54 inner = *r;
@@ -703,18 +722,24 @@ void ul_net_reset117(ul_shell54 *s)
  * child pointer is retained. A failed copy leaves the old clipboard intact. */
 static ul32 clipboard143(ul_shell54 *s, ul_platform43 *p, ul32 space, ul32 fn, ul32 a, ul32 n)
 {
+    ul32 *clip_base=&s->clipboard_base143, *clip_size=&s->clipboard_size143;
+    if (fn >= REDE_FOLDER_CLIP_SIZE && fn <= REDE_FOLDER_CLIP_GET) {
+        if (n > 8u*1024u*1024u) return REDE54_ERR;
+        clip_base=&s->folder_clip_base193; clip_size=&s->folder_clip_size193;
+        fn=fn-REDE_FOLDER_CLIP_SIZE+REDE_CLIP_SIZE;
+    }
     if (!s->shell_space70)
         return REDE54_ERR;
     if (fn == REDE_CLIP_SIZE)
-        return s->clipboard_size143;
+        return *clip_size;
     if (fn == REDE_CLIP_GET)
     {
-        if (n != s->clipboard_size143 || (n && !ul_user_range(p, space, a, n, 1)))
+        if (n != *clip_size || (n && !ul_user_range(p, space, a, n, 1)))
             return REDE54_ERR;
     }
     else if (n && !ul_user_range(p, space, a, n, 0))
         return REDE54_ERR;
-    ul32 fresh = 0, base = s->clipboard_base143;
+    ul32 fresh = 0, base = *clip_base;
     if (fn == REDE_CLIP_SET && n)
     {
         fresh = ul_vm_alloc(p, s->shell_space70, n);
@@ -742,10 +767,10 @@ static ul32 clipboard143(ul_shell54 *s, ul_platform43 *p, ul32 space, ul32 fn, u
     }
     if (fn == REDE_CLIP_SET)
     {
-        if (s->clipboard_base143)
-            ul_vm_free(p, s->shell_space70, s->clipboard_base143);
-        s->clipboard_base143 = fresh;
-        s->clipboard_size143 = n;
+        if (*clip_base)
+            ul_vm_free(p, s->shell_space70, *clip_base);
+        *clip_base = fresh;
+        *clip_size = n;
     }
     return 0;
 }
@@ -772,8 +797,15 @@ ul32 ul_shell_service54(void *ctx, ul_platform43 *p, ul32 space, ul32 fn, ul32 a
         if(capture&&!rc&&(r.accepted>limit||(r.accepted&&!ul_copy46(p,space,dst,samples,r.accepted*4u,1)))) return REDE54_ERR;
         return ul_copy46(p, space, a, &r, sizeof r, 1) && !rc ? 0 : REDE54_ERR;
     }
-    if (fn >= REDE_CLIP_SIZE && fn <= REDE_CLIP_GET)
+    if ((fn >= REDE_CLIP_SIZE && fn <= REDE_CLIP_GET) ||
+        (fn >= REDE_FOLDER_CLIP_SIZE && fn <= REDE_FOLDER_CLIP_GET))
         return clipboard143(s, p, space, fn, a, b);
+    if (fn == REDE_MESSAGEBOX193) {
+        rede_messagebox193 r;
+        if (b || !s->messagebox193 || !ul_user_range(p,space,a,sizeof r,0) || !ul_copy46(p,space,a,&r,sizeof r,0)) return 0;
+        r.text[sizeof r.text-1]=0; r.caption[sizeof r.caption-1]=0;
+        return (ul32)s->messagebox193(&r);
+    }
     if (fn == REDE_VM_ALLOC)
         return b ? REDE54_ERR : ul_vm_alloc(p, space, a);
     if (fn == REDE_VM_FREE)

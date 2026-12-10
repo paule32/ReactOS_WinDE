@@ -227,7 +227,7 @@ int main(void)
     assert(native_usb_poll(3, &e) == 0);
     memset(report, 0, 8);
     available = 1;
-    assert(native_usb_poll(4, &e) == 0);
+    assert(native_usb_poll(4, &e) == 1 && e.type == 1 && e.scan == 0x15 && !e.ascii && (e.flags & 1));
     assert(native_usb_poll(100, &e) == 0);
     connected = 0;
     assert(native_usb_poll(101, &e) == -1 && !(command & 1));

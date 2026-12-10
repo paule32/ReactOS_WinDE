@@ -1,7 +1,7 @@
 #ifndef REDE_EDITOR159_H
 #define REDE_EDITOR159_H
 #include "../../native/editor158.h"
-#define ED159_ABI 0x16601u
+#define ED159_ABI 0x19301u
 /* No process pointers cross this interface. The old 4096-byte field is now
  * a bounded render viewport, never the application's document allocation. */
 #define ED166_LIST_ROWS 24u
@@ -16,5 +16,6 @@ typedef struct
     u32 drives, drive, dialog_rows, dir_total, file_total;
     char dialog_dirs[ED166_LIST_ROWS][ED166_LABEL], dialog_files[ED166_LIST_ROWS][ED166_LABEL];
     char dialog_name[128];
+    u32 name_cursor193, name_focus193, dir_selected193;
 } editor159_wire;
 #endif

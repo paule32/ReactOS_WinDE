@@ -131,7 +131,7 @@ static int separator(char c)
 #ifdef REDE_GUI_CONSOLE160
 static int net_command169(const char *name)
 {
-    static const char *const names[] = {"PING", "IPCONFIG", "FTP", "AUDIOTST", "MODPLAY", "SIDPLAY"};
+    static const char *const names[] = {"PING", "IPCONFIG", "FTP", "AUDIOTST", "MODPLAY", "SIDPLAY", "FORMAT", "DISKINFO", "CHKDSK"};
     if (upper(name[0]) == 'D' && name[1] == ':')
     {
         name += 2;
@@ -153,11 +153,24 @@ static int net_command169(const char *name)
         while (*net && *tail && (upper(*tail) == *net || (*net == '/' && separator(*tail))))
         { net++; tail++; }
         if (!*net) name = tail;
-        else return (eq(name,"AUDIOTST.EXE") || eq(name,"AUDIOTST")) ? 9 : 0;
+        else
+        {
+            for (unsigned i = 3; i < sizeof names / sizeof names[0]; i++)
+            {
+                if (i == 4 || i == 5) continue;
+                const char *n = name, *p = names[i];
+                while (*p && upper(*n) == *p) { n++; p++; }
+                if (!*p && (!*n || eq(n, ".EXE"))) return (int)i + 6;
+            }
+            return 0;
+        }
         /* Only the three existing NET applications are published here. */
         if (eq(name,"AUDIOTST.EXE") || eq(name,"AUDIOTST") ||
             eq(name,"MODPLAY.EXE") || eq(name,"MODPLAY") ||
-            eq(name,"SIDPLAY.EXE") || eq(name,"SIDPLAY")) return 0;
+            eq(name,"SIDPLAY.EXE") || eq(name,"SIDPLAY") ||
+            eq(name,"FORMAT.EXE") || eq(name,"FORMAT") ||
+            eq(name,"DISKINFO.EXE") || eq(name,"DISKINFO") ||
+            eq(name,"CHKDSK.EXE") || eq(name,"CHKDSK")) return 0;
     }
     for (unsigned i = 0; i < sizeof names / sizeof names[0]; i++)
     {
@@ -604,6 +617,8 @@ int con_key(con_state *s, u32 key, const u8 *r, fat32 *fs)
             line(s, "DATE TIME DIR [path] CD [path] TYPE file");
 #ifdef REDE_GUI_CONSOLE160
             line(s, "DIR [path]\\*.TXT or DIR FILE?.TXT (C: and D:)");
+            line(s, "DISKINFO C: | CHKDSK C: (read-only)");
+            line(s, "FORMAT C: (destructive; confirmation required)");
 #endif
             line(s, "ECHO text CLS VER HELP EXIT EDIT SETTINGS");
             line(s, "PING [IPv4|host] IPCONFIG [/all]");

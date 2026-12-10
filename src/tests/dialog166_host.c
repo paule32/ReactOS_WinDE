@@ -5,7 +5,7 @@
 #include <string.h>
 #include <stdio.h>
 #include "../userland/win32/editor159.c"
-static int deny_alloc, deny_write, exists;
+static int deny_alloc, deny_write, exists, deny_mount;
 static unsigned mounts, lists, iso_calls;
 static unsigned char disk[131072];
 static u32 disk_len, write_calls;
@@ -62,9 +62,11 @@ static int marker(void *c, u32 l, void *p)
     (void)p;
     return 0;
 }
+u32 shell_mount_error115(void) { return D115_PROBE; }
 int shell_mount54(fat32 *f, u32 *c)
 {
     mounts++;
+    if (deny_mount) return -1;
     f->write = marker;
     f->fat = 0;
     *c = 0;
@@ -198,7 +200,11 @@ static void req(unsigned op, unsigned a, unsigned b)
 int main(void)
 {
     req(0, 0, 0);
+    unsigned initial_mounts=mounts;
     req(3, 2, 0);
+    /* One C: mount for listing plus one successful E: probe, not a
+     * redundant C: mount before opening the dialog. */
+    assert(mounts==initial_mounts+2);
     assert(w.view.mode == 1);
     assert(w.drives == ((1u << 2) | (1u << 3) | (1u << 4)));
     assert(w.dir_total == 3 && w.file_total == 20);
@@ -222,12 +228,24 @@ int main(void)
     assert(!strcmp(w.view.dir, "DIR00000"));
     req(4, 203, 0);
     assert(w.drive == 'D' && w.file_total == 1 && iso_calls == 2);
+    u32 all_drives=w.drives;
+    assert((all_drives&12u)==12u);
+    req(4,202,0); assert(w.drive=='C' && w.drives==all_drives);
+    req(4,203,0); assert(w.drive=='D' && w.drives==all_drives);
     req(4, 130, 0);
     assert(!strcmp(w.dialog_name, "README.TXT"));
     req(4, 1, 0);
     assert(!w.view.mode && document.len == 5 && !strcmp(document.data, "Hello"));
+    deny_mount=1;
+    m=mounts;
     req(3, 4, 0);
-    assert(w.view.mode == 2 && w.drive == 'D');
+    assert(mounts==m+1); /* E: discovery only, no C: mount for D:. */
+    assert(w.view.mode == 2 && w.drive == 'D' && w.drives==all_drives);
+    req(4,202,0); assert(w.drive=='C' && w.drives==all_drives && strstr(w.view.status,"ATA IDENTIFY failed"));
+    deny_mount=0;
+    req(4,203,0); assert(w.drive=='D' && w.drives==all_drives);
+    puts("Stage 195: C/D round trips and C mount failure in Save As OK");
+    req(4, 130, 0);
     req(4, 1, 0);
     assert(w.view.mode == 2 && strstr(w.view.status, "read-only"));
     req(4, 204, 0);

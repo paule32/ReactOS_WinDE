@@ -265,6 +265,8 @@ wm_input:
  call dlg_combo_hover168
  call exp_capture168
  jc .done
+ call ed_folder_mouse193
+ jc .done
  call ed_mouse161
  jc .done
 %endif

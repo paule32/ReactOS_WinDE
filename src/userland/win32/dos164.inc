@@ -224,9 +224,19 @@ static int gui_command164(con_state *s, fat32 *f, const char *c, const char *arg
     }
     else
     {
-        if (!f)
+        u32 capacity;
+        if (!f || shell_mount54(f, &capacity))
         {
-            line(s, "C: drive not available");
+            static const char *const errors[] = {
+                "Filesystem service failed", "ATA IDENTIFY failed (IDE primary slave)",
+                "Boot sector read failed", "Unknown volume signature", "Unsupported partition offset",
+                "Volume capacity mismatch", "Invalid FAT32 geometry", "FAT mirror mismatch",
+                "FAT metadata read failed", "Invalid root cluster", "Invalid FAT allocation entry",
+                "Format confirmation pending", "Invalid root directory chain", "Blank boot sector"};
+            unsigned reason = shell_mount_error115();
+            line(s, "C: not mounted");
+            line(s, reason < sizeof errors / sizeof errors[0] ? errors[reason] : errors[0]);
+            line(s, "Run DISKINFO C: for read-only diagnostics.");
             return 1;
         }
         if (resolve(s, arg, path))

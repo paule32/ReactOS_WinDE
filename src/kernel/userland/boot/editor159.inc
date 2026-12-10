@@ -267,6 +267,9 @@ static editor158 *boot_editor159(const ul32 *q)
         v->files[i][15] = 0;
     }
     g->wire.dialog_name[127] = 0;
+    if (g->wire.name_cursor193 > 127) g->wire.name_cursor193 = 127;
+    g->wire.name_focus193 = !!g->wire.name_focus193;
+    g->wire.dir_selected193 &= 0xffffffu;
     for (unsigned i = 0; i < ED166_LIST_ROWS; i++)
     {
         g->wire.dialog_dirs[i][ED166_LABEL - 1] = 0;
@@ -357,7 +360,7 @@ static panel159_wire *boot_panel159(const ul32 *q)
                                              : 1u) ||
         w->adapter > 1 || w->automatic > 1 || w->focus > 4 || w->help > 1 ||
         w->selected > (kind == 15 ? 10u : (kind == REG160_KIND || kind == APP160_EXPLORER || kind == APP160_FONT) ? 11u
-                       : kind == APP160_DOS                                                    ? 5u
+                       : kind == APP160_DOS                                                    ? 8u
                                             : 1u) ||
         w->available > 3)
     {
@@ -433,8 +436,8 @@ static panel159_wire *boot_panel159(const ul32 *q)
     if (kind == APP160_DOS && op != 4 &&
         (w->mode == 3 || w->mode == 4 || w->mode == 5 || (op == 5 && g->network160.pid)))
     {
-        static const char *const names[] = {"PING.EXE", "IPCONFIG.EXE", "FTP.EXE", "AUDIOTST.EXE", "MODPLAY.EXE", "SIDPLAY.EXE"};
-        static const char *const packed[] = {"PING    EXE", "IPCONFIGEXE", "FTP     EXE", "AUDIOTSTEXE", "MODPLAY EXE", "SIDPLAY EXE"};
+        static const char *const names[] = {"PING.EXE", "IPCONFIG.EXE", "FTP.EXE", "AUDIOTST.EXE", "MODPLAY.EXE", "SIDPLAY.EXE", "FORMAT.EXE", "DISKINFO.EXE", "CHKDSK.EXE"};
+        static const char *const packed[] = {"PING    EXE", "IPCONFIGEXE", "FTP     EXE", "AUDIOTSTEXE", "MODPLAY EXE", "SIDPLAY EXE", "FORMAT  EXE", "DISKINFOEXE", "CHKDSK  EXE"};
         rede_app70 r = {0};
         r.version = REDE_APP70_ABI;
         if (w->mode == 3)
@@ -448,7 +451,7 @@ static panel159_wire *boot_panel159(const ul32 *q)
             if (g->network160.pid)
                 app_error70(&r, "Network program already running.\n");
             else if (!app_start_slot160(s, &g->network160, packed[w->selected], p->space, 1))
-                app_error70(&r, "Network EXE missing or invalid in WIN32/APPS/NET.\n");
+                app_error70(&r, "Command unavailable: missing/invalid PE or another operation active.\n");
             else
                 app_run117(s, &g->network160, &r);
         }

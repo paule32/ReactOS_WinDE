@@ -41,6 +41,12 @@ def stage_win32_apps(tree, shell_files):
         (net/'IPCONFIG.EXE').write_bytes(shell_files.pop(GRAPH_IPCONFIG))
     if 'FTP.EXE' in shell_files:
         (net/'FTP.EXE').write_bytes(shell_files['FTP.EXE'])
+    from tools.build_shell54 import GRAPH_FORMAT
+    if GRAPH_FORMAT in shell_files:
+        (apps/GRAPH_FORMAT).write_bytes(shell_files.pop(GRAPH_FORMAT))
+    for name in ('DISKINFO.EXE','CHKDSK.EXE'):
+        if name in shell_files:
+            (apps/name).write_bytes(shell_files[name])
     if 'AUDIOTST.EXE' in shell_files:
         (apps/'AUDIOTST.EXE').write_bytes(shell_files['AUDIOTST.EXE'])
 

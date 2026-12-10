@@ -9,6 +9,7 @@
 #include "../../userland/shell32/memory.h"
 #include "../../userland/shell32/swap.h"
 #include "../../userland/shell32/pcm.h"
+#include "../../userland/user32/messagebox.h"
 #define NET117_OWNERS 224u
 typedef struct
 {
@@ -26,7 +27,7 @@ typedef struct
     void (*present)(void *, const ul16 *, int);
     void (*beep)(void *);
     void *ui;
-    ul32 capacity, format_capacity, format_owner141;
+    ul32 capacity, format_capacity, format_owner141, format_space197;
     int mounted, locked, format_pending;
     int ftp_active117, net_tracking117; /* supervisor-owned network resource table */
     ul32 ftp_space117, ping_owner141, dns_owner141;
@@ -46,6 +47,8 @@ typedef struct
     ul32 gui_ftp_space, gui_console_space, gui_documents;
     rede_gui gui_wire;
     ul32 clipboard_base143, clipboard_size143;
+    ul32 folder_clip_base193, folder_clip_size193;
+    int (*messagebox193)(const rede_messagebox193 *);
     int (*memory_info)(void *, rede_memory *);
     void *memory_ctx;
     int (*swap_call144)(void *, rede_swap *);

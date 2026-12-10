@@ -215,3 +215,13 @@ K32_API uint32_t RedeDesktopVersion(void)
 {
     return trap(REDE_WDM153_VERSION, 0, 0);
 }
+
+K32_API uint32_t RedeFolderClipboardSize(void)
+{
+    uint32_t r=trap(REDE_FOLDER_CLIP_SIZE,0,0);
+    return r==REDE54_ERR ? 0 : r;
+}
+K32_API int RedeFolderClipboardSet(const void *p, uint32_t n)
+{ return trap(REDE_FOLDER_CLIP_SET,(uint32_t)(uintptr_t)p,n)==0; }
+K32_API int RedeFolderClipboardGet(void *p, uint32_t n)
+{ return trap(REDE_FOLDER_CLIP_GET,(uint32_t)(uintptr_t)p,n)==0; }

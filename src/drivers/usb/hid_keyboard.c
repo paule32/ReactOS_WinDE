@@ -436,7 +436,11 @@ static void enqueue(hid_keyboard *s, hid_event e)
         return;
     u8 n = (s->head + 1) & 15;
     if (n == s->tail)
-        return;
+    {
+        if (!(e.flags & 1u)) return;
+        /* Never lose a key-up when the local queue is saturated. */
+        s->tail = (s->tail + 1) & 15;
+    }
     s->queue[s->head] = e;
     s->head = n;
 }
@@ -450,10 +454,21 @@ void hid_report(hid_keyboard *s, const u8 *r, u32 now)
             s->repeat = 0;
             return;
         }
-    /* The graphics task switcher needs the release edges, not just makes.
-  * Emit Tab-up before Alt-up when both are released in the same report. */
-    if ((s->previous[0] & 4) && contains(s->previous, 43) && !contains(r, 43))
-        enqueue(s, (hid_event){1, 0x0f, 0, 1u | 4u});
+    /* Report every ordinary break, including cursor keys. Tab-up must
+     * precede Alt-up for the task switcher. Never generate ASCII on break. */
+    for (u32 i = 2; i < 8; i++)
+    {
+        u8 k = s->previous[i];
+        if (!k || contains(r, k)) continue;
+        int duplicate = 0;
+        for (u32 j = 2; j < i; j++) if (s->previous[j] == k) duplicate = 1;
+        if (duplicate) continue;
+        hid_event e = translate(k, s->previous[0], s->caps);
+        e.ascii = 0;
+        e.flags = (e.flags & 6u) | 1u;
+        enqueue(s, e);
+        if (s->repeat == k) s->repeat = 0;
+    }
     if ((s->previous[0] & 4) && !(r[0] & 4))
         enqueue(s, (hid_event){1, 0x38, 0, 1u});
     if ((s->previous[0] & 0x11) && !(r[0] & 0x11))
@@ -494,7 +509,9 @@ int hid_next(hid_keyboard *s, u32 now, hid_event *e)
         return 0;
     if (s->tail == s->head && s->repeat && (int32_t)(now - s->deadline) >= 0)
     {
-        enqueue(s, translate(s->repeat, s->previous[0], s->caps));
+        hid_event repeat = translate(s->repeat, s->previous[0], s->caps);
+        repeat.flags |= 0x10u;
+        enqueue(s, repeat);
         s->deadline = now + 5;
     }
     if (s->tail == s->head)

@@ -84,11 +84,13 @@ uint32_t RedeReadFile(rede_request54 *r)
     (void)r;
     return REDE54_ERR;
 }
+static unsigned mount_reason197;
+u32 shell_mount_error115(void) { return mount_reason197; }
 int shell_mount54(fat32 *f, u32 *c)
 {
     (void)f;
     *c = 0;
-    return 0;
+    return mount_reason197 ? -1 : 0;
 }
 int fat_open(fat32 *f, const char *p, fatfile *out)
 {

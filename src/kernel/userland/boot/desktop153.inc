@@ -7,7 +7,8 @@ static shell_state54 *desktop153;
 static ul32 desktop_syscall153(void *ctx, ul_platform43 *p, ul32 space, ul32 fn, ul32 a, ul32 b)
 {
     shell_state54 *s = ctx;
-    (void)p;
+    if (s && fn==REDE_MESSAGEBOX193 && space==s->loader.space)
+        return ul_shell_service54(&s->service,p,space,fn,a,b);
     return s && space == s->loader.space && fn == REDE_WDM153_VERSION && !a && !b ? WDM153_ABI
                                                                                   : REDE54_ERR;
 }
@@ -176,14 +177,14 @@ static void desktop_mono_load163(shell_state54 *s, ul8 *atlas, desktop_mono_rast
         const char *path;
         const char *label;
         unsigned synthetic;
-    } names[] = {{"/WIN32/FONTS/consolas-bold.ttf", "CONSOLAS BOLD", 0},
+    } names[] = {{"/WIN32/FONTS/CONSOLAS.TTF", "CONSOLAS", 0},
+                 {"/WIN32/FONTS/consola.ttf", "CONSOLAS", 0},
+                 {"/WIN32/FONTS/consolas-bold.ttf", "CONSOLAS BOLD", 0},
                  {"/WIN32/FONTS/consolas bold.ttf", "CONSOLAS BOLD", 0},
                  {"/WIN32/FONTS/consolab.ttf", "CONSOLAS BOLD", 0},
                  {"/WIN32/FONTS/courier new bold.ttf", "COURIER NEW BOLD", 0},
                  {"/WIN32/FONTS/courier-new-bold.ttf", "COURIER NEW BOLD", 0},
                  {"/WIN32/FONTS/courbd.ttf", "COURIER NEW BOLD", 0},
-                 {"/WIN32/FONTS/consolas.ttf", "CONSOLAS", 1},
-                 {"/WIN32/FONTS/consola.ttf", "CONSOLAS", 1},
                  {"/WIN32/FONTS/courier new.ttf", "COURIER NEW", 1},
                  {"/WIN32/FONTS/cour.ttf", "COURIER NEW", 1}};
     for (unsigned i = 0; i < sizeof names / sizeof names[0]; i++)
@@ -289,8 +290,11 @@ static int boot_desktop153(boot_env50 *e)
     s->service.read = ata_pio_read;
     s->service.write = ata_pio_write;
     s->service.probe = probe;
+    /* Match dBASE: report ATA errors and allow the bounded read-only retry. */
+    s->service.ata_diag115 = ata_pio_diagnostic;
     s->service.date = date;
     s->service.beep = beep;
+    s->service.messagebox193 = e->messagebox193;
     const volatile ul32 *n = (const volatile ul32 *)NATIVE_LOAD_BASE;
     if (n[0] == 0x344e4452u && n[1] == 1 && n[0xa4 / 4] == REDE_NET70_MAGIC &&
         n[0xa8 / 4] >= NATIVE_LOAD_BASE && n[0xa8 / 4] < NATIVE_CODE_END)

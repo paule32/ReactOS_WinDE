@@ -206,6 +206,11 @@ wm_menu_layout:
  jmp .table161
 .context161:
  mov esi,menu_editor_context161
+%ifdef SHELL54
+ cmp byte [app_menu_folder193],0
+ je .table161
+ mov esi,menu_folder193
+%endif
 .table161:
  mov [app_menu_table],esi
  call wm_menu_measure158
@@ -310,6 +315,15 @@ wm_menu_open:
  pushad
  mov [app_menu_owner],eax
  mov [app_menu_tab],ecx
+%ifdef SHELL54
+ mov byte [app_menu_folder193],0
+ cmp ecx,APP_MENU_CONTEXT168
+ jne .not_folder193
+ call ed_dtarget166
+ jc .not_folder193
+ mov byte [app_menu_folder193],1
+.not_folder193:
+%endif
  mov dword [app_menu_row],0
  mov dword [wm_system_menu],0
  mov byte [console_menu],0
@@ -485,6 +499,28 @@ wm_menu_key:
 .active:
  call wm_menu_layout
  jc .dismiss
+%ifdef SHELL54
+ cmp byte [app_menu_folder193],0
+ je .normal_key193
+ mov eax,[edi+8]
+ cmp eax,14
+ je .folder_key193
+ cmp eax,24
+ je .folder_key193
+ cmp eax,3
+ je .folder_key193
+ cmp eax,22
+ je .folder_key193
+ cmp eax,1
+ je .folder_key193
+ cmp dword [edi+4],0x53
+ jne .normal_key193
+.folder_key193:
+ call wm_menu_close
+ call ed_key158
+ jmp .used
+.normal_key193:
+%endif
  mov eax,[edi+4]
  cmp eax,0x44
  je .dismiss
@@ -576,6 +612,20 @@ wm_menu_execute:
  mov ebp,[app_menu_owner]
  call wm_menu_close
 %ifdef SHELL54
+ cmp ebx,50
+ jb .not_folder193
+ cmp ebx,55
+ ja .not_folder193
+ mov eax,ebp
+ call ed_dtarget166
+ jc .done
+ lea ecx,[ebx+350]
+ mov eax,4
+ xor edx,edx
+ call ed_call158
+ call ed_changed158
+ jmp .done
+.not_folder193:
  cmp ebx,40
  jne .normal168
  mov eax,2
@@ -869,6 +919,14 @@ app_menu_groups:
 menu_editor_file158 dd 6,mi_new158,20,mi_open158,21,mi_save158,22,mi_saveas158,23,mi_separator158,-1,mi_close158,24
 menu_editor_edit158 dd 7,mi_undo158,25,mi_redo161,26,mi_separator158,-1,mi_cut158,27,mi_copy,28,mi_paste,29,mi_all161,30
 menu_editor_context161 dd 4,mi_cut158,27,mi_copy,28,mi_paste,29,mi_all161,30
+%ifdef SHELL54
+app_menu_folder193 db 0
+menu_folder193 dd 8,mi_folder_new193,50,mi_separator158,-1,mi_cut158,51,mi_copy,52,mi_paste,53,mi_all161,54,mi_separator158,-1,mi_folder_delete193,55
+mi_folder_new193 db "Create Folder",0
+mi_folder_delete193 db "Delete",0
+mi_folder_new_key193 db "CTRL + N",0
+mi_folder_delete_key193 db "Del",0
+%endif
 menu_editor_options158 dd 1,mi_wordwrap161,31
 menu_options158 db 'Options',0
 mi_new158 db 'New',0
@@ -940,6 +998,12 @@ app_menu_open_msg db 'WM APP MENU OPEN',10,0
 
  ; ESI label -> ESI shortcut (0 if none), all other registers preserved.
 wm_menu_shortcut158:
+%ifdef SHELL54
+ cmp esi,mi_folder_new193
+ je .folder_new193
+ cmp esi,mi_folder_delete193
+ je .folder_delete193
+%endif
  cmp esi,mi_undo158
  je .undo
  cmp esi,mi_redo161
@@ -960,6 +1024,12 @@ wm_menu_shortcut158:
  je .close
  xor esi,esi
  ret
+%ifdef SHELL54
+.folder_new193: mov esi,mi_folder_new_key193
+ ret
+.folder_delete193: mov esi,mi_folder_delete_key193
+ ret
+%endif
 .undo: mov esi,mi_undo_key161
  ret
 .redo: mov esi,mi_redo_key161

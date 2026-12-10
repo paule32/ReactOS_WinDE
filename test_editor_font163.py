@@ -24,9 +24,10 @@ static char logbuf[4096];
 static void message(const char*s){strcat(logbuf,s);}
 static int iso_lookup55(int*fs,const char*name,iso_node55*f){
  (void)fs;f->flags=0;f->size=1;
+ if(strstr(name,"CONSOLAS.TTF")&&scenario==0){selected=4;return 1;}
  if(strstr(name,"consolab.ttf")&&(scenario==0||scenario==2)){selected=1;return 1;}
  if(strstr(name,"courbd.ttf")&&scenario==2){selected=2;return 1;}
- if(strstr(name,"consola.ttf")&&scenario!=3){selected=3;return 1;}
+ if(strstr(name,"consola.ttf")&&scenario==1){selected=3;return 1;}
  return 0;
 }
 static void*allocate(void*e,ul32 n){(void)e;allocs++;return malloc(n);}
@@ -41,8 +42,8 @@ int main(void){
   memset(mem,0,sizeof mem);mem[0]=0xa5;mem[sizeof mem-1]=0x5a;logbuf[0]=0;
   desktop_mono_load163(&s,a,raster);assert(!allocs);assert(mem[0]==0xa5&&mem[sizeof mem-1]==0x5a);
   assert(a[95*257]==(scenario!=3));
-  if(scenario==0){assert(strstr(logbuf,"EDITOR FONT: CONSOLAS BOLD\n"));assert(a[1+2*16+4]==0);}
-  if(scenario==1){assert(strstr(logbuf,"CONSOLAS (SYNTHETIC BOLD)"));assert(a[1+2*16+4]==180);assert(!a[1+2*16+5]);assert(!a[1+2*16+9]);}
+  if(scenario==0){assert(strstr(logbuf,"EDITOR FONT FILE: /WIN32/FONTS/CONSOLAS.TTF\n"));assert(strstr(logbuf,"EDITOR FONT: CONSOLAS\n"));assert(a[1+2*16+4]==0);}
+  if(scenario==1){assert(strstr(logbuf,"EDITOR FONT: CONSOLAS\n"));assert(a[1+2*16+4]==0);assert(!a[1+2*16+5]);assert(!a[1+2*16+9]);}
   if(scenario==2){assert(strstr(logbuf,"READ OR RASTER FAILED"));assert(strstr(logbuf,"EDITOR FONT: COURIER NEW BOLD"));}
   if(scenario==3)assert(strstr(logbuf,"BITMAP FALLBACK"));
  }
@@ -53,6 +54,17 @@ int main(void){
             p=Path(d); (p/'h.c').write_text(harness+routines+main)
             subprocess.run(['gcc','-Wall','-Wextra','-Werror',str(p/'h.c'),'-o',str(p/'h')],check=True)
             subprocess.run([str(p/'h')],check=True)
+
+    def test_regular_consolas_canonical_iso_name(self):
+        with tempfile.TemporaryDirectory() as d, patch.dict(os.environ,{'REDE_FONT_DIR':'','REDE_START_ICON_DIR':''}):
+            root=Path(d)/'source'; tree=Path(d)/'iso'; (root/'data/fonts').mkdir(parents=True)
+            fonts=root/'data/fonts'
+            (fonts/'consola.ttf').write_bytes(b'alias regular')
+            with contextlib.redirect_stdout(io.StringIO()): stage_iso_assets(tree,root)
+            self.assertEqual((tree/'WIN32/FONTS/CONSOLAS.TTF').read_bytes(),b'alias regular')
+            (fonts/'Consolas.ttf').write_bytes(b'exact regular')
+            with contextlib.redirect_stdout(io.StringIO()): stage_iso_assets(tree,root)
+            self.assertEqual((tree/'WIN32/FONTS/CONSOLAS.TTF').read_bytes(),b'exact regular')
 
     def test_real_native_raster(self):
         import ctypes as C

@@ -4,6 +4,9 @@
 #define IPCONFIG_ISO_PATH170 "WIN32      /APPS       /NET        /IPCONFIGEXE"
 #define IPCONFIG_DBASE_PATH170 "DBASE      /IPCONFIGEXE"
 #define IPCONFIG_GRAPH_PACKED170 "GIPCFG  EXE"
+#define FORMAT_ISO_PATH197 "WIN32      /APPS       /FORMAT  EXE"
+#define DISKINFO_ISO_PATH197 "WIN32      /APPS       /DISKINFOEXE"
+#define CHKDSK_ISO_PATH197 "WIN32      /APPS       /CHKDSK  EXE"
 #define AUDIO_ISO_PATH189 "WIN32      /APPS       /AUDIOTSTEXE"
 #define FTP_ISO_PATH169 "WIN32      /APPS       /NET        /FTP     EXE"
 static int app_equal70(const char *a, const char *b)
@@ -26,6 +29,12 @@ static int app_image70(void *ctx, const char *path, const ul_backend *b, ul8 **o
         packed = "PING    EXE";
     else if (app_equal70(path, IPCONFIG_ISO_PATH170))
         packed = IPCONFIG_GRAPH_PACKED170;
+    else if (app_equal70(path, FORMAT_ISO_PATH197))
+        packed = "FORMAT  EXE";
+    else if (app_equal70(path, DISKINFO_ISO_PATH197))
+        packed = "DISKINFOEXE";
+    else if (app_equal70(path, CHKDSK_ISO_PATH197))
+        packed = "CHKDSK  EXE";
     else if (app_equal70(path,AUDIO_ISO_PATH189))
         packed="AUDIOTSTEXE";
     else if (app_equal70(path, FTP_ISO_PATH169))
@@ -42,7 +51,8 @@ static int app_image70(void *ctx, const char *path, const ul_backend *b, ul8 **o
             if (!path[i] || path[i] != prefix[i])
                 return 0;
         packed = path + 12;
-        if (app_equal70(packed, "PING    EXE") || app_equal70(packed, IPCONFIG_GRAPH_PACKED170))
+        if (app_equal70(packed, "PING    EXE") || app_equal70(packed, IPCONFIG_GRAPH_PACKED170) ||
+            app_equal70(packed, "FORMAT  EXE"))
             return 0;
         for (unsigned i = 0; i < sizeof graph_apps160 / sizeof graph_apps160[0]; i++)
             if (app_equal70(packed, graph_apps160[i].internal))
@@ -103,6 +113,15 @@ static void app_release117(shell_state54 *s, app_slot117 *slot)
     if (p)
     {
         ul32 pid = p->pid;
+        if (s->service.format_space197 == p->space)
+        {
+            s->service.format_space197 = 0;
+            if (s->service.format_owner141 == p->space)
+            {
+                s->service.format_pending = 0;
+                s->service.format_owner141 = 0;
+            }
+        }
         ul_net_release117(&s->service, p->space);
         if(s->service.pcm_call187) {
             rede_pcm187 audio={0}; audio.version=PCM187_ABI; audio.op=PCM189_CLOSE; audio.queued=p->space;
@@ -206,6 +225,9 @@ static int app_start_slot160(shell_state54 *s, app_slot117 *slot, const char *na
     const char *netpath = app_equal70(name, "PING    EXE") ? PING_ISO_PATH160
                           : app_equal70(name, "IPCONFIGEXE")
                               ? (graphical ? IPCONFIG_ISO_PATH170 : IPCONFIG_DBASE_PATH170)
+                          : graphical && app_equal70(name, "FORMAT  EXE") ? FORMAT_ISO_PATH197
+                          : graphical && app_equal70(name, "DISKINFOEXE") ? DISKINFO_ISO_PATH197
+                          : graphical && app_equal70(name, "CHKDSK  EXE") ? CHKDSK_ISO_PATH197
                           : app_equal70(name,"AUDIOTSTEXE") && graphical ? AUDIO_ISO_PATH189
                           : app_equal70(name, "FTP     EXE") ? FTP_ISO_PATH169
                                                              : 0;
@@ -220,6 +242,9 @@ static int app_start_slot160(shell_state54 *s, app_slot117 *slot, const char *na
     else
         for (unsigned i = 0; i < 12; i++)
             path[12 + i] = name[i];
+    if (s->service.format_pending || (graphical && app_equal70(name, "FORMAT  EXE") &&
+        (s->service.foreground141 || s->service.format_space197)))
+        return 0;
     slot->loader = allocate(s->env, sizeof(*slot->loader));
     if (!slot->loader)
         return 0;
@@ -238,6 +263,8 @@ static int app_start_slot160(shell_state54 *s, app_slot117 *slot, const char *na
     }
     slot->pid = p->pid;
     slot->owner141 = caller;
+    if (graphical && app_equal70(name, "FORMAT  EXE"))
+        s->service.format_space197 = p->space;
     if (slot != &s->ftp117)
         s->service.foreground141++;
     else

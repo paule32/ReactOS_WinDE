@@ -36,6 +36,9 @@ ED_FT166 equ ED_DT166+4
 ED_DLIST166 equ ED_FT166+4
 ED_FLIST166 equ ED_DLIST166+24*48
 ED_DNAME166 equ ED_FLIST166+24*48
+ED_NAMECUR193 equ ED_DNAME166+128
+ED_NAMEFOCUS193 equ ED_NAMECUR193+4
+ED_DIRSELECT193 equ ED_NAMEFOCUS193+4
 %ifdef SHELL54
 ED_CELL161 equ 9
 ED_LINE161 equ 17
@@ -82,6 +85,7 @@ ed_call158:
  mov byte [ed_bars161+ebp-1],0
  mov byte [ed_child166+ebp-1],0
  mov byte [ed_combo166+ebp-1],0
+ mov dword [ed_name_left193+ebp*4-4],0
  mov dword [ed_hoverrow166+ebp*4-4],-1
 .not_reset161:
  test eax,eax
@@ -1359,6 +1363,85 @@ ed_scroll_draw161:
 .exit164: popad
  ret
 
+ ; Folder context menu: right-button down edge, including empty list area.
+ed_folder_mouse193:
+ pushad
+ mov eax,[edi+12]
+ and eax,2
+ xchg eax,[ed_folder_right193]
+ test eax,eax
+ jnz .pass193
+ cmp dword [ed_folder_right193],0
+ je .pass193
+ cmp dword [wm_button],0
+ jne .pass193
+ cmp byte [sh_menu],0
+ jne .pass193
+ cmp dword [wm_system_menu],0
+ jne .pass193
+ cmp byte [console_menu],0
+ jne .pass193
+ cmp byte [wm_switch_active154],0
+ jne .pass193
+ mov eax,[gfx_cursor_x]
+ mov ebx,[gfx_cursor_y]
+ call wm_hit
+ test eax,eax
+ jz .pass193
+ mov [ed_clickhandle166],eax
+ call ed_dtarget166
+ jc .pass193
+ cmp dword [esi+ED_MODE158],2
+ ja .pass193
+ mov eax,[edi+WM_W]
+ mov edx,[edi+WM_H]
+ call ed_dgeom166
+ jc .pass193
+ mov ecx,[gfx_cursor_x]
+ sub ecx,[edi+WM_X]
+ mov ebx,[gfx_cursor_y]
+ sub ebx,[edi+WM_Y]
+ call ed_lhit166
+ jc .pass193
+ test edx,edx
+ jnz .pass193
+ mov edx,[ed_lw166]
+ sub edx,3
+ cmp ecx,edx
+ jae .pass193
+ mov ecx,eax
+ add eax,[esi+ED_DP166]
+ cmp eax,[esi+ED_DT166]
+ jb .row193
+ mov ecx,407
+ jmp .select193
+.row193: add ecx,300
+.select193:
+ push ecx
+ call wm_menu_close
+ mov eax,[ed_clickhandle166]
+ call wm_raise
+ mov byte [comp_dirty],1
+ pop ecx
+ mov eax,4
+ xor edx,edx
+ call ed_call158
+ call ed_changed158
+ mov eax,[gfx_cursor_x]
+ mov [app_menu_context_x161],eax
+ mov eax,[gfx_cursor_y]
+ mov [app_menu_context_y161],eax
+ mov eax,[ed_clickhandle166]
+ mov ecx,APP_MENU_CONTEXT168
+ call wm_menu_open
+ popad
+ stc
+ ret
+.pass193:
+ popad
+ clc
+ ret
+
 ; Mouse selection and scrollbar capture; consume only editor client events.
 ; Event flags use bit0 left, bit1 right. No kernel document pointers.
 ed_mouse161:
@@ -1731,6 +1814,7 @@ ed_dialog_open166:
  mov [ed_child166+ebp-1],al
  mov byte [ed_combo166+eax-1],0
  mov byte [ed_combo_top166+eax-1],0
+ mov dword [ed_name_left193+eax*4-4],0
  mov dword [ed_hoverrow166+eax*4-4],-1
  call wm_geometry_dirty
  mov eax,ebp
@@ -1862,13 +1946,79 @@ ed_name_paint166:
  mov dx,WIN95_HIGHLIGHT
  call gfx_fillrect
  call wm_sunken
- add eax,4
+ ; Keep a per-window first visible character, advance only as needed.
+ lea esi,[edi+ED_DNAME166]
+ xor ecx,ecx
+.len193:
+ cmp ecx,127
+ jae .length193
+ cmp byte [esi+ecx],0
+ je .length193
+ inc ecx
+ jmp .len193
+.length193:
+ mov edx,[edi+ED_NAMECUR193]
+ cmp edx,ecx
+ jbe .cursor193
+ mov edx,ecx
+.cursor193:
+ mov eax,[ed_dialog_handle166]
+ cmp eax,1
+ jb .no_handle193
+ cmp eax,WM_MAX155
+ jbe .handle193
+.no_handle193:
+ mov eax,ebp
+.handle193:
+ mov ecx,[ed_name_left193+eax*4-4]
+ cmp ecx,edx
+ jbe .left193
+ mov ecx,edx
+.left193:
+ ; Measure exactly the proportional-font prefix up to the caret.
+ push eax
+ push edx
+ mov bl,[esi+edx]
+ mov byte [esi+edx],0
+ push ebx
+ add esi,ecx
+.fit193:
+ call ui_menu_width153
+ mov ebx,[ed_dw166]
+ sub ebx,100
+ cmp eax,ebx
+ jb .fit_ok193
+ inc esi
+ inc ecx
+ jmp .fit193
+.fit_ok193:
+ mov [ed_name_caret193],eax
+ pop ebx
+ pop edx
+ mov [edi+ED_DNAME166+edx],bl
+ pop eax
+ mov [ed_name_left193+eax*4-4],ecx
+ mov eax,82
+ mov ebx,[ed_namey166]
  add ebx,2
  mov ecx,[ed_dw166]
  sub ecx,15
  xor edx,edx
- lea esi,[edi+ED_DNAME166]
  call ui_menu_normal
+ cmp dword [edi+ED_NAMEFOCUS193],0
+ je .done193
+ mov eax,[ed_dialog_handle166]
+ cmp eax,[wm_focus]
+ jne .done193
+ mov eax,[ed_name_caret193]
+ add eax,82
+ mov ebx,[ed_namey166]
+ add ebx,3
+ mov ecx,1
+ mov esi,14
+ xor edx,edx
+ call gfx_fillrect
+.done193:
  popad
  ret
 ; EAX editor snapshot, EBP owner. CF if the direct update was published.
@@ -1913,6 +2063,7 @@ ed_fast_name166:
  cmp [comp_extra_large157],eax
  jne .fallback
 .cache:
+ mov [ed_dialog_handle166],eax
  mov [ed_name_cache166],ebx
  mov [ed_name_win166],edi
  mov eax,[edi+WM_W]
@@ -2121,8 +2272,14 @@ ed_dialog_draw166:
  mov edx,[ed_axisdraw166]
  shl edx,8
  or edx,eax
+ cmp dword [ed_axisdraw166],0
+ jne .hover193
+ bt dword [edi+ED_DIRSELECT193],eax
+ jc .highlight193
+.hover193:
  cmp edx,[ed_hoverrow166+ecx*4-4]
  jne .plain
+.highlight193:
  push esi
  mov eax,[ed_lx166]
  inc eax
@@ -2489,7 +2646,9 @@ ed_dialog_click166:
  jae .combo_cancel
  cmp ebx,64
  jb .combo_cancel
- cmp ebx,[ed_namey166]
+ lea edx,[ebx+16]
+ and edx,0xfffffff0
+ cmp edx,[ed_namey166]
  jae .combo_cancel
  sub ebx,64
  shr ebx,4
@@ -2526,6 +2685,21 @@ ed_dialog_click166:
  call ed_mark161
  jmp .used
 .buttons:
+ cmp ebx,[ed_namey166]
+ jb .button_area193
+ mov eax,[ed_namey166]
+ add eax,20
+ cmp ebx,eax
+ jae .button_area193
+ cmp ecx,78
+ jb .used
+ mov eax,[ed_dw166]
+ sub eax,12
+ cmp ecx,eax
+ jae .used
+ mov ecx,406
+ jmp .send
+.button_area193:
  cmp ebx,[ed_buttony166]
  jb .list
  mov eax,[ed_buttony166]
@@ -2578,6 +2752,20 @@ ed_dialog_click166:
 .entry: mov ecx,[ed_clickrow166]
  test edx,edx
  jnz .file
+ ; Single click selects, double click enters the directory. Ctrl toggles.
+ cmp byte [input_ctrl],0
+ jne .toggle193
+ mov eax,[ed_clickhandle166]
+ or eax,0x10000
+ call wm_double_click
+ jc .enter193
+ add ecx,300
+ jmp .send
+.toggle193:
+ call wm_click_reset
+ add ecx,330
+ jmp .send
+.enter193:
  add ecx,100
  jmp .send
 .file: add ecx,130
@@ -2681,7 +2869,15 @@ ed_dialog_wheel166:
  jmp .count
 .bounded: test ebx,ebx
  jz .used
- dec ebx
+ ; Scroll only when the available drives do not all fit in the popup.
+ ; Last visible row ends strictly above the File name field.
+ mov edx,[ed_namey166]
+ sub edx,65
+ shr edx,4
+ sub ebx,edx
+ jns .max_top195
+ xor ebx,ebx
+.max_top195:
  cmp ecx,ebx
  jbe .set
  mov ecx,ebx
@@ -3079,6 +3275,9 @@ btn_paint167 dd 0
 btn_state167 db 0
 btn_force167 db 0
 
+ed_name_left193 times WM_MAX155 dd 0
+ed_name_caret193 dd 0
+ed_folder_right193 dd 0
 ed_child166 times WM_MAX155 db 0
 ed_parent166 times WM_MAX155 db 0
 ed_combo166 times WM_MAX155 db 0

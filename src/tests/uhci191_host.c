@@ -80,6 +80,23 @@ static void run_target(unsigned target){
     dev[7].report[0]=0;dev[7].available=1;
     found=0;for(unsigned t=30;t<34;t++)if(native_usb_poll(t,&e)==1 && e.type==2 && (e.flags&7)==0)found=1;
     assert(found);
+    /* Hold a real USB cursor key for >3 seconds, then release it. The
+     * controller must never emit a further repeat without a new make. */
+    dev[2].report[2]=79;dev[2].available=1;
+    int down=0,repeat=0,up=0;
+    for(unsigned t=34;t<435;t++)for(int j=0;j<8;j++) {
+        if(native_usb_poll(t,&e)==1 && e.type==1 && e.scan==0x4d) {
+            assert(!(e.flags&1));if(e.flags&16)repeat++;else down++;
+        }
+    }
+    assert(down==1 && repeat>50);
+    dev[2].report[2]=0;dev[2].available=1;
+    for(unsigned t=435;t<900;t++)for(int j=0;j<8;j++) {
+        if(native_usb_poll(t,&e)==1 && e.type==1 && e.scan==0x4d) {
+            assert(!up);if(e.flags&1){assert(!e.ascii);up++;}
+        }
+    }
+    assert(up==1);
     printf("UHCI 192: boot target %u, eight HID endpoints, wheel, buttons and NAK fairness OK\n",target);
 }
 int main(void){

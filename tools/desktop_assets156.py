@@ -65,7 +65,16 @@ def stage_iso_assets(tree, root=ROOT):
     font_dest = tree/'WIN32/FONTS'; icon_dest = tree/'WIN32/ICONS'
     font_dest.mkdir(parents=True, exist_ok=True); icon_dest.mkdir(parents=True, exist_ok=True)
     for key,p in fonts.items():
+        if key == "consolas.ttf":
+            continue  # copied below under the canonical ISO name
         shutil.copyfile(p, font_dest/("Microsoft Sans Serif.ttf" if key=="microsoft sans serif.ttf" else key))
+    # Windows commonly installs the regular face as consola.ttf. Stage
+    # the canonical requested ISO name without replacing a supplied exact face.
+    regular = fonts.get("consolas.ttf") or fonts.get("consola.ttf")
+    if regular:
+        shutil.copyfile(regular, font_dest/"CONSOLAS.TTF")
+    else:
+        print("EDITOR FONT: /WIN32/FONTS/CONSOLAS.TTF missing; guest uses fallback")
     for key,p in icons.items():
         shutil.copyfile(p, icon_dest/key)
     from tools.desktop_resources157 import build_resources

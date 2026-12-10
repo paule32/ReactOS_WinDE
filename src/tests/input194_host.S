@@ -1,0 +1,157 @@
+/* The real common queue and PS/2 make/break code are linked above this harness. */
+.global _start
+_start:
+ /* Force a wrapping ring. A mouse event and a first key make must survive. */
+ mov DWORD PTR [input_head],30
+ mov DWORD PTR [input_tail],30
+ mov al,0xe0
+ call input_key
+ mov al,0x4d
+ call input_key
+ mov eax,2
+ mov ebx,3
+ mov ecx,4
+ mov edx,1
+ call input_push
+ mov DWORD PTR [iterations],500
+repeat:
+ mov al,0xe0
+ call input_key
+ mov al,0x4d
+ call input_key
+ dec DWORD PTR [iterations]
+ jnz repeat
+ cmp DWORD PTR [input_dropped],0
+ jne fail1
+ /* Only one pending repeat remains; releasing removes it. */
+ cmp DWORD PTR [input_head],1
+ jne fail1
+ mov al,0xe0
+ call input_key
+ mov al,0xcd
+ call input_key
+ cmp DWORD PTR [input_head],1
+ jne fail1
+ mov edi,OFFSET FLAT:event
+ call input_pop
+ jc fail1
+ cmp DWORD PTR [event+4],0x4d
+ jne fail1
+ cmp DWORD PTR [event+12],2
+ jne fail1
+ call input_pop
+ jc fail1
+ cmp DWORD PTR [event],2
+ jne fail1
+ cmp DWORD PTR [event+4],3
+ jne fail1
+ call input_pop
+ jc fail1
+ cmp DWORD PTR [event+4],0x4d
+ jne fail1
+ cmp DWORD PTR [event+12],3
+ jne fail1
+ call input_pop
+ jnc fail1
+ /* Press again: not a repeat. */
+ mov al,0xe0
+ call input_key
+ mov al,0x4d
+ call input_key
+ cmp BYTE PTR [input_held194+128+0x4d],1
+ jne fail2
+ call input_pop
+ jc fail2
+ cmp DWORD PTR [event+12],2
+ jne fail2
+ /* Ordinary key and Caps Lock use the same release path. */
+ mov al,0x1e
+ call input_key
+ mov al,0x1e
+ call input_key
+ mov al,0x9e
+ call input_key
+ call input_pop
+ jc fail2
+ cmp DWORD PTR [event+4],0x1e
+ jne fail2
+ cmp DWORD PTR [event+12],0
+ jne fail2
+ call input_pop
+ jc fail2
+ cmp DWORD PTR [event+12],1
+ jne fail2
+ call input_pop
+ jnc fail2
+ mov al,0x3a
+ call input_key
+ mov al,0x3a
+ call input_key
+ cmp BYTE PTR [input_caps],1
+ jne fail2
+ mov al,0xba
+ call input_key
+ call input_pop
+ jc fail2
+ call input_pop
+ jc fail2
+ call input_pop
+ jnc fail2
+ /* Saturate with unrelated events, then deliver release regardless. */
+ mov DWORD PTR [iterations],31
+fill:
+ mov eax,2
+ xor ebx,ebx
+ xor ecx,ecx
+ xor edx,edx
+ call input_push
+ dec DWORD PTR [iterations]
+ jnz fill
+ mov al,0xe0
+ call input_key
+ mov al,0xcd
+ call input_key
+ cmp BYTE PTR [input_held194+128+0x4d],0
+ jne fail3
+ mov DWORD PTR [iterations],30
+consume:
+ call input_pop
+ jc fail3
+ cmp DWORD PTR [event],2
+ jne fail3
+ dec DWORD PTR [iterations]
+ jnz consume
+ call input_pop
+ jc fail3
+ cmp DWORD PTR [event+12],3
+ jne fail3
+ call input_pop
+ jnc fail3
+ xor ebx,ebx
+ jmp exit
+fail1: mov ebx,1
+ jmp exit
+fail2: mov ebx,2
+ jmp exit
+fail3: mov ebx,3
+exit: mov eax,1
+ int 0x80
+.data
+.balign 4
+input_head: .long 0
+input_tail: .long 0
+input_dropped: .long 0
+input_shift: .byte 0
+input_extended: .byte 0
+input_caps: .byte 0
+input_altgr: .byte 0
+input_left_alt: .byte 0
+input_ctrl: .byte 0
+input_altchars: .byte 123,91,93,125
+input_map: .zero 58
+input_shiftmap: .zero 58
+.balign 4
+input_queue: .zero 512
+input_held194: .zero 256
+event: .zero 16
+iterations: .long 0

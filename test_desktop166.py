@@ -65,6 +65,32 @@ mock166_done:
  jne fail
  cmp WORD PTR [COMP_DESK+94*1600+208*2],0
  jne fail
+ mov DWORD PTR [case_no],105
+ # With only C: and D:, wheel must never hide C: from the popup.
+ mov DWORD PTR [ed_fake158+ED_DRIVES166],12
+ mov DWORD PTR [ed_fake158+ED_DRIVE166],68
+ mov BYTE PTR [ed_combo166+4],1
+ mov BYTE PTR [ed_combo_top166+4],0
+ mov DWORD PTR [gfx_cursor_x],200
+ mov DWORD PTR [gfx_cursor_y],185
+ mov eax,5
+ mov ebp,-1
+ call ed_dialog_wheel166
+ jnc fail
+ cmp BYTE PTR [ed_combo_top166+4],0
+ jne fail
+ # If there are many drives, clamp to the final full visible page.
+ mov DWORD PTR [ed_fake158+ED_DRIVES166],0x03fffffc
+ mov eax,5
+ mov ebp,-127
+ call ed_dialog_wheel166
+ jnc fail
+ cmp BYTE PTR [ed_combo_top166+4],11
+ jne fail
+ mov BYTE PTR [ed_combo166+4],0
+ mov BYTE PTR [ed_combo_top166+4],0
+ mov DWORD PTR [ed_fake158+ED_DRIVES166],28
+ mov ebp,4
  mov DWORD PTR [case_no],103
  call comp_target
  mov edi,OFFSET FLAT:COMP_DESK

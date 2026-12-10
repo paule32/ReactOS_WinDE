@@ -330,7 +330,7 @@ static con_state state;
 static fat32 fs;
 static unsigned net_status169, net_program169, net_used169, net_partial_used169;
 static char net_input169[96], net_partial169[CON_LINE];
-static const char *const net_names169[] = {"PING", "IPCONFIG", "FTP", "AUDIOTST", "MODPLAY", "SIDPLAY"};
+static const char *const net_names169[] = {"PING", "IPCONFIG", "FTP", "AUDIOTST", "MODPLAY", "SIDPLAY", "FORMAT", "DISKINFO", "CHKDSK"};
 static void net_wipe169(void *p, unsigned n)
 {
     volatile unsigned char *d = p;
@@ -747,9 +747,7 @@ uint32_t panel_entry159(panel159_wire *w)
         }
         else if (key)
         {
-            u32 cap;
-            fat32 *f = key == 13 && !shell_mount54(&fs, &cap) ? &fs : 0;
-            int rc = con_key(&state, key, 0, f);
+            int rc = con_key(&state, key, 0, &fs);
             if (rc == 1)
                 w->mode = 1;
             else if (rc == 5)
@@ -757,7 +755,7 @@ uint32_t panel_entry159(panel159_wire *w)
                 w->mode = 2;
                 cp(w->status, 96, state.draft);
             }
-            else if (rc >= 6 && rc <= 11)
+            else if (rc >= 6 && rc <= 14)
             {
                 if (len(state.draft) >= sizeof w->status)
                     con_output(&state, "Network arguments too long");

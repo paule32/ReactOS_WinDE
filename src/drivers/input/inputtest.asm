@@ -43,6 +43,11 @@ input_selftest:
  jne .bad
  call input_pop
  jnc .bad
+ ; Selftest must not leave the simulated Z key held.
+ mov al,0x95
+ call input_key
+ call input_pop
+ jc .bad
  mov esi,input_ok
  call debug_string
  popfd
