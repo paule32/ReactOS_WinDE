@@ -765,8 +765,11 @@ ul32 ul_shell_service54(void *ctx, ul_platform43 *p, ul32 space, ul32 fn, ul32 a
             !ul_copy46(p, space, r.buffer, samples, r.frames * 4u, 0))) return REDE54_ERR;
         if(r.op==PCM189_PAULA_SET && (r.frames>PCM187_FRAMES || (r.frames &&
             !ul_copy46(p,space,r.buffer,samples,r.frames*4u,0)))) return REDE54_ERR;
-        if (r.op >= PCM187_WRITE && r.op <= PCM189_CLOSE) r.queued=space;
-        int rc = s->pcm_call187(&r, (r.op == PCM187_WRITE || r.op == PCM189_MIX_WRITE || r.op==PCM189_PAULA_SET) ? samples : 0);
+        if ((r.op >= PCM187_WRITE && r.op <= PCM189_CLOSE)||r.op==PCM190_STREAM_CTL|| (r.op>=PCM190_CAPTURE_START&&r.op<=PCM190_CAPTURE_STOP)) r.queued=space;
+        unsigned capture=r.op==PCM190_CAPTURE_READ, dst=r.buffer, limit=r.frames;
+        if(capture&&(!limit||limit>PCM187_FRAMES||!ul_user_range(p,space,dst,limit*4u,1))) return REDE54_ERR;
+        int rc = s->pcm_call187(&r, (r.op == PCM187_WRITE || r.op == PCM189_MIX_WRITE || r.op==PCM189_PAULA_SET||capture) ? samples : 0);
+        if(capture&&!rc&&(r.accepted>limit||(r.accepted&&!ul_copy46(p,space,dst,samples,r.accepted*4u,1)))) return REDE54_ERR;
         return ul_copy46(p, space, a, &r, sizeof r, 1) && !rc ? 0 : REDE54_ERR;
     }
     if (fn >= REDE_CLIP_SIZE && fn <= REDE_CLIP_GET)

@@ -9,3 +9,4 @@ waveOutClose=_waveOutClose@4
 waveOutGetNumDevs=_waveOutGetNumDevs@0
 waveOutSetVolume=_waveOutSetVolume@8
 waveOutGetVolume=_waveOutGetVolume@8
+waveOutPoll=_waveOutPoll@4

@@ -1,0 +1,15 @@
+Stage 143 verification
+
+PASS: test_editor143 (3 tests): >2 MiB gap buffer and page allocation; randomized edits; indexed navigation and lexer states; undo/redo and saved revision; allocation failure preservation; real FAT32 test volume, 1,100,000-byte document open/search/copy/paste/Save As and byte verification; two simulated page tables with 1.1 MB kernel clipboard, isolation, rollback, cleanup.
+PASS: normal PE32 build (Clang/LLD).
+PASS: packed PE32 build (Stage 120 packer).
+PASS: Ring-3 supervisor (Clang/LLD), 85,219 bytes at 0x111300.
+
+Regression command:
+python -m unittest test_editor143 test_search140 test_desktop141 test_memory142 test_network127 test_ftp122 test_open130 test_userland43 test_userland50 test_editor65 test_textui30
+Result: 36 tests, 34 successful, 2 errors. Both reproduced in pristine Stage 142:
+- test_userland50.LoaderTests.test_auto_load_and_dll_lifetime: test FAT file insertion assertion.
+- test_textui30.TextUILayout.test_native_link_and_payload: old recovery text UI exceeds 64 KiB kernel subregion.
+No claim that these two failures are fixed.
+
+Host tests are not guest runtime tests. NASM, QEMU and xorriso were unavailable. No complete ISO build or guest run; no antivirus scan. Normal and packed PE32 builds verify compilation/linking, not runtime execution of the packed images.

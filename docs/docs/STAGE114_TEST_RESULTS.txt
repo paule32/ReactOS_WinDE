@@ -1,0 +1,33 @@
+Stage 114 - verification
+========================
+
+Actual host regression command:
+  python -m unittest -q test_ui114 test_dialog57 test_open36 test_table35 test_help30 test_editor65
+34 tests: 31 passed, 3 failed.
+
+The three failures also reproduced in the unmodified Stage 113 baseline
+(`python -m unittest test_help30 -q`) with identical assertions/values:
+  test_button_shadow_exact_geometry: 28704 != 34592
+  test_dialog_press_hold_cancel_and_release: 135 != 112
+  test_help_button_capture: 48 != 112
+They are existing pressed-button shadow/color issues in the legacy test path.
+They are not counted as passed or as newly introduced regressions.
+
+New actual C UI host test (test_ui114): PASS.
+  independent scrolling, long CD names, arrow and thumb interaction,
+  keyboard and wheel, green faces and relocated hitboxes, close [x] for
+  open/save/help, Settings menu and actual DNS dialog control logic,
+  validation, apply, DHCP reset, rejection, cancellation, missing ACK.
+  Filesystem and network syscalls mocked; no real DNS packets asserted.
+Existing dialog57 test: PASS, including drive selection and Unicode files.
+Existing open36 and table35 tests: PASS with button coordinates updated.
+Existing editor65 test: PASS.
+
+Actual PE32 build: tools/build_shell54.py --output /tmp/st114_shell2: PASS.
+SHELL32.EXE: PE32/i386; RedeNetCall imported from KERNEL32.DLL.
+Legacy text module: GCC 14.2 -Oz + section GC, 64748 / 65536 bytes, PASS.
+Legacy text module: Clang -Oz + section GC, 65136 / 65536 bytes, PASS.
+Fixed code and BSS linker bounds retained. Existing RWX linker warning.
+An extended combined regression run including test_dns113 reached its
+execution time limit and is not included in the 34 completed tests.
+QEMU/ISO runtime not tested, tools unavailable.

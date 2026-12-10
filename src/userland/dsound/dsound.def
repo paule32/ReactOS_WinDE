@@ -1,0 +1,4 @@
+LIBRARY DSOUND.DLL
+EXPORTS
+DirectSoundCreate=_DirectSoundCreate@12
+DirectSoundPump=_DirectSoundPump@4

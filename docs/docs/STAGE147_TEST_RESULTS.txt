@@ -1,0 +1,40 @@
+Stage 147 verification
+
+Focused tests: new real SHELL32/EDIT/DBASEC host test plus PS/2 instruction harness
+and USB HID decoder. All 6 tests in that run passed. The final focus rerun includes
+modeless Help and real independent console/editor task switching; both tests passed.
+test_task_switch147 (test_stage144.Stage144.test_task_switch147) ... Stage147: task cycle, reverse, individual forms, geometry, modal, gadgets, regular Tab, reuse and close OK
+ok
+test_german_bitmap_pixels (test_ui_font30.UIInstructions.test_german_bitmap_pixels) ... ok
+test_mask_painter_styles_and_clipping (test_ui_font30.UIInstructions.test_mask_painter_styles_and_clipping) ... ok
+test_ps2_german_scancodes (test_ui_font30.UIInstructions.test_ps2_german_scancodes) ... ok
+test_atlas_and_caption_layout (test_ui_font30.UILayout.test_atlas_and_caption_layout) ... ok
+test_hid_alt_tab147 (test_usb_console30.USBConsole.test_hid_alt_tab147) ... ok
+
+----------------------------------------------------------------------
+Ran 6 tests in 6.989s
+
+OK
+test_task_switch147 (test_stage144.Stage144.test_task_switch147) ... Stage147: task cycle, reverse, individual forms, geometry, modal, gadgets, regular Tab, reuse and close OK
+ok
+test_shell_and_children (test_desktop141.Search140.test_shell_and_children) ... Stage142: DOS EDIT launch, targeted Ctrl+S, Save As, overwrite cancellation, deferred save and failed-write preservation OK
+Stage141: two independent console/editor states, cooperative ticks, targeted stop, clipboard, search and PRG colors OK
+ok
+
+----------------------------------------------------------------------
+Ran 2 tests in 7.279s
+
+OK
+
+Broader verification: all five Stage144 test cases (including 145/146/147) and the
+Stage143 document test reported OK in the interrupted aggregate run. The aggregate
+run did not complete, so its remaining Stage143 tests are not claimed as passed.
+The independent additional run had 17 successes and 2 errors; both errors were
+reproduced on the unchanged Stage146 baseline:
+- test_textui_state_mapping_and_rollback: GNU assembly harness sees NASM % directive.
+- test_shell_menu_and_focus: existing open-dialog assertion of.open&&!of_cd&&of.count[1]==1.
+These are retained, not silently removed or marked as fixed.
+
+Complete PE32 build via tools/build_shell54.py --output /mnt/data/stage147_pe
+succeeded. The changed kernel shell_service.c compiled to an i386 ELF object.
+No complete BIOS/kernel/ISO or QEMU boot was run: NASM, xorriso and QEMU unavailable.

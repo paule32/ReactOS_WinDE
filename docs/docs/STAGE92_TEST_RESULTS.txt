@@ -1,0 +1,162 @@
+ReactOS DE Stage 92 - verification
+=================================
+Basis: ReactOS_WinDE_stage91_kmod.zip
+
+Targeted suite: 39/39 passed (15 Stage-92-specific).
+Additional suite: 30/31 passed, 1 skipped (xorriso unavailable).
+Total: 69 passed, 0 failures, 1 skipped (70 tests).
+
+Actual build commands/results:
+python tools/build_native.py --stage 30: OK (GCC i386)
+   text	   data	    bss	    dec	    hex	filename
+  64964	      0	 128708	 193672	  2f488	dist/native/rede-native.elf
+Native binary: 65536
+python tools/build_shell54.py: OK (Clang / lld-link PE32)
+/mnt/data/stage92_build/reactos-de/dist/shell54
+
+Normal i386 supervisor link: ld: warning: /mnt/data/stage92_build/reactos-de/dist/shell-kernel54/boot50.elf has a LOAD segment with RWX permissions
+Userland boot module: 67617 bytes at 0x110000
+
+USB i386 supervisor link: ld: warning: /mnt/data/stage92_build/reactos-de/dist/shell-kernel54/boot50.elf has a LOAD segment with RWX permissions
+Userland boot module: 86873 bytes at 0x110000
+
+Real PE32 headers:
+
+dist/shell54/PING.EXE:     file format pei-i386
+architecture: i386, flags 0x0000012f:
+HAS_RELOC, EXEC_P, HAS_LINENO, HAS_DEBUG, HAS_LOCALS, D_PAGED
+start address 0x63001000
+
+
+dist/shell54/IPCONFIG.EXE:     file format pei-i386
+architecture: i386, flags 0x0000012f:
+HAS_RELOC, EXEC_P, HAS_LINENO, HAS_DEBUG, HAS_LOCALS, D_PAGED
+start address 0x63101000
+
+
+dist/shell54/WS2_32.DLL:     file format pei-i386
+architecture: i386, flags 0x0000012f:
+HAS_RELOC, EXEC_P, HAS_LINENO, HAS_DEBUG, HAS_LOCALS, D_PAGED
+start address 0x00000000
+
+
+dist/shell54/NETSTAT.EXE:     file format pei-i386
+architecture: i386, flags 0x0000012f:
+HAS_RELOC, EXEC_P, HAS_LINENO, HAS_DEBUG, HAS_LOCALS, D_PAGED
+start address 0x63201000
+
+
+dist/kmods/network.kmod:     file format pei-i386
+architecture: i386, flags 0x0000012f:
+HAS_RELOC, EXEC_P, HAS_LINENO, HAS_DEBUG, HAS_LOCALS, D_PAGED
+start address 0x10004120
+
+
+Missing tools: NASM, QEMU, xorriso. No full BIOS/ISO build or guest execution. Supervisor test address 0x110000 is not the measured NASM link address. The linker reports the existing RWX segment warning.
+
+Targeted test log:
+test_arp_timeout_is_not_sent (test_network92.Network92.test_arp_timeout_is_not_sent) ... ok
+test_external_offline_and_invalid (test_network92.Network92.test_external_offline_and_invalid) ... ok
+test_external_timeout_and_wrong_peer (test_network92.Network92.test_external_timeout_and_wrong_peer) ... ok
+test_ipconfig_loopback_and_adapter_diagnostics (test_network92.Network92.test_ipconfig_loopback_and_adapter_diagnostics) ... ok
+test_late_reply_before_poll_is_rejected (test_network92.Network92.test_late_reply_before_poll_is_rejected) ... ok
+test_link_loss_between_attempts_terminates (test_network92.Network92.test_link_loss_between_attempts_terminates) ... ok
+test_loopback_without_adapter (test_network92.Network92.test_loopback_without_adapter) ... ok
+test_malformed_success_rejected_by_dll_and_app (test_network92.Network92.test_malformed_success_rejected_by_dll_and_app) ... ok
+test_module_switch_preserves_dhcp_and_dispatches (test_network92.Network92.test_module_switch_preserves_dhcp_and_dispatches) ... ok
+test_no_active_ping_never_success (test_network92.Network92.test_no_active_ping_never_success) ... ok
+test_own_ip_is_explicitly_local (test_network92.Network92.test_own_ip_is_explicitly_local) ... ok
+test_pci_multibus_multifunction_and_bar_errors (test_network92.Network92.test_pci_multibus_multifunction_and_bar_errors) ... ok
+test_send_failure_is_not_packet_loss (test_network92.Network92.test_send_failure_is_not_packet_loss) ... ok
+test_transport_no_copyback_and_trap_failure (test_network92.Network92.test_transport_no_copyback_and_trap_failure) ... ok
+test_valid_external_reply_and_duplicate (test_network92.Network92.test_valid_external_reply_and_duplicate) ... ok
+test_dhcp_arp_icmp (test_network30.Network30.test_dhcp_arp_icmp) ... ok
+test_dhcp_reject_and_retry (test_network30.Network30.test_dhcp_reject_and_retry) ... ok
+test_dns_helpers (test_network30.Network30.test_dns_helpers) ... ok
+test_ipconfig_exe (test_network30.Network30.test_ipconfig_exe) ... ok
+test_multiple_tcp71_and_listener (test_network30.Network30.test_multiple_tcp71_and_listener) ... ok
+test_ping_dns_then_echo (test_network30.Network30.test_ping_dns_then_echo) ... ok
+test_ping_exe_multiple_targets_and_timeouts (test_network30.Network30.test_ping_exe_multiple_targets_and_timeouts) ... ok
+test_ping_local_without_adapter (test_network30.Network30.test_ping_local_without_adapter) ... ok
+test_tcp_handshake_data_and_close (test_network30.Network30.test_tcp_handshake_data_and_close) ... ok
+test_tcp_timeout (test_network30.Network30.test_tcp_timeout) ... ok
+test_udp_sockets_and_bounds (test_network30.Network30.test_udp_sockets_and_bounds) ... ok
+test_explicit_offline_upgrade (test_ping_pe30.PingPE30.test_explicit_offline_upgrade) ... ok
+test_fat32_install_and_console_dispatch (test_ping_pe30.PingPE30.test_fat32_install_and_console_dispatch) ... ok
+test_pe32_image_and_memory_layout (test_ping_pe30.PingPE30.test_pe32_image_and_memory_layout) ... ok
+test_trusted_mapper_and_corruption (test_ping_pe30.PingPE30.test_trusted_mapper_and_corruption) ... ok
+test_actual_pe_mapping_and_kernel_file_service (test_shell54.Shell54.test_actual_pe_mapping_and_kernel_file_service) ... ok
+test_pe_and_bundle (test_shell54.Shell54.test_pe_and_bundle) ... ok
+test_real_pe_artifact (test_runtime91.LoaderService91.test_real_pe_artifact) ... ok
+test_service_lifecycle (test_runtime91.LoaderService91.test_service_lifecycle) ... ok
+test_execution_host (test_runtime91.Runtime91.test_execution_host) ... ok
+test_geometry (test_runtime91.WmGeometry91.test_geometry) ... ok
+test_exfat_boot (test_kmod91.Kmod91.test_exfat_boot) ... ok
+test_lifecycle (test_kmod91.Kmod91.test_lifecycle) ... ok
+test_pe32_file (test_kmod91.Kmod91.test_pe32_file) ... ok
+
+----------------------------------------------------------------------
+Ran 39 tests in 6.745s
+
+OK
+
+Additional test log:
+test_module_split (test_pe_loader_module75.LoaderModule75.test_module_split) ... ld: warning: /tmp/tmpokoyozz9/boot50.elf has a LOAD segment with RWX permissions
+ok
+test_execution_io_modules_ipc (test_userland46_48.RuntimeTests.test_execution_io_modules_ipc) ... ok
+test_auto_load_and_dll_lifetime (test_userland50.LoaderTests.test_auto_load_and_dll_lifetime) ... ok
+test_sharing_and_supervisor_pde (test_userland50.SharingTests.test_sharing_and_supervisor_pde) ... ok
+test_missing_set_rebuilt (test_userland51.FixtureTests.test_missing_set_rebuilt) ... Missing Ring-3 test fixtures: LEAF.DLL, PARENT.DLL, EXTRA.DLL, PROBE.EXE, FAULT.EXE, DATA.TXT
+Building complete PE32 fixture set (PE_CC / PE_LINK)...
+Fixture set regenerated; create a fresh dedicated test disk before booting.
+Missing Ring-3 test fixtures: LEAF.DLL
+Building complete PE32 fixture set (PE_CC / PE_LINK)...
+Fixture set regenerated; create a fresh dedicated test disk before booting.
+ok
+test_missing_tool_diagnostic (test_userland51.FixtureTests.test_missing_tool_diagnostic) ... Missing Ring-3 test fixtures: LEAF.DLL, PARENT.DLL, EXTRA.DLL, PROBE.EXE, FAULT.EXE, DATA.TXT
+Building complete PE32 fixture set (PE_CC / PE_LINK)...
+ok
+test_real_clean_build (test_userland51.FixtureTests.test_real_clean_build) ... Missing Ring-3 test fixtures: LEAF.DLL, PARENT.DLL, EXTRA.DLL, PROBE.EXE, FAULT.EXE, DATA.TXT
+Building complete PE32 fixture set (PE_CC / PE_LINK)...
+Fixture set regenerated; create a fresh dedicated test disk before booting.
+ok
+test_explicit_path_with_spaces (test_userland52.ToolchainTests.test_explicit_path_with_spaces) ... ok
+test_missing_explicit_tool (test_userland52.ToolchainTests.test_missing_explicit_tool) ... ok
+test_native_sibling (test_userland52.ToolchainTests.test_native_sibling) ... ok
+test_path_search (test_userland52.ToolchainTests.test_path_search) ... ok
+test_atapi_port_state_machine (test_iso55.Iso55.test_atapi_port_state_machine) ... ATAPI identify/capacity/unit-attention/split-read/bounds/errors/timeout OK
+ok
+test_corrupt_directory (test_iso55.Iso55.test_corrupt_directory) ... ok
+test_invalid_volume_descriptors (test_iso55.Iso55.test_invalid_volume_descriptors) ... ok
+test_iso_only_manifest (test_iso55.Iso55.test_iso_only_manifest) ... ok
+test_primary_volume_and_actual_pe_loader (test_iso55.Iso55.test_primary_volume_and_actual_pe_loader) ... ISO lookup/read/cache/bounds and actual PE32 imports OK
+ok
+test_xorriso_generated_iso (test_iso55.Iso55.test_xorriso_generated_iso) ... skipped 'xorriso unavailable'
+test_ahci_packet_dma (test_iso56.Iso56.test_ahci_packet_dma) ... AHCI command list/FIS/ACMD/PRDT, capacity, READ12, error and timeout OK (MMIO simulation)
+ok
+test_cd_console (test_iso56.Iso56.test_cd_console) ... D: console path, wildcard, drive switching and read-only protection OK (API mock)
+ok
+test_invalid_continuation (test_iso56.Iso56.test_invalid_continuation) ... ISO56 namespace and checked D: ABI OK
+ok
+test_invalid_joliet_surrogate (test_iso56.Iso56.test_invalid_joliet_surrogate) ... ISO56 namespace and checked D: ABI OK
+ok
+test_joliet_utf8_and_d_abi (test_iso56.Iso56.test_joliet_utf8_and_d_abi) ... ISO56 namespace and checked D: ABI OK
+ok
+test_public_dll_exports (test_iso56.Iso56.test_public_dll_exports) ... ok
+test_rock_ridge_ce_cl_and_d_abi (test_iso56.Iso56.test_rock_ridge_ce_cl_and_d_abi) ... ISO56 namespace and checked D: ABI OK
+ok
+test_hash_and_hmac (test_crypto75.Crypto75.test_hash_and_hmac) ... ok
+test_events (test_manager70.Manager70.test_events) ... ok
+test_gpt (test_gpt70.GPT70.test_gpt) ... ok
+test_image (test_usb68.USB68.test_image) ... ok
+test_controller_structures (test_usb69.Usb69.test_controller_structures) ... EHCI qTD/QH, xHCI TRB wrap/context and speed-specific BOT descriptors OK
+ok
+test_media_and_fat_abi (test_usb69.Usb69.test_media_and_fat_abi) ... USB69 media, generation, write protection, FAT32 ABI and C isolation OK
+ok
+test_shell_dialog_and_console (test_usb69.Usb69.test_shell_dialog_and_console) ... USB69 dialog, console, stale file and drive isolation OK
+ok
+
+----------------------------------------------------------------------
+Ran 31 tests in 9.746s
+
+OK (skipped=1)

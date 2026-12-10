@@ -26,7 +26,9 @@ panel_kind159:
  ja .no
  cmp byte [sm_window_kind155+eax-1],3
  jb .no
- cmp byte [sm_window_kind155+eax-1],13
+ cmp byte [sm_window_kind155+eax-1],14
+ je .no
+ cmp byte [sm_window_kind155+eax-1],15
  ja .no
  clc
  ret
@@ -238,6 +240,11 @@ panel_draw159:
  call ed_button158
  jmp .status
 .app160:
+ cmp byte [sm_window_kind155+ebp-1],15
+ jne .not_mixer190
+ call mixer_draw190
+ jmp .status
+.not_mixer190:
  cmp byte [sm_window_kind155+ebp-1],9
  jne .not_cal168
  call cal_draw168
@@ -545,6 +552,47 @@ panel_click159:
  jae .used
  jmp .buttonx
 .app160:
+ cmp byte [sm_window_kind155+ebp-1],15
+ jne .not_mixer190
+ ; x/y relative to window. Select row and edit left/right or mute.
+ cmp ebx,70
+ jb .used
+ cmp ebx,268
+ jae .used
+ sub ebx,70
+ mov eax,ebx
+ xor edx,edx
+ mov ecx,18
+ div ecx
+ imul ecx,eax,4
+ xor edx,edx
+ cmp esi,150
+ jb .mix_send190
+ cmp esi,250
+ jb .mix_left190
+ cmp esi,260
+ jb .mix_send190
+ cmp esi,360
+ jb .mix_right190
+ cmp esi,374
+ jb .mix_send190
+ cmp esi,398
+ jae .mix_send190
+ add ecx,3
+ jmp .mix_send190
+.mix_left190:
+ inc ecx
+ lea edx,[esi-150]
+ jmp .mix_send190
+.mix_right190:
+ add ecx,2
+ lea edx,[esi-260]
+.mix_send190:
+ mov eax,2
+ call panel_call159
+ call panel_changed159
+ jmp .used
+.not_mixer190:
  cmp byte [sm_window_kind155+ebp-1],7
  jne .not_dos166
  ; Local coordinates from the actual window, not the snapshot.
@@ -832,3 +880,89 @@ dos_text164:
  jmp .char
 .done: popad
  ret
+
+; Win95 face, sunken stereo tracks and checked mute boxes.
+mixer_draw190:
+ pushad
+ mov eax,12
+ mov ebx,50
+ mov esi,mixer_head190
+ call ed_label158
+ xor ebp,ebp
+.row:
+ imul esi,ebp,48
+ lea esi,[edi+PN_LINES+esi]
+ cmp byte [esi],0
+ je .next
+ mov eax,12
+ imul ebx,ebp,18
+ add ebx,70
+ call ed_label158
+ push edi
+ imul edi,ebp,48
+ add edi,[esp]
+ add edi,PN_LINES
+ mov eax,150
+ mov ecx,100
+ mov esi,12
+ mov dx,WIN95_HIGHLIGHT
+ call gfx_fillrect
+ call wm_sunken
+ movzx ecx,byte [edi+44]
+ test ecx,ecx
+ jz .right
+ add eax,1
+ add ebx,2
+ mov esi,8
+ mov dx,0x0010
+ call gfx_fillrect
+ sub ebx,2
+.right:
+ mov eax,260
+ mov ecx,100
+ mov esi,12
+ mov dx,WIN95_HIGHLIGHT
+ call gfx_fillrect
+ call wm_sunken
+ movzx ecx,byte [edi+45]
+ test ecx,ecx
+ jz .mute
+ add eax,1
+ add ebx,2
+ mov esi,8
+ mov dx,0x0010
+ call gfx_fillrect
+ sub ebx,2
+.mute:
+ mov eax,380
+ mov ecx,12
+ mov esi,12
+ mov dx,WIN95_HIGHLIGHT
+ call gfx_fillrect
+ call wm_sunken
+ cmp byte [edi+46],0
+ je .muted
+ add eax,3
+ add ebx,3
+ mov ecx,6
+ mov esi,6
+ xor edx,edx
+ call gfx_fillrect
+.muted:
+ pop edi
+ cmp ebp,[edi+PN_SELECTED]
+ jne .next
+ mov eax,5
+ imul ebx,ebp,18
+ add ebx,70
+ mov ecx,4
+ mov esi,12
+ mov dx,0x0010
+ call gfx_fillrect
+.next:
+ inc ebp
+ cmp ebp,11
+ jb .row
+ popad
+ ret
+mixer_head190 db 'Source / application             Left                  Right          Mute',0

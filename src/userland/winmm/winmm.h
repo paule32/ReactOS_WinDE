@@ -26,6 +26,11 @@
 #define WHDR_PREPARED 2u
 #define WHDR_INQUEUE 16u
 #define WAVE_FORMAT_QUERY 1u
+#define CALLBACK_NULL 0u
+#define CALLBACK_FUNCTION 0x00030000u
+#define WOM_OPEN 0x3bbu
+#define WOM_CLOSE 0x3bcu
+#define WOM_DONE 0x3bdu
 #define WAVE_MAPPER 0xffffffffu
 #pragma pack(push,1)
 typedef struct { uint16_t wFormatTag,nChannels; uint32_t nSamplesPerSec,nAvgBytesPerSec; uint16_t nBlockAlign,wBitsPerSample,cbSize; } WAVEFORMATEX;
@@ -39,6 +44,7 @@ MM_API uint32_t MM_CALL waveOutUnprepareHeader(HWAVEOUT,WAVEHDR *,uint32_t);
 MM_API uint32_t MM_CALL waveOutReset(HWAVEOUT);
 MM_API uint32_t MM_CALL waveOutClose(HWAVEOUT);
 MM_API uint32_t MM_CALL waveOutGetNumDevs(void);
+MM_API uint32_t MM_CALL waveOutPoll(HWAVEOUT);
 MM_API uint32_t MM_CALL waveOutSetVolume(HWAVEOUT,uint32_t);
 MM_API uint32_t MM_CALL waveOutGetVolume(HWAVEOUT,uint32_t *);
 #endif

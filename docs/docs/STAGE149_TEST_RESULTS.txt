@@ -1,0 +1,11 @@
+Stage 149 verification
+- Stage 144 through 148: all six existing unittest cases passed (first run).
+- Stage 149 modal test passed, including repeated calls, multiple forms, TRY,
+  CATCH, FINALLY, exception propagation, non-FORM error, F2/Alt+Tab/input lock,
+  title double-click, Escape/F4/[x] closure and log error palette.
+- Stage 146 and 147 cases rerun after final compositor change: passed.
+- Full PE32 shell build (tools/build_shell54.py): passed after final changes.
+- DBASEC.EXE: 17,408 bytes. Fallback bundle: 79,444 of 131,072 bytes; validated.
+- platform.c compiled with GCC i386 freestanding -Wall -Wextra -Werror: passed.
+- Full BIOS/kernel/ISO build and QEMU guest test not performed: NASM, xorriso
+  and QEMU are unavailable in this environment. No GitHub changes made.

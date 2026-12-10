@@ -1,0 +1,9 @@
+ld: warning: /tmp/tmp_z5pmf7w/textui30.elf has a LOAD segment with RWX permissions
+----------------------------------------------------------------------
+Ran 70 tests in 13.463s
+
+OK
+ld: warning: /tmp/f53clang/textui30.elf has a LOAD segment with RWX permissions
+Text UI module: 60640 bytes at 0x120000
+ld: warning: /tmp/f53gcc/textui30.elf has a LOAD segment with RWX permissions
+Text UI module: 62944 bytes at 0x120000

@@ -131,7 +131,7 @@ static int separator(char c)
 #ifdef REDE_GUI_CONSOLE160
 static int net_command169(const char *name)
 {
-    static const char *const names[] = {"PING", "IPCONFIG", "FTP", "AUDIOTST"};
+    static const char *const names[] = {"PING", "IPCONFIG", "FTP", "AUDIOTST", "MODPLAY", "SIDPLAY"};
     if (upper(name[0]) == 'D' && name[1] == ':')
     {
         name += 2;
@@ -140,17 +140,24 @@ static int net_command169(const char *name)
     }
     if (separator(*name))
     {
-        const char *path = "/WIN32/APPS/NET/";
+        const char *path = "/WIN32/APPS/";
         while (*path && *name && (upper(*name) == *path || (*path == '/' && separator(*name))))
         {
             path++;
             name++;
         }
-        if (*path) {
-            /* Audio diagnostic is in APPS rather than APPS/NET. */
-            if(eq(name,"AUDIOTST.EXE")||eq(name,"AUDIOTST")) return 9;
-            return 0;
-        }
+        if (*path) return 0;
+        /* The diagnostic lives directly in APPS. Do not silently accept
+         * network tools from an unrelated or partially matched directory. */
+        const char *tail = name, *net = "NET/";
+        while (*net && *tail && (upper(*tail) == *net || (*net == '/' && separator(*tail))))
+        { net++; tail++; }
+        if (!*net) name = tail;
+        else return (eq(name,"AUDIOTST.EXE") || eq(name,"AUDIOTST")) ? 9 : 0;
+        /* Only the three existing NET applications are published here. */
+        if (eq(name,"AUDIOTST.EXE") || eq(name,"AUDIOTST") ||
+            eq(name,"MODPLAY.EXE") || eq(name,"MODPLAY") ||
+            eq(name,"SIDPLAY.EXE") || eq(name,"SIDPLAY")) return 0;
     }
     for (unsigned i = 0; i < sizeof names / sizeof names[0]; i++)
     {

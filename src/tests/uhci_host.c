@@ -31,6 +31,12 @@ static void transaction(void)
         return;
     assert(frame_base == BASE);
     u32 *q = (u32 *)(ram + BASE + 0x1000);
+    while ((q[1] & 1) && !(q[0] & 1))
+    {
+        assert(q[0] & 2);
+        assert((q[0] & ~15u) >= BASE && (q[0] & ~15u) + 8 <= END);
+        q = (u32 *)(ram + (q[0] & ~15u));
+    }
     u32 link = q[1];
     if (link & 1)
         return;
@@ -68,6 +74,12 @@ static void transaction(void)
         pos = 0;
         data_toggle = 1;
         req_count++;
+        /* This legacy fixture models only boot protocol. A report-descriptor
+         * request must stall rather than read past the configuration blob. */
+        if (setup[1] == 6 && setup[3] == 0x22) {
+            t[1] = (t[1] & ~ACTIVE) | (1u << 22);
+            return;
+        }
     }
     else if (n)
     {

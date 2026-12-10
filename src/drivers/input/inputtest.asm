@@ -175,7 +175,7 @@ input_idle:
  cmp dword [BI+BI_TARGET],BOOT_TARGET_AMIGA
  je .amiga_mouse
  cmp dword [BI+BI_TARGET],BOOT_TARGET_C64
- je .loop
+ je .amiga_mouse
 %endif
  call gfx_mouse_event
 %if STAGE >= 26
@@ -184,7 +184,7 @@ input_idle:
 %if STAGE >= 30
  jmp .mouse_done
 .amiga_mouse:
- ; Preserve the signed wheel byte for Workbench scrolling.
+ ; Common relative HID/PS2 event, dispatched to active retro target.
 %ifdef NATIVE28
  call retro_wb_event
 %endif

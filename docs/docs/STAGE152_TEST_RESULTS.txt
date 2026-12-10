@@ -1,0 +1,29 @@
+Stage 152 verification (host environment)
+
+Final combined test run: 27 tests passed:
+  test_desktop141 (RTC decode, midnight, clock-only cell changes, mouse overlay;
+                   prior desktop/Save As/console isolation tests)
+  test_console_ui30 (actual translated x86 console routines and C callbacks;
+                     character/attribute cache, changed row, deferred drag)
+  test_resize_cursor (actual x86 dirty span, exposed strip, 8 px threshold,
+                      final release delta, console rectangle copy/clipping)
+  test_compositor, test_boot_video30, test_window_frame, test_usb_console30.
+The host assembly harness uses a GNU-as translation of selected NASM routines,
+not the full booting kernel. Fixed the old console host harness source name
+(console30.c was renamed to console.c in the existing source tree).
+
+Additional Stage 144-151 methods passed during development: editor_run,
+exceptions150, log145, modal149, oop151, task_switch147, twindow146, parser148.
+The combined regression attempts were interrupted by the execution time
+limit; pagefile and shell54 test completion were not confirmed here.
+
+Final PE32 application build: python tools/build_shell54.py - successful.
+SHELL32.EXE 63488 bytes; DBASEC.EXE 32256 bytes.
+Final freestanding i386 supervisor build at test base 0x110000:
+  python tools/build_boot_userland50.py --shell - successful, 88958 bytes.
+  Linker emitted a warning about the existing flat-image RWX LOAD segment.
+Fallback bundle 79956 bytes; build_bundle/parse_bundle succeeded.
+
+NASM, xorriso and QEMU unavailable: no full kernel assembly, bootable ISO,
+QEMU runtime, RTC hardware or graphical performance benchmark performed.
+GitHub was not modified; this archive keeps the Stage 151 directory layout.

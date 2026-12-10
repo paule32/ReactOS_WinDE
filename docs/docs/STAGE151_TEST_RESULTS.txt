@@ -1,0 +1,23 @@
+Stage 151 verification (host environment)
+
+Passed in separate test runs:
+  test_editor_run (normal and syntax error)
+  test_log145
+  test_twindow146
+  test_task_switch147
+  test_parser148
+  test_modal149
+  test_exceptions150
+  test_pagefile
+  test_oop151
+
+The combined suite was interrupted by the execution time limit; the nine
+listed test methods passed in separate runs during development. The final
+field-registration change was followed by successful test_oop151,
+test_parser148 and test_exceptions150 runs.
+
+Final PE32 application build: python tools/build_shell54.py - successful.
+DBASEC.EXE 32256 bytes; EDIT.EXE 33792 bytes.
+SHELL32 fallback bundle 79444 bytes, build_bundle and parse_bundle successful.
+NASM, xorriso and QEMU are unavailable in this environment; full boot image,
+ISO and guest runtime were not tested. No GitHub writes were performed.

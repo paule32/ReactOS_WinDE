@@ -858,6 +858,7 @@ static void c64_key185(u32 scan, u32 ascii, u32 flags)
     }
     if (flags & 1)
         return;
+    c64_rx191=c64_ry191=0;
     c64_mark(c64_cx, c64_cy);
     if (basic_running || basic_wait)
     {
@@ -949,6 +950,7 @@ int retro_c64_draw(const u8 *rom, u16 *surface, volatile u16 *fb, u32 pitch)
     breset_vars();
     c64_chip_reset(surface);
     c64_boot_text();
+    c64_mouse_reset191();
     c64_present();
     return 0;
 }

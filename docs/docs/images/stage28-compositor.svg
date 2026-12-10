@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="470" viewBox="0 0 800 470" font-family="Arial,sans-serif">
+  <rect width="800" height="470" fill="#ffffff"/>
+  <text x="24" y="34" font-size="20" font-weight="bold" fill="#111827">Stage 28 Fix 1 - Desktop Compositor</text>
+  <text x="24" y="55" font-size="12" fill="#334155">RGB565 surfaces / supervisor-only RAM / changed scanlines</text>
+  <g stroke="#475569" fill="#f1f5f9">
+    <rect x="24" y="82" width="230" height="64" rx="5"/><rect x="24" y="162" width="230" height="64" rx="5"/>
+    <rect x="24" y="242" width="230" height="64" rx="5"/><rect x="24" y="322" width="230" height="64" rx="5"/>
+  </g>
+  <g font-size="13" font-weight="bold" fill="#111827">
+    <text x="38" y="105">Window 1 surface</text><text x="38" y="185">Window 2 surface</text>
+    <text x="38" y="265">Controls / labels / caption</text><text x="38" y="345">Shell elements</text>
+  </g>
+  <g font-size="11" fill="#334155">
+    <text x="38" y="125">0x54200000 / cached pixels</text><text x="38" y="205">0x54280000 / cached pixels</text>
+    <text x="38" y="285">Individual backing surfaces</text><text x="38" y="365">Taskbar / Start / menu / status</text>
+  </g>
+  <path d="M254 114 H278 V354 H254 M254 194 H278 M254 274 H278 M278 217 H302" stroke="#475569" stroke-width="2" fill="none"/>
+  <rect x="302" y="172" width="220" height="90" rx="6" fill="#eff6ff" stroke="#1d4ed8" stroke-width="2"/>
+  <text x="412" y="199" text-anchor="middle" font-size="14" font-weight="bold" fill="#111827">Desktop composition</text>
+  <text x="412" y="220" text-anchor="middle" font-size="12" fill="#334155">0x54000000</text>
+  <text x="412" y="240" text-anchor="middle" font-size="12" fill="#334155">800 x 600 / 960000 bytes</text>
+  <rect x="302" y="322" width="220" height="64" rx="6" fill="#f5f3ff" stroke="#6d28d9"/>
+  <text x="412" y="348" text-anchor="middle" font-size="14" font-weight="bold" fill="#111827">Previous frame / shadow</text>
+  <text x="412" y="367" text-anchor="middle" font-size="12" fill="#334155">0x54100000</text>
+  <path d="M412 262 V322" stroke="#6d28d9" stroke-width="2" stroke-dasharray="5 4"/>
+  <text x="425" y="295" font-size="11" fill="#334155">compare rows</text>
+  <path d="M522 217 H557 M550 211 L557 217 L550 223" fill="none" stroke="#475569" stroke-width="2"/>
+  <rect x="557" y="172" width="219" height="90" rx="6" fill="#ecfdf5" stroke="#166534" stroke-width="2"/>
+  <text x="666.5" y="200" text-anchor="middle" font-size="14" font-weight="bold" fill="#111827">VESA framebuffer</text>
+  <text x="666.5" y="221" text-anchor="middle" font-size="12" fill="#334155">Changed scanlines only</text>
+  <text x="666.5" y="241" text-anchor="middle" font-size="12" fill="#334155">Cursor overlay after copy</text>
+  <rect x="557" y="322" width="219" height="64" rx="6" fill="#fff7ed" stroke="#92400e"/>
+  <text x="666.5" y="348" text-anchor="middle" font-size="14" font-weight="bold" fill="#111827">Input batch / dirty flags</text>
+  <text x="666.5" y="367" text-anchor="middle" font-size="12" fill="#334155">One repaint per batch</text>
+  <path d="M666 322 V262" stroke="#92400e" stroke-width="2" stroke-dasharray="5 4"/>
+  <text x="24" y="425" font-size="12" fill="#334155">Fixed 4 MiB mapped RAM; window movement reuses cached surfaces. No VSync or hardware page flipping.</text>
+</svg>

@@ -1,0 +1,13 @@
+Stage 155 verification
+
+PASS: python tools/build_shell54.py (PE32 applications and DLLs)
+PASS: python tools/build_boot_userland50.py --shell --base 0x111180
+      90914 bytes, test link address only, not a measured final NASM kernel layout.
+PASS: python -m unittest -v test_desktop155 test_desktop154 test_resize_cursor test_compositor test_usb_console30 test_wdm153
+      35 tests, all passed, including PE loader import chain and page permissions.
+PASS: test_boot_video30, test_window_frame, test_console_ui30, test_workbench_menu30, test_desktop141
+      8 additional test methods passed. Two other BootMenu30 tests passed.
+PRE-EXISTING ERROR: test_boot_menu30.BootMenu30.test_loader_jump_scopes_all_stages
+      32 subcase errors (IndexError in active_lines stack.pop), reproduced in Stage 154.
+PASS: Stage 155 host raster output, 2 x 800x600 RGB565; screenshot previews use fallback font and synthetic client state, not a booted guest.
+NOT RUN: full NASM assembly, ISO construction and QEMU guest execution (tools unavailable); actual final kernel size and performance unverified.

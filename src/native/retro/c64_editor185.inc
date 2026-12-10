@@ -36,11 +36,13 @@ static void c64_all(void)
         c64_dirty[i] = 1;
 }
 #include "c64_chips186.inc"
+static void c64_present(void);
+#include "c64_mouse191.inc"
 static void c64_draw_cell(int col, int row)
 {
     int i = row * 40 + col, x = C64_X + col * 16, y = C64_Y + row * 16;
     u8 code = c64_cells[i], ink = c64_colors[i] & 15u;
-    if (c64_cursor_on && col == c64_cx && row == c64_cy)
+    if (!c64_graphics191() && c64_cursor_on && col == c64_cx && row == c64_cy)
     {
         code ^= 128u;
         ink = c64_current_color;
@@ -54,12 +56,22 @@ static void c64_draw_cell(int col, int row)
             u16 *p = scene + (y + j * 2) * W + x + k * 2;
             p[0] = p[1] = p[W] = p[W + 1] = v;
         }
-    for (int j = 0; j < 16; j++)
-        for (int k = 0; k < 16; k++)
-            screen[(u32)(y + j) * stride + x + k] = scene[(y + j) * W + x + k];
+    if (c64_graphics191() && c64_mouse_intersects191(col,row))
+        c64_mouse_blit191(x,y,16,16,1);
+    else
+        for (int j = 0; j < 16; j++)
+            for (int k = 0; k < 16; k++)
+                screen[(u32)(y + j) * stride + x + k] = scene[(y + j) * W + x + k];
 }
 static void c64_present(void)
 {
+    int graphics = c64_graphics191();
+    int changed = c64_full;
+    if (c64_mouse_drawn191 && !graphics)
+    {
+        c64_mouse_erase191();
+        c64_rx191=c64_ry191=0;
+    }
     if (c64_full)
     {
         for (int y = 0; y < H; y++)
@@ -78,6 +90,8 @@ static void c64_present(void)
             c64_dirty[i] = 0;
             c64_draw_cell(i % 40, i / 40);
         }
+    if (graphics && (!c64_mouse_drawn191 || changed))
+        c64_mouse_overlay191();
 }
 static void c64_clear_row(int r)
 {

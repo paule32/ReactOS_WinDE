@@ -1,0 +1,17 @@
+Stage 117 host verification
+===========================
+python -m unittest test_network105 test_network92 test_dns113 test_storage115
+62 tests passed, zero failures (13.443 s).
+python -m unittest test_ftp117
+14 tests passed, zero failures (2.895 s); includes 3 new targeted tests
+and 11 inherited networking tests. Real C FTP mock-service test: 32 sessions,
+33rd rejected, two binds, unique passive ports, separate CWD and rename state,
+abort preserves original, staged commit, background status/stop.
+Real C FAT in-memory disk: replacement, collision, rename, nested path,
+cross-directory rejection and failed-write lock.
+Real C TCP wire test: 64 established TCP streams, 35 listeners, unique handles.
+PE32 shell/application build passed (tools/build_shell54.py).
+Native i386 build passed; ELF text 65525 bytes, padded image 65536 bytes.
+Supervisor link passed (74057 bytes); USB-storage variant 93305 bytes.
+Linker warns about existing RWX LOAD segment. No NASM/QEMU/xorriso available;
+no full ISO build or actual guest FTP/background/DMA test performed.

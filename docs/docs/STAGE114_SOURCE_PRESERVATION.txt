@@ -1,0 +1,26 @@
+Base: ReactOS_WinDE_stage113.zip
+Base SHA256: f72c322f3d8c891d888ab6bef5f527d296cceb3c196c900ec78bca572f4ac5b6
+Original files: 720
+All original file paths preserved.
+Changed existing files (14):
+reactos-de/README.md
+reactos-de/dist/shell54/SHELL32.EXE
+reactos-de/dist/textui/ata_pio.o
+reactos-de/dist/textui/fat32.o
+reactos-de/dist/textui/runtime.o
+reactos-de/dist/textui/textui30.bin
+reactos-de/dist/textui/textui30.elf
+reactos-de/dist/textui/textui30.o
+reactos-de/src/native/textui/help.inc
+reactos-de/src/native/textui/open_dialog.inc
+reactos-de/src/native/textui/textui.c
+reactos-de/test_open36.py
+reactos-de/test_table35.py
+reactos-de/tools/build_textui.py
+Added files:
+reactos-de/src/native/textui/dns_settings.inc
+reactos-de/src/tests/ui114_host.c
+reactos-de/test_ui114.py
+reactos-de/docs/STAGE114_UI_DNS.md
+reactos-de/docs/STAGE114_TEST_RESULTS.txt
+reactos-de/docs/STAGE114_SOURCE_PRESERVATION.txt

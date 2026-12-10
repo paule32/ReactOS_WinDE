@@ -197,6 +197,7 @@ start:
 %ifdef NATIVE28
  call native_boot
 %if STAGE >= 30
+ call audio_dma190_boot
  call net30_boot
  %ifndef USB_STORAGE69
  call usb30_boot
@@ -714,7 +715,7 @@ amiga_title db 'AMIGA 500 SIMULATOR PREVIEW',0
 video_text db 'VIDEO=TEXT ',0
 video_graphics db 'VIDEO=GRAPHICS ',0
 %if STAGE >= 30
-release160fix1 db 'REACTOS DE STAGE 189',10,0
+release160fix1 db 'REACTOS DE STAGE 192 FIX 1',10,0
 %endif
 %if STAGE >= 30
 ready db 'ReactOS DE Stage 30: PMM SELFTEST OK',0

@@ -1,8 +1,8 @@
 {
-  "built_utc": "2026-12-09T20:30:55.717720+00:00",
+  "built_utc": "2026-12-10T13:30:35.766025+00:00",
   "format": 1,
   "image": "reactos-de-stage30.img",
-  "image_sha256": "8baa0e9bc6bde246326efe5ffbd28c675fc23f56101575c079b06c30ff7b042f",
-  "release": "Stage 188",
-  "source_sha256": "7559e152c930c9cb81347b0dd73c433d5bb749dd7f8a1c0d321b709285d52222"
+  "image_sha256": "dd1ce4823fb59f079844fcd393560285f857bf01a95dfde1dc095e0a60cb6b2c",
+  "release": "Stage 192 Fix 1",
+  "source_sha256": "3efffce4f13c39f24eba926201d14c73200b2237ba9183a0f3d5abc81fde0cdd"
 }

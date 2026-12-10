@@ -1,0 +1,54 @@
+test_module_split (test_pe_loader_module75.LoaderModule75.test_module_split) ... ld: warning: /tmp/tmplxvnc9fo/boot50.elf has a LOAD segment with RWX permissions
+ok
+test_dhcp_arp_icmp (test_network30.Network30.test_dhcp_arp_icmp) ... ok
+test_dhcp_reject_and_retry (test_network30.Network30.test_dhcp_reject_and_retry) ... ok
+test_dns_helpers (test_network30.Network30.test_dns_helpers) ... ok
+test_ipconfig_exe (test_network30.Network30.test_ipconfig_exe) ... ok
+test_multiple_tcp71_and_listener (test_network30.Network30.test_multiple_tcp71_and_listener) ... ok
+test_ping_dns_then_echo (test_network30.Network30.test_ping_dns_then_echo) ... ok
+test_ping_exe_multiple_targets_and_timeouts (test_network30.Network30.test_ping_exe_multiple_targets_and_timeouts) ... ok
+test_ping_local_without_adapter (test_network30.Network30.test_ping_local_without_adapter) ... ok
+test_tcp_handshake_data_and_close (test_network30.Network30.test_tcp_handshake_data_and_close) ... ok
+test_tcp_timeout (test_network30.Network30.test_tcp_timeout) ... ok
+test_udp_sockets_and_bounds (test_network30.Network30.test_udp_sockets_and_bounds) ... ok
+test_hash_and_hmac (test_crypto75.Crypto75.test_hash_and_hmac) ... ok
+test_actual_pe_mapping_and_kernel_file_service (test_shell54.Shell54.test_actual_pe_mapping_and_kernel_file_service) ... ok
+test_pe_and_bundle (test_shell54.Shell54.test_pe_and_bundle) ... ok
+test_map (test_userland40.Tests.test_map) ... ok
+test_relocation (test_userland40.Tests.test_relocation) ... ok
+test_truncated (test_userland40.Tests.test_truncated) ... ok
+test_wrong_machine (test_userland40.Tests.test_wrong_machine) ... ok
+test_module_binding_and_lifetime (test_userland42.Tests.test_module_binding_and_lifetime) ... ok
+test_auto_load_and_dll_lifetime (test_userland50.LoaderTests.test_auto_load_and_dll_lifetime) ... ok
+test_sharing_and_supervisor_pde (test_userland50.SharingTests.test_sharing_and_supervisor_pde) ... ok
+test_controller_structures (test_usb69.Usb69.test_controller_structures) ... EHCI qTD/QH, xHCI TRB wrap/context and speed-specific BOT descriptors OK
+ok
+test_media_and_fat_abi (test_usb69.Usb69.test_media_and_fat_abi) ... USB69 media, generation, write protection, FAT32 ABI and C isolation OK
+ok
+test_shell_dialog_and_console (test_usb69.Usb69.test_shell_dialog_and_console) ... USB69 dialog, console, stale file and drive isolation OK
+ok
+
+----------------------------------------------------------------------
+Ran 25 tests in 7.631s
+
+OK
+
+Build checks:
+
+netbuild2.log
+Userland boot module: 64150 bytes at 0x111180
+
+netbuildgcc.log
+ld: warning: /mnt/data/net70/reactos-de/dist/shell-kernel54/boot50.elf has a LOAD segment with RWX permissions
+Userland boot module: 66914 bytes at 0x111180
+
+netbuildnormal.log
+Userland boot module: 45407 bytes at 0x111180
+
+netbuildlegacy.log
+Userland boot module: 20834 bytes at 0x111180
+
+netbuildshell.log
+/mnt/data/net70/reactos-de/dist/shell54
+
+netbuildnative.log

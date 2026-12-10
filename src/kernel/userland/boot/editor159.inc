@@ -286,7 +286,7 @@ static editor158 *boot_editor159(const ul32 *q)
 static panel159_wire *boot_panel159(const ul32 *q)
 {
     shell_state54 *s = desktop153;
-    if (!s || !q || q[0] > 7 || q[1] < 4 || q[1] > 12 || (q[4] < 3 || q[4] > 13))
+    if (!s || !q || q[0] > 7 || q[1] < 4 || q[1] > 12 || !panel159_valid_kind(q[4]))
         return 0;
     ul32 op = q[0], slot = q[1], kind = q[4];
     graph_slot159 *g = graph159[slot - 4];
@@ -356,8 +356,8 @@ static panel159_wire *boot_panel159(const ul32 *q)
                    : kind == APP160_EXPLORER ? 2u
                                              : 1u) ||
         w->adapter > 1 || w->automatic > 1 || w->focus > 4 || w->help > 1 ||
-        w->selected > ((kind == REG160_KIND || kind == APP160_EXPLORER || kind == APP160_FONT) ? 11u
-                       : kind == APP160_DOS                                                    ? 3u
+        w->selected > (kind == 15 ? 10u : (kind == REG160_KIND || kind == APP160_EXPLORER || kind == APP160_FONT) ? 11u
+                       : kind == APP160_DOS                                                    ? 5u
                                             : 1u) ||
         w->available > 3)
     {
@@ -373,6 +373,7 @@ static panel159_wire *boot_panel159(const ul32 *q)
         w->lines[i][47] = 0;
         if (kind == REG160_KIND)
             w->lines[i][23] = 0;
+        if(kind==15) {w->lines[i][43]=0;if((unsigned char)w->lines[i][44]>100)w->lines[i][44]=100;if((unsigned char)w->lines[i][45]>100)w->lines[i][45]=100;w->lines[i][46]=!!w->lines[i][46];}
     }
     if (kind == APP160_DOS)
     {
@@ -432,8 +433,8 @@ static panel159_wire *boot_panel159(const ul32 *q)
     if (kind == APP160_DOS && op != 4 &&
         (w->mode == 3 || w->mode == 4 || w->mode == 5 || (op == 5 && g->network160.pid)))
     {
-        static const char *const names[] = {"PING.EXE", "IPCONFIG.EXE", "FTP.EXE", "AUDIOTST.EXE"};
-        static const char *const packed[] = {"PING    EXE", "IPCONFIGEXE", "FTP     EXE", "AUDIOTSTEXE"};
+        static const char *const names[] = {"PING.EXE", "IPCONFIG.EXE", "FTP.EXE", "AUDIOTST.EXE", "MODPLAY.EXE", "SIDPLAY.EXE"};
+        static const char *const packed[] = {"PING    EXE", "IPCONFIGEXE", "FTP     EXE", "AUDIOTSTEXE", "MODPLAY EXE", "SIDPLAY EXE"};
         rede_app70 r = {0};
         r.version = REDE_APP70_ABI;
         if (w->mode == 3)

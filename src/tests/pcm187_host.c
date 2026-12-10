@@ -6,6 +6,7 @@
 #define MIX 0xc000u
 #define BM 0xc100u
 static unsigned addr, command, sr, civ, lvi, cr, bdbar, present, run_count, fail_reset;
+static unsigned capture_sr,capture_picb,capture_cr;
 static unsigned output_count, bad, mixer_master, mixer_pcm, picb;
 unsigned pcm187_host_in(unsigned p,unsigned n)
 {
@@ -24,6 +25,9 @@ unsigned pcm187_host_in(unsigned p,unsigned n)
     if(p==MIX+2) return mixer_master;
     if(p==MIX+0x18) return mixer_pcm;
     if(p==BM+0x30) return 0x100;
+    if(p==BM+6)return capture_sr;
+    if(p==BM+8)return capture_picb;
+    if(p==BM+11)return capture_cr;
     if(p==BM+PO+8) return picb;
     if(p==BM+PO+5) return lvi;
     if(p==BM+PO+6) return sr;
@@ -36,7 +40,10 @@ void pcm187_host_out(unsigned p,unsigned n,unsigned v)
     if(p==0xcf8) { addr=v; return; }
     if(p==0xcfc&&n==2) { command=v; return; }
     output_count++;
-    if(p==BM+PO+11)
+    if(p==BM+11) {capture_cr=v==CR_RESET?0:v;if(v==CR_RUN){capture_sr=0;capture_picb=960;}}
+    else if(p==BM+6) capture_sr&=~(v&0x1cu);
+    else if(p==BM||p==BM+5) {}
+    else if(p==BM+PO+11)
     {
         if(v==CR_RESET) { cr=fail_reset?CR_RESET:0; sr=SR_DCH; civ=lvi=0; }
         else if(v==CR_RUN) { cr=v; sr=0; run_count++; }
@@ -56,6 +63,7 @@ static void clean(void)
     ready=probed=io=codec=next=outstanding=head=errors=running=0;
     sid_phase187=sid_frames187=0; addr=command=sr=civ=lvi=cr=bdbar=0;
     present=run_count=fail_reset=output_count=bad=0;
+    capture_sr=capture_picb=capture_cr=0;
     mixer_master=mixer_pcm=picb=0;
     submitted188=completed188=peak188=nonzero188=stalled188=0;
     watchdog188=last_civ188=last_picb188=0;

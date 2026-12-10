@@ -1484,10 +1484,12 @@ void *retro_wb_exchange174(unsigned op)
     if (op == 8) return (void *)(uintptr_t)pcm187_call;
     if (op == 9) { pcm188_tick(); return 0; }
     if (op == 10) return (void *)(uintptr_t)pcm189_bind;
+    if (op == 11) return (void *)(uintptr_t)pcm190_dma;
+    if (op == 12) return (void *)(uintptr_t)pcm190_hda_mmio;
 #endif
     if (op == 5)
     {
-        if (c64_active && (!basic_running || basic_wait))
+        if (c64_active && !c64_graphics191() && (!basic_running || basic_wait))
         {
             c64_cursor_on = !c64_cursor_on;
             c64_mark(c64_cx, c64_cy);
@@ -1641,6 +1643,11 @@ void retro_wb_mouse(int dx, int dy, u32 buttons, u32 ticks)
 {
     if (!scene || !screen)
         return;
+    if (c64_active)
+    {
+        c64_mouse_event191(dx, dy, !basic_running && !basic_wait);
+        return;
+    }
     if (external174)
     {
         request_shell174(A174_MOUSE);

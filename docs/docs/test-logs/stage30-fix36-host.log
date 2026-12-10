@@ -1,0 +1,6 @@
+............................................................ld: warning: /tmp/tmpkskdlru1/textui30.elf has a LOAD segment with RWX permissions
+.
+----------------------------------------------------------------------
+Ran 61 tests in 11.353s
+
+OK

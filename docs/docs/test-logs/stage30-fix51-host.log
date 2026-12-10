@@ -1,0 +1,23 @@
+test_missing_set_rebuilt (test_userland51.FixtureTests.test_missing_set_rebuilt) ... Missing Ring-3 test fixtures: LEAF.DLL, PARENT.DLL, EXTRA.DLL, PROBE.EXE, FAULT.EXE, DATA.TXT
+Building complete PE32 fixture set (PE_CC / PE_LINK)...
+Fixture set regenerated; create a fresh dedicated test disk before booting.
+Missing Ring-3 test fixtures: LEAF.DLL
+Building complete PE32 fixture set (PE_CC / PE_LINK)...
+Fixture set regenerated; create a fresh dedicated test disk before booting.
+ok
+test_missing_tool_diagnostic (test_userland51.FixtureTests.test_missing_tool_diagnostic) ... Missing Ring-3 test fixtures: LEAF.DLL, PARENT.DLL, EXTRA.DLL, PROBE.EXE, FAULT.EXE, DATA.TXT
+Building complete PE32 fixture set (PE_CC / PE_LINK)...
+ok
+test_real_clean_build (test_userland51.FixtureTests.test_real_clean_build) ... Missing Ring-3 test fixtures: LEAF.DLL, PARENT.DLL, EXTRA.DLL, PROBE.EXE, FAULT.EXE, DATA.TXT
+Building complete PE32 fixture set (PE_CC / PE_LINK)...
+Fixture set regenerated; create a fresh dedicated test disk before booting.
+ok
+test_auto_load_and_dll_lifetime (test_userland50.LoaderTests.test_auto_load_and_dll_lifetime) ... ok
+test_sharing_and_supervisor_pde (test_userland50.SharingTests.test_sharing_and_supervisor_pde) ... ok
+
+----------------------------------------------------------------------
+Ran 5 tests in 1.087s
+
+OK
+ld: warning: /mnt/data/f51/reactos-de/dist/userland-boot/boot50.elf has a LOAD segment with RWX permissions
+Userland boot module: 21737 bytes at 0x110000

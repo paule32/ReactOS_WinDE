@@ -1,0 +1,8 @@
+GCC i386 native and text UI build: PASS
+Text UI module: 39544 bytes at 0x120000
+Clang/LLD i386 text UI build: PASS
+   text	   data	    bss	    dec	    hex	filename
+  60778	      0	 125252	 186030	  2d6ae	dist/native/rede-native.elf
+  39543	      0	 332880	 372423	  5aec7	dist/textui/textui30.elf
+  43291	      0	 332820	 376111	  5bd2f	/tmp/fix27clang/textui30.elf
+NASM, QEMU and xorriso not installed; no ISO or guest test.

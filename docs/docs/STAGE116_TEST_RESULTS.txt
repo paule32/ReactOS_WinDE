@@ -1,0 +1,8 @@
+PE32 userland build: PASS (clang/lld-link)
+FTPSRV.EXE: PE32 console Intel i386, 4 sections.
+Host C harness: 5 groups PASS.
+authenticated binary upload, path confinement, no overwrite, successful EOF: OK
+failed write cleans incomplete upload: OK
+ABOR cleans incomplete upload: OK
+authenticated directory and file management: OK
+foreign passive peer rejected: OK

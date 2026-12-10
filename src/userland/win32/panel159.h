@@ -2,6 +2,10 @@
 #define REDE_PANEL159_H
 #include <stdint.h>
 #define PANEL159_ABI 0x15902u
+#define PANEL159_VOLUME_KIND 15u
+/* Kind 14 is the editor file picker, never a PE panel. */
+static inline int panel159_valid_kind(unsigned kind)
+{ return kind >= 3u && kind <= PANEL159_VOLUME_KIND && kind != 14u; }
 /* Kernel-owned drawing metadata only; model lives in the PE process. */
 typedef struct
 {

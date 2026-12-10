@@ -138,7 +138,10 @@ retro_boot:
 retro_wb_event:
  pushad
  cmp byte [retro_wb_active],1
+ je .active
+ cmp byte [retro_c64_active],1
  jne .done
+.active:
  NC_ENTER
  push dword [timer_ticks]
  push dword [edi+12]
@@ -146,6 +149,15 @@ retro_wb_event:
  push dword [edi+4]
  call [RETRO_WB_MOUSE]
  NC_EXIT
+ cmp byte [retro_c64_active],1
+ jne .workbench
+ cmp byte [retro_c64_mouse_seen191],0
+ jne .done
+ mov byte [retro_c64_mouse_seen191],1
+ mov esi,retro_c64_mouse_ok191
+ call debug_string
+ jmp .done
+.workbench:
  call retro_exchange174
  cmp byte [retro_wb_mouse_seen],0
  jne .done
@@ -278,6 +290,8 @@ retro_target dd 0
 retro_wb_active db 0
 retro_c64_active db 0
 retro_wb_mouse_seen db 0
+retro_c64_mouse_seen191 db 0
+retro_c64_mouse_ok191 db 'C64 MOUSE EVENT OK',10,0
 retro_c64_ok db 'C64 ROM DISPLAY OK',10,0
 retro_wb_ok db 'AMIGA WORKBENCH DISPLAY OK',10,0
 retro_wb_mouse_ok db 'AMIGA WORKBENCH MOUSE OK',10,0

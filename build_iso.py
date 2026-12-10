@@ -179,6 +179,8 @@ def main():
             write_sample(tree/'DBASE/UTF8TEST.TXT')
             from tools.audio_demo189 import write_sample as write_audio_demo
             write_audio_demo(tree/'DBASE/TONE189.WAV')
+            from tools.audio_demo190 import write_samples
+            write_samples(tree/'DBASE')
         # Create and verify a candidate beside the final ISO. Never overwrite
         # the previous ISO if mkisofs or the El Torito/read-back check fails.
         candidate = workspace / 'candidate.iso'

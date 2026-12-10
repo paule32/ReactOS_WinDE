@@ -67,3 +67,6 @@ void usb_key(unsigned mod,unsigned usage)
 }
 int pcm186(int i) { return i<(int)sid_pcm_count?sid_pcm[i]:0; }
 int pcmcount186(void) { return (int)sid_pcm_count; }
+
+/* Logical VIC mouse coordinates for the host renderer tests. */
+int mouse192(int axis) { return axis?c64_my191:c64_mx191; }

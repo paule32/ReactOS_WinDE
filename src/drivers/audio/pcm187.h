@@ -16,10 +16,10 @@ int pcm188_test_start(void);
 void pcm188_tick(void);
 /* Trusted module ABI: native identity-mapped DMA buffers stay resident. */
 #define AUDIO189_SERVICE 10u
-#define AUDIO189_ABI 1u
+#define AUDIO189_ABI 2u
 typedef struct {
     unsigned size,abi;
-    int (*configure)(void *,void *);
+    int (*configure)(void *,void *,void *);
     int (*stop)(void);
     int (*available)(void);
     void (*poll)(void);
@@ -30,10 +30,12 @@ typedef struct {
     void (*tick)(void);
 } audio189_service;
 #ifdef PCM189_MODULE
-int pcm189_configure(void *,void *);
+int pcm189_configure(void *,void *,void *);
 int pcm189_stop(void);
 #else
 int pcm189_bind(const audio189_service *);
+int pcm190_dma(void *);
+void pcm190_hda_mmio(void *);
 int pcm189_available(void);
 void pcm189_poll(void);
 int pcm189_call(rede_pcm187 *,const int16_t *);

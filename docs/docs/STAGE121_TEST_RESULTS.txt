@@ -1,0 +1,11 @@
+Stage 121 host/build results
+91/91 unittest cases passed: test_network_ui121 test_ui114 test_network30 test_network92 test_network105 test_dns113 test_ftp117 test_storage115.
+2/2 help catalog tests passed: test_help30.CatalogBuild.
+New tests execute real C menu/dialog and native network owner with simulated hardware; cover reverse DHCP arrival, per-NIC values, cancellation, Apply, conflict warnings, default-route transfer, missing NIC, invalid data, DNS preservation, full/module and minimal dispatch.
+PE32 shell and applications: clang/lld-link build passed.
+Native module GCC/ld: 67388 bytes image, 120612 bytes BSS; clang/ld.lld: 70512 bytes image, 120336 bytes BSS.
+Recovery text UI GCC/ld: 65100 bytes; clang/ld.lld: 65496 bytes (before final brace-only formatting change).
+Supervisor GCC/ld: 77426 bytes; with USB 96706 bytes at test base 0x110000.
+Subsystem PE32 modules built successfully, including network.kmod.
+GNU ld reports RWX LOAD segment warnings for existing ELF linker layouts.
+No full NASM/ISO or QEMU guest test: tools unavailable. No antivirus scan. Source-only distribution deliberately omits binary ROM and compiled outputs. Full regression suite not run.

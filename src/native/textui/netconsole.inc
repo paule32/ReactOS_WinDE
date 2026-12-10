@@ -7,7 +7,7 @@ static const char *dos_app_names70[] = {
     "PING.EXE",     "IPCONFIG.EXE", "NETSTAT.EXE",  "TELNET.EXE",  "FTP.EXE",   "FTPSRV.EXE",
     "MODLIST",      "MODINFO",      "MODDEPS",      "MODLOAD",     "MODUNLOAD", "MODSTART",
     "MODSTOP",      "DRVLIST",      "PEINFO",       "TRACERT.EXE", "ARP.EXE",   "ROUTE.EXE",
-    "NSLOOKUP.EXE", "NETDUMP.EXE",  "DISKINFO.EXE", "CHKDSK.EXE",  "MEM.EXE", "AUDIOTST.EXE"};
+    "NSLOOKUP.EXE", "NETDUMP.EXE",  "DISKINFO.EXE", "CHKDSK.EXE",  "MEM.EXE", "AUDIOTST.EXE", "MODPLAY.EXE", "SIDPLAY.EXE"};
 static int dos_app_name70(const char *cmd)
 {
     for (unsigned i = 0; i < sizeof dos_app_names70 / sizeof dos_app_names70[0]; i++)

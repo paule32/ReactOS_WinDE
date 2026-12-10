@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="340" viewBox="0 0 720 340" role="img" aria-label="User DLL import chain">
+ <rect width="720" height="340" rx="12" fill="#eef2f7"/>
+ <g font-family="sans-serif" font-size="16" text-anchor="middle" fill="#17283d">
+ <rect x="30" y="25" width="660" height="226" rx="8" fill="#dbeafe" stroke="#5181b8"/>
+ <text x="360" y="48" font-weight="bold">Ring 3 - private process address space</text>
+ <rect x="220" y="64" width="280" height="42" rx="5" fill="white" stroke="#5181b8"/><text x="360" y="90">HELLO.EXE</text>
+ <path d="M360 106V126H180V145 M360 126H540V145" stroke="#385a80" fill="none" stroke-width="2"/>
+ <rect x="60" y="145" width="240" height="53" rx="5" fill="white" stroke="#5181b8"/><text x="180" y="167">KERNEL32.DLL</text><text x="180" y="186" font-size="12">4 Win32 exports</text>
+ <rect x="420" y="145" width="240" height="53" rx="5" fill="white" stroke="#5181b8"/><text x="540" y="167">NTDLL.DLL</text><text x="540" y="186" font-size="12">5 private NT exports</text>
+ <path d="M300 172H420 M410 166L420 172 410 178 M540 198V270" stroke="#385a80" fill="none" stroke-width="2"/>
+ <text x="360" y="165" font-size="12">3 imports</text><text x="590" y="234" font-size="12">INT 0x2E</text>
+ <rect x="30" y="270" width="660" height="48" rx="6" fill="#e2e8f0" stroke="#64748b"/><text x="360" y="299" font-weight="bold">Ring 0 - SSDT / kernel services</text>
+ </g>
+</svg>

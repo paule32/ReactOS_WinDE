@@ -1,0 +1,22 @@
+Stage 119 test results (Linux host)
+===================================
+Stage 117 authoritative source ZIP; Stage 118 full archive unavailable.
+
+Actual native stage 30 ELF builds:
+Clang + ld.lld + llvm-objcopy: 68648 / 196608 image bytes; 120336 / 196608 BSS bytes.
+GCC 14 + GNU ld + objcopy:     65564 / 196608 image bytes; 120612 / 196608 BSS bytes.
+Both exceed the old 65536-byte initialized-image limit and link successfully in the new layout.
+
+Actual i386 supervisor link at test base 0x110000:
+Normal: 75120 bytes; USB storage: 94675 bytes (Clang/LLD).
+The test base is not a measured final NASM kernel placement.
+
+python -m pytest -q test_native_layout119.py test_boot_layout.py test_png30.py test_retro30.py test_native_kernel.py test_native.py
+33 passed, 2 skipped, 48 subtests passed.
+Skipped: NASM missing; old packed-kernel host relocation fixture not adapted (existing skip).
+
+python -m pytest -q test_network30.py test_network92.py test_network105.py test_dns113.py test_storage115.py test_ftp117.py
+87 passed, 10 subtests passed.
+
+Total: 120 passed, 2 skipped, 58 subtests passed, 0 failed.
+The host instruction harness verifies the new relocation routine, E820 checks and sector-address arithmetic; it does not execute BIOS calls. Full NASM/ISO build, QEMU boot, and the user's local Stage 118 are unverified.

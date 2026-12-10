@@ -1,0 +1,5 @@
+title: ReactOS DE
+lang: de
+markdown: kramdown
+kramdown:
+  syntax_highlighter: rouge

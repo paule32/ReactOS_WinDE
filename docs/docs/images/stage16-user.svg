@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="430" viewBox="0 0 800 430" role="img" aria-labelledby="title desc">
+<title id="title">Stage 16: Ring-3-Systemaufrufe</title><desc id="desc">HELLO.EXE mit statischen Win32-Adaptern ruft einen Ring-0-Dispatcher auf. TSS liefert Kernelstack; User-Seiten sind getrennt geschützt.</desc>
+<defs><marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="4" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#475569"/></marker></defs>
+<rect width="800" height="430" fill="#f8fafc" rx="12"/><g font-family="system-ui,sans-serif" fill="#172033">
+<rect x="24" y="24" width="752" height="156" rx="10" fill="#e0edff" stroke="#2563eb"/><text x="45" y="51" font-size="18" font-weight="bold">Ring 3 · User Mode</text>
+<rect x="50" y="70" width="300" height="82" rx="6" fill="white" stroke="#2563eb"/><text x="200" y="100" text-anchor="middle" font-size="18" font-weight="bold">HELLO.EXE</text><text x="200" y="125" text-anchor="middle" font-size="14">PE32 + statische Win32-Adapter</text>
+<rect x="450" y="70" width="300" height="82" rx="6" fill="white" stroke="#2563eb"/><text x="600" y="99" text-anchor="middle" font-size="16" font-weight="bold">User-Seiten</text><text x="600" y="125" text-anchor="middle" font-size="14">Header / Code RO · Stack RW</text>
+<path d="M350 111H450" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/><path d="M200 152V226" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/><text x="213" y="207" font-size="14">INT 2Eh</text>
+<rect x="24" y="226" width="752" height="180" rx="10" fill="#e7e5fa" stroke="#7c3aed"/><text x="45" y="252" font-size="18" font-weight="bold">Ring 0 · Kernel Mode</text>
+<rect x="50" y="268" width="300" height="56" rx="6" fill="white" stroke="#7c3aed"/><text x="200" y="291" text-anchor="middle" font-size="16" font-weight="bold">System Service Dispatcher</text><text x="200" y="311" text-anchor="middle" font-size="13">Write · Ticks · Exit</text>
+<rect x="450" y="268" width="300" height="56" rx="6" fill="white" stroke="#7c3aed"/><text x="600" y="291" text-anchor="middle" font-size="16" font-weight="bold">TSS / Kernelstack</text><text x="600" y="311" text-anchor="middle" font-size="13">SS0 / ESP0</text>
+<path d="M350 296H450" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/><rect x="50" y="344" width="700" height="40" rx="6" fill="white" stroke="#7c3aed"/><text x="400" y="369" text-anchor="middle" font-size="15">PMM · Paging · FAT12 · Timer · VGA / Debugport</text><path d="M200 324V344" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+</g></svg>

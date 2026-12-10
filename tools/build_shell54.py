@@ -10,14 +10,14 @@ except ImportError:
     from build_help import embed, DEFAULT
 ROOT=Path(__file__).resolve().parents[1]
 NAMES=('SHELL32.EXE','KERNEL32.DLL','TVISION.DLL')
-NET_APPS={'PING.EXE':'ping.c','IPCONFIG.EXE':'ipconfig.c','NETSTAT.EXE':'netstat.c','TELNET.EXE':'telnet.c','FTP.EXE':'ftp.c','FTPSRV.EXE':'ftpsrv.c','TRACERT.EXE':'tracert.c','ARP.EXE':'arp.c','ROUTE.EXE':'route.c','NSLOOKUP.EXE':'nslookup.c','NETDUMP.EXE':'netdump.c','DISKINFO.EXE':'diskinfo.c','CHKDSK.EXE':'chkdsk.c','MEM.EXE':'mem.c','AUDIOTST.EXE':'audiotst.c'}
+NET_APPS={'PING.EXE':'ping.c','IPCONFIG.EXE':'ipconfig.c','NETSTAT.EXE':'netstat.c','TELNET.EXE':'telnet.c','FTP.EXE':'ftp.c','FTPSRV.EXE':'ftpsrv.c','TRACERT.EXE':'tracert.c','ARP.EXE':'arp.c','ROUTE.EXE':'route.c','NSLOOKUP.EXE':'nslookup.c','NETDUMP.EXE':'netdump.c','DISKINFO.EXE':'diskinfo.c','CHKDSK.EXE':'chkdsk.c','MEM.EXE':'mem.c','AUDIOTST.EXE':'audiotst.c','MODPLAY.EXE':'music190.c','SIDPLAY.EXE':'music190.c'}
 GUI_APPS={'DNSSET.EXE':1,'NICSET.EXE':2,'FTPSET.EXE':4,'TBLDSG.EXE':5,'TBLEDIT.EXE':6,'CONSOLE.EXE':7,'EDIT.EXE':8,'DBASEC.EXE':9}
 GUI_NAMES=tuple(GUI_APPS)
 DESKTOP_NAMES=('WDM.DLL','USER32.DLL','WDMHOST.EXE')
-GRAPH_APPS=(('GEDIT.EXE','EDIT.EXE',1,'Text Editor'),('GSET.EXE','SETTINGS.EXE',3,'Network Settings'),('GHELP.EXE','HELP.EXE',4,'ReactOS DE Help'),('REGEDIT.EXE','REGEDIT.EXE',5,'Registry Editor'),('EXPLORER.EXE','EXPLORER.EXE',6,'Explorer'),('CMD.EXE','CMD.EXE',7,'DOS Prompt'),('FONTVIEW.EXE','FONTVIEW.EXE',8,'Font Viewer'),('CALC.EXE','CALC.EXE',9,'Calculator'),('SYSINFO.EXE','SYSINFO.EXE',10,'System Information'),('WINDOW.EXE','WINDOW.EXE',11,'New Window'),('NETWORK.EXE','NETWORK.EXE',12,'Network Neighborhood'),('RECYCLE.EXE','RECYCLE.EXE',13,'Recycle Bin'))
+GRAPH_APPS=(('GEDIT.EXE','EDIT.EXE',1,'Text Editor'),('GSET.EXE','SETTINGS.EXE',3,'Network Settings'),('GHELP.EXE','HELP.EXE',4,'ReactOS DE Help'),('REGEDIT.EXE','REGEDIT.EXE',5,'Registry Editor'),('EXPLORER.EXE','EXPLORER.EXE',6,'Explorer'),('CMD.EXE','CMD.EXE',7,'DOS Prompt'),('FONTVIEW.EXE','FONTVIEW.EXE',8,'Font Viewer'),('CALC.EXE','CALC.EXE',9,'Calculator'),('SYSINFO.EXE','SYSINFO.EXE',10,'System Information'),('WINDOW.EXE','WINDOW.EXE',11,'New Window'),('NETWORK.EXE','NETWORK.EXE',12,'Network Neighborhood'),('RECYCLE.EXE','RECYCLE.EXE',13,'Recycle Bin'),('SNDVOL32.EXE','SNDVOL32.EXE',15,'Volume Control'))
 GRAPH_IPCONFIG='GIPCFG.EXE'  # Internal build/USB name, published as IPCONFIG.EXE.
 AMIGA_APPS={'AMISHELL.EXE':'AMISHELL.EXE','AWDM.DLL':'WDM.DLL','AFORMAT.EXE':'FORMAT.EXE','AMKDIR.EXE':'MKDIR.EXE','ADIR.EXE':'DIR.EXE','ADF.DLL':'ADF.DLL','AMOUNT.EXE':'MOUNT.EXE','AFILEOP.EXE':'FILEOP.EXE','ACLOCK.EXE':'CLOCK.EXE','ACALC.EXE':'CALC.EXE'}
-NET_NAMES=(*AMIGA_APPS,'WS2_32.DLL','WINMM.DLL','CRYPTO.DLL','CABINET.DLL',*NET_APPS,GRAPH_IPCONFIG,*GUI_NAMES,*DESKTOP_NAMES,*(a[0] for a in GRAPH_APPS))
+NET_NAMES=(*AMIGA_APPS,'WS2_32.DLL','WINMM.DLL','DSOUND.DLL','CRYPTO.DLL','CABINET.DLL',*NET_APPS,GRAPH_IPCONFIG,*GUI_NAMES,*DESKTOP_NAMES,*(a[0] for a in GRAPH_APPS))
 def build(cc=None,link=None,out=None,pack=False):
     cc,link=pe_tools(cc,link)
     out=Path(out or ROOT/'dist/shell54').resolve();out.mkdir(parents=True,exist_ok=True)
@@ -34,6 +34,9 @@ def build(cc=None,link=None,out=None,pack=False):
     dll('KERNEL32',0x61100000,compile(src/'userland/kernel32/kernel32.c','kernel3254','-DREDE_K32_BUILD'))
     mm=compile(src/'userland/winmm/winmm.c','winmm189','-DREDE_WINMM_BUILD')
     subprocess.run([*link,'/dll','/noentry','/machine:x86','/nodefaultlib','/safeseh:no','/dynamicbase:no','/base:0x61700000','/def:'+str(src/'userland/winmm/winmm.def'),'/out:'+str(out/'WINMM.DLL'),'/implib:'+str(out/'WINMM.lib'),mm,str(out/'KERNEL32.lib')],check=True)
+    ds=compile(src/'userland/dsound/dsound.c','dsound190','-DREDE_DSOUND_BUILD')
+    ds_rt=compile(src/'native/runtime.c','dsound_runtime190','-DREDE_FREESTANDING=1')
+    subprocess.run([*link,'/dll','/noentry','/machine:x86','/nodefaultlib','/safeseh:no','/dynamicbase:no','/base:0x61800000','/def:'+str(src/'userland/dsound/dsound.def'),'/out:'+str(out/'DSOUND.DLL'),'/implib:'+str(out/'DSOUND.lib'),ds,ds_rt,str(out/'KERNEL32.lib')],check=True)
     dll('WDM',0x61500000,compile(src/'userland/wdm/policy.c','wdm153','-DREDE_WDM_BUILD'),str(out/'KERNEL32.lib'))
     dll('USER32',0x61600000,compile(src/'userland/user32/user32.c','user32153','-DREDE_USER32_BUILD'),str(out/'WDM.lib'))
     desktop=compile(src/'userland/wdm/host.c','wdmhost153')
@@ -43,8 +46,8 @@ def build(cc=None,link=None,out=None,pack=False):
     dll('WS2_32',0x61200000,compile(src/'userland/ws2_32/ws2_32.c','ws2_32_70','-DREDE_WS2_BUILD'),rt,str(out/'KERNEL32.lib'))
     dll('CRYPTO',0x61300000,compile(src/'userland/crypto/crypto.c','crypto75'),compile(src/'common/sha25675.c','sha25675'),rt)
     for i,(name,source) in enumerate(NET_APPS.items()):
-        app=compile(src/'userland/netapps'/source,'netapp_'+name.split('.')[0])
-        subprocess.run([*link,'/entry:app_entry','/subsystem:console','/machine:x86','/nodefaultlib','/safeseh:no','/dynamicbase:no','/base:'+hex(0x64e00000 if name=='AUDIOTST.EXE' else 0x63000000+i*0x100000),'/stack:65536,65536','/out:'+str(out/name),app,rt,*([share_hash] if name=='FTPSRV.EXE' else []),str(out/'KERNEL32.lib'),str(out/'WS2_32.lib'),*([str(out/'WINMM.lib')] if name=='AUDIOTST.EXE' else [])],check=True)
+        app=compile(src/'userland/netapps'/source,'netapp_'+name.split('.')[0],*(['-DMUSIC190_SID=1'] if name=='SIDPLAY.EXE' else []))
+        subprocess.run([*link,'/entry:app_entry','/subsystem:console','/machine:x86','/nodefaultlib','/safeseh:no','/dynamicbase:no','/base:'+hex({'AUDIOTST.EXE':0x64e00000,'MODPLAY.EXE':0x64c00000,'SIDPLAY.EXE':0x64d00000}.get(name,0x63000000+i*0x100000)),'/stack:65536,65536','/out:'+str(out/name),app,rt,*([share_hash] if name=='FTPSRV.EXE' else []),str(out/'KERNEL32.lib'),str(out/'WS2_32.lib'),*([str(out/'WINMM.lib')] if name=='AUDIOTST.EXE' else [])],check=True)
     # Separate PE image and preferred base; command implementation is shared.
     app=compile(src/'userland/netapps/ipconfig.c','graph_ipconfig170')
     subprocess.run([*link,'/entry:app_entry','/subsystem:console','/machine:x86','/nodefaultlib','/safeseh:no','/dynamicbase:no','/base:0x63e00000','/stack:65536,65536','/out:'+str(out/GRAPH_IPCONFIG),app,rt,str(out/'KERNEL32.lib'),str(out/'WS2_32.lib')],check=True)
@@ -66,7 +69,7 @@ def build(cc=None,link=None,out=None,pack=False):
         subprocess.run([*link,'/entry:panel_entry159','/subsystem:windows','/machine:x86','/nodefaultlib','/safeseh:no','/dynamicbase:no','/base:0x66000000','/stack:65536,65536','/out:'+str(out/name),obj,rt,str(out/'KERNEL32.lib')],check=True)
     for internal,name,role,title in GRAPH_APPS:
         if role<6: continue
-        obj=compile(src/'userland/win32/apps160.c','graph_app160_'+str(role),*defs,'-DAPP160_ROLE='+str(role),'-Wno-unused-function','-Wno-unused-variable','-ffunction-sections','-fdata-sections')
+        obj=compile(src/'userland/win32'/('sndvol190.c' if role==15 else 'apps160.c'),'graph_app160_'+str(role),*defs,'-DAPP160_ROLE='+str(role),'-Wno-unused-function','-Wno-unused-variable','-ffunction-sections','-fdata-sections')
         extra=[]
         if role==8:
             extra=[compile(src/'native'/file, 'graph_font160_'+Path(file).stem,*defs) for file in ('ttf.c','raster.c')]

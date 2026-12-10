@@ -24,6 +24,7 @@ u32 hid_mouse_descriptor_length182(const u8 *, u32, u8);
 int hid_mouse_wheel_layout182(const u8 *, u32);
 void hid_report(hid_keyboard *, const u8 *, u32);
 int hid_next(hid_keyboard *, u32, hid_event *);
+unsigned hid_collect_boot191(const u8 *,u32,hid_interface *,u8 *,unsigned);
 int native_usb_start(u32);
 int native_usb_poll(u32, hid_event *);
 #endif

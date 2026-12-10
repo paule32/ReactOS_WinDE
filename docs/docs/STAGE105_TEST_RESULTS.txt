@@ -1,0 +1,16 @@
+...........................................ld: warning: /tmp/tmpcpyb32s2/boot50.elf has a LOAD segment with RWX permissions
+.............
+----------------------------------------------------------------------
+Ran 56 tests in 18.502s
+
+OK
+
+Normal supervisor:
+ld: warning: /tmp/s105/reactos-de/dist/shell-kernel54/boot50.elf has a LOAD segment with RWX permissions
+Userland boot module: 68873 bytes at 0x110000
+
+USB supervisor:
+ld: warning: /tmp/s105/reactos-de/dist/shell-kernel54/boot50.elf has a LOAD segment with RWX permissions
+Userland boot module: 88185 bytes at 0x110000
+
+No NASM, QEMU or xorriso available. No guest or ISO test.

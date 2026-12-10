@@ -1,0 +1,79 @@
+test_exfat_boot (test_kmod91.Kmod91.test_exfat_boot) ... ok
+test_lifecycle (test_kmod91.Kmod91.test_lifecycle) ... ok
+test_pe32_file (test_kmod91.Kmod91.test_pe32_file) ... ok
+test_events (test_manager70.Manager70.test_events) ... ok
+test_gpt (test_gpt70.GPT70.test_gpt) ... ok
+test_module_split (test_pe_loader_module75.LoaderModule75.test_module_split) ... ld: warning: /tmp/tmphvr2gqwx/boot50.elf has a LOAD segment with RWX permissions
+ok
+test_packets (test_bulk66.Bulk66.test_packets) ... ok
+test_bot_scsi (test_storage65.Storage65.test_bot_scsi) ... ok
+test_controller_structures (test_usb69.Usb69.test_controller_structures) ... EHCI qTD/QH, xHCI TRB wrap/context and speed-specific BOT descriptors OK
+ok
+test_media_and_fat_abi (test_usb69.Usb69.test_media_and_fat_abi) ... USB69 media, generation, write protection, FAT32 ABI and C isolation OK
+ok
+test_shell_dialog_and_console (test_usb69.Usb69.test_shell_dialog_and_console) ... USB69 dialog, console, stale file and drive isolation OK
+ok
+test_fat (test_volume67.Volume67.test_fat) ... ok
+test_image (test_usb68.USB68.test_image) ... ok
+
+----------------------------------------------------------------------
+Ran 13 tests in 4.888s
+
+OK
+
+=== Weiterentwicklung Stage 80-91 ===
+test_module_split (test_pe_loader_module75.LoaderModule75.test_module_split) ... ld: warning: /tmp/tmprnu6d6wc/boot50.elf has a LOAD segment with RWX permissions
+ok
+test_real_pe_artifact (test_runtime91.LoaderService91.test_real_pe_artifact) ... ok
+test_service_lifecycle (test_runtime91.LoaderService91.test_service_lifecycle) ... ok
+test_execution_host (test_runtime91.Runtime91.test_execution_host) ... ok
+test_geometry (test_runtime91.WmGeometry91.test_geometry) ... ok
+test_exfat_boot (test_kmod91.Kmod91.test_exfat_boot) ... ok
+test_lifecycle (test_kmod91.Kmod91.test_lifecycle) ... ok
+test_pe32_file (test_kmod91.Kmod91.test_pe32_file) ... ok
+test_map (test_userland40.Tests.test_map) ... ok
+test_relocation (test_userland40.Tests.test_relocation) ... ok
+test_truncated (test_userland40.Tests.test_truncated) ... ok
+test_wrong_machine (test_userland40.Tests.test_wrong_machine) ... ok
+test_lifecycle_and_rollback (test_userland41.Tests.test_lifecycle_and_rollback) ... ok
+test_module_binding_and_lifetime (test_userland42.Tests.test_module_binding_and_lifetime) ... ok
+test_fat_spawn (test_userland43.Tests.test_fat_spawn) ... ok
+test_page_tables_and_cleanup (test_userland43.Tests.test_page_tables_and_cleanup) ... ok
+test_controls (test_userland44.Tests.test_controls) ... ok
+test_real_dll_exports (test_userland44.Tests.test_real_dll_exports) ... ok
+test_application_logic (test_userland45.Tests.test_application_logic) ... ok
+test_execute_actual_pe32 (test_userland45.Tests.test_execute_actual_pe32) ... skipped 'Host kernel cannot execute ELF32'
+test_fat_linked_mapping (test_userland45.Tests.test_fat_linked_mapping) ... ok
+test_execution_io_modules_ipc (test_userland46_48.RuntimeTests.test_execution_io_modules_ipc) ... ok
+test_auto_load_and_dll_lifetime (test_userland50.LoaderTests.test_auto_load_and_dll_lifetime) ... ok
+test_sharing_and_supervisor_pde (test_userland50.SharingTests.test_sharing_and_supervisor_pde) ... ok
+test_actual_pe_mapping_and_kernel_file_service (test_shell54.Shell54.test_actual_pe_mapping_and_kernel_file_service) ... ok
+test_pe_and_bundle (test_shell54.Shell54.test_pe_and_bundle) ... ok
+test_events (test_manager70.Manager70.test_events) ... ok
+test_gpt (test_gpt70.GPT70.test_gpt) ... ok
+test_fat (test_volume67.Volume67.test_fat) ... ok
+test_bot_scsi (test_storage65.Storage65.test_bot_scsi) ... ok
+test_packets (test_bulk66.Bulk66.test_packets) ... ok
+test_image (test_usb68.USB68.test_image) ... ok
+test_controller_structures (test_usb69.Usb69.test_controller_structures) ... EHCI qTD/QH, xHCI TRB wrap/context and speed-specific BOT descriptors OK
+ok
+test_media_and_fat_abi (test_usb69.Usb69.test_media_and_fat_abi) ... USB69 media, generation, write protection, FAT32 ABI and C isolation OK
+ok
+test_shell_dialog_and_console (test_usb69.Usb69.test_shell_dialog_and_console) ... USB69 dialog, console, stale file and drive isolation OK
+ok
+test_expanded_surfaces (test_window_frame.WindowFrame.test_expanded_surfaces) ... ok
+test_geometry_instructions (test_window_frame.WindowFrame.test_geometry_instructions) ... ok
+
+----------------------------------------------------------------------
+Ran 37 tests in 13.594s
+
+OK (skipped=1)
+
+Native supervisor builds (sample base):
+ld: warning: /mnt/data/work91/reactos-de/dist/shell-kernel54/boot50.elf has a LOAD segment with RWX permissions
+Userland boot module: 66777 bytes at 0x111180
+ld: warning: /mnt/data/work91/reactos-de/dist/shell-kernel54/boot50.elf has a LOAD segment with RWX permissions
+Userland boot module: 86041 bytes at 0x111180
+
+Seven optional PE32 modules: kernel manifest verified, including repeat build after deterministic timestamps.
+No complete BIOS/NASM/ISO/QEMU test.

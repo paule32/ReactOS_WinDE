@@ -1,0 +1,11 @@
+test_events (test_manager70.Manager70.test_events) ... ok
+test_gpt (test_gpt70.GPT70.test_gpt) ... ok
+test_fat (test_volume67.Volume67.test_fat) ... ok
+test_bot_scsi (test_storage65.Storage65.test_bot_scsi) ... ok
+test_packets (test_bulk66.Bulk66.test_packets) ... ok
+test_image (test_usb68.USB68.test_image) ... ok
+
+----------------------------------------------------------------------
+Ran 6 tests in 2.243s
+
+OK

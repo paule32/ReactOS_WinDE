@@ -503,3 +503,32 @@ int hid_next(hid_keyboard *s, u32 now, hid_event *e)
     s->tail = (s->tail + 1) & 15;
     return 1;
 }
+
+/* Collect one boot interrupt-IN endpoint per alternate-zero interface.
+ * Validate the entire configuration before returning any result. */
+unsigned hid_collect_boot191(const u8 *b,u32 n,hid_interface *out,u8 *kind,unsigned cap)
+{
+    if(!b || !out || !kind || n<9 || b[0]<9 || b[1]!=2 || !b[5]) return 0;
+    u32 total=b[2]|((u32)b[3]<<8);
+    if(total>n || total<b[0]) return 0;
+    unsigned count=0; u8 iface=0, protocol=0; u16 endpoints=0;
+    for(u32 p=b[0];p<total;) {
+        if(total-p<2 || b[p]<2 || b[p]>total-p) return 0;
+        u32 len=b[p];
+        if(b[p+1]==4) {
+            if(len<9) return 0;
+            iface=b[p+2]; protocol=(!b[p+3] && b[p+5]==3 && b[p+6]==1 && (b[p+7]==1 || b[p+7]==2))?b[p+7]:0;
+        } else if(b[p+1]==5 && protocol) {
+            if(len<7) return 0;
+            unsigned ep=b[p+2]&15, max=b[p+4]|((u32)b[p+5]<<8);
+            if((b[p+2]&0xf0)==0x80 && ep && (b[p+3]&3)==3 && max>=(protocol==1?8u:3u) && max<=64 && b[p+6]) {
+                if(endpoints&(1u<<ep)) return 0;
+                endpoints|=1u<<ep;
+                if(count<cap) { out[count]=(hid_interface){b[5],iface,(u8)ep,(u8)max,b[p+6]}; kind[count++]=protocol; }
+                protocol=0;
+            }
+        }
+        p+=len;
+    }
+    return count;
+}

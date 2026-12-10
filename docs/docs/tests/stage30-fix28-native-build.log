@@ -1,0 +1,12 @@
+GCC i386 text UI
+Text UI module: 39576 bytes at 0x120000
+   text	   data	    bss	    dec	    hex	filename
+  39574	      0	 333648	 373222	  5b1e6	dist/textui/textui30.elf
+  Class:                             ELF32
+  Machine:                           Intel 80386
+Clang/LLD i386 text UI
+Text UI module: 43688 bytes at 0x120000
+   text	   data	    bss	    dec	    hex	filename
+  43688	      0	 333616	 377304	  5c1d8	/tmp/fix28-clang/textui30.elf
+  Class:                             ELF32
+  Machine:                           Intel 80386

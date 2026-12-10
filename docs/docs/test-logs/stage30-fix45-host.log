@@ -1,0 +1,24 @@
+Fix 45: GCC freestanding compilation
+Fix 45: Clang i386 freestanding compilation
+Fix 45: PE32 DLL and EXE build
+Fix 40-45 targeted tests
+test_map (test_userland40.Tests.test_map) ... ok
+test_relocation (test_userland40.Tests.test_relocation) ... ok
+test_truncated (test_userland40.Tests.test_truncated) ... ok
+test_wrong_machine (test_userland40.Tests.test_wrong_machine) ... ok
+test_lifecycle_and_rollback (test_userland41.Tests.test_lifecycle_and_rollback) ... ok
+test_module_binding_and_lifetime (test_userland42.Tests.test_module_binding_and_lifetime) ... ok
+test_fat_spawn (test_userland43.Tests.test_fat_spawn) ... ok
+test_page_tables_and_cleanup (test_userland43.Tests.test_page_tables_and_cleanup) ... ok
+test_controls (test_userland44.Tests.test_controls) ... ok
+test_real_dll_exports (test_userland44.Tests.test_real_dll_exports) ... ok
+test_application_logic (test_userland45.Tests.test_application_logic) ... ok
+test_execute_actual_pe32 (test_userland45.Tests.test_execute_actual_pe32) ... skipped 'Host kernel cannot execute ELF32'
+test_fat_linked_mapping (test_userland45.Tests.test_fat_linked_mapping) ... ok
+
+----------------------------------------------------------------------
+Ran 13 tests in 1.613s
+
+OK (skipped=1)
+
+Full unittest discovery: timed out; no complete result.

@@ -1,0 +1,23 @@
+Stage 145 source preservation
+
+Base: ReactOS_WinDE_stage144_source(1).zip
+Original files retained: 739
+Byte-identical original files: 731
+Modified original files: 8
+Removed original files: 0
+
+Changed:
+reactos-de/README.md
+reactos-de/src/native/textui/gui_child.inc
+reactos-de/src/native/textui/gui_shell.inc
+reactos-de/src/native/textui/textui.c
+reactos-de/src/userland/shell32/gui.h
+reactos-de/src/userland/dbasec/main.c
+reactos-de/src/tests/dbasec144_host.c
+reactos-de/test_stage144.py
+
+Added:
+reactos-de/docs/STAGE145_DBASEC_LOG.md
+reactos-de/docs/STAGE145_TEST_RESULTS.txt
+reactos-de/src/tests/dbasec145_host.c
+reactos-de/docs/STAGE145_SOURCE_PRESERVATION.txt

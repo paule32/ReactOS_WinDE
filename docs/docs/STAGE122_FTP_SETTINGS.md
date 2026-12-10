@@ -1,0 +1,12 @@
+# Stage 122 - FTP Settings
+
+Base: Stage 121 source archive. Open = / Network / FTP Settings.
+The dialog edits TCP control port (default 2121), FAT32 share root (default C:\SHARE\), and up to 64 accounts. Add User allocates a monotonically increasing six-digit ID beginning at 000002. Del User removes the account but retains its files. Select an account to edit first/last name, password and blocked status. An empty password for an existing account means unchanged; new accounts require a nonempty password. Usernames are case-insensitive ASCII letters/digits plus German umlauts and sharp s (CP1252 internally, UTF-8 supported on FTP wire). Passwords are at most 24 supported characters.
+
+Stop before Apply. Apply creates the required directories and saves C:\DBASE\SHARE.INI via a hidden temporary file and FAT32 rename/replace. Cancel discards unsaved settings. Start requires saved settings and starts the server in the background on all available IPv4 NICs. The default control port is 2121, passive ports 2122-2153. For control ports below 1024 or above 65503, passive ports are 49152-49183 instead. No automatic migration of data when changing the share root. No automatic start at boot.
+
+INI sections: [FTP] (Version, Port, NextID, Share), [Public] (ID, ReadOnly, Path), [User000002] etc. (Username, FirstName, LastName, Salt, Verifier, Blocked, Path). Password verification uses salted PBKDF2-HMAC-SHA256 with 20000 iterations; salt generation uses available system data, not a cryptographic random generator. This is a prototype, not a production authentication system. FTP itself is plaintext; restrict to trusted isolated testing. Hidden attribute is not access control. Local DOS access is not restricted by FTP account permissions.
+
+Each authenticated client sees its own directory as /. The shared read-only directory is /000001 (alias /PUBLIC). The parent share directory is never presented to FTP clients. Mutating commands reject public paths, including rename source/destination. Existing FTP limits remain: 32 concurrent sessions, FAT 8.3 paths, same-directory rename, cooperative background execution. Stage118 central local/FTP locks are not present in the Stage121 base. DIR hides hidden entries; DIR /A includes them. Changing the share root or restoring an older INI requires administrator care to avoid reusing existing directories.
+
+Build: python build.py --stage 30 --native && python build_iso.py --stage 30. Optional --pack-pe. Distribution is source-only; generated binaries are not included.

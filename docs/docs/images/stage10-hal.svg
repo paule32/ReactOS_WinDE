@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="430" viewBox="0 0 800 430" role="img" aria-labelledby="title">
+<title id="title">Stage 10 - Hardware Abstraction Layer</title>
+<rect width="800" height="430" rx="12" fill="#f1f5f9"/>
+<g stroke="#475569" stroke-width="2" fill="none"><path d="M400 80V115M400 181V212H145V245M400 212V245M400 212H655V245M145 310V343M400 310V343M655 310V343"/></g>
+<g stroke="#1d4ed8" fill="#dbeafe"><rect x="220" y="20" width="360" height="60" rx="8"/><rect x="180" y="115" width="440" height="66" rx="8"/></g>
+<g stroke="#0f766e" fill="#ccfbf1"><rect x="25" y="245" width="240" height="65" rx="8"/><rect x="280" y="245" width="240" height="65" rx="8"/><rect x="535" y="245" width="240" height="65" rx="8"/></g>
+<g stroke="#64748b" fill="#e2e8f0"><rect x="25" y="343" width="240" height="65" rx="8"/><rect x="280" y="343" width="240" height="65" rx="8"/><rect x="535" y="343" width="240" height="65" rx="8"/></g>
+<g font-family="sans-serif" text-anchor="middle" fill="#0f172a"><g font-size="19" font-weight="bold"><text x="400" y="46">Kernel / Treiber (später)</text><text x="400" y="142">Hardware Abstraction Layer</text><text x="145" y="271">PCI</text><text x="400" y="271">Port-I/O</text><text x="655" y="271">CMOS / RTC</text></g><g font-size="14"><text x="400" y="66">Hardware-unabhängige Schnittstellen</text><text x="400" y="164">Inventar · Ressourcen · Uhr</text><text x="145" y="293">Konfigurationsregister</text><text x="400" y="293">8 / 16 / 32 Bit</text><text x="655" y="293">Stabiler Rohdaten-Snapshot</text><text x="145" y="372">0xCF8 / 0xCFC</text><text x="145" y="391">PCI-Geräte</text><text x="400" y="372">IN / OUT</text><text x="400" y="391">PIC / PIT / Geräte</text><text x="655" y="372">0x70 / 0x71</text><text x="655" y="391">Echtzeituhr</text></g></g>
+</svg>

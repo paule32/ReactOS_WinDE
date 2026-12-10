@@ -10,21 +10,24 @@ from datetime import datetime, timezone
 # The assembler's actual release string is the single source of truth.
 # Read the source, not a second independently maintained Python constant.
 _KERNEL_SOURCE = Path(__file__).resolve().parents[1] / 'src/kernel/kernel.asm'
-_markers = re.findall(rb"^release160fix1\s+db\s+'(REACTOS DE STAGE ([0-9]+))',10,0\s*$",
-                      _KERNEL_SOURCE.read_bytes(), re.MULTILINE)
+# Accept normal stages and numbered maintenance releases, e.g. Stage 192 Fix 1.
+_RELEASE_PATTERN = rb'REACTOS DE STAGE ([0-9]+)(?: FIX ([0-9]+))?'
+_markers = re.findall(rb"^release160fix1[ \t]+db[ \t]+'(" + _RELEASE_PATTERN +
+                      rb")',10,0[ \t]*\r?$", _KERNEL_SOURCE.read_bytes(), re.MULTILINE)
 if len(_markers) != 1:
     raise ValueError(f'Expected exactly one kernel release marker in {_KERNEL_SOURCE}')
-KERNEL_MARKER, _release_number = _markers[0]
+KERNEL_MARKER, _release_number, _fix_number = _markers[0]
 RELEASE = 'Stage ' + _release_number.decode('ascii')
+if _fix_number:
+    RELEASE += ' Fix ' + _fix_number.decode('ascii')
 
 
 def validate_kernel_release(kernel_image):
-    # Match the entire NUL-terminated debug string, not a prefix of Stage 1710.
-    found = re.findall(rb'REACTOS DE STAGE [0-9]+(?=\n\x00)', kernel_image)
+    # Compare complete debug strings, including the maintenance release suffix.
+    found = re.findall(rb'REACTOS DE STAGE [^\r\n\x00]*(?=\n\x00)', kernel_image)
     if found != [KERNEL_MARKER]:
-        actual = ', '.join(x.decode('ascii') for x in found) or '(none)'
+        actual = ', '.join(x.decode('ascii', errors='backslashreplace') for x in found) or '(none)'
         raise ValueError(f'kernel release mismatch: expected {KERNEL_MARKER.decode("ascii")}; found {actual}')
-
 
 
 def digest(path):

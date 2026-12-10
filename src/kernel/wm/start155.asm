@@ -149,7 +149,9 @@ sm_window_icon155:
  movzx ecx,byte [sm_window_kind155+eax-1]
  cmp ecx,3
  jb .help159
- cmp ecx,13
+ cmp ecx,14
+ je .help159
+ cmp ecx,15
  ja .help159
  mov edx,[sm_app_icons160+ecx*4-12]
  pop ecx
@@ -724,7 +726,11 @@ sm_action155:
  cmp eax,1
  jb .legacy160
  cmp eax,12
- ja .legacy160
+ jbe .direct190
+ cmp eax,14
+ jne .legacy160
+ mov eax,13
+.direct190:
  mov edi,[sm_app_names160+eax*4-4]
  call ul_launch160
  cmp eax,-2
@@ -2153,7 +2159,7 @@ sm_settings155 dd 2,sm_control_name155,SM_ICON_SETTINGS,3,sm_font_name155,SM_ICO
 %endif
 sm_find155 dd 2,sm_browse_name155,SM_ICON_EXPLORER,2,sm_search_name155,SM_ICON_FIND,0
 sm_run155 dd 6,sm_console_name155,SM_ICON_CONSOLE,1,sm_explorer_name155,SM_ICON_EXPLORER,2,sm_font_name155,SM_ICON_FONT,4,sm_window_name155,SM_ICON_WINDOW,7,sm_text_name155,SM_ICON_TEXT,10,sm_calc_name155,SM_ICON_CALCULATOR,11
-sm_accessories155 dd 5,sm_font_name155,SM_ICON_FONT,4,sm_info_name155,SM_ICON_INFO,6,sm_window_name155,SM_ICON_WINDOW,7,sm_calc_name155,SM_ICON_CALCULATOR,11,sm_help_name155,SM_ICON_HELP,5
+sm_accessories155 dd 6,sm_font_name155,SM_ICON_FONT,4,sm_info_name155,SM_ICON_INFO,6,sm_window_name155,SM_ICON_WINDOW,7,sm_calc_name155,SM_ICON_CALCULATOR,11,sm_help_name155,SM_ICON_HELP,5,sm_volume190,SM_ICON_SETTINGS,14
 sm_startup155 dd 1,sm_empty_name155,SM_ICON_PROGRAMS,0
 sm_programs_name155 db 'Program',0
 sm_documents_name155 db 'Documents',0
@@ -2175,6 +2181,7 @@ sm_search_name155 db 'Files or Folders...',0
 sm_info_name155 db 'System Information',0
 sm_window_name155 db 'New Window',0
 sm_calc_name155 db 'Calculator',0
+sm_volume190 db 'Volume Control',0
 sm_empty_name155 db '(Empty)',0
 sm_start_title155 db 'Start',0
 sm_help_title155 db 'ReactOS DE Help',0
@@ -2360,8 +2367,8 @@ launch_ok160 db 'OK',0
 
 %ifdef SHELL54
 align 4
-sm_app_names160 dd sm_cmd160,sm_exp160,sm_set160,sm_font160,sm_help160,sm_sys160,sm_win160,sm_net160,sm_rec160,sm_edit160,sm_calc160,sm_reg160
-sm_app_icons160 dd SM_ICON_SETTINGS,SM_ICON_HELP,SM_ICON_SETTINGS,SM_ICON_EXPLORER,SM_ICON_CONSOLE,SM_ICON_FONT,SM_ICON_CALCULATOR,SM_ICON_INFO,SM_ICON_WINDOW,SM_ICON_NETWORK,SM_ICON_RECYCLE
+sm_app_names160 dd sm_cmd160,sm_exp160,sm_set160,sm_font160,sm_help160,sm_sys160,sm_win160,sm_net160,sm_rec160,sm_edit160,sm_calc160,sm_reg160,sm_vol160
+sm_app_icons160 dd SM_ICON_SETTINGS,SM_ICON_HELP,SM_ICON_SETTINGS,SM_ICON_EXPLORER,SM_ICON_CONSOLE,SM_ICON_FONT,SM_ICON_CALCULATOR,SM_ICON_INFO,SM_ICON_WINDOW,SM_ICON_NETWORK,SM_ICON_RECYCLE,SM_ICON_SETTINGS,SM_ICON_SETTINGS
 sm_cmd160 db 'CMD.EXE',0
 sm_exp160 db 'EXPLORER.EXE',0
 sm_set160 db 'SETTINGS.EXE',0
@@ -2374,4 +2381,5 @@ sm_rec160 db 'RECYCLE.EXE',0
 sm_edit160 db 'EDIT.EXE',0
 sm_calc160 db 'CALC.EXE',0
 sm_reg160 db 'REGEDIT.EXE',0
+sm_vol160 db 'SNDVOL32.EXE',0
 %endif

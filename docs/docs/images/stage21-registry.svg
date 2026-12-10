@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="280" viewBox="0 0 760 280">
+<rect width="760" height="280" rx="12" fill="#f1f5f9"/>
+<g stroke="#64748b" stroke-width="2" fill="none"><path d="M380 58 V80 H205 V100 M380 80 H555 V100 M205 148 V170 H80 V190 M205 170 H205 V190 M205 170 H330 V190 M555 148 V170 H500 V190 M555 170 H640 V190"/></g>
+<g fill="#dbeafe" stroke="#2563eb"><rect x="290" y="16" width="180" height="42" rx="6"/><rect x="70" y="100" width="270" height="48" rx="6"/><rect x="420" y="100" width="270" height="48" rx="6"/></g>
+<g fill="#e2e8f0" stroke="#64748b"><rect x="25" y="190" width="110" height="45" rx="5"/><rect x="150" y="190" width="110" height="45" rx="5"/><rect x="275" y="190" width="110" height="45" rx="5"/><rect x="445" y="190" width="110" height="45" rx="5"/><rect x="580" y="190" width="120" height="45" rx="5"/></g>
+<g font-family="sans-serif" font-size="14" text-anchor="middle" fill="#0f172a"><text x="380" y="42">ROOT</text><text x="205" y="129">HKEY_LOCAL_MACHINE</text><text x="555" y="129">HKEY_CURRENT_USER</text><text x="80" y="217">SYSTEM</text><text x="205" y="217">SOFTWARE</text><text x="330" y="217">HARDWARE</text><text x="500" y="217">Software</text><text x="640" y="217">Environment</text><text x="380" y="262" font-size="12">Volatile Registry - private key IDs and typed values</text></g></svg>

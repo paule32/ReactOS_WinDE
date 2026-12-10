@@ -1,0 +1,21 @@
+test_map (test_userland40.Tests.test_map) ... ok
+test_relocation (test_userland40.Tests.test_relocation) ... ok
+test_truncated (test_userland40.Tests.test_truncated) ... ok
+test_wrong_machine (test_userland40.Tests.test_wrong_machine) ... ok
+test_lifecycle_and_rollback (test_userland41.Tests.test_lifecycle_and_rollback) ... ok
+test_module_binding_and_lifetime (test_userland42.Tests.test_module_binding_and_lifetime) ... ok
+test_fat_spawn (test_userland43.Tests.test_fat_spawn) ... ok
+test_page_tables_and_cleanup (test_userland43.Tests.test_page_tables_and_cleanup) ... ok
+test_controls (test_userland44.Tests.test_controls) ... ok
+test_real_dll_exports (test_userland44.Tests.test_real_dll_exports) ... ok
+test_application_logic (test_userland45.Tests.test_application_logic) ... ok
+test_execute_actual_pe32 (test_userland45.Tests.test_execute_actual_pe32) ... skipped 'Host kernel cannot execute ELF32'
+test_fat_linked_mapping (test_userland45.Tests.test_fat_linked_mapping) ... ok
+test_execution_io_modules_ipc (test_userland46_48.RuntimeTests.test_execution_io_modules_ipc) ... ok
+test_auto_load_and_dll_lifetime (test_userland50.LoaderTests.test_auto_load_and_dll_lifetime) ... ok
+test_sharing_and_supervisor_pde (test_userland50.SharingTests.test_sharing_and_supervisor_pde) ... ok
+
+----------------------------------------------------------------------
+Ran 16 tests in 2.782s
+
+OK (skipped=1)

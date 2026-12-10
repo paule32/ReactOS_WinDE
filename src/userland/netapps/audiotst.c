@@ -87,11 +87,21 @@ static int stop(rede_app70 *r,const char *error)
     if(playing) { (void)waveOutReset(wave);(void)waveOutClose(wave);playing=0; }
     mode=0;return error?fail70(r,error):done70(r);
 }
+/* Polling capture with a fixed target frame count, exclusive device owner.
+ * Write a valid RIFF header after each successful block; incomplete files
+ * remain valid after cancellation. Existing files are not overwritten. */
+static unsigned rec_frames,rec_target,rec_active;
+static char rec_path[256];
+static void le32(uint8_t *p,unsigned v){for(unsigned i=0;i<4;i++)p[i]=(uint8_t)(v>>(i*8));}
+static int rec_header(void){uint8_t h[44]={'R','I','F','F',0,0,0,0,'W','A','V','E','f','m','t',' ',16,0,0,0,1,0,2,0,0x80,0xbb,0,0,0,0xee,2,0,4,0,16,0,'d','a','t','a',0,0,0,0};le32(h+4,36+rec_frames*4);le32(h+40,rec_frames*4);rede_request54 f;return !fs72(rec_frames?R54_WRITE:R54_EXTEND,rec_path,0,h,sizeof h,&f)&&f.result==sizeof h;}
+static int rec_stop(rede_app70 *r,const char *error){rede_pcm187 q;if(rec_active){(void)pcm(PCM190_CAPTURE_STOP,0,&q);rec_active=0;}mode=0;return error?fail70(r,error):done70(r);}
+static int rec_step(rede_app70 *r){rede_pcm187 q={0};q.version=PCM187_ABI;q.op=PCM190_CAPTURE_READ;q.frames=rec_target-rec_frames;if(q.frames>PCM187_FRAMES)q.frames=PCM187_FRAMES;q.buffer=(uint32_t)(uintptr_t)block;if(RedePcmCall(&q)||q.accepted>q.frames)return rec_stop(r,"Capture failed");if(q.accepted){rede_request54 f;unsigned n=q.accepted*4;if(fs72(R54_EXTEND,rec_path,44+rec_frames*4,block,n,&f)||f.result!=n)return rec_stop(r,"WAV write failed");rec_frames+=q.accepted;if(!rec_header())return rec_stop(r,"WAV header update failed");timeout=0;}else if(++timeout>1000)return rec_stop(r,"Capture timeout");if(rec_frames>=rec_target){count(r,"Recorded frames: ",rec_frames);return rec_stop(r,0);}r->status=APP70_RUNNING;return 0;}
 static int step(rede_app70 *r)
 {
     rede_pcm187 q;
+    if(mode==3)return rec_step(r);
     if(mode==1) {
-        if(!pcm(PCM189_STATUS,0,&q)||!q.backend) return stop(r,"AC97 unavailable");
+        if(!pcm(PCM189_STATUS,0,&q)||!q.backend) return stop(r,"Audio backend unavailable");
         if(q.buffer&1u) { if(++timeout>10000) return stop(r,"Test timeout");r->status=APP70_RUNNING;return 0; }
         count(r,"DMA submitted: ",q.queued);count(r,"DMA completed: ",q.accepted);count(r,"Peak: ",q.frames);count(r,"Errors: ",q.errors);
         return stop(r,q.errors||q.accepted<200||!q.frames?"Audio test failed":0);
@@ -135,22 +145,39 @@ static int paula_demo(unsigned enabled)
 }
 int app_entry(rede_app70 *r)
 {
-    if(r->op==APP70_STOP) return stop(r,0);
+    if(r->op==APP70_STOP) return rec_active?rec_stop(r,0):stop(r,0);
     if(r->op==APP70_STEP) return step(r);
     if(r->op!=APP70_START) return done70(r);
     char *arg;char *cmd=token70(r->input,&arg);rede_pcm187 q;
-    if(eq70(cmd,"/?")) { out70(r,"AUDIOTST [/TEST | /VOL [0..100] | /PLAY C:\\FILE.WAV | /PAULA | /PAULAOFF]\n");return done70(r); }
-    if(eq70(cmd,"/TEST")) { if(!pcm(PCM189_TEST,0,&q)) return fail70(r,"AC97 test unavailable");mode=1;timeout=0;r->status=APP70_RUNNING;return 0; }
+    if(eq70(cmd,"/?")) { out70(r,"AUDIOTST [/STATUS | /TEST | /VOL [0..100] | /PLAY C:\\FILE.WAV | /PAULA | /PAULAOFF | /REC <seconds> <C:path>]\n");return done70(r); }
+    if(eq70(cmd,"/TEST") || !*cmd) {
+        if(!pcm(PCM189_STATUS,0,&q)) return fail70(r,"PCM service unavailable");
+        out70(r,(q.buffer&2u)?"Driver: AUDIO.SYS\n":"Driver: native fallback\n");
+        count(r,"Audio backend (1=AC97, 2=HDA): ",q.backend);
+        if(!q.backend) return fail70(r,"No audio backend (check QEMU audio device and DMA initialization)");
+        if(!pcm(PCM189_TEST,0,&q)) return fail70(r,"Audio test could not start");
+        out70(r,"Playing 440 Hz test tone (2 seconds).\n");
+        mode=1;timeout=0;r->status=APP70_RUNNING;return 0;
+    }
     if(eq70(cmd,"/VOL")) { unsigned v=UINT32_MAX;if(*arg&&!number70(arg,&v,100)) return fail70(r,"Volume must be 0..100");if(!pcm(PCM189_VOLUME,v,&q)) return fail70(r,"Volume service error");count(r,"Master volume: ",q.accepted);return done70(r); }
     if(eq70(cmd,"/PAULA")||eq70(cmd,"/PAULAOFF")) { if(!paula_demo(eq70(cmd,"/PAULA"))) return fail70(r,"Paula unavailable");out70(r,"Paula configured.\n");return done70(r); }
+    if(eq70(cmd,"/REC")) {
+        char *name;unsigned seconds;char *duration=token70(arg,&name);rede_request54 f;
+        if(!number70(duration,&seconds,60)||!seconds||!*name||!root72(name,rec_path)||!rec_path[0])return fail70(r,"Use /REC 1..60 C:\\FILE.WAV");
+        if(!fs72(R54_OPEN,rec_path,0,0,0,&f))return fail70(r,"Output file already exists");
+        if(!pcm(PCM190_CAPTURE_START,0,&q))return fail70(r,"AC97 capture unavailable or busy");
+        rec_active=1;rec_frames=0;rec_target=seconds*48000u;timeout=0;mode=3;
+        if(fs72(R54_CREATE,rec_path,0,0,0,&f)||!rec_header())return rec_stop(r,"Cannot create WAV");
+        out70(r,"Recording line-in (polling capture; possible gaps).\n");r->status=APP70_RUNNING;return 0;
+    }
     if(eq70(cmd,"/PLAY")) {
         if(!*arg||!openfile(arg)) return fail70(r,"Invalid or unsupported WAV (PCM 8/16-bit, 8..48 kHz, mono/stereo)");
         WAVEFORMATEX f={1,2,48000,192000,4,16,0};
         if(waveOutOpen(&wave,WAVE_MAPPER,&f,0,0,0)) return fail70(r,"waveOutOpen failed");
         playing=1;header_busy=timeout=0;mode=2;out70(r,"Playing WAV via WINMM.DLL\n");return step(r);
     }
-    if(*cmd) return fail70(r,"Use AUDIOTST /?");
+    if(!eq70(cmd,"/STATUS")) return fail70(r,"Use AUDIOTST /?");
     if(!pcm(PCM189_STATUS,0,&q)) return fail70(r,"PCM service unavailable");
     out70(r,(q.buffer&2u)?"Driver: AUDIO.SYS\n":"Driver: native fallback\n");
-    count(r,"AC97 backend: ",q.backend);count(r,"DMA submitted: ",q.queued);count(r,"DMA completed: ",q.accepted);count(r,"Peak: ",q.frames);count(r,"Errors: ",q.errors);return done70(r);
+    count(r,"Audio backend (1=AC97, 2=HDA): ",q.backend);count(r,"DMA submitted: ",q.queued);count(r,"DMA completed: ",q.accepted);count(r,"Peak: ",q.frames);count(r,"Errors: ",q.errors);return done70(r);
 }

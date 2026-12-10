@@ -1,0 +1,4 @@
+Clang --target=i386-unknown-none-elf / ld.lld: PASS, 61700 bytes
+GCC / GNU ld: PASS, 56224 bytes (linker warns about RWX LOAD segment)
+test_open36: 3 passed
+NASM and QEMU: not tested

@@ -9,3 +9,5 @@ __pycache__/
 !/src/apps/c64/chargen-901225-01.bin
 /tmp
 stage187-audio.wav
+userland52.log
+kernel.pak

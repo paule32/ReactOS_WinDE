@@ -140,8 +140,33 @@ static void kfree91(void *c, void *p, size_t n)
     if (!kprotect91(c, p, n, 3))
         release(c, raw);
 }
+/* Map one Intel HDA BAR before any ring-3 address-space is cloned.
+ * No DMA or device commands here; the native/audio module owns those. */
+static void audio_hda190_map(boot_env50 *e)
+{
+    const volatile ul32 *native=(const volatile ul32 *)NATIVE_LOAD_BASE;
+    if(native[0]!=0x344e4452u||native[1]!=1||native[0xe4/4]<NATIVE_LOAD_BASE||native[0xe4/4]>=NATIVE_CODE_END)return;
+    void *(*exchange)(unsigned)=(void *(*)(unsigned))(uintptr_t)native[0xe4/4];
+    uintptr_t setter=(uintptr_t)exchange(12);
+    if(setter<NATIVE_LOAD_BASE||setter>=NATIVE_CODE_END)return;
+    const unsigned va=0x56c00000u;
+    if(e->directory[va>>22])return;
+    for(unsigned d=0;d<32;d++)for(unsigned f=0;f<8;f++) {
+        unsigned a=0x80000000u|(d<<11)|(f<<8),id=pci_read56(a,0);
+        if((id&65535u)!=0x8086u||(pci_read56(a,8)>>8)!=0x040300u)continue;
+        unsigned bar=pci_read56(a,0x10),type=bar&6u;
+        if((bar&1)||!(bar&~15u)||(type!=0&&type!=4)||(type==4&&pci_read56(a,0x14)))return;
+        bar&=~15u;if((bar&4095u)||bar>0xffffc000u)return;
+        unsigned page=e->pa(e);if(!page)return;
+        ul32 *pt=phys(e,page);if(!pt){e->pf(e,page);return;}
+        zero(pt,4096);for(unsigned i=0;i<4;i++)pt[i]=(bar+i*4096u)|0x1bu;
+        e->directory[va>>22]=page|3u;flush();
+        ((void (*)(void *))setter)((void *)(uintptr_t)va);return;
+    }
+}
 static void kmods_boot91(boot_env50 *e)
 {
+    audio_hda190_map(e);
     boot_kmods = allocate(e, sizeof(*boot_kmods));
     if (!boot_kmods)
         return;

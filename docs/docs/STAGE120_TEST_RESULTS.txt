@@ -1,0 +1,45 @@
+Stage 120 - actual Linux host verification
+==========================================
+Basis: Stage119 ZIP, no complete Stage118 archive.
+
+Final targeted tests:
+python -m pytest -q test_cabinet120.py
+8 passed, 36 subtests passed. Includes all 18 PE transformations, exact code
+round-trip at preferred and nonpreferred bases where relocatable, unchanged
+non-code section data, imports, original entry, no-entry and existing DllMain,
+malformed data/metadata, checksum, packed fallback bundle and actual loader.
+Host loader callback: 6 DLL attaches, 6 detaches, 9 commits, 4 EXE calls;
+missing CABINET rollback, wrong syscall caller/metadata, duplicate commit,
+RX permissions, scratch release and sharing after initialization verified.
+
+PE/system regressions (earlier 7 Stage120 groups included):
+54 passed, 2 skipped, 53 subtests passed.
+Command: python -m pytest -q test_userland40.py test_userland41.py test_userland42.py test_userland43.py test_userland44.py test_userland45.py test_userland46_48.py test_userland50.py test_userland51.py test_userland52.py test_shell54.py test_iso55.py test_iso56.py test_kmod91.py test_runtime91.py test_native_layout119.py test_cabinet120.py
+
+Network/storage regressions:
+87 passed, 10 subtests passed.
+Command: python -m pytest -q test_network30.py test_network92.py test_network105.py test_dns113.py test_storage115.py test_ftp117.py
+
+Actual PE build: 14 EXE + 4 DLL packed; CABINET.DLL uncompressed (3584 bytes).
+SHELL32.EXE: 76288 -> 68096 bytes.
+FTPSRV.EXE: 14336 -> 13824 bytes.
+All 19 PE files combined, including CABINET: 173568 -> 172032 bytes.
+Fallback boot bundle: 90708 (normal) -> 86636 bytes (packed, including CABINET).
+EXE wrapper 48 bytes; DLL with original entry 47 bytes; no-entry DLL 50 bytes.
+
+Actual main build python build.py --stage 30 --native --pack-pe:
+PE build, packing and 86636-byte boot bundle successful.
+Native GCC link: 65564/196608 initialized bytes; BSS 120612/196608.
+Stopped at missing NASM executable. No complete ISO or guest test.
+
+Actual i386 supervisor link at test base 0x110000:
+GCC/GNU ld: normal 77394 bytes, USB 96674 bytes.
+Clang/LLD with packed PE hashes: normal 77803 bytes, USB 97358 bytes.
+These are test addresses, not measured NASM placement.
+Exploratory GCC link at 0x120000 rejected due to remaining 65536-byte budget;
+77394 / 96674 bytes were needed. This is not a measured boot layout failure.
+GNU ld reports a LOAD segment with RWX permissions for the native supervisor,
+as in its existing linker design; the new user-mode PE sections are RX/RO/RW
+separate and the code pages remain read-only during cabinet commit.
+
+No QEMU, NASM, xorriso or host ELF32 execution. No real i386 wrapper execution.

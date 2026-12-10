@@ -1,0 +1,7 @@
+Boot2 host: original screen, navigation, four targets, clock and bounds OK
+ld: warning: /tmp/tmpwvdw11lr/textui30.elf has a LOAD segment with RWX permissions
+UHCI register/DMA model: enumeration, interrupt IN, NAK, disconnect, non-keyboard, no-controller, unusable DMA, bootinfo 40/44 and invalid size, boot mouse short IN, button release, wheel-only and combined wheel reports, text target HID choice OK
+----------------------------------------------------------------------
+Ran 199 tests in 22.906s
+
+OK (skipped=2)

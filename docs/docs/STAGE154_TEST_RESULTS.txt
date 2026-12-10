@@ -1,0 +1,59 @@
+Stage 154 targeted host validation
+
+test_integration_contract (test_desktop154.Desktop154.test_integration_contract) ... ok
+test_real_state_and_pixels (test_desktop154.Desktop154.test_real_state_and_pixels) ... ok
+test_actual_menu_and_workbench_instructions (test_workbench_menu30.WorkbenchMenu.test_actual_menu_and_workbench_instructions) ... ok
+test_integration_contract (test_workbench_menu30.WorkbenchMenu.test_integration_contract) ... ok
+test_hover_and_publication_instructions (test_resize_cursor.ResizeCursor.test_hover_and_publication_instructions) ... ok
+test_masks (test_resize_cursor.ResizeCursor.test_masks) ... ok
+test_german_bitmap_pixels (test_ui_font30.UIInstructions.test_german_bitmap_pixels) ... ok
+test_mask_painter_styles_and_clipping (test_ui_font30.UIInstructions.test_mask_painter_styles_and_clipping) ... ok
+test_ps2_german_scancodes (test_ui_font30.UIInstructions.test_ps2_german_scancodes) ... ok
+test_atlas_and_caption_layout (test_ui_font30.UILayout.test_atlas_and_caption_layout) ... ok
+test_click_and_zorder_instructions (test_usb_console30.USBConsole.test_click_and_zorder_instructions) ... ok
+test_command_history_and_line_edit (test_usb_console30.USBConsole.test_command_history_and_line_edit) ... ok
+test_commands_clock_scrollback (test_usb_console30.USBConsole.test_commands_clock_scrollback) ... ok
+test_fat32_dir_cd_type (test_usb_console30.USBConsole.test_fat32_dir_cd_type) ... ok
+test_german_hid_console_history_clipboard (test_usb_console30.USBConsole.test_german_hid_console_history_clipboard) ... ok
+test_hid_alt_tab147 (test_usb_console30.USBConsole.test_hid_alt_tab147) ... ok
+test_hid_configuration_validation (test_usb_console30.USBConsole.test_hid_configuration_validation) ... ok
+test_hid_function_keys_for_menu (test_usb_console30.USBConsole.test_hid_function_keys_for_menu) ... ok
+test_hid_qwertz_modifiers_and_repeat (test_usb_console30.USBConsole.test_hid_qwertz_modifiers_and_repeat) ... ok
+test_hid_to_command (test_usb_console30.USBConsole.test_hid_to_command) ... ok
+test_selection_copy_paste_and_reflow (test_usb_console30.USBConsole.test_selection_copy_paste_and_reflow) ... ok
+test_surface_and_font_layout (test_usb_console30.USBConsole.test_surface_and_font_layout) ... ok
+test_uhci_register_dma_model (test_usb_console30.USBConsole.test_uhci_register_dma_model) ... UHCI register/DMA model: enumeration, interrupt IN, NAK, disconnect, non-keyboard, no-controller, unusable DMA, bootinfo 40/44 and invalid size, boot mouse short IN, button release, wheel-only and combined wheel reports, text target HID choice OK
+ok
+test_clipped_window_model (test_compositor.CompositorLayout.test_clipped_window_model) ... ok
+test_cursor_outline (test_compositor.CompositorLayout.test_cursor_outline) ... ok
+test_cursor_publication_model (test_compositor.CompositorLayout.test_cursor_publication_model) ... ok
+test_menu_hover_bounds (test_compositor.CompositorLayout.test_menu_hover_bounds) ... ok
+test_rotated_menu (test_compositor.CompositorLayout.test_rotated_menu) ... ok
+test_surface_ranges (test_compositor.CompositorLayout.test_surface_ranges) ... ok
+test_cycle (test_wdm153.DesktopPolicy.test_cycle) ... ok
+test_frame (test_wdm153.DesktopPolicy.test_frame) ... ok
+test_move (test_wdm153.DesktopPolicy.test_move) ... ok
+test_resize (test_wdm153.DesktopPolicy.test_resize) ... ok
+test_toggle (test_wdm153.DesktopPolicy.test_toggle) ... ok
+test_wire_and_wheel (test_wdm153.DesktopPolicy.test_wire_and_wheel) ... ok
+test_actual_loader (test_wdm153.PEChain.test_actual_loader) ... WDM PE loader chain and page permissions OK
+ok
+test_import_chain_and_manifest (test_wdm153.PEChain.test_import_chain_and_manifest) ... ok
+test_actual_routing (test_wdm153.WheelRoute.test_actual_routing) ... ok
+test_expanded_surfaces (test_window_frame.WindowFrame.test_expanded_surfaces) ... ok
+test_geometry_instructions (test_window_frame.WindowFrame.test_geometry_instructions) ... ok
+test_boot_order_and_range (test_boot_video30.BootVideo30.test_boot_order_and_range) ... ok
+test_hidden_then_full_frame_instructions (test_boot_video30.BootVideo30.test_hidden_then_full_frame_instructions) ... ok
+test_native_mouse_clipboard_keyboard_and_blink (test_console_ui30.ConsoleUI30.test_native_mouse_clipboard_keyboard_and_blink) ... ok
+
+----------------------------------------------------------------------
+Ran 43 tests in 3.025s
+
+OK
+
+Freestanding i386 native build (GCC, -Werror):
+Native image: 69884/196608 bytes; reserve 126724 bytes
+Native BSS: 120612/196608 bytes; reserve 75996 bytes
+
+PE32 userland build (Clang / lld-link): successful
+Full NASM BIOS/kernel build, ISO and QEMU guest test: NOT RUN (tools unavailable).

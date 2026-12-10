@@ -1,0 +1,190 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="500" viewBox="0 0 800 500">
+<title>Stage 30 Fix 20 - VGA cells from native C host renderer</title>
+<rect x="0" y="0" width="140" height="20" fill="#aaaaaa"/>
+<text x="0" y="15" fill="#000000" font-family="monospace" font-size="16" xml:space="preserve" textLength="140" lengthAdjust="spacingAndGlyphs"> File   Edit  </text>
+<rect x="140" y="0" width="80" height="20" fill="#aaaaaa"/>
+<text x="140" y="15" fill="#555555" font-family="monospace" font-size="16" xml:space="preserve" textLength="80" lengthAdjust="spacingAndGlyphs"> Search </text>
+<rect x="220" y="0" width="10" height="20" fill="#aaaaaa"/>
+<text x="220" y="15" fill="#000000" font-family="monospace" font-size="16" xml:space="preserve" textLength="10" lengthAdjust="spacingAndGlyphs"> </text>
+<rect x="230" y="0" width="50" height="20" fill="#aaaaaa"/>
+<text x="230" y="15" fill="#555555" font-family="monospace" font-size="16" xml:space="preserve" textLength="50" lengthAdjust="spacingAndGlyphs"> Run </text>
+<rect x="280" y="0" width="520" height="20" fill="#aaaaaa"/>
+<text x="280" y="15" fill="#000000" font-family="monospace" font-size="16" xml:space="preserve" textLength="520" lengthAdjust="spacingAndGlyphs">  Window   Help                                     </text>
+<rect x="0" y="20" width="800" height="20" fill="#0000aa"/>
+<text x="0" y="35" fill="#5555ff" font-family="monospace" font-size="16" xml:space="preserve" textLength="800" lengthAdjust="spacingAndGlyphs">░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░</text>
+<rect x="0" y="40" width="800" height="20" fill="#0000aa"/>
+<text x="0" y="55" fill="#5555ff" font-family="monospace" font-size="16" xml:space="preserve" textLength="800" lengthAdjust="spacingAndGlyphs">░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░</text>
+<rect x="0" y="60" width="800" height="20" fill="#0000aa"/>
+<text x="0" y="75" fill="#5555ff" font-family="monospace" font-size="16" xml:space="preserve" textLength="800" lengthAdjust="spacingAndGlyphs">░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░</text>
+<rect x="0" y="80" width="120" height="20" fill="#0000aa"/>
+<text x="0" y="95" fill="#5555ff" font-family="monospace" font-size="16" xml:space="preserve" textLength="120" lengthAdjust="spacingAndGlyphs">░░░░░░░░░░░░</text>
+<rect x="120" y="80" width="560" height="20" fill="#0000aa"/>
+<text x="120" y="95" fill="#ffffff" font-family="monospace" font-size="16" xml:space="preserve" textLength="560" lengthAdjust="spacingAndGlyphs">┌[X]──────────────────── Editor ───────────────────────┐</text>
+<rect x="680" y="80" width="120" height="20" fill="#0000aa"/>
+<text x="680" y="95" fill="#5555ff" font-family="monospace" font-size="16" xml:space="preserve" textLength="120" lengthAdjust="spacingAndGlyphs">░░░░░░░░░░░░</text>
+<rect x="0" y="100" width="120" height="20" fill="#0000aa"/>
+<text x="0" y="115" fill="#5555ff" font-family="monospace" font-size="16" xml:space="preserve" textLength="120" lengthAdjust="spacingAndGlyphs">░░░░░░░░░░░░</text>
+<rect x="120" y="100" width="10" height="20" fill="#0000aa"/>
+<text x="120" y="115" fill="#ffffff" font-family="monospace" font-size="16" xml:space="preserve" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
+<rect x="130" y="100" width="540" height="20" fill="#0000aa"/>
+<text x="130" y="115" fill="#ffff55" font-family="monospace" font-size="16" xml:space="preserve" textLength="540" lengthAdjust="spacingAndGlyphs">dBASE Texteditor                                      </text>
+<rect x="670" y="100" width="10" height="20" fill="#0000aa"/>
+<text x="670" y="115" fill="#ffffff" font-family="monospace" font-size="16" xml:space="preserve" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
+<rect x="680" y="100" width="120" height="20" fill="#0000aa"/>
+<text x="680" y="115" fill="#5555ff" font-family="monospace" font-size="16" xml:space="preserve" textLength="120" lengthAdjust="spacingAndGlyphs">░░░░░░░░░░░░</text>
+<rect x="0" y="120" width="120" height="20" fill="#0000aa"/>
+<text x="0" y="135" fill="#5555ff" font-family="monospace" font-size="16" xml:space="preserve" textLength="120" lengthAdjust="spacingAndGlyphs">░░░░░░░░░░░░</text>
+<rect x="120" y="120" width="10" height="20" fill="#0000aa"/>
+<text x="120" y="135" fill="#ffffff" font-family="monospace" font-size="16" xml:space="preserve" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
+<rect x="130" y="120" width="540" height="20" fill="#0000aa"/>
+<text x="130" y="135" fill="#ffff55" font-family="monospace" font-size="16" xml:space="preserve" textLength="540" lengthAdjust="spacingAndGlyphs">                                                      </text>
+<rect x="670" y="120" width="10" height="20" fill="#0000aa"/>
+<text x="670" y="135" fill="#ffffff" font-family="monospace" font-size="16" xml:space="preserve" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
+<rect x="680" y="120" width="120" height="20" fill="#0000aa"/>
+<text x="680" y="135" fill="#5555ff" font-family="monospace" font-size="16" xml:space="preserve" textLength="120" lengthAdjust="spacingAndGlyphs">░░░░░░░░░░░░</text>
+<rect x="0" y="140" width="120" height="20" fill="#0000aa"/>
+<text x="0" y="155" fill="#5555ff" font-family="monospace" font-size="16" xml:space="preserve" textLength="120" lengthAdjust="spacingAndGlyphs">░░░░░░░░░░░░</text>
+<rect x="120" y="140" width="10" height="20" fill="#0000aa"/>
+<text x="120" y="155" fill="#ffffff" font-family="monospace" font-size="16" xml:space="preserve" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
+<rect x="130" y="140" width="200" height="20" fill="#aaaaaa"/>
+<text x="130" y="155" fill="#000000" font-family="monospace" font-size="16" xml:space="preserve" textLength="200" lengthAdjust="spacingAndGlyphs">Grüße aus Thüringen!</text>
+<rect x="330" y="140" width="340" height="20" fill="#0000aa"/>
+<text x="330" y="155" fill="#ffff55" font-family="monospace" font-size="16" xml:space="preserve" textLength="340" lengthAdjust="spacingAndGlyphs">                                  </text>
+<rect x="670" y="140" width="10" height="20" fill="#0000aa"/>
+<text x="670" y="155" fill="#ffffff" font-family="monospace" font-size="16" xml:space="preserve" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
+<rect x="680" y="140" width="120" height="20" fill="#0000aa"/>
+<text x="680" y="155" fill="#5555ff" font-family="monospace" font-size="16" xml:space="preserve" textLength="120" lengthAdjust="spacingAndGlyphs">░░░░░░░░░░░░</text>
+<rect x="0" y="160" width="120" height="20" fill="#0000aa"/>
+<text x="0" y="175" fill="#5555ff" font-family="monospace" font-size="16" xml:space="preserve" textLength="120" lengthAdjust="spacingAndGlyphs">░░░░░░░░░░░░</text>
+<rect x="120" y="160" width="10" height="20" fill="#0000aa"/>
+<text x="120" y="175" fill="#ffffff" font-family="monospace" font-size="16" xml:space="preserve" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
+<rect x="130" y="160" width="540" height="20" fill="#0000aa"/>
+<text x="130" y="175" fill="#ffff55" font-family="monospace" font-size="16" xml:space="preserve" textLength="540" lengthAdjust="spacingAndGlyphs">Ä Ö Ü ä ö ü ß                                         </text>
+<rect x="670" y="160" width="10" height="20" fill="#0000aa"/>
+<text x="670" y="175" fill="#ffffff" font-family="monospace" font-size="16" xml:space="preserve" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
+<rect x="680" y="160" width="120" height="20" fill="#0000aa"/>
+<text x="680" y="175" fill="#5555ff" font-family="monospace" font-size="16" xml:space="preserve" textLength="120" lengthAdjust="spacingAndGlyphs">░░░░░░░░░░░░</text>
+<rect x="0" y="180" width="120" height="20" fill="#0000aa"/>
+<text x="0" y="195" fill="#5555ff" font-family="monospace" font-size="16" xml:space="preserve" textLength="120" lengthAdjust="spacingAndGlyphs">░░░░░░░░░░░░</text>
+<rect x="120" y="180" width="10" height="20" fill="#0000aa"/>
+<text x="120" y="195" fill="#ffffff" font-family="monospace" font-size="16" xml:space="preserve" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
+<rect x="130" y="180" width="540" height="20" fill="#0000aa"/>
+<text x="130" y="195" fill="#ffff55" font-family="monospace" font-size="16" xml:space="preserve" textLength="540" lengthAdjust="spacingAndGlyphs">                                                      </text>
+<rect x="670" y="180" width="10" height="20" fill="#0000aa"/>
+<text x="670" y="195" fill="#ffffff" font-family="monospace" font-size="16" xml:space="preserve" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
+<rect x="680" y="180" width="120" height="20" fill="#0000aa"/>
+<text x="680" y="195" fill="#5555ff" font-family="monospace" font-size="16" xml:space="preserve" textLength="120" lengthAdjust="spacingAndGlyphs">░░░░░░░░░░░░</text>
+<rect x="0" y="200" width="120" height="20" fill="#0000aa"/>
+<text x="0" y="215" fill="#5555ff" font-family="monospace" font-size="16" xml:space="preserve" textLength="120" lengthAdjust="spacingAndGlyphs">░░░░░░░░░░░░</text>
+<rect x="120" y="200" width="10" height="20" fill="#0000aa"/>
+<text x="120" y="215" fill="#ffffff" font-family="monospace" font-size="16" xml:space="preserve" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
+<rect x="130" y="200" width="540" height="20" fill="#0000aa"/>
+<text x="130" y="215" fill="#ffff55" font-family="monospace" font-size="16" xml:space="preserve" textLength="540" lengthAdjust="spacingAndGlyphs">Text mit der Maus markieren.                          </text>
+<rect x="670" y="200" width="10" height="20" fill="#0000aa"/>
+<text x="670" y="215" fill="#ffffff" font-family="monospace" font-size="16" xml:space="preserve" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
+<rect x="680" y="200" width="120" height="20" fill="#0000aa"/>
+<text x="680" y="215" fill="#5555ff" font-family="monospace" font-size="16" xml:space="preserve" textLength="120" lengthAdjust="spacingAndGlyphs">░░░░░░░░░░░░</text>
+<rect x="0" y="220" width="120" height="20" fill="#0000aa"/>
+<text x="0" y="235" fill="#5555ff" font-family="monospace" font-size="16" xml:space="preserve" textLength="120" lengthAdjust="spacingAndGlyphs">░░░░░░░░░░░░</text>
+<rect x="120" y="220" width="10" height="20" fill="#0000aa"/>
+<text x="120" y="235" fill="#ffffff" font-family="monospace" font-size="16" xml:space="preserve" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
+<rect x="130" y="220" width="540" height="20" fill="#0000aa"/>
+<text x="130" y="235" fill="#ffff55" font-family="monospace" font-size="16" xml:space="preserve" textLength="540" lengthAdjust="spacingAndGlyphs">                                                      </text>
+<rect x="670" y="220" width="10" height="20" fill="#0000aa"/>
+<text x="670" y="235" fill="#ffffff" font-family="monospace" font-size="16" xml:space="preserve" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
+<rect x="680" y="220" width="120" height="20" fill="#0000aa"/>
+<text x="680" y="235" fill="#5555ff" font-family="monospace" font-size="16" xml:space="preserve" textLength="120" lengthAdjust="spacingAndGlyphs">░░░░░░░░░░░░</text>
+<rect x="0" y="240" width="120" height="20" fill="#0000aa"/>
+<text x="0" y="255" fill="#5555ff" font-family="monospace" font-size="16" xml:space="preserve" textLength="120" lengthAdjust="spacingAndGlyphs">░░░░░░░░░░░░</text>
+<rect x="120" y="240" width="10" height="20" fill="#0000aa"/>
+<text x="120" y="255" fill="#ffffff" font-family="monospace" font-size="16" xml:space="preserve" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
+<rect x="130" y="240" width="540" height="20" fill="#0000aa"/>
+<text x="130" y="255" fill="#ffff55" font-family="monospace" font-size="16" xml:space="preserve" textLength="540" lengthAdjust="spacingAndGlyphs">                                                      </text>
+<rect x="670" y="240" width="10" height="20" fill="#0000aa"/>
+<text x="670" y="255" fill="#ffffff" font-family="monospace" font-size="16" xml:space="preserve" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
+<rect x="680" y="240" width="120" height="20" fill="#0000aa"/>
+<text x="680" y="255" fill="#5555ff" font-family="monospace" font-size="16" xml:space="preserve" textLength="120" lengthAdjust="spacingAndGlyphs">░░░░░░░░░░░░</text>
+<rect x="0" y="260" width="120" height="20" fill="#0000aa"/>
+<text x="0" y="275" fill="#5555ff" font-family="monospace" font-size="16" xml:space="preserve" textLength="120" lengthAdjust="spacingAndGlyphs">░░░░░░░░░░░░</text>
+<rect x="120" y="260" width="10" height="20" fill="#0000aa"/>
+<text x="120" y="275" fill="#ffffff" font-family="monospace" font-size="16" xml:space="preserve" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
+<rect x="130" y="260" width="540" height="20" fill="#0000aa"/>
+<text x="130" y="275" fill="#ffff55" font-family="monospace" font-size="16" xml:space="preserve" textLength="540" lengthAdjust="spacingAndGlyphs">                                                      </text>
+<rect x="670" y="260" width="10" height="20" fill="#0000aa"/>
+<text x="670" y="275" fill="#ffffff" font-family="monospace" font-size="16" xml:space="preserve" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
+<rect x="680" y="260" width="120" height="20" fill="#0000aa"/>
+<text x="680" y="275" fill="#5555ff" font-family="monospace" font-size="16" xml:space="preserve" textLength="120" lengthAdjust="spacingAndGlyphs">░░░░░░░░░░░░</text>
+<rect x="0" y="280" width="120" height="20" fill="#0000aa"/>
+<text x="0" y="295" fill="#5555ff" font-family="monospace" font-size="16" xml:space="preserve" textLength="120" lengthAdjust="spacingAndGlyphs">░░░░░░░░░░░░</text>
+<rect x="120" y="280" width="10" height="20" fill="#0000aa"/>
+<text x="120" y="295" fill="#ffffff" font-family="monospace" font-size="16" xml:space="preserve" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
+<rect x="130" y="280" width="540" height="20" fill="#0000aa"/>
+<text x="130" y="295" fill="#ffff55" font-family="monospace" font-size="16" xml:space="preserve" textLength="540" lengthAdjust="spacingAndGlyphs">                                                      </text>
+<rect x="670" y="280" width="10" height="20" fill="#0000aa"/>
+<text x="670" y="295" fill="#ffffff" font-family="monospace" font-size="16" xml:space="preserve" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
+<rect x="680" y="280" width="120" height="20" fill="#0000aa"/>
+<text x="680" y="295" fill="#5555ff" font-family="monospace" font-size="16" xml:space="preserve" textLength="120" lengthAdjust="spacingAndGlyphs">░░░░░░░░░░░░</text>
+<rect x="0" y="300" width="120" height="20" fill="#0000aa"/>
+<text x="0" y="315" fill="#5555ff" font-family="monospace" font-size="16" xml:space="preserve" textLength="120" lengthAdjust="spacingAndGlyphs">░░░░░░░░░░░░</text>
+<rect x="120" y="300" width="10" height="20" fill="#0000aa"/>
+<text x="120" y="315" fill="#ffffff" font-family="monospace" font-size="16" xml:space="preserve" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
+<rect x="130" y="300" width="540" height="20" fill="#0000aa"/>
+<text x="130" y="315" fill="#ffff55" font-family="monospace" font-size="16" xml:space="preserve" textLength="540" lengthAdjust="spacingAndGlyphs">                                                      </text>
+<rect x="670" y="300" width="10" height="20" fill="#0000aa"/>
+<text x="670" y="315" fill="#ffffff" font-family="monospace" font-size="16" xml:space="preserve" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
+<rect x="680" y="300" width="120" height="20" fill="#0000aa"/>
+<text x="680" y="315" fill="#5555ff" font-family="monospace" font-size="16" xml:space="preserve" textLength="120" lengthAdjust="spacingAndGlyphs">░░░░░░░░░░░░</text>
+<rect x="0" y="320" width="120" height="20" fill="#0000aa"/>
+<text x="0" y="335" fill="#5555ff" font-family="monospace" font-size="16" xml:space="preserve" textLength="120" lengthAdjust="spacingAndGlyphs">░░░░░░░░░░░░</text>
+<rect x="120" y="320" width="10" height="20" fill="#0000aa"/>
+<text x="120" y="335" fill="#ffffff" font-family="monospace" font-size="16" xml:space="preserve" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
+<rect x="130" y="320" width="540" height="20" fill="#0000aa"/>
+<text x="130" y="335" fill="#ffff55" font-family="monospace" font-size="16" xml:space="preserve" textLength="540" lengthAdjust="spacingAndGlyphs">                                                      </text>
+<rect x="670" y="320" width="10" height="20" fill="#0000aa"/>
+<text x="670" y="335" fill="#ffffff" font-family="monospace" font-size="16" xml:space="preserve" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
+<rect x="680" y="320" width="120" height="20" fill="#0000aa"/>
+<text x="680" y="335" fill="#5555ff" font-family="monospace" font-size="16" xml:space="preserve" textLength="120" lengthAdjust="spacingAndGlyphs">░░░░░░░░░░░░</text>
+<rect x="0" y="340" width="120" height="20" fill="#0000aa"/>
+<text x="0" y="355" fill="#5555ff" font-family="monospace" font-size="16" xml:space="preserve" textLength="120" lengthAdjust="spacingAndGlyphs">░░░░░░░░░░░░</text>
+<rect x="120" y="340" width="10" height="20" fill="#0000aa"/>
+<text x="120" y="355" fill="#ffffff" font-family="monospace" font-size="16" xml:space="preserve" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
+<rect x="130" y="340" width="540" height="20" fill="#0000aa"/>
+<text x="130" y="355" fill="#ffff55" font-family="monospace" font-size="16" xml:space="preserve" textLength="540" lengthAdjust="spacingAndGlyphs">                                                      </text>
+<rect x="670" y="340" width="10" height="20" fill="#0000aa"/>
+<text x="670" y="355" fill="#ffffff" font-family="monospace" font-size="16" xml:space="preserve" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
+<rect x="680" y="340" width="120" height="20" fill="#0000aa"/>
+<text x="680" y="355" fill="#5555ff" font-family="monospace" font-size="16" xml:space="preserve" textLength="120" lengthAdjust="spacingAndGlyphs">░░░░░░░░░░░░</text>
+<rect x="0" y="360" width="120" height="20" fill="#0000aa"/>
+<text x="0" y="375" fill="#5555ff" font-family="monospace" font-size="16" xml:space="preserve" textLength="120" lengthAdjust="spacingAndGlyphs">░░░░░░░░░░░░</text>
+<rect x="120" y="360" width="10" height="20" fill="#0000aa"/>
+<text x="120" y="375" fill="#ffffff" font-family="monospace" font-size="16" xml:space="preserve" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
+<rect x="130" y="360" width="540" height="20" fill="#0000aa"/>
+<text x="130" y="375" fill="#ffff55" font-family="monospace" font-size="16" xml:space="preserve" textLength="540" lengthAdjust="spacingAndGlyphs">                                                      </text>
+<rect x="670" y="360" width="10" height="20" fill="#0000aa"/>
+<text x="670" y="375" fill="#ffffff" font-family="monospace" font-size="16" xml:space="preserve" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
+<rect x="680" y="360" width="120" height="20" fill="#0000aa"/>
+<text x="680" y="375" fill="#5555ff" font-family="monospace" font-size="16" xml:space="preserve" textLength="120" lengthAdjust="spacingAndGlyphs">░░░░░░░░░░░░</text>
+<rect x="0" y="380" width="120" height="20" fill="#0000aa"/>
+<text x="0" y="395" fill="#5555ff" font-family="monospace" font-size="16" xml:space="preserve" textLength="120" lengthAdjust="spacingAndGlyphs">░░░░░░░░░░░░</text>
+<rect x="120" y="380" width="550" height="20" fill="#0000aa"/>
+<text x="120" y="395" fill="#ffffff" font-family="monospace" font-size="16" xml:space="preserve" textLength="550" lengthAdjust="spacingAndGlyphs">└ Z:3 Sp:21 ───────────────────────────────────────────</text>
+<rect x="670" y="380" width="10" height="20" fill="#0000aa"/>
+<text x="670" y="395" fill="#ffff55" font-family="monospace" font-size="16" xml:space="preserve" textLength="10" lengthAdjust="spacingAndGlyphs">┘</text>
+<rect x="680" y="380" width="120" height="20" fill="#0000aa"/>
+<text x="680" y="395" fill="#5555ff" font-family="monospace" font-size="16" xml:space="preserve" textLength="120" lengthAdjust="spacingAndGlyphs">░░░░░░░░░░░░</text>
+<rect x="0" y="400" width="800" height="20" fill="#0000aa"/>
+<text x="0" y="415" fill="#5555ff" font-family="monospace" font-size="16" xml:space="preserve" textLength="800" lengthAdjust="spacingAndGlyphs">░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░</text>
+<rect x="0" y="420" width="800" height="20" fill="#0000aa"/>
+<text x="0" y="435" fill="#5555ff" font-family="monospace" font-size="16" xml:space="preserve" textLength="800" lengthAdjust="spacingAndGlyphs">░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░</text>
+<rect x="0" y="440" width="760" height="20" fill="#0000aa"/>
+<text x="0" y="455" fill="#5555ff" font-family="monospace" font-size="16" xml:space="preserve" textLength="760" lengthAdjust="spacingAndGlyphs">░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░</text>
+<rect x="760" y="440" width="10" height="20" fill="#000000"/>
+<text x="760" y="455" fill="#ffffff" font-family="monospace" font-size="16" xml:space="preserve" textLength="10" lengthAdjust="spacingAndGlyphs">░</text>
+<rect x="770" y="440" width="30" height="20" fill="#0000aa"/>
+<text x="770" y="455" fill="#5555ff" font-family="monospace" font-size="16" xml:space="preserve" textLength="30" lengthAdjust="spacingAndGlyphs">░░░</text>
+<rect x="0" y="460" width="800" height="20" fill="#0000aa"/>
+<text x="0" y="475" fill="#5555ff" font-family="monospace" font-size="16" xml:space="preserve" textLength="800" lengthAdjust="spacingAndGlyphs">░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░</text>
+<rect x="0" y="480" width="800" height="20" fill="#00aaaa"/>
+<text x="0" y="495" fill="#000000" font-family="monospace" font-size="16" xml:space="preserve" textLength="800" lengthAdjust="spacingAndGlyphs"> F1 Help  F2 New  F4 Close  F5 Move  F6 Size  F10 Menu                          </text>
+<rect x="330" y="157" width="10" height="3" fill="#ffff55"/>
+</svg>

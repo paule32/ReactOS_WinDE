@@ -1,0 +1,61 @@
+Stage 30 Fix 55 host validation
+Linux host; no NASM/xorriso/QEMU available.
+== Python syntax ==
+== GCC/Clang supervisor builds (sample base 0x110000) ==
+ld: warning: /mnt/data/f55/reactos-de/dist/shell-kernel54/boot50.elf has a LOAD segment with RWX permissions
+Userland boot module: 34329 bytes at 0x110000
+Userland boot module: 32977 bytes at 0x110000
+ld: warning: /mnt/data/f55/reactos-de/dist/shell-kernel54/boot50.elf has a LOAD segment with RWX permissions
+Userland boot module: 33605 bytes at 0x110000
+Userland boot module: 32253 bytes at 0x110000
+ISO-only binary marker checked; no fallback branch
+== Userland regression tests ==
+test_atapi_port_state_machine (test_iso55.Iso55.test_atapi_port_state_machine) ... ATAPI identify/capacity/unit-attention/split-read/bounds/errors/timeout OK
+ok
+test_corrupt_directory (test_iso55.Iso55.test_corrupt_directory) ... ok
+test_invalid_volume_descriptors (test_iso55.Iso55.test_invalid_volume_descriptors) ... ok
+test_iso_only_manifest (test_iso55.Iso55.test_iso_only_manifest) ... ok
+test_primary_volume_and_actual_pe_loader (test_iso55.Iso55.test_primary_volume_and_actual_pe_loader) ... ISO lookup/read/cache/bounds and actual PE32 imports OK
+ok
+test_xorriso_generated_iso (test_iso55.Iso55.test_xorriso_generated_iso) ... skipped 'xorriso unavailable'
+test_actual_pe_mapping_and_kernel_file_service (test_shell54.Shell54.test_actual_pe_mapping_and_kernel_file_service) ... ok
+test_pe_and_bundle (test_shell54.Shell54.test_pe_and_bundle) ... ok
+test_map (test_userland40.Tests.test_map) ... ok
+test_relocation (test_userland40.Tests.test_relocation) ... ok
+test_truncated (test_userland40.Tests.test_truncated) ... ok
+test_wrong_machine (test_userland40.Tests.test_wrong_machine) ... ok
+test_lifecycle_and_rollback (test_userland41.Tests.test_lifecycle_and_rollback) ... ok
+test_module_binding_and_lifetime (test_userland42.Tests.test_module_binding_and_lifetime) ... ok
+test_fat_spawn (test_userland43.Tests.test_fat_spawn) ... ok
+test_page_tables_and_cleanup (test_userland43.Tests.test_page_tables_and_cleanup) ... ok
+test_controls (test_userland44.Tests.test_controls) ... ok
+test_real_dll_exports (test_userland44.Tests.test_real_dll_exports) ... ok
+test_application_logic (test_userland45.Tests.test_application_logic) ... ok
+test_execute_actual_pe32 (test_userland45.Tests.test_execute_actual_pe32) ... skipped 'Host kernel cannot execute ELF32'
+test_fat_linked_mapping (test_userland45.Tests.test_fat_linked_mapping) ... ok
+test_execution_io_modules_ipc (test_userland46_48.RuntimeTests.test_execution_io_modules_ipc) ... ok
+test_auto_load_and_dll_lifetime (test_userland50.LoaderTests.test_auto_load_and_dll_lifetime) ... ok
+test_sharing_and_supervisor_pde (test_userland50.SharingTests.test_sharing_and_supervisor_pde) ... ok
+test_missing_set_rebuilt (test_userland51.FixtureTests.test_missing_set_rebuilt) ... Missing Ring-3 test fixtures: LEAF.DLL, PARENT.DLL, EXTRA.DLL, PROBE.EXE, FAULT.EXE, DATA.TXT
+Building complete PE32 fixture set (PE_CC / PE_LINK)...
+Fixture set regenerated; create a fresh dedicated test disk before booting.
+Missing Ring-3 test fixtures: LEAF.DLL
+Building complete PE32 fixture set (PE_CC / PE_LINK)...
+Fixture set regenerated; create a fresh dedicated test disk before booting.
+ok
+test_missing_tool_diagnostic (test_userland51.FixtureTests.test_missing_tool_diagnostic) ... Missing Ring-3 test fixtures: LEAF.DLL, PARENT.DLL, EXTRA.DLL, PROBE.EXE, FAULT.EXE, DATA.TXT
+Building complete PE32 fixture set (PE_CC / PE_LINK)...
+ok
+test_real_clean_build (test_userland51.FixtureTests.test_real_clean_build) ... Missing Ring-3 test fixtures: LEAF.DLL, PARENT.DLL, EXTRA.DLL, PROBE.EXE, FAULT.EXE, DATA.TXT
+Building complete PE32 fixture set (PE_CC / PE_LINK)...
+Fixture set regenerated; create a fresh dedicated test disk before booting.
+ok
+test_explicit_path_with_spaces (test_userland52.ToolchainTests.test_explicit_path_with_spaces) ... ok
+test_missing_explicit_tool (test_userland52.ToolchainTests.test_missing_explicit_tool) ... ok
+test_native_sibling (test_userland52.ToolchainTests.test_native_sibling) ... ok
+test_path_search (test_userland52.ToolchainTests.test_path_search) ... ok
+
+----------------------------------------------------------------------
+Ran 31 tests in 4.682s
+
+OK (skipped=2)

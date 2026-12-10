@@ -5,7 +5,8 @@ static usb_bulk66 mass66;
 static int storage_mode66, storage_poison69;
 #endif
 #include "../../include/bootinfo.h"
-/* Single root-attached HID boot keyboard or mouse, selected by boot target.
+/* Shared UHCI Boot-HID for all current boot targets. The legacy 40-byte
+ * bootinfo and exclusive experimental storage path retain their old mode.
  * UHCI DMA storage is identity-mapped
  * and reserved by PMM; never use virtual heap addresses for DMA. */
 #define DMA_BASE 0x190000u
@@ -274,6 +275,8 @@ static int control(u8 request_type, u8 request, u16 value, u16 index, u16 len)
     }
     return 0;
 }
+
+#include "hid_multi191.inc"
 static int enumerate(u16 p)
 {
     port = p;
@@ -383,6 +386,12 @@ int native_usb_start(u32 now)
         return -1;
     }
     const u32 *bi = (const u32 *)PHYS(0x4000);
+    hid191_reset();
+    /* All four current boot targets use the same endpoint pool and ABI. */
+    multi191 = bi[1] == REDE_BI_TARGET_SIZE;
+#ifdef REDE_USB_STORAGE66
+    if(storage_mode66) multi191=0;
+#endif
     want_mouse = bi[1] == REDE_BI_TARGET_SIZE ? (bi[10] == 4 ? 1 : bi[10] == 1 ? 2 : 0) : 0;
     for (u32 slot = 0; slot < 32; slot++)
     {
@@ -432,6 +441,10 @@ int native_usb_start(u32 now)
                 continue;
             }
             usb_log("USB UHCI READY\n");
+            if(multi191) {
+                if(!hid191_start(now)) return 0;
+                stop(); pci_write16(a + 4, old); hid191_reset(); continue;
+            }
             for (i = 0; i < 2 && io; i++)
             {
                 u16 p = io + 0x10 + 2 * i;
@@ -555,6 +568,7 @@ int native_usb_poll(u32 now, hid_event *event)
     if (storage_mode66)
         return -1;
 #endif
+    if(multi191) return hid191_poll(now,event);
     if (!io)
         return -1;
     if ((in16(port) & 5) != 5 || (in16(io + 2) & 0x38))
