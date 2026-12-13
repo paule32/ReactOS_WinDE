@@ -9,10 +9,20 @@ static void pair113(rede_app70 *r, const char *label, uint32_t a, uint32_t b)
     num70(r, b);
     out70(r, "\n");
 }
+static uint32_t requested231;
+static int resolver_stats231(rede_dns113 *d)
+{
+    rede_net70 q = {.state = N231_RESOLVER, .peer = requested231};
+    if (call105(&q, N113_DNS_CONTROL) || q.length != sizeof *d)
+        return -1;
+    for (unsigned i = 0; i < sizeof *d; i++)
+        ((uint8_t *)d)[i] = q.data[i];
+    return 0;
+}
 static void diag113(rede_app70 *r)
 {
     rede_dns113 d;
-    if (dns_stats113(&d))
+    if (resolver_stats231(&d))
         return;
     out70(r, "Last DNS server: ");
     ip70(r, d.server);
@@ -66,11 +76,12 @@ int app_entry(rede_app70 *r)
         }
         if (!host)
             return fail70(r, "Usage: NSLOOKUP [/debug] [/tcp] [/cache] host [server]");
-        rede_net70 q;
-        int rc = RedeNetInfo(&q);
+        rede_net70 q = {.state = N231_RESOLVER, .peer = server};
+        int rc = call105(&q, N70_INFO);
         if (rc || q.state != 3)
             return fail70(r, "DNS unavailable (network offline)");
-        int extended = extended113 = !dns_stats113(&before113);
+        requested231 = server;
+        int extended = extended113 = !resolver_stats231(&before113);
         if (!extended && (have_server || (flags & N113_FORCE_TCP)))
             return fail70(r, "Load network.kmod for DNS options");
         if (!extended)

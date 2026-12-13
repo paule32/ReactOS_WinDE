@@ -21,7 +21,7 @@ typedef struct
 } cache113;
 typedef struct
 {
-    net_state *owner;
+    net_state *owner, *wire_nic;
     u32 ip, xid, configured, configured2, primary, secondary;
     rede_dns113 diag;
     cache113 cache[N113_DNS_SLOTS];
@@ -67,11 +67,11 @@ static int ip113(u32 ip)
 static void close113(resolver113 *c)
 {
     if (c->socket > 0)
-        net_udp_close(c->owner, c->socket);
+        net_udp_close(c->wire_nic, c->socket);
     if (c->tcp > 0)
     {
-        (void)net_tcp_close71(c->owner, c->tcp);
-        net_tcp_abort71(c->owner, c->tcp);
+        (void)net_tcp_close71(c->wire_nic, c->tcp);
+        net_tcp_abort71(c->wire_nic, c->tcp);
     }
     c->socket = c->tcp = 0;
     c->used = c->expected = 0;
@@ -113,6 +113,11 @@ static resolver113 *context113(net_state *s)
         c->configured = c->primary = s->dns;
         c->configured2 = c->secondary = s->dns_secondary113;
         c->random = s->xid ^ s->now ^ 0xa113d50bu;
+    }
+    if (s->dns_override231)
+    {
+        c->primary = s->dns_override231;
+        c->secondary = s->dns_backup231;
     }
     c->diag.primary = c->primary;
     c->diag.secondary = c->secondary;
@@ -158,10 +163,13 @@ static void begin113(resolver113 *c)
 static int tcp113(resolver113 *c)
 {
     close113(c);
+    c->wire_nic = net_egress231(c->owner, c->diag.server);
+    if (!c->wire_nic || c->wire_nic->state != NET_BOUND)
+        return N113_DNS_TRANSPORT;
     for (unsigned i = 0; i < 16; i++)
     {
         int h =
-            net_tcp_connect71(c->owner, (u16)(49152 + (random113(c) & 0x3fff)), c->diag.server, 53);
+            net_tcp_connect71(c->wire_nic, (u16)(49152 + (random113(c) & 0x3fff)), c->diag.server, 53);
         if (h > 0)
         {
             c->tcp = h;
@@ -397,7 +405,7 @@ static int dns70(net_state *s, rede_net70 *r)
         {
             for (unsigned i = 0; i < 16; i++)
             {
-                int h = net_udp_bind(s, (u16)(49152 + (random113(c) & 0x3fff)));
+                int h = net_udp_open231(s, c->diag.server, (u16)(49152 + (random113(c) & 0x3fff)), &c->wire_nic);
                 if (h > 0)
                 {
                     c->socket = h;
@@ -411,7 +419,7 @@ static int dns70(net_state *s, rede_net70 *r)
         int n = net_dns_query(q, sizeof q, c->id, c->host);
         if (n < 0)
             return finish113(c, N113_DNS_INVALID);
-        int rc = net_udp_send(s, c->socket, c->diag.server, 53, q, (u32)n);
+        int rc = net_udp_send(c->wire_nic, c->socket, c->diag.server, 53, q, (u32)n);
         if (rc == -2)
         {
             c->diag.arp_waits++;
@@ -429,7 +437,7 @@ static int dns70(net_state *s, rede_net70 *r)
         u8 b[NET_UDP_MAX];
         u32 peer;
         u16 port;
-        int n = net_udp_recv(s, c->socket, &peer, &port, b, sizeof b);
+        int n = net_udp_recv(c->wire_nic, c->socket, &peer, &port, b, sizeof b);
         if (n == -2)
             return N70_AGAIN;
         if (n < 0)
@@ -444,7 +452,7 @@ static int dns70(net_state *s, rede_net70 *r)
     }
     if (c->phase == D113_CONNECT)
     {
-        int st = net_tcp_status71(s, c->tcp);
+        int st = net_tcp_status71(c->wire_nic, c->tcp);
         if (st == TCP_SYN_SENT)
             return N70_AGAIN;
         if (st != TCP_ESTABLISHED)
@@ -459,7 +467,7 @@ static int dns70(net_state *s, rede_net70 *r)
             return finish113(c, N113_DNS_INVALID);
         q[0] = (u8)(n >> 8);
         q[1] = (u8)n;
-        int rc = net_tcp_send71(s, c->tcp, q, (u32)n + 2);
+        int rc = net_tcp_send71(c->wire_nic, c->tcp, q, (u32)n + 2);
         if (rc == -2)
             return N70_AGAIN;
         if (rc != n + 2)
@@ -471,7 +479,7 @@ static int dns70(net_state *s, rede_net70 *r)
     if (c->phase == D113_TCP_READ)
     {
         u8 b[NET_UDP_MAX];
-        int n = net_tcp_recv71(s, c->tcp, b, sizeof b);
+        int n = net_tcp_recv71(c->wire_nic, c->tcp, b, sizeof b);
         if (n == -2)
             return N70_AGAIN;
         if (n <= 0)
@@ -537,6 +545,8 @@ static int dns_control113(net_state *s, rede_net70 *r)
         if (c->phase || (!r->ip && r->dns) || (r->ip && (!ip113(r->ip) || r->ip == s->ip)) ||
             (r->dns && (!ip113(r->dns) || r->dns == r->ip || r->dns == s->ip)))
             return N70_ERROR;
+        s->dns_override231 = r->ip;
+        s->dns_backup231 = r->dns;
         c->primary = r->ip ? r->ip : s->dns;
         c->secondary = r->ip ? r->dns : s->dns_secondary113;
         c->diag.primary = c->primary;

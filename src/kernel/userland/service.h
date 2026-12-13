@@ -19,7 +19,9 @@ enum
     UL49_RECV,
     UL49_RETURN,
     UL49_WINDOW,
-    UL49_MOVE
+    UL49_MOVE,
+    UL218_GET_LAST_ERROR,
+    UL218_SET_LAST_ERROR
 };
 typedef struct
 {

@@ -28,10 +28,10 @@ class BootLayout(unittest.TestCase):
                 with self.subTest(stage=stage):
                     self.assertEqual(kernel_sectors(stage), sectors)
                     self.assertEqual(kernel_disk_bytes(stage), sectors * 512)
-                    self.assertEqual(kernel_bytes(stage), 262144 if stage == 30 else sectors * 512)
+                    self.assertEqual(kernel_bytes(stage), 327680 if stage == 30 else sectors * 512)
                     self.assertEqual(fat_lba(stage), 17 + sectors)
                     self.assertEqual(native_lba(stage), 17 + sectors + 64)
-                    self.assertLessEqual(kernel_bytes(stage), 262144 if stage == 30 else 65536)
+                    self.assertLessEqual(kernel_bytes(stage), 327680 if stage == 30 else 65536)
                     self.assertLessEqual((native_lba(stage) + native_sectors(stage))*SECTOR_BYTES, FLOPPY_BYTES)
         self.assertEqual((fat_lba(30), native_lba(30), native_lba(30)+NATIVE_SECTORS), (401, 465, 849))
 
@@ -49,7 +49,8 @@ class BootLayout(unittest.TestCase):
             (defs['PMM_BITMAP_BASE'], defs['PMM_BITMAP_BASE']+8192, 'PMM used'),
             (defs['PMM_OWNED_BASE'], defs['PMM_OWNED_BASE']+8192, 'PMM owned'),
             (0x70000, 0x78000, 'native stack'),
-            (0x78000, 0x98000, 'Amiga PNG / C64 ROM'),
+            (0x78000, 0x98000, 'Amiga PNG / C64 ROM / dBASE recovery'),
+            (0x98000, 0x9f000, 'dBASE network.kmod when BIOS memory permits'),
             (KERNEL_BASE_30, KERNEL_BASE_30+kernel_bytes(30), 'NASM kernel'),
             (0x180000, 0x190000, 'RTL8139 DMA'),
             (0x190000, 0x194000, 'UHCI DMA'),
@@ -82,11 +83,11 @@ class BootLayout(unittest.TestCase):
     def test_padding_and_overflow_diagnostic(self):
         data = bytes([0x41])*67978
         padded = pad_kernel(data,30)
-        self.assertEqual(len(padded),262144)
+        self.assertEqual(len(padded),327680)
         self.assertEqual(padded[:len(data)],data)
-        self.assertEqual(padded[len(data):],bytes(262144-len(data)))
+        self.assertEqual(padded[len(data):],bytes(327680-len(data)))
         with self.assertRaisesRegex(ValueError,'overflow 1 bytes'):
-            pad_kernel(bytes(262145),30)
+            pad_kernel(bytes(327681),30)
         with self.assertRaisesRegex(ValueError,'empty'):
             pad_kernel(b'',30)
 
@@ -94,7 +95,7 @@ class BootLayout(unittest.TestCase):
         loader = (ROOT/'src/loader.asm').read_text()
         kernel = (ROOT/'src/kernel/kernel.asm').read_text()
         self.assertIn('cmp ax,RAMDISK_STAGE_END/1024',loader)
-        self.assertIn('cmp dword [modeinfo+40],0x200000',loader)
+        self.assertIn('cmp eax,0x200000',loader)
         self.assertLess(loader.index('call kernel_range_usable'),loader.index('call a20_test'))
         enter = loader.split('.enter:',1)[1].split('boot_relocate_payloads:',1)[0]
         self.assertLess(enter.index('call boot_relocate_payloads'),enter.index('jmp 0x08:KERNEL'))

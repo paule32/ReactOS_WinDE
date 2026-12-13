@@ -1,0 +1,20 @@
+{
+  "format": 1,
+  "groups": {
+    "pe32": [
+      "src/userland/amiga/adf.c",
+      "src/userland/amiga/shell.c",
+      "src/userland/amiga/tools.c",
+      "src/userland/amiga/util181.c",
+      "src/userland/amiga/wdm.c"
+    ],
+    "components": [
+      "src/kernel/userland/boot/amiga174.inc",
+      "src/kernel/wm/amiga_png30.asm",
+      "src/kernel/wm/retro30.asm"
+    ]
+  },
+  "assets": [
+    "src/apps/amiga/boot-fallback.png"
+  ]
+}

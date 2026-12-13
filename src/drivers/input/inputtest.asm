@@ -64,7 +64,7 @@ input_ok db 'INPUT SELFTEST OK',10,0
 input_error db 'INPUT SELFTEST ERROR',10,0
 ps2_ok db 'PS2 INIT OK',10,0
 ps2_error db 'PS2 INIT ERROR',10,0
-; Drain queue in idle, show printable key presses in debug log.
+; Drain queue in idle. Never echo interactive shell input to debugcon.
 input_idle:
  pushad
 %if STAGE >= 28
@@ -76,6 +76,24 @@ input_idle:
  jz .done
  dec ebp
 %endif
+%if STAGE >= 30
+%ifdef SHELL54
+ cmp dword [environment_pending221],0
+ jne .done
+%endif
+%endif
+ ; Refresh pending break events before dispatching older make/repeat events.
+ call ps2_poll200
+%if STAGE >= 30
+%ifdef NATIVE28
+ cmp dword [BI+BI_TARGET],BOOT_TARGET_TEXTUI
+ jne .poll_done200
+ cmp dword [BI+BI_VIDEO],0
+ jne .poll_done200
+ call usb30_idle
+.poll_done200:
+%endif
+%endif
  mov edi,input_test_event
  call input_pop
  jc .done
@@ -86,6 +104,10 @@ input_idle:
  cmp dword [BI+BI_VIDEO],0
  jne .normal_event
  call textui30_event
+%ifdef SHELL54
+ cmp byte [textui30_gui_pending219],0
+ jne .done
+%endif
  cmp dword [edi],1
  je .key_log
  cmp dword [edi],2
@@ -112,11 +134,14 @@ input_idle:
 %ifdef NATIVE28
 %if STAGE >= 30
 %ifdef SHELL54
+ call desk_key237
+ jc .key_log
  ; A keyboard action can close/change a dialog or move focus.
  test dword [edi+12],1
  jnz .no_cancel167
  call btn_cancel167
  call dlg_button_cancel167
+ call frame_cancel221
 .no_cancel167:
 %endif
 %ifdef SHELL54
@@ -165,7 +190,9 @@ input_idle:
  mov eax,[edi+8]
  test eax,eax
  jz .loop
+%ifndef SHELL54
  out 0xe9,al
+%endif
  cmp al,'z'
  jne .loop
  mov esi,input_key_marker
@@ -243,11 +270,11 @@ input_idle:
  call ul_graph_tick160
  cmp eax,4
  jb .graph_done160
- cmp eax,12
+ cmp eax,WM_MAX155
  jbe .graph_dirty160
  cmp eax,0x104
  jb .graph_done160
- cmp eax,0x10c
+ cmp eax,0x100+WM_MAX155
  ja .graph_done160
  sub eax,0x100
  call wm_destroy
@@ -269,6 +296,24 @@ input_idle:
  je .cursor
 %if STAGE >= 30
 %ifdef SHELL54
+ cmp byte [comp_dirty],10
+ jne .font_next237
+ mov byte [comp_dirty],0
+ call desk_publish237
+ jmp .painted
+.font_next237:
+ cmp byte [comp_dirty],11
+ jne .font_done237
+ mov byte [comp_dirty],0
+ call font_fast237
+ jmp .painted
+.font_done237:
+ cmp byte [comp_dirty],9
+ jne .network_next222
+ mov byte [comp_dirty],0
+ call net_fast222
+ jmp .painted
+.network_next222:
  cmp byte [comp_dirty],8
  jne .explorer_next169
  mov byte [comp_dirty],0

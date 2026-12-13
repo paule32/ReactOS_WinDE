@@ -3,7 +3,8 @@
 static u32 ping_deadline, ping_peer, ping_timeout;
 static int ping_phase;
 #ifdef REDE_NET105_MINIMAL
-static u32 dns_deadline;
+static net_state *dns_wire231;
+static u32 dns_deadline, dns_server231;
 static u16 dns_id;
 static int dns_socket, dns_phase;
 static char dns_host[254];
@@ -27,8 +28,10 @@ static void cancel70(net_state *s)
 #ifdef REDE_NET105_MINIMAL
 static void dns_cancel70(net_state *s)
 {
-    if (s && dns_socket > 0)
-        net_udp_close(s, dns_socket);
+    (void)s;
+    if (dns_wire231 && dns_socket > 0)
+        net_udp_close(dns_wire231, dns_socket);
+    dns_wire231 = 0;
     dns_socket = dns_phase = 0;
 }
 static int dns70(net_state *s, rede_net70 *r)
@@ -38,7 +41,7 @@ static int dns70(net_state *s, rede_net70 *r)
         dns_cancel70(s);
         return 0;
     }
-    if (!s || s->state != NET_BOUND || !s->dns)
+    if (!s || s->state != NET_BOUND || (!s->dns && !s->dns_override231))
     {
         dns_cancel70(s);
         return N70_OFFLINE;
@@ -55,12 +58,13 @@ static int dns70(net_state *s, rede_net70 *r)
             dns_host[i] = (char)r->data[i];
         }
         dns_host[r->length] = 0;
+        dns_server231 = s->dns_override231 ? s->dns_override231 : s->dns;
         dns_id = (u16)(s->now ^ s->xid ^ s->ident);
         if (net_dns_query(q, sizeof q, dns_id, dns_host) < 0)
             return N70_ERROR;
         for (unsigned i = 0; i < 8; i++)
         {
-            int h = net_udp_bind(s, (u16)(49152u + ((s->now + i) & 0x3fffu)));
+            int h = net_udp_open231(s, dns_server231, (u16)(49152u + ((s->now + i) & 0x3fffu)), &dns_wire231);
             if (h > 0)
             {
                 dns_socket = h;
@@ -83,7 +87,7 @@ static int dns70(net_state *s, rede_net70 *r)
     }
     if (dns_phase == 1)
     {
-        int rc = net_udp_send(s, dns_socket, s->dns, 53, q, (u32)qn);
+        int rc = net_udp_send(dns_wire231, dns_socket, dns_server231, 53, q, (u32)qn);
         if (!rc)
         {
             dns_phase = 2;
@@ -100,8 +104,8 @@ static int dns70(net_state *s, rede_net70 *r)
         u8 b[NET_UDP_MAX];
         u32 peer, ip;
         u16 port;
-        int n = net_udp_recv(s, dns_socket, &peer, &port, b, sizeof b);
-        if (n >= qn && peer == s->dns && port == 53)
+        int n = net_udp_recv(dns_wire231, dns_socket, &peer, &port, b, sizeof b);
+        if (n >= qn && peer == dns_server231 && port == 53)
         {
             int match = 1;
             for (int i = 12; i < qn; i++)
@@ -122,7 +126,7 @@ static int dns70(net_state *s, rede_net70 *r)
             {
                 r->peer = ip;
                 r->state = N113_DNS_REPLY;
-                r->dns = s->dns;
+                r->dns = dns_server231;
                 dns_cancel70(s);
                 return 0;
             }
@@ -164,7 +168,7 @@ int net_request70(net_state *s, rede_net70 *r)
                 r->ip = s->ip;
                 r->mask = s->mask;
                 r->gateway = s->gateway;
-                r->dns = s->dns;
+                r->dns = s->dns_override231 ? s->dns_override231 : s->dns;
             }
         }
         r->result = s ? N70_OK : N70_OFFLINE;
@@ -185,6 +189,7 @@ int net_request70(net_state *s, rede_net70 *r)
         {
             if (net_config105(s, r->ip, r->mask, r->gateway, r->dns))
                 return 0;
+            s->dns_override231 = s->dns_backup231 = 0;
         }
         else
             r->state = (u32)net_dhcp105(s, r->handle == 2);
@@ -203,7 +208,7 @@ int net_request70(net_state *s, rede_net70 *r)
         r->length = 0;
         r->state = (s->static105 ? N105_STATIC : 0) | (s->released105 ? N105_RELEASED : 0);
         r->ip = s->ip;
-        r->dns = s->dns;
+        r->dns = s->dns_override231 ? s->dns_override231 : s->dns;
         r->port = s->diag_seq;
         r->peer = s->diag_peer;
         r->ttl = s->diag_ttl;

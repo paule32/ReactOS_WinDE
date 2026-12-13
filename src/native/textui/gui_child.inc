@@ -1,6 +1,10 @@
 /* One executable per application role. All original editor/settings actions
  * run in this process, not in SHELL32. The shell receives only cells/caret. */
 #include "../../userland/shell32/gui.h"
+#if defined(REDE_PRINT207) && (GUI_ROLE==7 || GUI_ROLE==8)
+#include "../../userland/printing/editor_print207.h"
+#include "../../userland/printing/rich215.h"
+#endif
 #ifndef GUI_ROLE
 #error GUI_ROLE is required
 #endif
@@ -143,6 +147,15 @@ static int child_open(rede_gui *r)
     cw141.x = 4 + (int)((r->id - 1) % 5) * 2;
     cw141.y = 2 + (int)((r->id - 1) % 5);
     dos_show();
+#ifdef REDE_PRINT207
+    if (r->path[0])
+    {
+        char arg[64];
+        if (!editor_print_command207(r->path,arg))return 0;
+        dos_line("Print: local spool job retained for recovery.");
+        dos_app_command70("SPOOLSV",arg);
+    }
+#endif
     return 1;
 #elif GUI_ROLE==8
     return edit_open141(r);
@@ -168,8 +181,9 @@ static int child_live(void)
     return db.open;
 #endif
 }
-static void child_key(u32 scan, u32 ch)
+static void child_key(u32 scan, u32 ch, u32 flags)
 {
+    (void)flags;
 #if GUI_ROLE==1
     dns_key114(scan, ch);
 #elif GUI_ROLE==2
@@ -192,7 +206,7 @@ static void child_key(u32 scan, u32 ch)
     else
         dos_key(scan, ch);
 #elif GUI_ROLE==8
-    edit_key141(scan, ch);
+    edit_key141(scan, ch, flags);
 #else
     db_key(scan, ch);
 #endif
@@ -253,7 +267,7 @@ static int child_capture(void)
 }
 static void child_draw(void)
 {
-    for (int i = 0; i < W * H; i++)
+    for (int i = 0; i < MAX_W213 * MAX_H211; i++)
         s.frame[i] = 0;
     s.caret = NONE;
     work_clip = 1;
@@ -288,10 +302,15 @@ static void child_draw(void)
 }
 int gui_entry(rede_gui *r)
 {
-    if (!r || r->version != GUI_ABI || r->op < GUI_OPEN || r->op > GUI_RUN || !r->id)
+    if (!r || r->version != GUI_ABI || r->op < GUI_OPEN || (r->op > GUI_RUN && r->op != GUI_PRINT207 && r->op != GUI_DISPLAY211) || !r->id)
         return -1;
     if (r->kind != GUI_ROLE && !(GUI_ROLE == 2 && r->kind == GUI_NIC_B))
         return -1;
+    int rows211 = ((r->rows==43 || r->rows==50 || r->rows==60) && (GUI_ROLE==7 || GUI_ROLE==8)) ? (int)r->rows : 25;
+    int cols213 = r->cols==132 && (GUI_ROLE==7 || GUI_ROLE==8) ? 132 : 80;
+    int changed211 = rows211 != H || cols213 != W;
+    display_cols213=cols213;
+    display_rows211=rows211;
     if (r->op == GUI_OPEN)
     {
         if (child_started)
@@ -314,6 +333,16 @@ int gui_entry(rede_gui *r)
     else if (!child_started || r->id != child_id || r->kind != child_kind)
         return -1;
     gui_child_topic = 0;
+    if (changed211 && r->op!=GUI_OPEN) {
+#if GUI_ROLE==8
+        s.drag=DR_NONE;s.context=0;s.button_capture=NONE;
+        if(edit_zoom151.maximized)geometry(0,1,W,H-2);
+        else geometry(ed->x,ed->y,ed->w,ed->h);
+        s.modaly=clamp(s.modaly,1,max(1,H-1-DIALOG_H));
+#elif GUI_ROLE==7
+        cw141.x=clamp(cw141.x,2-cw141.w,W-2);cw141.w=clamp(cw141.w,24,W);cw141.y=clamp(cw141.y,1,H-2);cw141.h=clamp(cw141.h,5,H-2);cw141.drag=0;
+#endif
+    }
 #if GUI_ROLE==8
  #ifndef REDE_DYNAMIC_EDITOR
     if (r->cliplen > GUI_CLIP_CAP)
@@ -324,7 +353,7 @@ int gui_entry(rede_gui *r)
 #endif
 #endif
     if (r->op == GUI_KEY)
-        child_key(r->scan, r->ch);
+        child_key(r->scan, r->ch, (u32)r->field);
     else if (r->op == GUI_MOUSE)
     {
         if (r->x < 0 || r->x >= W || r->y < 0 || r->y >= H)
@@ -338,7 +367,7 @@ int gui_entry(rede_gui *r)
 #elif GUI_ROLE==8
         edit_action141(GUI_ED_CLOSE);
 #else
-        child_key(0x3e, 27);
+        child_key(0x3e, 27, 0);
 #endif
     }
 #if GUI_ROLE==7
@@ -352,6 +381,31 @@ int gui_entry(rede_gui *r)
         edit_action141(r->field);
     else if (r->op == GUI_SAVE || r->op == GUI_SAVE_AS)
         r->search_result = edit_save142(r);
+#ifdef REDE_PRINT207
+    else if (r->op == GUI_PRINT207)
+    {
+        r->field = 0;
+        r->search_result = 0;
+        if (!s.modal && ed->len > 0 && (u32)ed->len <= PRINT207_MAX)
+        {
+            int n=length(document142.path);int rich=n>=4&&dos_eq(document142.path+n-4,".RPT");
+            const u8 *data=edit_flat143(); unsigned len=(u32)ed->len,id=0;
+            if(rich) id=editor_print214(data,len,1);
+            else {
+                int styled=0;(void)r215_dbase(data,len,0,0,&styled);
+                if(!styled)id=editor_print214(data,len,0);
+                else {char *markup=TEXT143_ALLOC(PRINT207_MAX);
+                    if(markup){unsigned z=r215_dbase(data,len,markup,PRINT207_MAX,&styled);
+                        if(z){rich=1;id=editor_print214((const u8*)markup,z,1);}
+                        TEXT143_FREE(markup);
+                    }
+                }
+            }
+            r->field=(int)(id?(id|(rich?0x10000u:0)):0);
+            r->search_result = r->field != 0;
+        }
+    }
+#endif
     else if (r->op == GUI_SOURCE)
     {
         int off = r->field;
@@ -380,14 +434,16 @@ int gui_entry(rede_gui *r)
  #ifdef REDE_DYNAMIC_EDITOR
     if (r->op != GUI_SOURCE)
         r->cliplen = 0;
-    r->editor_flags = (selection() ? GUI_EDIT_SELECTED : 0) | (s.modal ? GUI_EDIT_MODAL : 0) |
+    r->editor_flags = (edit_changed142() ? GUI_EDIT_DIRTY220 : 0) |
+                      (selection() ? GUI_EDIT_SELECTED : 0) | (s.modal ? GUI_EDIT_MODAL : 0) |
                       (ed->large.cursor ? GUI_EDIT_UNDO : 0) |
                       (ed->large.cursor < ed->large.history_len ? GUI_EDIT_REDO : 0);
 #else
     r->cliplen = (u32)s.cliplen;
     for (int i = 0; i < s.cliplen; i++)
         r->clip[i] = s.clip[i];
-    r->editor_flags = (selection() ? GUI_EDIT_SELECTED : 0) | (s.modal ? GUI_EDIT_MODAL : 0);
+    r->editor_flags = (edit_changed142() ? GUI_EDIT_DIRTY220 : 0) |
+                      (selection() ? GUI_EDIT_SELECTED : 0) | (s.modal ? GUI_EDIT_MODAL : 0);
 #endif
 #endif
 #if GUI_ROLE==6
@@ -442,6 +498,6 @@ int gui_entry(rede_gui *r)
     r->capture = child_capture();
     r->caret = s.caret >= W && s.caret < W * (H - 1) ? s.caret : NONE;
     for (unsigned i = 0; i < GUI_CELLS; i++)
-        r->cells[i] = s.frame[i];
+        r->cells[i] = i<(unsigned)(W*H)?s.frame[i]:0;
     return 0;
 }

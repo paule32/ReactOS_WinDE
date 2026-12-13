@@ -36,6 +36,8 @@ typedef struct
     u16 port, peer_port, len;
     u8 pending;
     u32 peer;
+    u32 target231;
+    u16 remote231;
     u8 data[NET_UDP_MAX];
 } net_socket;
 enum
@@ -68,7 +70,7 @@ typedef struct
     u32 len[8], time[8], count;
     u8 enabled;
 } net_capture105;
-typedef struct
+typedef struct net_state
 {
     void *opaque;
     net_tx_fn tx;
@@ -98,7 +100,16 @@ typedef struct
     u32 dns_wire_rx113, dns_wire_drop113, dns_wire_checksum113, dns_wire_oversize113;
     u32 syn_rx127, synack_tx127, wire_established127, no_listener127, bad_tcp127;
     u32 local_connect127, local_refused127, accept_count127, route_wait127, timeout127;
+    /* The native owner is resident across network.kmod reloads. */
+    struct net_state *(*egress231)(u32 peer);
+    u32 dns_override231, dns_backup231;
 } net_state;
+static inline net_state *net_egress231(net_state *origin, u32 peer)
+{
+    return origin && origin->egress231 ? origin->egress231(peer) : origin;
+}
+/* Resolve before binding. Send, receive and close use this same interface. */
+int net_udp_open231(net_state *origin, u32 peer, u16 local, net_state **owner);
 u16 net_checksum(const void *, u32);
 void net_init(net_state *, const u8 mac[6], net_tx_fn, net_event_fn, void *, u32 now);
 void net_tick(net_state *, u32 now);

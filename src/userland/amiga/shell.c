@@ -1,4 +1,5 @@
 #include "amiga174.h"
+#include "../shell32/app.h"
 #ifdef _WIN32
 #include "../shell32/pcm.h"
 #endif
@@ -392,6 +393,94 @@ static void gui_result(amiga174 *r)
             AmigaWindowEvent174(r);
     }
 }
+/* Accept a bare command, SYS:NET/name or /AMIGA/NET/name. Only a
+ * canonical program name crosses the boundary to the supervisor. */
+static const char *network_name232(const char *s)
+{
+    static const char *const names[] = {"PING.EXE","IPCONFIG.EXE","NETSTAT.EXE",
+        "TELNET.EXE","FTP.EXE","FTPSRV.EXE","TRACERT.EXE","ARP.EXE","ROUTE.EXE",
+        "NSLOOKUP.EXE","NETDUMP.EXE"};
+    const char *p = *s == '/' ? "/AMIGA/NET/" : "NET/";
+    const char *t = s;
+    while (*p && upper(*t) == *p)
+        p++, t++;
+    if (!*p)
+        s = t;
+    for (unsigned i = 0; i < sizeof names / sizeof names[0]; i++)
+    {
+        unsigned j = 0;
+        while (s[j] && upper(s[j]) == names[i][j])
+            j++;
+        if (!s[j] && names[i][j] == '.')
+            return names[i];
+    }
+    return 0;
+}
+static char secret232[A174_INPUT + 1];
+static void clear_secret232(void)
+{
+    volatile char *p = secret232;
+    for (unsigned i = 0; i < sizeof secret232; i++)
+        p[i] = 0;
+}
+static void network_key232(amiga174 *r)
+{
+    unsigned a = r->ascii, scan = r->scan & 255;
+    int secret = r->net_status232 == APP70_SECRET;
+    if (a == 3 || a == 27 || scan == 1)
+        cp(r->program, sizeof r->program, "NETSTOP");
+    else if (r->net_status232 == APP70_RUNNING)
+        return;
+    else if (a == 13 || scan == 0x1c)
+    {
+        cp(r->argument, sizeof r->argument, secret ? secret232 : r->input);
+        cp(r->program, sizeof r->program, "NETINPUT");
+    }
+    else
+    {
+        if ((a == 8 || scan == 14) && r->len)
+        {
+            r->input[--r->len] = 0;
+            secret232[r->len] = 0;
+        }
+        else if (a >= 32 && a <= 255 && r->len < A174_INPUT)
+        {
+            if (secret) secret232[r->len] = (char)a;
+            r->input[r->len++] = secret ? '*' : (char)a;
+            r->input[r->len] = 0;
+        }
+        r->caret = r->len;
+        return;
+    }
+    clear_secret232();
+    r->input[0] = 0;
+    r->len = r->caret = 0;
+}
+#ifdef REDE_FTP233
+#include "../netapps/ftp_editor233.h"
+static void ftp_dialog233(amiga174 *r, int start, unsigned button, unsigned key, unsigned scan)
+{
+    const char *done = 0;
+    r->ftp_action233 = 0;
+    r->wm.dirty = 1;
+    r->wm.dirty_slot = -1;
+    if (start)
+    {
+        if (r->wm.screen_top > A233_FTP_Y - 24)
+            done = "Move the Workbench screen up before opening FTP Server";
+        else if (!open233()) done = FTP233_ERROR;
+    }
+    else done = event233(button, key, scan);
+    r->ftp_open233 = !done;
+    if (!done) project233(r->ftp_lines233, r->ftp_status233);
+    else
+    {
+        wipe70(r->ftp_lines233, sizeof r->ftp_lines233);
+        wipe70(r->ftp_status233, sizeof r->ftp_status233);
+        cp(r->notice, sizeof r->notice, done);
+    }
+}
+#endif
 int amiga_entry(amiga174 *r)
 {
     if (r->op == A174_GEOMETRY)
@@ -403,6 +492,12 @@ int amiga_entry(amiga174 *r)
     {
         if (r->op == A174_WM_INIT)
         {
+#ifdef REDE_FTP233
+            r->ftp_open233 = 0;
+            wipe70(&ftp233, sizeof ftp233);
+#endif
+            r->net_status232 = r->net_background232 = r->net_result232 = 0;
+            clear_secret232();
             mounted = 0;
             pending_kind = 0;
             active = 0;
@@ -420,6 +515,21 @@ int amiga_entry(amiga174 *r)
         sync_mounts(r);
         prompt179(r);
         AmigaWindowEvent174(r);
+#ifdef REDE_FTP233
+        if (r->ftp_open233 || r->ftp_action233)
+        {
+            if (r->ftp_action233)
+                ftp_dialog233(r, r->ftp_action233 == 1,
+                    hit233(r->wm.mx-A233_FTP_X, r->wm.my-A233_FTP_Y), 0, 0);
+            return 0;
+        }
+#endif
+        if (r->wm.shell_slot < 0 && r->net_status232)
+        {
+            clear_secret232();
+            r->len = r->caret = 0;
+            r->input[0] = 0;
+        }
         if (r->wm.shell_opened)
         {
             pending_kind = 0;
@@ -440,6 +550,27 @@ int amiga_entry(amiga174 *r)
     }
     if (r->op == A174_RESULT)
     {
+        if (r->net_result232)
+        {
+            r->net_result232 = 0;
+            if (*r->output)
+            {
+                unsigned n = 0;
+                for (unsigned j = 0; r->output[j]; j++)
+                    if (r->output[j] != 13)
+                        r->output[n++] = r->output[j];
+                r->output[n] = 0;
+                if (n) append(r, r->output);
+            }
+            if (!r->net_status232)
+            {
+                clear_secret232();
+                r->len = r->caret = 0;
+                r->input[0] = 0;
+            }
+            AmigaWindowEvent174(r);
+            return 0;
+        }
         if (gui_pending >= 0)
         {
             gui_result(r);
@@ -498,6 +629,13 @@ int amiga_entry(amiga174 *r)
     }
     if (r->op != A174_KEY)
         return 0;
+#ifdef REDE_FTP233
+    if (r->ftp_open233)
+    {
+        if (!(r->flags & 1)) ftp_dialog233(r, 0, 0, r->ascii, r->scan & 255);
+        return 0;
+    }
+#endif
     if ((r->scan & 255) == 0x1d || r->dialog || r->wm.front != r->wm.shell_slot ||
         ((r->scan & 255) == 0x53 && (!r->ascii || r->ascii == 127 || (r->flags & 2)) &&
          amiga_starter_id181(r->wm.selection) && r->wm.selected_window < 0))
@@ -511,6 +649,12 @@ int amiga_entry(amiga174 *r)
     {
         r->wm.dirty = 0;
         r->wm.dirty_slot = -1;
+        return 0;
+    }
+    if (r->net_status232)
+    {
+        network_key232(r);
+        AmigaWindowEvent174(r);
         return 0;
     }
     if (r->caret < 0 || r->caret > r->len)
@@ -622,14 +766,26 @@ execute:;
     unsigned cmdlen = len(s);
     if (cmdlen > 4 && eq(s + cmdlen - 4, ".EXE"))
         s[cmdlen - 4] = 0;
-    if (eq(s, "CLEAR") || eq(s, "CLS"))
+    const char *network = network_name232(s);
+    if (network)
+    {
+        cp(r->program, sizeof r->program, network);
+        cp(r->argument, sizeof r->argument, arg);
+    }
+#ifdef REDE_FTP233
+    else if (eq(s, "FTPSET"))
+        ftp_dialog233(r, 1, 0, 0, 0);
+#endif
+    else if (eq(s, "CLEAR") || eq(s, "CLS"))
         r->count = 0;
     else if (eq(s, "ECHO"))
         append(r, arg);
     else if (eq(s, "HELP"))
         append(
             r,
-            "SYS:, DF0:-DF9:, CLOCK, CALC, PAULA [OFF], FORMAT, MOUNT, UNMOUNT, CD, MKDIR, DIR, ECHO, CLEAR, VERSION, EXIT");
+            "SYS:, DF0:-DF9:, CLOCK, CALC, PAULA [OFF], FORMAT, MOUNT, UNMOUNT, CD, MKDIR, DIR, ECHO, CLEAR, VERSION, EXIT\n"
+            "SYS:NET/ PING IPCONFIG NETSTAT TELNET FTP FTPSRV FTPSET TRACERT ARP ROUTE NSLOOKUP NETDUMP\n"
+            "Esc or Ctrl+C cancels the foreground command.");
 #ifdef _WIN32
     else if(eq(s,"PAULA")) {
         int16_t wave[32];int ok=1;

@@ -9,4 +9,5 @@ static const Icon prefsicons[] = {{99, 28, 102, 63, 9, "Preferences"},
                                   {278, 28, 110, 63, 10, "CopyPrefs"},
                                   {15, 96, 66, 61, 11, "Pointer"},
                                   {108, 96, 90, 61, 12, "Printer"},
-                                  {218, 96, 88, 61, 13, "Serial"}};
+                                  {218, 96, 88, 61, 13, "Serial"},
+                                  {16, 28, 80, 63, A233_FTP_ICON, "FTP Server"}};

@@ -92,7 +92,7 @@ ul_process *ul_fat_spawn_linked(ul_processes *t, fat32 *fs, const char *path, ul
     if (!b->map(b->ctx, space, UL_STACK_TOP - UL_STACK_SIZE, 0, UL_STACK_SIZE, 0xc0000000u))
         goto done;
     *s =
-        (ul_process){t->next_pid++, space, UL_READY, base + p.entry, UL_STACK_TOP, 0, base, p.size};
+        (ul_process){t->next_pid++, space, UL_READY, base + p.entry, UL_STACK_TOP, 0, base, p.size, 0};
     ok = 1;
 done:
     if (!ok && created)

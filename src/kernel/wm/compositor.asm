@@ -24,7 +24,8 @@ COMP_PING_IMAGE equ COMP_BASE+0x620000 ; 8 KiB trusted PE32 image
 COMP_MOVE_BG equ COMP_BASE+0x622000 ; 1 MiB drag background, no dragged window
 COMP_UI_ATLAS equ COMP_BASE+0x722000 ; 3 cached Microsoft Sans Serif styles + ready flag
 COMP_EXTRA155 equ COMP_BASE+0x735000 ; shared 1 MiB scratch for generic windows
-COMP_EXT_BYTES equ 0x835000
+COMP_ARIAL221 equ COMP_BASE+0x835000 ; dedicated 3-style Arial atlas
+COMP_EXT_BYTES equ 0x847000
 ; Boot-only scanout for destructive GUI selftests. Released before reveal.
 COMP_BOOT_FB equ COMP_BASE+COMP_EXT_BYTES
 COMP_BOOT_END equ COMP_BOOT_FB+0x100000
@@ -176,9 +177,25 @@ comp_window:
 .large157:
  cmp eax,[comp_extra_large157]
  je .buffer
- mov dword [comp_valid+3],0
- mov dword [comp_valid+7],0
- mov byte [comp_valid+11],0
+ push ecx
+ push edx
+ xor ecx,ecx
+.evict238:
+ mov edx,[comp_extra_slots157+ecx*4]
+ test edx,edx
+ jz .next238
+ mov byte [comp_valid+edx-1],0
+.next238:
+ inc ecx
+ cmp ecx,4
+ jb .evict238
+ mov edx,[comp_extra_large157]
+ test edx,edx
+ jz .evicted238
+ mov byte [comp_valid+edx-1],0
+.evicted238:
+ pop edx
+ pop ecx
  mov dword [comp_extra_slots157],0
  mov dword [comp_extra_slots157+4],0
  mov dword [comp_extra_slots157+8],0
@@ -331,7 +348,7 @@ comp_publish:
  je .consider
 %if STAGE >= 30
  cmp byte [comp_only_cursor],2
- jne .cursor_rows
+ jb .cursor_rows
  cmp edx,[comp_move_y0]
  jb .cursor_rows
  cmp edx,[comp_move_y1]
@@ -357,6 +374,20 @@ comp_publish:
  jae .next
 .consider:
  push esi
+%ifdef SHELL54
+ call desk_row237
+ jnc .normal_row237
+ ; ESI now points at the scratch row containing the translucent icon.
+ mov eax,edx
+ sub eax,[gfx_cursor_origin_y]
+ cmp eax,[gfx_cursor_origin_h]
+ jae .compare
+ mov edi,COMP_CURSOR_ROW
+ call gfx_cursor_overlay_row
+ mov esi,COMP_CURSOR_ROW
+ jmp .compare
+.normal_row237:
+%endif
  mov eax,edx
 %if STAGE >= 30
  sub eax,[gfx_cursor_origin_y]
@@ -399,6 +430,65 @@ comp_publish:
 .compare:
  cmp byte [comp_first],0
  je .copy
+%ifdef SHELL54
+ cmp byte [comp_only_cursor],3
+ jne .normal_compare238
+ mov eax,edx
+ sub eax,[gfx_cursor_draw_y]
+ cmp eax,[gfx_cursor_draw_h]
+ jb .normal_compare238
+ mov eax,edx
+ sub eax,[gfx_cursor_origin_y]
+ cmp eax,[gfx_cursor_origin_h]
+ jb .normal_compare238
+ ; Compare only the dirty horizontal span, excluding the other pane.
+ mov eax,[exp_pub_x0238]
+ mov ecx,[exp_pub_x1238]
+ sub ecx,eax
+ jbe .row_done
+ push esi
+ lea esi,[esi+eax*2]
+ lea edi,[ebx+eax*2]
+ repe cmpsw
+ pop esi
+ je .row_done
+ ; Find the exact changed word span inside that pane.
+ mov eax,[exp_pub_x1238]
+ sub eax,ecx
+ dec eax
+ mov edi,[exp_pub_x1238]
+ dec edi
+ push edx
+.last238:
+ cmp edi,eax
+ jbe .span238
+ mov dx,[esi+edi*2]
+ cmp dx,[ebx+edi*2]
+ jne .span238
+ dec edi
+ jmp .last238
+.span238:
+ pop edx
+ sub edi,eax
+ inc edi
+ mov ecx,edi
+ inc dword [comp_changed]
+ lea edi,[ecx*2]
+ add [comp_written_bytes152],edi
+ push esi
+ lea esi,[esi+eax*2]
+ lea edi,[ebp+eax*2]
+ push esi
+ push ecx
+ rep movsw
+ pop ecx
+ pop esi
+ lea edi,[ebx+eax*2]
+ rep movsw
+ pop esi
+ jmp .row_done
+.normal_compare238:
+%endif
  push esi
  mov edi,ebx
  mov ecx,400
@@ -673,7 +763,16 @@ comp_decor:
  call comp_element_begin
  xor eax,eax
  xor ebx,ebx
+%if STAGE >= 30
+%ifdef SHELL54
+ mov edx,3
+ call frame_bevel221
+%else
  call wm_bevel
+%endif
+%else
+ call wm_bevel
+%endif
 %if STAGE >= 30
  mov eax,4
  mov ebx,4

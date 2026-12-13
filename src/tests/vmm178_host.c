@@ -7,9 +7,9 @@
 typedef uint32_t ul32;
 typedef uint8_t ul8;
 #define REDE_ARENA_HOST178 1
-#define ARENA_SIZE (4u*1024u*1024u)
+#define ARENA_SIZE REDE_ARENA_MAX229
 #include "../kernel/userland/boot/boot_support.h"
-#define FRAMES 1100
+#define FRAMES 4200
 static ul8 data[FRAMES][4096];
 static ul8 used[FRAMES];
 static ul32 dir[1024], budget = FRAMES, live;
@@ -42,13 +42,13 @@ static void pf(void *c, ul32 a)
     live--;
     budget++;
 }
-static ul32 previous[1024];
+static ul32 previous[ARENA_SIZE/4096u];
 static void flush(void)
 {
-    ul32 *pt = phys(0, dir[ARENA >> 22] & PTE_ADDR);
-    for (unsigned i = 0; i < 1024; i++)
+    for (unsigned i = 0; i < ARENA_SIZE/4096u; i++)
     {
-        ul32 val = pt ? pt[i] : 0;
+        ul32 *pt = phys(0, dir[(ARENA >> 22)+i/1024u] & PTE_ADDR);
+        ul32 val = pt ? pt[i%1024u] : 0;
         if (val == previous[i])
             continue;
         void *p = (void *)(uintptr_t)(ARENA + i * 4096u);
@@ -67,16 +67,27 @@ int main(void)
     budget = 5;
     assert(!arena_start(&e) && !live && !arena_committed178 && !dir[ARENA >> 22]);
     budget = FRAMES;
-    assert(arena_start(&e) && live == 17 && arena_committed178 == ARENA_MIN);
-    ul32 pde = dir[ARENA >> 22];
+    assert(arena_start(&e) && live == 16+ARENA_TABLES229 && arena_committed178 == ARENA_MIN);
+    ul32 pde[ARENA_TABLES229];
+    for(unsigned j=0;j<ARENA_TABLES229;j++){pde[j]=dir[(ARENA>>22)+j];assert((pde[j]&7u)==3u);}
+    /* Already cloned address spaces keep the same supervisor PDEs. */
+    ul32 cloned[1024];memcpy(cloned,dir,sizeof cloned);
     ul8 *a = allocate(&e, 24000);
     assert(a);
     memset(a, 0x33, 24000);
     ul8 *b = allocate(&e, 3 * 1024 * 1024);
-    assert(b && arena_committed178 > 3 * 1024 * 1024 && dir[ARENA >> 22] == pde);
+    assert(b && arena_committed178 > 3 * 1024 * 1024 && dir[ARENA >> 22] == pde[0]);
     assert(b[1024] == 0 && b[3 * 1024 * 1024 - 1] == 0);
     memset(b, 0x55, 3 * 1024 * 1024);
     assert(a[23999] == 0x33);
+    /* Realistic large staging allocation crossing several PDEs. */
+    ul8 *large=allocate(&e,6*1024*1024);
+    assert(large && arena_committed178>9*1024*1024);
+    large[0]=0x71;large[4*1024*1024]=0x72;large[6*1024*1024-1]=0x73;
+    for(unsigned j=0;j<ARENA_TABLES229;j++)assert(dir[(ARENA>>22)+j]==pde[j]&&cloned[(ARENA>>22)+j]==pde[j]);
+    assert(large[0]==0x71&&large[4*1024*1024]==0x72&&large[6*1024*1024-1]==0x73);
+    release(&e,large);
+    assert(arena_committed178<4*1024*1024);
     ul32 n = live, commit = arena_committed178;
     budget = 2;
     assert(!allocate(&e, 100000));
@@ -85,7 +96,7 @@ int main(void)
     release(&e, b + 1);
     assert(live == n);
     release(&e, b);
-    assert(live == 17 && arena_committed178 == ARENA_MIN && a[0] == 0x33);
+    assert(live == 16+ARENA_TABLES229 && arena_committed178 == ARENA_MIN && a[0] == 0x33);
     release(&e, a);
     assert(((block50 *)(uintptr_t)ARENA)->size == ARENA_MIN);
     assert(!allocate(&e, 0) && !allocate(&e, 0xffffffffu));
@@ -93,12 +104,12 @@ int main(void)
     assert(a && arena_committed178 == ARENA_SIZE);
     assert(!allocate(&e, 1));
     release(&e, a);
-    assert(arena_committed178 == ARENA_MIN && live == 17);
+    assert(arena_committed178 == ARENA_MIN && live == 16+ARENA_TABLES229);
     arena_stop(&e);
     assert(!live && !arena_committed178 && !dir[ARENA >> 22]);
     assert(arena_start(&e));
     arena_stop(&e);
     assert(!live);
-    puts("VMM178: growth, rollback, trim, stable PDE, zeroing and teardown OK");
+    puts("VMM229: multi-PDE growth, rollback, trim, stable cloned PDEs, zeroing and teardown OK");
     return 0;
 }

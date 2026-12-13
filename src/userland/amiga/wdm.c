@@ -286,6 +286,11 @@ static Scroll scroll_geometry(const Win *v, int axis)
 }
 static void open_icon(int id)
 {
+    if (id == A233_FTP_ICON)
+    {
+        wire->ftp_action233 = 1;
+        return;
+    }
     if (amiga_starter_id181(id))
     {
         int n = -1;
@@ -983,6 +988,12 @@ static void mouse(int dx, int dy, u32 buttons, u32 ticks)
     int wheel = (int)(signed char)(buttons >> 8);
     buttons &= 7;
     u32 press = buttons & ~previous, release = previous & ~buttons;
+    if (wire->ftp_open233)
+    {
+        previous = buttons;
+        if (press & 1) wire->ftp_action233 = 2;
+        return;
+    }
     if (dialog_mouse(press))
     {
         previous = buttons;
@@ -1301,6 +1312,7 @@ void AmigaWindowEvent174(amiga174 *r)
     r->wm.dirty = 0;
     r->wm.dirty_slot = -1;
     r->icon_tracks = 0;
+    r->ftp_action233 = 0;
     if (r->op == A174_WM_INIT)
     {
         defaults();

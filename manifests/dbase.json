@@ -1,0 +1,20 @@
+{
+  "format": 1,
+  "groups": {
+    "pe32": [
+      "src/native/textui/textui.c",
+      "src/userland/dbasec/main.c",
+      "src/userland/dbasec/parser.c",
+      "src/userland/dbasec/preproc218.c",
+      "src/userland/edit/main.c",
+      "src/userland/printing/printset209.c",
+      "src/userland/shell32/fsproxy.c"
+    ],
+    "legacy_textui": [
+      "src/native/textui/textui.c",
+      "src/native/fat32.c",
+      "src/native/ata_pio.c",
+      "src/native/runtime.c"
+    ]
+  }
+}

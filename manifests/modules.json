@@ -1,0 +1,45 @@
+{
+  "format": 1,
+  "groups": {
+    "peloader": [
+      "src/kernel/kmod/pe32.c",
+      "src/kernel/kmod/peloader.c",
+      "src/kernel/kmod/peloader.s",
+      "src/kernel/userland/pe_image.c",
+      "src/kernel/userland/dll.c",
+      "src/native/runtime.c"
+    ],
+    "subsystems": [
+      "src/drivers/usb/bulk.c",
+      "src/drivers/usb/drives.c",
+      "src/drivers/usb/manager.c",
+      "src/drivers/usb/storage.c",
+      "src/drivers/usb/volume.c",
+      "src/kernel/kmod/exfat.c",
+      "src/kernel/kmod/subsystem.c",
+      "src/kernel/kmod/wm_geometry.c",
+      "src/native/fat32.c",
+      "src/native/hive.c",
+      "src/native/network/dns.c",
+      "src/native/network/net.c",
+      "src/native/network/network.c",
+      "src/native/raster.c",
+      "src/native/runtime.c",
+      "src/native/ttf.c"
+    ],
+    "audio": [
+      "src/drivers/audio/pcm187.c",
+      "src/kernel/kmod/audio189.c.inc",
+      "src/native/runtime.c"
+    ],
+    "rtl8139": [
+      "src/drivers/network/rtl8139.c",
+      "src/drivers/network/pci.c",
+      "src/kernel/kmod/subsystem.c",
+      "src/native/runtime.c"
+    ],
+    "ping": [
+      "src/apps/ping/ping.c"
+    ]
+  }
+}

@@ -131,7 +131,7 @@ static int separator(char c)
 #ifdef REDE_GUI_CONSOLE160
 static int net_command169(const char *name)
 {
-    static const char *const names[] = {"PING", "IPCONFIG", "FTP", "AUDIOTST", "MODPLAY", "SIDPLAY", "FORMAT", "DISKINFO", "CHKDSK"};
+    static const char *const names[] = {"PING", "IPCONFIG", "FTP", "AUDIOTST", "MODPLAY", "SIDPLAY", "FORMAT", "DISKINFO", "CHKDSK", "PRINT", "SPOOLSV", "PRINTMGR", "ROUTE", "ARP", "TRACERT", "NSLOOKUP", "NETSTAT", "TELNET", "FTPSRV", "NETDUMP"};
     if (upper(name[0]) == 'D' && name[1] == ':')
     {
         name += 2;
@@ -140,37 +140,36 @@ static int net_command169(const char *name)
     }
     if (separator(*name))
     {
-        const char *path = "/WIN32/APPS/";
-        while (*path && *name && (upper(*name) == *path || (*path == '/' && separator(*name))))
-        {
-            path++;
-            name++;
-        }
+        const char *path = "/WIN32/";
+        while (*path && (upper(*name) == *path || (*path == '/' && separator(*name))))
+            path++, name++;
         if (*path) return 0;
-        /* The diagnostic lives directly in APPS. Do not silently accept
-         * network tools from an unrelated or partially matched directory. */
-        const char *tail = name, *net = "NET/";
-        while (*net && *tail && (upper(*tail) == *net || (*net == '/' && separator(*tail))))
-        { net++; tail++; }
-        if (!*net) name = tail;
-        else
+        int apps = 0;
+        if (upper(name[0]) == 'A' && upper(name[1]) == 'P' && upper(name[2]) == 'P' &&
+            upper(name[3]) == 'S' && separator(name[4]))
         {
-            for (unsigned i = 3; i < sizeof names / sizeof names[0]; i++)
-            {
-                if (i == 4 || i == 5) continue;
-                const char *n = name, *p = names[i];
-                while (*p && upper(*n) == *p) { n++; p++; }
-                if (!*p && (!*n || eq(n, ".EXE"))) return (int)i + 6;
-            }
-            return 0;
+            name += 5;
+            apps = 1;
         }
-        /* Only the three existing NET applications are published here. */
-        if (eq(name,"AUDIOTST.EXE") || eq(name,"AUDIOTST") ||
-            eq(name,"MODPLAY.EXE") || eq(name,"MODPLAY") ||
-            eq(name,"SIDPLAY.EXE") || eq(name,"SIDPLAY") ||
-            eq(name,"FORMAT.EXE") || eq(name,"FORMAT") ||
-            eq(name,"DISKINFO.EXE") || eq(name,"DISKINFO") ||
-            eq(name,"CHKDSK.EXE") || eq(name,"CHKDSK")) return 0;
+        /* The old APPS/NET spelling remains an input alias only. */
+        if (upper(name[0]) == 'N' && upper(name[1]) == 'E' && upper(name[2]) == 'T' &&
+            separator(name[3]))
+        {
+            name += 4;
+            apps = 0;
+        }
+        else if (!apps)
+            return 0;
+        for (unsigned i = 0; i < sizeof names / sizeof names[0]; i++)
+        {
+            int network = i < 3 || i >= 12;
+            if ((apps && (network || i == 4 || i == 5 || i == 11)) || (!apps && !network))
+                continue;
+            const char *n = name, *p = names[i];
+            while (*p && upper(*n) == *p) { n++; p++; }
+            if (!*p && (!*n || eq(n, ".EXE"))) return (int)i + 6;
+        }
+        return 0;
     }
     for (unsigned i = 0; i < sizeof names / sizeof names[0]; i++)
     {
@@ -623,6 +622,9 @@ int con_key(con_state *s, u32 key, const u8 *r, fat32 *fs)
             line(s, "ECHO text CLS VER HELP EXIT EDIT SETTINGS");
             line(s, "PING [IPv4|host] IPCONFIG [/all]");
 #ifdef REDE_GUI_CONSOLE160
+            line(s, "WIN32/NET: NETSTAT | NETDUMP | TELNET | FTPSRV");
+            line(s, "ROUTE PRINT | ARP -a | TRACERT [-d] host");
+            line(s, "NSLOOKUP [/debug] [/tcp] host [server]");
             line(s, "FTP host [port] | FTP commands: user pwd cd ls get put quit");
 #endif
             line(s, "Up/Down: command history; PgUp/PgDn: scrollback");

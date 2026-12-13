@@ -16,6 +16,11 @@
 #define REDE69_GENERATION_SHIFT 16u
 #define REDE69_GENERATION_MASK 0xffff0000u
 #define REDE54_PRESENT 0x0141u
+/* Shell-only extended present: bit 30 + 16-bit caret (ffff = hidden). */
+#define REDE211_FRAME50 0x40000000u
+#define REDE212_FRAME60 0x40010000u
+/* Mode index is carried in bits 16..18, caret in the low word. */
+#define REDE213_FRAME 0x40100000u
 #define REDE54_DATE 0x0142u
 #define REDE54_BEEP 0x0143u
 #define REDE56_CD 0x0144u
@@ -32,9 +37,19 @@ typedef struct
     char path[256];
     char name[256];
 } rede_cd56;
+/* INIT arguments: a = custom font, b = RTC seconds,
+ * c = validated live GUI capability (1 available, 0 unavailable), d reserved. */
 #define REDE54_INIT 0u
 #define REDE54_EVENT 1u
 #define REDE54_REFRESH 2u
+/* Shell event result and supervisor failure notification (kernel-only). */
+#define REDE219_START_GUI 4u
+#define REDE228_POWER_OFF 5u
+#define REDE228_POWER_FAILED_EVENT 5u
+#define REDE219_GUI_FAILED_EVENT 4u
+#define REDE219_GUI_BUSY 2u
+#define REDE219_GUI_UNSUPPORTED 3u
+#define REDE219_GUI_RESOURCES 4u
 enum
 {
     R54_MOUNT = 1,
@@ -63,7 +78,9 @@ enum
     R54_LIST130,
     R54_RENAME_DIR130,
     R54_REMOVE_DIR130,
-    R54_DATE193 /* length=0 query; length=1 set offset as FAT modification date */
+    R54_DATE193, /* length=0 query; length=1 set offset as FAT modification date */
+    R54_PRINT_GET209, R54_PRINT_SET209, R54_DISPLAY_GET213, R54_DISPLAY_SET213,
+    R54_FTP_GET214, R54_FTP_SET214 /* large registry value, buffer/length */
 };
 /* RENAME/REPLACE: path = source file, buffer/length = NUL-terminated
  * packed destination path. Same directory; REPLACE requires both files. */
@@ -124,6 +141,21 @@ typedef struct
 #else
 #define K32_API
 #endif
+#if defined(_WIN32)
+#define K32_STDCALL218 __stdcall
+#else
+#define K32_STDCALL218
+#endif
+#if defined(_WIN32) && !defined(REDE_K32_BUILD)
+#define K32_WINAPI218 __declspec(dllimport)
+#else
+#define K32_WINAPI218
+#endif
+#define REDE218_GET_LAST_ERROR 0x10du
+#define REDE218_SET_LAST_ERROR 0x10eu
+K32_WINAPI218 uint32_t K32_STDCALL218 GetLastError(void);
+K32_WINAPI218 void K32_STDCALL218 SetLastError(uint32_t);
+K32_WINAPI218 void K32_STDCALL218 ExitProcess(uint32_t);
 K32_API uint32_t RedeFsCall(rede_request54 *);
 /* Mount and eject helpers for the removable FAT namespace. The returned
  * generation in flags must be kept for file requests on the same medium. */

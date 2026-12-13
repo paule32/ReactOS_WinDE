@@ -1,10 +1,10 @@
-/* Independent window geometry in the console process.  The original DOS
- * renderer is used as a logical 78-column surface, never as the desktop. */
+/* Independent window geometry in the console process.  The DOS
+ * renderer uses the current desktop width minus two border cells. */
 static struct
 {
     int x, y, w, h, left, drag, gx, gy;
 } cw141 = {5, 3, 68, 19, 0, 0, 0, 0};
-static u16 cw_surface141[W * H];
+static u16 cw_surface141[MAX_W213 * MAX_H211];
 static void cw_close141(void)
 {
     if (dos.confirm)
@@ -21,7 +21,7 @@ static void cw_close141(void)
 static void cw_mouse141(int x, int y, int pressed, int held, int wheel)
 {
     int rx = x - cw141.x, ry = y - cw141.y;
-    int rows = cw141.h - 2, cols = cw141.w - 2, limit = max(0, dos.count - rows);
+    int rows = cw141.h - 2, cols = min(cw141.w - 2,DOS_COLS), limit = max(0, dos.count - rows);
     if (cw141.drag)
     {
         if (!held)
@@ -88,7 +88,7 @@ static void cw_mouse141(int x, int y, int pressed, int held, int wheel)
 }
 static void cw_draw141(void)
 {
-    int x = cw141.x, y = cw141.y, w = cw141.w, h = cw141.h, rows = h - 2, cols = w - 2;
+    int x = cw141.x, y = cw141.y, w = cw141.w, h = cw141.h, rows = h - 2, cols = min(w - 2,DOS_COLS);
     int limit = max(0, dos.count - rows);
     dos.scroll = clamp(dos.scroll, 0, limit);
     cw141.left = clamp(cw141.left, 0, max(0, DOS_COLS - cols));
@@ -113,7 +113,7 @@ static void cw_draw141(void)
         {
             int r = (start + j + DOS_ROWS * 2) % DOS_ROWS;
             for (int i = 0; i < cols; i++)
-                cell(x + 1 + i, y + 1 + j, vga_char((u8)dos.lines[r][cw141.left + i]), 0x07);
+                cell(x + 1 + i, y + 1 + j, vga_char((u8)(dos.lines[r][cw141.left+i]?dos.lines[r][cw141.left+i]:' ')), 0x07);
         }
     }
     else

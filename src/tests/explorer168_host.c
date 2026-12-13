@@ -117,6 +117,8 @@ int main(void)
     req(2, 302, 0);
     /* Select CD-ROM, then double click WIN32 in right pane; the tree expands. */
     req(2, 204, 100);
+    assert(v.selected[0] == 4 && v.total[1] == 40 && calls == old);
+    req(2, 204, 110);
     assert(v.selected[0] == 4 && v.total[1] == 1);
     req(2, 240, 200);
     req(2, 240, 220);

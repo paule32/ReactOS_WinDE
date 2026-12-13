@@ -633,7 +633,7 @@ static int udp_input(net_state *s, const u8 *p, u32 n, u32 src, u32 dst)
     for (u32 i = 0; i < NET_SOCKETS; i++)
     {
         net_socket *q = &s->sockets[i];
-        if (q->port == dp)
+        if (q->port == dp && (!q->target231 || (q->target231 == src && q->remote231 == sp)))
         {
             if (q->pending)
                 goto bad;
@@ -667,7 +667,7 @@ static int udp_input(net_state *s, const u8 *p, u32 n, u32 src, u32 dst)
     for (u32 i = 0; i < NET_SOCKETS; i++)
     {
         net_socket *q = &s->sockets[i];
-        if (q->port == dp)
+        if (q->port == dp && (!q->target231 || (q->target231 == src && q->remote231 == sp)))
         {
             if (q->pending)
                 return -1;
@@ -784,6 +784,19 @@ static net_socket *sock(net_state *s, int h)
 {
     return h >= 1 && (u32)h <= NET_SOCKETS && s->sockets[h - 1].port ? &s->sockets[h - 1] : 0;
 }
+int net_udp_open231(net_state *origin, u32 peer, u16 local, net_state **owner)
+{
+    if (!owner)
+        return -1;
+    net_state *out = net_egress231(origin, peer);
+    *owner = 0;
+    if (!out || out->state != NET_BOUND)
+        return -1;
+    int h = net_udp_bind(out, local);
+    if (h > 0)
+        *owner = out;
+    return h;
+}
 int net_udp_bind(net_state *s, u16 port)
 {
     if (!port || port == 67 || port == 68)
@@ -822,7 +835,7 @@ int net_udp_send(net_state *s, int h, u32 ip, u16 port, const void *p, u32 n)
         for (u32 i = 0; i < NET_SOCKETS; i++)
         {
             net_socket *d = &s->sockets[i];
-            if (d->port != port)
+            if (d->port != port || (d->target231 && (d->target231 != ip || d->remote231 != q->port)))
                 continue;
             if (d->pending)
                 return -2;
@@ -1072,16 +1085,27 @@ static int recv71(net_state *s, net_tcp *t, void *p, u32 n)
         return (t->state == TCP_CLOSE_WAIT || t->state == TCP_TIME_WAIT || t->state == TCP_CLOSED)
                    ? 0
                    : -2;
-    if (!p || n < t->rx_len)
+    /* TCP is a byte stream, not a datagram. Small reads must retain the
+     * unread suffix, even when FIN has already moved us to CLOSE_WAIT.
+     * Keep the advertised window closed until the segment is drained. */
+    if (!p || !n)
         return -1;
-    cp(p, t->rx_data, t->rx_len);
+    u32 take = n < t->rx_len ? n : t->rx_len;
+    cp(p, t->rx_data, take);
+    t->rx_len -= (u16)take;
+    if (t->rx_len)
+    {
+        /* Forward copy is safe here: destination precedes source. */
+        cp(t->rx_data, t->rx_data + take, t->rx_len);
+        return (int)take;
+    }
     t->rx_pending = 0;
     if (!t->local127)
     {
         t->ack_needed = 1;
         tcp_tick(s, t);
     }
-    return t->rx_len;
+    return (int)take;
 }
 static int close71(net_state *s, net_tcp *t)
 {

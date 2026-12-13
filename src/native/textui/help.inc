@@ -249,9 +249,11 @@ static int help_load(struct mo_string topic, struct mo_string anchor)
     {
 #if defined(REDE_SHELL54) && defined(REDE_NETWORK70)
         /* Keep FTP help available even with an older or missing MO catalog. */
-        if (mo_equal(topic, literal("ftp")))
+        if (mo_equal(topic, literal("print211")))
+            value = literal("<b>Print Manager</b>\n\nConfigure Server, Port, Queue and Token.\nSave writes the Registry. Cancel closes without saving.\nJobs shows local spool files in descending job-ID order.\nPgUp/PgDn and Up/Down navigate the list. Back returns to settings.\nDrag the title bar to move the window. F1 opens this help.\nCtrl+P in the editor sends the current document automatically.\nLocal spool files may include previously sent jobs.\n");
+        else if (mo_equal(topic, literal("ftp")))
             value = literal(
-                "<b>FTP Settings</b>\n\nListen port and Share folder configure the server.\nAdd User / Del User manage accounts.\nPasswords: 1-24 characters; existing blank = unchanged.\nBlocked prevents login. /public is public, read-only.\nApply stops FTP, saves SHARE.INI and restarts FTP.\nCancel discards unsaved changes.\nPASV Address is advertised to remote clients when NAT Mode is on.\nPassive Port Start/End: at least 32 ports, excluding Listen port.\nData Timeout: 1-3600 seconds (idle data connection).\nForward the entire passive port range in QEMU.\nWheel or scrollbars scroll the form and list.\nDrag the title to move the window.\n");
+                "<b>FTP Settings</b>\n\nListen port and Share folder configure the server.\nAdd User / Del User manage accounts.\nPasswords: 1-24 characters; existing blank = unchanged.\nBlocked prevents login. /public is public, read-only.\nApply stops FTP, saves Registry and restarts FTP.\nCancel discards unsaved changes.\nPASV Address is advertised to remote clients when NAT Mode is on.\nPassive Port Start/End: at least 32 ports, excluding Listen port.\nData Timeout: 1-3600 seconds (idle data connection).\nForward the entire passive port range in QEMU.\nWheel or scrollbars scroll the form and list.\nDrag the title to move the window.\n");
         else
 #endif
         {
@@ -315,7 +317,7 @@ static void help_show(void)
     s.help_view.x = 6;
     s.help_view.y = 2;
     s.help_view.w = 68;
-    s.help_view.h = 21;
+    s.help_view.h = H - 4;
     s.help_view.len = s.help_view.top = s.help_view.left = 0;
     s.help_depth = 0;
     s.help_selected = NONE;
@@ -474,7 +476,7 @@ static int modal_hit(int x, int y)
     int rx = x - s.modalx, ry = y - s.modaly;
     if (ry != 7)
         return NONE;
-    if (s.modal == M_CLOSE)
+    if (s.modal == M_CLOSE || s.modal == M_POWER_CONFIRM228)
     {
         if (rx >= 19 && rx < 27)
             return 0;

@@ -22,7 +22,7 @@ from make_exe import make_exe
 from make_user20 import make_module, profile_text
 from export_fixtures import export_fixtures
 from boot_layout import kernel_bytes, kernel_disk_bytes, pad_kernel, fat_lba, native_lba, SECTOR_BYTES, RAMDISK_SECTORS, native_sectors, FLOPPY_BYTES
-from tools.pack_kernel import pack_kernel_image, packed_info, unpack_kernel_image
+from tools.pack_kernel import pack_kernel_image, packed_info, unpack_kernel_image, METHODS
 
 from tools.build_stamp160 import invalidate, source_digest, finish, atomic_write, RELEASE, validate_kernel_release
 
@@ -38,8 +38,47 @@ parser.add_argument('--legacy-textui', action='store_true', help='Stage 30: reco
 parser.add_argument('--userland-test', action='store_true', help='Stage 30: opt-in real Ring-3 boot selftest using a dedicated fixture disk')
 parser.add_argument('--usb-storage', action='store_true', help='Experimental exclusive USB mass storage (PS/2 input)')
 parser.add_argument('--usb-boot', action='store_true', help='Stage 30 BIOS EDD boot payload for USB HDD image')
-parser.add_argument('--pack-pe', action='store_true', help='Stage 120: compress PE32 userland code and add CABINET loader wrappers')
+parser.add_argument('--pack-pe', action='store_true', help='Stage 230: compress PE32 userland .text and initialized .data; add CABINET loader wrappers')
+parser.add_argument('--pack-kernel', type=str.lower, choices=METHODS, default='lzss', help='Stage 30 kernel compression (default: lzss)')
+parser.add_argument('--pack-native', type=str.lower, choices=('none', *METHODS), default='none', help='Stage 30 native kernel module compression (default: none)')
+# Source audit operations run without NASM and never invalidate a boot image.
+for flag,help_text in (
+ ('list-sources','List static sources for selected build profile'),
+ ('list-unused','List confirmed redundant source aliases'),
+ ('list-dependencies','List static source dependencies'),
+ ('audit-sources','Analyse sources and write reports'),
+ ('clean-unused','Move confirmed redundant sources to a timestamped backup'),
+ ('clean-build','Move generated build intermediates to a timestamped backup'),
+ ('strict-sources','Reject sources not registered in the source inventory'),
+ ('build-report','Record actual build subprocess commands in dist/reports')):
+    parser.add_argument('--'+flag,action='store_true',help=help_text)
 args = parser.parse_args()
+if args.stage != 30 and (args.pack_kernel != 'lzss' or args.pack_native != 'none'):
+    parser.error('new kernel/native compression methods require Stage 30')
+codec223 = args.stage == 30 and (args.pack_kernel != 'lzss' or args.pack_native != 'none')
+profile={k:getattr(args,k) for k in ('stage','native','legacy_textui','userland_test','test_fault','test_pagefault','usb_boot','usb_storage','iso_only','pack_pe','pack_kernel','pack_native')}
+if args.list_sources or args.list_unused or args.list_dependencies or args.audit_sources or args.strict_sources:
+    from tools.source_audit import audit, render, reports
+    result=audit(root,profile)
+    if args.audit_sources:print(render(result),end='');print('Reports:',reports(root,result))
+    if args.list_sources:print(render(result,'Active'),end='')
+    if args.list_unused:print(render(result,'Unused'),end='')
+    if args.list_dependencies:print(render(result,'Dependencies'),end='')
+    if args.strict_sources and (result['unregistered'] or result['missing_registered'] or result['manifest_errors']):
+        raise SystemExit('Strict source check failed:\n'+render(result,'Unknown'))
+    if args.list_sources or args.list_unused or args.list_dependencies or args.audit_sources:
+        if not (args.clean_unused or args.clean_build):raise SystemExit(0)
+if args.clean_unused or args.clean_build:
+    from tools.source_cleanup import unused,clean_build
+    for requested,fn in ((args.clean_unused,unused),(args.clean_build,clean_build)):
+        if requested:
+            paths,where=fn(root,apply=True)
+            print('\n'.join(paths) or 'No eligible files.');print(f'{len(paths)} files; backup: {where}')
+    raise SystemExit(0)
+report227=None
+if args.build_report:
+    from tools.build_report227 import start
+    report227=start(root,profile)
 os.chdir(root)
 image = root / f'reactos-de-stage{args.stage}{"-pagefault" if args.test_pagefault else "-fault" if args.test_fault else "-userland-test" if args.userland_test else "-legacy-textui" if args.legacy_textui else "-iso-only" if args.iso_only else "-usb-boot" if args.usb_boot else ""}.img'
 # A failed or interrupted build must not leave a valid stamp for its old image.
@@ -78,7 +117,7 @@ if shell_mode:
         shell_bundle = build_manifest(shell_dir)
         print(f'SHELL32 ISO-only manifest: {len(shell_bundle)} bytes; no embedded PE files')
     else:
-        shell_bundle = build_bundle(shell_dir)
+        shell_bundle = build_bundle(shell_dir, recovery=True)
         print(f'SHELL32 fallback boot bundle: {len(shell_bundle)} bytes')
 if args.userland_test and (args.stage != 30 or args.test_fault or args.test_pagefault):
     parser.error('--userland-test requires Stage 30 and excludes other fault tests')
@@ -94,7 +133,7 @@ if args.native:
     if args.stage >= 30:
         print(f'Legacy recovery PING: {root / "dist/ping.exe"}')
         if shell_mode:
-            print(f'Ring-3 PING: {shell_dir / "PING.EXE"} -> /WIN32/APPS/NET/PING.EXE')
+            print('Ring-3 network applications: /WIN32/NET, /DBASE/NET, /AMIGA/NET')
         if not shell_mode:
             subprocess.run([sys.executable, str(root/'tools/build_textui.py')], check=True)
 if args.test_pagefault and (args.stage < 5 or args.test_fault):
@@ -103,14 +142,23 @@ if args.test_fault and args.stage not in (3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 1
     parser.error('--test-fault requires Stage 3 or later')
 if args.stage >= 20 and (root/'src/include/user20_profile.inc').read_text() != profile_text():
     raise SystemExit('Stage 20 metadata profile is stale; regenerate with make_user20.py --profile src/include/user20_profile.inc')
-modules = [('boot', 'src/boot.asm', 512), ('loader', 'src/stage1/loader.asm' if args.stage == 1 else 'src/loader.asm', 8192)]
+if codec223:
+    from tools.build_bootcodec223 import build as build_codec223, verify as verify_codec223
+    codec_blob223 = build_codec223()
+    print(f'Boot decoder extension: {verify_codec223(codec_blob223)} code bytes; 16 disk sectors')
+from tools.source_manifest import group as source_group
+def boot_source(name):
+    paths=source_group(root,'bootloader',name)
+    if len(paths)!=1:raise ValueError(f'Expected exactly one boot source: {name}')
+    return paths[0].relative_to(root).as_posix()
+modules = [('boot', boot_source('boot'), 512), ('loader', boot_source('stage1' if args.stage == 1 else 'loader'), 8192)]
 if args.stage >= 2:
-    modules.append(('kernel', 'src/kernel/kernel.asm', kernel_bytes(args.stage)))
+    modules.append(('kernel', boot_source('kernel'), kernel_bytes(args.stage)))
 parts = []
 for name, source, size in modules:
     output = root / f'{name}.bin'
     measure_kernel = name == 'kernel' and args.stage >= 30
-    subprocess.run(['nasm', '-f', 'bin', f'-DSTAGE={args.stage}', *(['-DUSB_BOOT68=1'] if args.usb_boot and name != 'kernel' else []), *(['-DUSB_STORAGE69=1'] if (args.usb_boot or args.usb_storage) and name == 'kernel' else []), *(['-DKERNEL_UNPADDED=1'] if measure_kernel else []), *(['-DUSERLAND_TEST50=1'] if measure_kernel and args.userland_test else []), *(['-DSHELL54=1'] if shell_mode and name != 'boot' else []), *(['-DSHELL55_ISO_ONLY=1'] if args.iso_only and name != 'boot' else []), *(['-DNATIVE28=1'] if args.native else []), *(['-DTEST_FAULT=1'] if args.test_fault else []), *(['-DTEST_PAGEFAULT=1'] if args.test_pagefault else []), '-I', str(root / 'src/kernel/wm') + '/', '-I', str(root / 'src/drivers/video') + '/', '-I', str(root / 'src/drivers/input') + '/', '-I', str(root / 'src/hal') + '/', '-I', str(root / 'src/kernel/ke') + '/', '-I', str(root / 'src/include') + '/', '-I', str(root / 'src/kernel/mm') + '/', '-I', str(root / 'src/drivers/storage') + '/', '-I', str(root / 'src/kernel/io') + '/', '-I', str(root / 'src/filesystem') + '/', '-I', str(root / 'src/kernel/ldr') + '/', '-I', str(root / 'src/kernel/ob') + '/', '-I', str(root / 'src/kernel/nt') + '/', '-I', str(root / 'src/kernel/pnp') + '/', '-I', str(root / 'src/kernel/ps') + '/', '-I', str(root / 'src/kernel/po') + '/', '-I', str(root / 'src/kernel/cm') + '/', str(root / source), '-o', str(output)], check=True)
+    subprocess.run(['nasm', '-f', 'bin', f'-DSTAGE={args.stage}', *(['-DPACK223=1'] if codec223 and name == 'loader' else []), *(['-DUSB_BOOT68=1'] if args.usb_boot and name != 'kernel' else []), *(['-DUSB_STORAGE69=1'] if (args.usb_boot or args.usb_storage) and name == 'kernel' else []), *(['-DKERNEL_UNPADDED=1'] if measure_kernel else []), *(['-DUSERLAND_TEST50=1'] if measure_kernel and args.userland_test else []), *(['-DSHELL54=1'] if shell_mode and name != 'boot' else []), *(['-DSHELL55_ISO_ONLY=1'] if args.iso_only and name != 'boot' else []), *(['-DNATIVE28=1'] if args.native else []), *(['-DTEST_FAULT=1'] if args.test_fault else []), *(['-DTEST_PAGEFAULT=1'] if args.test_pagefault else []), '-I', str(root / 'src/kernel/wm') + '/', '-I', str(root / 'src/drivers/video') + '/', '-I', str(root / 'src/drivers/input') + '/', '-I', str(root / 'src/hal') + '/', '-I', str(root / 'src/kernel/ke') + '/', '-I', str(root / 'src/include') + '/', '-I', str(root / 'src/kernel/mm') + '/', '-I', str(root / 'src/drivers/storage') + '/', '-I', str(root / 'src/kernel/io') + '/', '-I', str(root / 'src/filesystem') + '/', '-I', str(root / 'src/kernel/ldr') + '/', '-I', str(root / 'src/kernel/ob') + '/', '-I', str(root / 'src/kernel/nt') + '/', '-I', str(root / 'src/kernel/pnp') + '/', '-I', str(root / 'src/kernel/ps') + '/', '-I', str(root / 'src/kernel/po') + '/', '-I', str(root / 'src/kernel/cm') + '/', str(root / source), '-o', str(output)], check=True)
     data = output.read_bytes()
     if measure_kernel:
         used = len(data)
@@ -137,7 +185,7 @@ for name, source, size in modules:
             validate_kernel_release(data)
         except ValueError as exc:
             raise SystemExit(f"Kernel build verification failed: {exc}") from exc
-        packed = pack_kernel_image(data)
+        packed = pack_kernel_image(data, args.pack_kernel)
         info = packed_info(packed)
         disk_size = kernel_disk_bytes(args.stage)
         if info.unpacked_size != size or info.packed_size > disk_size:
@@ -147,14 +195,14 @@ for name, source, size in modules:
         output.write_bytes(data)
         (root/'kernel.pak').write_bytes(packed)
         (root/'kernel.map').write_text(
-            f'Format: KCP2 LZSS\nUnpacked bytes: {size}\nPacked bytes: {len(packed)}\n'
+            f'Format: {packed[:4].decode("ascii")} {info.method.upper()}\nUnpacked bytes: {size}\nPacked bytes: {len(packed)}\n'
             f'Saved bytes: {size-len(packed)}\nLoad address: 0x100000\n'
             f'Disk LBA: 17\nRead sectors: {(len(packed)+511)//512}\n'
             f'FNV-1a: {int.from_bytes(packed[12:16], "little"):08X}\n', encoding='ascii')
         data = packed.ljust(disk_size, b'\0')  # fixed disk slot only
         size = disk_size
         ratio = 100.0 * info.packed_size / info.unpacked_size
-        print(f'LZSS savings: {info.unpacked_size-info.packed_size} bytes; {(info.packed_size+511)//512} sectors; checksum verified')
+        print(f'{info.method.upper()} savings: {info.unpacked_size-info.packed_size} bytes; {(info.packed_size+511)//512} sectors; checksum verified')
         print(f'Packed kernel payload: {info.packed_size} / {info.unpacked_size} bytes ({ratio:.1f}% of unpacked size)')
     if len(data) != size or (name == 'boot' and data[-2:] != b'\x55\xaa'):
         raise SystemExit(f'Invalid {name} binary')
@@ -200,6 +248,28 @@ if args.native:
     if args.stage >= 30:
         from native_layout119 import image_info
         image_info(native)
+        native_raw = native
+        native_method = 'none'
+        if args.pack_native != 'none':
+            packed_native = pack_kernel_image(native, args.pack_native)
+            if unpack_kernel_image(packed_native) != native:
+                raise SystemExit('Packed native module verification failed')
+            if len(packed_native) > len(native):
+                if args.pack_native != 'auto':
+                    raise SystemExit(f'Packed native module needs {len(packed_native)} bytes; slot is {len(native)} bytes')
+                print('Native auto: raw image is smaller; retaining raw module')
+            else:
+                native = packed_native
+                native_method = packed_info(native).method
+        native_path = root/'native.pak'
+        if native_method != 'none': native_path.write_bytes(native)
+        else: native_path.unlink(missing_ok=True)
+        (root/'native.map').write_text(
+            f'Format: {native_method.upper()}\nUnpacked bytes: {len(native_raw)}\nStored bytes: {len(native)}\n'
+            f'Saved bytes: {len(native_raw)-len(native)}\nLoad address: 0x1A0000\n'
+            f'Disk LBA: {native_lba(args.stage)}\nRead sectors: {(len(native)+511)//512}\n', encoding='ascii')
+        print(f'Native module {native_method.upper()}: {len(native_raw)} -> {len(native)} bytes; {(len(native)+511)//512} sectors; verified')
+        native = native.ljust(len(native_raw), b'\0')
     payload += native
 if args.stage >= 30:
     from boot_layout import amiga_png_lba
@@ -228,6 +298,18 @@ if args.stage >= 30:
         at=shell_bundle_lba(args.stage)*SECTOR_BYTES
         if len(payload)>at:raise SystemExit('Shell bundle overlaps earlier assets')
         payload=payload.ljust(at,b'\0')+shell_bundle
+if codec223:
+    from boot_layout import bootcodec223_lba
+    at = bootcodec223_lba(args.stage)*SECTOR_BYTES
+    if len(payload)>at: raise SystemExit('Boot decoder overlaps earlier payloads')
+    payload = payload.ljust(at,b'\0') + codec_blob223
+if shell_mode and not args.iso_only:
+    from boot_layout import net235_lba, NET235_BYTES
+    at = net235_lba(args.stage)*SECTOR_BYTES
+    module = (root/'dist/kmods/network.kmod').read_bytes()
+    if len(payload)>at or not 0<len(module)<=NET235_BYTES:
+        raise SystemExit('Invalid Stage 235 network recovery slot')
+    payload=payload.ljust(at,b'\0')+module
 if len(payload) > FLOPPY_BYTES:
     raise SystemExit('Boot payload exceeds floppy capacity')
 atomic_write(image, payload.ljust(FLOPPY_BYTES, b'\0'))
@@ -239,3 +321,5 @@ if args.stage >= 8:
 
 record = finish(root, image, build_source)
 print(f"BOOT IMAGE VERIFIED: {record['release']} SHA256={record['image_sha256']}", flush=True)
+
+if report227 is not None: report227['status']='success'

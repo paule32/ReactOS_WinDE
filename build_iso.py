@@ -19,7 +19,7 @@ import argparse
 from export_fixtures import export_fixtures
 from boot_layout import KERNEL_LBA, TEXTUI_OFFSET, native_lba, amiga_png_lba, AMIGA_PNG_MAX, SECTOR_BYTES, c64_rom_lba, C64_ROM_BYTES, kernel_bytes, kernel_disk_bytes
 from amiga_asset import SIGNATURE
-from tools.pack_kernel import unpack_kernel_image, packed_info
+from tools.pack_kernel import unpack_kernel_image, packed_info, METHODS, MAGICS
 import struct
 import hashlib
 from tools.build_stamp160 import verify, KERNEL_MARKER, RELEASE, validate_kernel_release
@@ -30,21 +30,21 @@ ROOT = Path(__file__).resolve().parent
 def stage_win32_apps(tree, shell_files):
     """Place trusted graphical applications and the graphical console network tools."""
     apps=tree/'WIN32/APPS'; apps.mkdir(parents=True,exist_ok=True)
-    from tools.build_shell54 import GRAPH_APPS, GRAPH_IPCONFIG
+    from tools.build_shell54 import GRAPH_APPS, NET_IMAGES232, NET_DIRS232
     for internal,name,_,_ in GRAPH_APPS:
         (apps/name).write_bytes(shell_files.pop(internal))
-    net=apps/'NET'; net.mkdir()
-    (net/'PING.EXE').write_bytes(shell_files.pop('PING.EXE'))
-    if 'IPCONFIG.EXE' in shell_files or GRAPH_IPCONFIG in shell_files:
-        if 'IPCONFIG.EXE' not in shell_files or GRAPH_IPCONFIG not in shell_files:
-            raise ValueError('Both IPCONFIG PE32 variants are required; rebuild with build.py')
-        (net/'IPCONFIG.EXE').write_bytes(shell_files.pop(GRAPH_IPCONFIG))
-    if 'FTP.EXE' in shell_files:
-        (net/'FTP.EXE').write_bytes(shell_files['FTP.EXE'])
+    for index,area in enumerate(NET_DIRS232):
+        net=tree/area/'NET'
+        net.mkdir(parents=True,exist_ok=True)
+        for public,variants in NET_IMAGES232.items():
+            internal=variants[index]
+            if internal not in shell_files:
+                raise ValueError(f'Missing {area}/NET/{public} ({internal}); rebuild with build.py')
+            (net/public).write_bytes(shell_files.pop(internal))
     from tools.build_shell54 import GRAPH_FORMAT
     if GRAPH_FORMAT in shell_files:
         (apps/GRAPH_FORMAT).write_bytes(shell_files.pop(GRAPH_FORMAT))
-    for name in ('DISKINFO.EXE','CHKDSK.EXE'):
+    for name in ('DISKINFO.EXE','CHKDSK.EXE','PRINT.EXE','SPOOLSV.EXE'):
         if name in shell_files:
             (apps/name).write_bytes(shell_files[name])
     if 'AUDIOTST.EXE' in shell_files:
@@ -63,6 +63,8 @@ def main():
     parser.add_argument('--output', type=Path)
     parser.add_argument('--rebuild', action='store_true', help='Build the matching boot image from current sources first')
     parser.add_argument('--pack-pe', action='store_true', help='Enable PE compression when using --rebuild')
+    parser.add_argument('--pack-kernel', type=str.lower, choices=METHODS, default=None, help='Kernel compression for --rebuild')
+    parser.add_argument('--pack-native', type=str.lower, choices=('none', *METHODS), default=None, help='Native module compression for --rebuild')
     args = parser.parse_args()
     if args.legacy_textui and (args.stage!=30 or args.userland_test or args.test_fault or args.test_pagefault):
         parser.error('--legacy-textui requires Stage 30 and excludes test variants')
@@ -81,8 +83,8 @@ def main():
     image = ROOT / f'reactos-de-stage{args.stage}{suffix}.img'
     if output == image.resolve():
         parser.error('ISO output must not overwrite the boot image')
-    if args.pack_pe and not args.rebuild:
-        parser.error('--pack-pe requires --rebuild')
+    if (args.pack_pe or args.pack_kernel is not None or args.pack_native is not None) and not args.rebuild:
+        parser.error('compression options require --rebuild')
     if not shutil.which('xorriso'):
         raise SystemExit('xorriso not found in PATH; ISO was not updated.')
     if args.rebuild:
@@ -90,6 +92,8 @@ def main():
             ('--test-fault', args.test_fault), ('--test-pagefault', args.test_pagefault),
             ('--userland-test', args.userland_test), ('--iso-only', args.iso_only),
             ('--legacy-textui', args.legacy_textui), ('--pack-pe', args.pack_pe)) if enabled]
+        if args.pack_kernel is not None: flags += ['--pack-kernel', args.pack_kernel]
+        if args.pack_native is not None: flags += ['--pack-native', args.pack_native]
         subprocess.run([sys.executable, str(ROOT/'build.py'), '--stage', str(args.stage), *flags], cwd=ROOT, check=True)
     try:
         record = verify(ROOT, image)
@@ -130,11 +134,21 @@ def main():
         elif kernel_image[TEXTUI_OFFSET:TEXTUI_OFFSET+8] != b'TUI1\x04\0\0\0':
             raise SystemExit('Legacy Stage 30 image lacks text UI; rebuild matching variant')
         offset = native_lba(args.stage) * SECTOR_BYTES
-        if data[offset:offset+8] != b'RDN4\x01\0\0\0':
-            raise SystemExit('Stage 30 image uses an obsolete layout or lacks native modules; rebuild with build.py --stage 30')
         from native_layout119 import image_info, CODE_BYTES
+        from boot_layout import bootcodec223_lba, BOOTCODEC223_BYTES
+        from tools.build_bootcodec223 import verify as verify_codec223
         try:
-            image_info(data[offset:offset+CODE_BYTES])
+            native_blob = data[offset:offset+CODE_BYTES]
+            native_packed = native_blob[:4] in MAGICS.values()
+            if native_packed:
+                native_image = unpack_kernel_image(native_blob)
+                if len(native_image) != CODE_BYTES: raise ValueError('incorrect expanded native size')
+            else: native_image = native_blob
+            image_info(native_image)
+            at = bootcodec223_lba(args.stage)*SECTOR_BYTES
+            extension = data[at:at+BOOTCODEC223_BYTES]
+            if native_packed or info.method != 'lzss' or any(extension):
+                verify_codec223(extension)
         except ValueError as exc:
             raise SystemExit(f'Stage 119 native image invalid: {exc}; rebuild boot image') from exc
         asset_offset = amiga_png_lba(args.stage) * SECTOR_BYTES
@@ -163,11 +177,21 @@ def main():
             (tree / "c64/chargen-901225-01.bin").write_bytes(data[rom_offset+8:rom_offset+8+C64_ROM_BYTES])
         if shell_files:
             from tools.net_manifest70 import verify_kernel
-            try: shell_files.update(verify_kernel(ROOT/'dist/shell54',kernel_image))
+            try:
+                verified = verify_kernel(ROOT/'dist/shell54',kernel_image)
+                for name in shell_files.keys() & verified.keys():
+                    if shell_files[name] != verified[name]:
+                        raise ValueError(f'Boot bundle and ISO disagree on {name}')
+                shell_files.update(verified)
             except (ValueError,OSError) as exc: raise SystemExit(f'Network PE images invalid: {exc}') from exc
             from tools.kmod_manifest91 import verify_kernel as verify_kmods
             try: modules=verify_kmods(ROOT/'dist/kmods',kernel_image)
             except (ValueError,OSError) as exc: raise SystemExit(f'Kernel modules invalid: {exc}') from exc
+            if not args.iso_only and 'network.kmod' in modules:
+                from boot_layout import net235_lba, NET235_BYTES
+                at = net235_lba(args.stage)*SECTOR_BYTES
+                if data[at:at+NET235_BYTES]!=modules['network.kmod'].ljust(NET235_BYTES,b'\0'):
+                    raise SystemExit('Stage 235 recovery network.kmod differs from ISO')
             if modules:
                 (tree/'MODULES').mkdir()
                 for name,payload in modules.items(): (tree/'MODULES'/name).write_bytes(payload)
@@ -177,7 +201,7 @@ def main():
             for internal,name in AMIGA_APPS.items():
                 (amiga_apps/name).write_bytes(shell_files.pop(internal))
             shutil.copytree(ROOT/'data/help',tree/'WIN32/HELP',dirs_exist_ok=True)
-            (tree/'DBASE').mkdir()
+            (tree/'DBASE').mkdir(exist_ok=True)
             for name,payload in shell_files.items():
                 (tree/'DBASE'/name).write_bytes(payload)
             # Read-only sample: exercise the full UTF-8 repertoire in SHELL32.
@@ -203,17 +227,32 @@ def main():
         extract = ['-extract', '/boot.img' if shell_files else '/BOOT.IMG', check_boot.relative_to(output.parent).as_posix(),
                    '-extract', '/BUILD.ID', check_id.relative_to(output.parent).as_posix()]
         if shell_files:
+            from tools.shell_bundle54 import RECOVERY235
+            for name in RECOVERY235:
+                extract += ['-extract', '/DBASE/'+name, (workspace/name).relative_to(output.parent).as_posix()]
             check_apps = workspace / 'verified-apps'
             check_amiga = workspace / 'verified-amiga'
-            check_ipconfig = workspace / 'verified-ipconfig-dbase.exe'
-            extract += ['-extract', '/AMIGA/APPS', check_amiga.relative_to(output.parent).as_posix(), '-extract', '/WIN32/APPS', check_apps.relative_to(output.parent).as_posix(),
-                        '-extract', '/DBASE/IPCONFIG.EXE', check_ipconfig.relative_to(output.parent).as_posix()]
+            from tools.build_shell54 import NET_DIRS232, NETWORK232
+            extract += ['-extract', '/AMIGA/APPS', check_amiga.relative_to(output.parent).as_posix(),
+                        '-extract', '/WIN32/APPS', check_apps.relative_to(output.parent).as_posix()]
+            for area in NET_DIRS232:
+                extract += ['-extract', f'/{area}/NET', (workspace/area).relative_to(output.parent).as_posix()]
         subprocess.run(['xorriso', '-osirrox', 'on', '-indev', candidate_rel, *extract], cwd=output.parent, check=True)
         if check_id.read_bytes() != (tree / 'BUILD.ID').read_bytes():
             raise SystemExit('ISO build identity differs; ISO was not updated.')
         if shell_files:
-            if check_ipconfig.read_bytes() != (tree/'DBASE/IPCONFIG.EXE').read_bytes():
-                raise SystemExit('ISO dBASE IPCONFIG differs; ISO was not updated.')
+            for name in RECOVERY235:
+                if (workspace/name).read_bytes() != shell_files[name]:
+                    raise SystemExit(f'Incorrect DBASE/{name} on ISO')
+            print(f'SH235 verified {len(RECOVERY235)} dBASE boot and settings files')
+            for name in NETWORK232:
+                blobs=[]
+                for area in NET_DIRS232:
+                    net_data=(workspace/area/name).read_bytes()
+                    if net_data!=(tree/area/'NET'/name).read_bytes() or net_data in blobs:
+                        raise SystemExit(f'Incorrect or duplicate {area}/NET/{name}; ISO was not updated.')
+                    blobs.append(net_data)
+            print(f'NET232 verified {len(NETWORK232)*len(NET_DIRS232)} independent PE32 images')
             for app in (tree/'AMIGA/APPS').iterdir():
                 if (check_amiga/app.name).read_bytes()!=app.read_bytes():
                     raise SystemExit(f'ISO Amiga application differs: {app.name}')

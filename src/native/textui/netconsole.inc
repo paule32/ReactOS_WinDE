@@ -7,11 +7,29 @@ static const char *dos_app_names70[] = {
     "PING.EXE",     "IPCONFIG.EXE", "NETSTAT.EXE",  "TELNET.EXE",  "FTP.EXE",   "FTPSRV.EXE",
     "MODLIST",      "MODINFO",      "MODDEPS",      "MODLOAD",     "MODUNLOAD", "MODSTART",
     "MODSTOP",      "DRVLIST",      "PEINFO",       "TRACERT.EXE", "ARP.EXE",   "ROUTE.EXE",
-    "NSLOOKUP.EXE", "NETDUMP.EXE",  "DISKINFO.EXE", "CHKDSK.EXE",  "MEM.EXE", "AUDIOTST.EXE", "MODPLAY.EXE", "SIDPLAY.EXE"};
+    "NSLOOKUP.EXE", "NETDUMP.EXE",  "DISKINFO.EXE", "CHKDSK.EXE",  "MEM.EXE", "AUDIOTST.EXE", "MODPLAY.EXE", "SIDPLAY.EXE", "PRINT.EXE", "SPOOLSV.EXE", "PRINTMGR.EXE"};
 static int dos_app_name70(const char *cmd)
 {
+    int explicit_net = 0;
+    if (dos_upper(cmd[0]) == 'D' && cmd[1] == ':')
+    {
+        cmd += 2;
+        if (*cmd != '/' && *cmd != '\\')
+            return 0;
+    }
+    if (*cmd == '/' || *cmd == '\\')
+    {
+        const char *prefix = "/DBASE/NET/";
+        while (*prefix && (dos_upper(*cmd) == *prefix || (*prefix == '/' && *cmd == '\\')))
+            prefix++, cmd++;
+        if (*prefix)
+            return 0;
+        explicit_net = 1;
+    }
     for (unsigned i = 0; i < sizeof dos_app_names70 / sizeof dos_app_names70[0]; i++)
     {
+        if (explicit_net && !(i < 6 || (i >= 15 && i <= 19)))
+            continue;
         const char *n = dos_app_names70[i];
         int j = 0;
         while (cmd[j] && dos_upper(cmd[j]) == n[j])

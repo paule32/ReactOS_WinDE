@@ -9,6 +9,14 @@ NAMES = ('programs', 'documents', 'settings', 'find', 'help', 'run',
          'text', 'paint', 'calculator', 'start', 'network', 'recycle')
 
 
+CANONICAL_ICO = {'shutdown': 'pc.ico', 'find': 'glass.ico',
+                 'font': 'font.ico', 'recycle': 'rbin.ico'}
+
+
+def role_ico(name, icons, mapping):
+    return icons.get(CANONICAL_ICO.get(name, '')) or mapping.get(name) or icons.get(name+'.ico')
+
+
 def pixels(path):
     raw = path.read_bytes()
     if len(raw) < 54 or raw[:2] != b'BM':
@@ -19,14 +27,16 @@ def pixels(path):
         raise ValueError(f'Expected uncompressed 16x16 24-bit BMP: {path}')
     if offset < 14 + dib or len(raw) < offset + 48*16:
         raise ValueError(f'Truncated BMP: {path}')
+    rgba = []
     for y in range(16):
         pos = offset + (15-y if height > 0 else y)*48
         for x in range(16):
             b,g,r = raw[pos+x*3:pos+x*3+3]
-            color = (r>>3)<<11 | (g>>2)<<5 | (b>>3)
-            if color == 0xf81f and (r,g,b) != (255,0,255):
-                color = 0xf81e
-            yield color
+            rgba.append((r,g,b,0 if (r,g,b)==(255,0,255) else 255))
+    from tools.desktop_assets156 import strip_icon_background
+    for r,g,b,a in strip_icon_background(rgba,16,16):
+        color = (r>>3)<<11 | (g>>2)<<5 | (b>>3)
+        yield 0xf81f if a < 128 else 0xf81e if color == 0xf81f else color
 
 
 def generate(root=ROOT, fallback_only=False):
@@ -42,7 +52,7 @@ def generate(root=ROOT, fallback_only=False):
     lines += [f'SM_ICON_{n.upper()} equ {i}' for i,n in enumerate(NAMES)]
     lines += [f'SM_ICON_COUNT155 equ {len(NAMES)}', 'sm_icons155:']
     for n in NAMES:
-        source = mapping.get(n, icons.get(f'{n}.ico'))
+        source = role_ico(n, icons, mapping)
         data = list(ico_pixels(source)) if source else list(pixels(root/'assets/start155'/f'{n}.bmp'))
         if source: used.add(source.name.casefold())
         lines.append('; '+n)

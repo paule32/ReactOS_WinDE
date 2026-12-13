@@ -378,6 +378,10 @@ ui_draw_options_A:
     ret
 
 ui_draw_options_B:
+    cmp byte [boot_graphics220],0
+    jne .enabled
+    mov bl,0x18
+.enabled:
     mov  di, (9*80 + 16)*2
     mov  ah, bl
     mov  si, msgDBASEvesa800x600
@@ -385,6 +389,10 @@ ui_draw_options_B:
     ret
 
 ui_draw_options_C:
+    cmp byte [boot_graphics220],0
+    jne .enabled
+    mov bl,0x18
+.enabled:
     mov  di, (11*80 + 16)*2
     mov  ah, bl
     mov  si, msgSTARTvesaC64
@@ -392,6 +400,10 @@ ui_draw_options_C:
     ret
 
 ui_draw_options_D:
+    cmp byte [boot_graphics220],0
+    jne .enabled
+    mov bl,0x18
+.enabled:
     mov  di, (12*80 + 16)*2
     mov  ah, bl
     mov  si, msgSTARTvesaAmiga
@@ -462,6 +474,11 @@ main_bootmenu_loop:
     cmp al, '4'
     ja .scan
     sub al, '0'
+    cmp al,1
+    je .direct_ok
+    cmp byte [boot_graphics220],0
+    je main_bootmenu_loop
+.direct_ok:
     mov [menuFlag], al
     jmp on_enter
 .scan:
@@ -480,6 +497,8 @@ main_bootmenu_loop:
     jmp main_bootmenu_loop
 
 on_up:
+    cmp byte [boot_graphics220],0
+    je on_text_only220
     call ui_draw_texte
     mov ah, [menuFlag]
 
@@ -530,6 +549,8 @@ on_up:
     jmp main_bootmenu_loop
 
 on_down:
+    cmp byte [boot_graphics220],0
+    je on_text_only220
     call ui_draw_texte
     mov ah, [menuFlag]
 
@@ -585,7 +606,15 @@ on_down:
     mov [menuFlag], ah
     jmp main_bootmenu_loop
 
+on_text_only220:
+    mov byte [menuFlag],1
+    call ui_draw_texte
+    call ui_highlight_current
+    jmp main_bootmenu_loop
+
 on_enter:
+    cmp byte [boot_graphics220],0
+    je text_mode
     mov ah, [menuFlag]
     cmp ah, 1
     je text_mode
@@ -603,6 +632,10 @@ on_enter:
 
 ; Highlight current choice after a full screen redraw (initial entry / VESA error).
 ui_highlight_current:
+    cmp byte [boot_graphics220],0
+    jne .available
+    mov byte [menuFlag],1
+.available:
     call ui_text_init
     mov bl, 0x2F
     mov al, [menuFlag]

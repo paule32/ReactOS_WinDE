@@ -127,13 +127,130 @@ consume:
  jne fail3
  call input_pop
  jnc fail3
+ /* Stage 198: modifier flags on extended keys survive ring transport. */
+ mov al,0x2a
+ call input_key
+ call input_pop
+ jc fail4
+ mov al,0xe0
+ call input_key
+ mov al,0x4b
+ call input_key
+ call input_pop
+ jc fail4
+ cmp DWORD PTR [event+12],10
+ jne fail4
+ mov al,0xe0
+ call input_key
+ mov al,0xcb
+ call input_key
+ call input_pop
+ jc fail4
+ mov al,0xe0
+ call input_key
+ mov al,0x52
+ call input_key
+ call input_pop
+ jc fail4
+ cmp DWORD PTR [event+12],10
+ jne fail4
+ mov al,0xe0
+ call input_key
+ mov al,0xd2
+ call input_key
+ call input_pop
+ jc fail4
+ mov al,0xaa
+ call input_key
+ call input_pop
+ jc fail4
+ mov al,0x1d
+ call input_key
+ call input_pop
+ jc fail4
+ mov al,0xe0
+ call input_key
+ mov al,0x52
+ call input_key
+ call input_pop
+ jc fail4
+ cmp DWORD PTR [event+12],0x22
+ jne fail4
+ mov al,0xe0
+ call input_key
+ mov al,0xd2
+ call input_key
+ call input_pop
+ jc fail4
+ mov al,0x9d
+ call input_key
+ call input_pop
+ jc fail4
+ mov al,0xe0
+ call input_key
+ mov al,0x52
+ call input_key
+ call input_pop
+ jc fail4
+ cmp DWORD PTR [event+12],2
+ jne fail4
+ /* Watchdog across the PIT wrap: no stale repeats without a break. */
+ mov DWORD PTR [timer_ticks],0xfffffff0
+ mov al,0x20
+ call input_key
+ call input_pop
+ jc fail5
+ mov DWORD PTR [timer_ticks],0x10
+ mov al,0x20
+ call input_key
+ /* Preserve a mouse event when the repeat is canceled. */
+ mov eax,2
+ mov ebx,0
+ mov ecx,0
+ mov edx,0
+ call input_push
+ mov DWORD PTR [timer_ticks],0x1e4
+ mov al,0x20
+ call input_key
+ cmp BYTE PTR [input_held194+0x20],2
+ jne fail5
+ call input_pop
+ jc fail5
+ cmp DWORD PTR [event],2
+ jne fail5
+ call input_pop
+ jnc fail5
+ mov DWORD PTR [iterations],500
+stale200:
+ mov al,0x20
+ call input_key
+ dec DWORD PTR [iterations]
+ jnz stale200
+ call input_pop
+ jnc fail5
+ mov al,0xa0
+ call input_key
+ call input_pop
+ jc fail5
+ cmp DWORD PTR [event+12],1
+ jne fail5
+ mov al,0x20
+ call input_key
+ call input_pop
+ jc fail5
+ cmp DWORD PTR [event+12],0
+ jne fail5
  xor ebx,ebx
+ jmp exit
+fail5: mov ebx,5
  jmp exit
 fail1: mov ebx,1
  jmp exit
 fail2: mov ebx,2
  jmp exit
 fail3: mov ebx,3
+ jmp exit
+fail4: mov ebx,4
 exit: mov eax,1
  int 0x80
 .data
@@ -153,5 +270,8 @@ input_shiftmap: .zero 58
 .balign 4
 input_queue: .zero 512
 input_held194: .zero 256
+.balign 4
+input_pressed200: .zero 1024
+timer_ticks: .long 0
 event: .zero 16
 iterations: .long 0

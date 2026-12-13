@@ -151,7 +151,7 @@ sm_window_icon155:
  jb .help159
  cmp ecx,14
  je .help159
- cmp ecx,15
+ cmp ecx,16
  ja .help159
  mov edx,[sm_app_icons160+ecx*4-12]
  pop ecx
@@ -492,6 +492,46 @@ sm_tasks155:
  inc eax
  cmp eax,WM_MAX155+1
  jb .scan
+ mov [sm_task_total238],ecx
+ cmp ecx,12
+ jbe .small238
+ mov eax,[wm_focus]
+ cmp eax,[sm_task_focus238]
+ je .page238
+ mov [sm_task_focus238],eax
+ xor edx,edx
+.focus238:
+ cmp edx,ecx
+ jae .page238
+ cmp al,[sm_task_ids155+edx]
+ je .found238
+ inc edx
+ jmp .focus238
+.found238:
+ mov eax,edx
+ xor edx,edx
+ mov ebx,12
+ div ebx
+ imul eax,12
+ mov [sm_task_first238],eax
+.page238:
+ mov eax,[sm_task_first238]
+ cmp eax,ecx
+ jb .valid238
+ mov dword [sm_task_first238],0
+ xor eax,eax
+.valid238:
+ sub ecx,eax
+ cmp ecx,12
+ jbe .count238
+ mov ecx,12
+.count238:
+ mov [sm_task_count155],ecx
+ mov dword [sm_task_stride155],46
+ jmp .done238
+.small238:
+ mov dword [sm_task_first238],0
+ mov dword [sm_task_focus238],-1
  mov [sm_task_count155],ecx
  mov eax,150
  cmp ecx,4
@@ -501,6 +541,7 @@ sm_tasks155:
  div ecx
 .stride:
  mov [sm_task_stride155],eax
+.done238:
  popad
  ret
 
@@ -529,6 +570,24 @@ sh_click155:
  cmp eax,SM155_TASK_END
  jae .used
  call sm_tasks155
+ cmp dword [sm_task_total238],12
+ jbe .task_button238
+ cmp eax,650
+ jb .task_button238
+ cmp eax,670
+ jae .next_page238
+ cmp dword [sm_task_first238],0
+ je .used
+ sub dword [sm_task_first238],12
+ jmp .used
+.next_page238:
+ mov eax,[sm_task_first238]
+ add eax,12
+ cmp eax,[sm_task_total238]
+ jae .used
+ mov [sm_task_first238],eax
+ jmp .used
+.task_button238:
  sub eax,SM155_TASK_X
  xor edx,edx
  div dword [sm_task_stride155]
@@ -538,6 +597,7 @@ sh_click155:
  jae .used
  cmp eax,[sm_task_count155]
  jae .used
+ add eax,[sm_task_first238]
  movzx eax,byte [sm_task_ids155+eax]
  cmp eax,[wm_focus]
  jne .activate
@@ -718,6 +778,13 @@ sm_action155:
  pushad
  xor ebp,ebp
 %ifdef SHELL54
+ cmp eax,16
+ jne .not_shutdown221
+ call shutdown_open221
+ jmp .done
+.not_shutdown221:
+%endif
+%ifdef SHELL54
  ; Only normal, initialized GUI mode uses the PE applications.
  cmp byte [wdm_ready153],1
  jne .legacy160
@@ -727,6 +794,11 @@ sm_action155:
  jb .legacy160
  cmp eax,12
  jbe .direct190
+ cmp eax,15
+ jne .not_print207
+ mov eax,14
+ jmp .direct190
+.not_print207:
  cmp eax,14
  jne .legacy160
  mov eax,13
@@ -891,6 +963,19 @@ sm_action155:
  jne .create159
  mov edx,360
 .create159:
+ ; Keep cascaded windows inside the usable desktop.
+ mov edi,800
+ sub edi,ecx
+ cmp eax,edi
+ jbe .clamp_y238
+ mov eax,edi
+.clamp_y238:
+ mov edi,SH_BAR
+ sub edi,edx
+ cmp ebx,edi
+ jbe .clamped238
+ mov ebx,edi
+.clamped238:
 %endif
  call wm_create
  pop edi
@@ -898,11 +983,13 @@ sm_action155:
  mov [sm_window_bodies155+eax*4-4],edi
  mov edx,ebp
  mov [sm_window_kind155+eax-1],dl
+%ifndef SHELL54
  mov dword [sm_text_len155+eax*4-4],0
  mov ecx,eax
  dec ecx
  shl ecx,9
  mov byte [sm_text_buffers155+ecx],0
+%endif
  mov ecx,eax
  dec ecx
  shl ecx,4
@@ -913,7 +1000,7 @@ sm_action155:
  mov dword [sm_calc_states155+ecx+12],0
 %endif
  inc dword [sm_cascade155]
- cmp dword [sm_cascade155],WM_MAX155-3
+ cmp dword [sm_cascade155],9
  jb .created
  mov dword [sm_cascade155],0
 .created: call ed_reset158
@@ -952,7 +1039,9 @@ wm_extra_draw155:
  call wm_sunken
  cmp byte [sm_window_kind155+ebp-1],1
  jne .calculator
+%ifndef SHELL54
  call sm_text_draw155
+%endif
  jmp .done
 .calculator:
  cmp byte [sm_window_kind155+ebp-1],2
@@ -1003,7 +1092,9 @@ sm_extra_key155:
 %endif
  cmp byte [sm_window_kind155+ebp-1],1
  jne .calc
+%ifndef SHELL54
  call sm_text_key155
+%endif
  jmp .used
 .calc:
  cmp byte [sm_window_kind155+ebp-1],2
@@ -1019,6 +1110,7 @@ sm_extra_key155:
  ret
 
 ; EBP live extra handle, EAX ASCII. Backspace, newline, printable text.
+%ifndef SHELL54
 sm_text_key155:
  pushad
  mov ecx,[sm_text_len155+ebp*4-4]
@@ -1133,6 +1225,7 @@ sm_text_draw155:
 .done: popad
  ret
 
+%endif
 ; State: value, accumulator, pending operator, flags (1=start new input,
 ; 2=error). Signed 32-bit arithmetic with overflow and zero checks.
 %ifndef SHELL54
@@ -1597,7 +1690,7 @@ sh_paint155:
  xor ebp,ebp
 .tasks:
  cmp ebp,[sm_task_count155]
- jae .clock
+ jae .page_arrows238
  mov eax,ebp
  imul eax,[sm_task_stride155]
  add eax,SM155_TASK_X
@@ -1605,7 +1698,9 @@ sh_paint155:
  mov ecx,[sm_task_stride155]
  sub ecx,6
  mov esi,24
- movzx edi,byte [sm_task_ids155+ebp]
+ mov edi,ebp
+ add edi,[sm_task_first238]
+ movzx edi,byte [sm_task_ids155+edi]
  cmp edi,[wm_focus]
  jne .raised
  call wm_sunken
@@ -1635,6 +1730,25 @@ sh_paint155:
 .task_next:
  inc ebp
  jmp .tasks
+.page_arrows238:
+ cmp dword [sm_task_total238],12
+ jbe .clock
+ mov eax,650
+ mov ebx,571
+ mov ecx,19
+ mov esi,24
+ call wm_bevel
+ add eax,4
+ add ebx,7
+ call sm_left_arrow155
+ mov eax,670
+ mov ebx,571
+ mov ecx,19
+ mov esi,24
+ call wm_bevel
+ add eax,4
+ add ebx,7
+ call sm_right_arrow155
 .clock:
  mov eax,698
  mov ebx,571
@@ -1795,7 +1909,20 @@ wm_switch_draw155:
  pushad
  cmp byte [wm_switch_active154],1
  jne .done
- mov eax,[wm_switch_count154]
+ mov eax,[wm_switch_selected154]
+ xor edx,edx
+ mov ecx,12
+ div ecx
+ imul eax,12
+ mov [sm_switch_first238],eax
+ mov ecx,[wm_switch_count154]
+ sub ecx,eax
+ cmp ecx,12
+ jbe .count238
+ mov ecx,12
+.count238:
+ mov [sm_switch_visible238],ecx
+ mov eax,ecx
  add eax,SM155_COLS-1
  shr eax,2
  imul eax,SM155_TS_ROW
@@ -1833,9 +1960,11 @@ wm_switch_draw155:
  mov esi,[sm_switch_h155]
  sub esi,54
  call wm_sunken
- xor ebp,ebp
+ mov ebp,[sm_switch_first238]
 .icon:
- cmp ebp,[wm_switch_count154]
+ mov eax,ebp
+ sub eax,[sm_switch_first238]
+ cmp eax,[sm_switch_visible238]
  jae .footer
  call sm_switch_cell155
  cmp ebp,[wm_switch_selected154]
@@ -1877,10 +2006,10 @@ wm_switch_draw155:
  mov edi,sm_switch_count_text155+7
  mov eax,[wm_switch_selected154]
  inc eax
- call sm_two_digits155
- mov edi,sm_switch_count_text155+13
+ call sm_three_digits238
+ mov edi,sm_switch_count_text155+14
  mov eax,[wm_switch_count154]
- call sm_two_digits155
+ call sm_three_digits238
  mov eax,[wm_switch_x154]
  add eax,10
  mov ebx,[sm_switch_y155]
@@ -1915,13 +2044,27 @@ wm_switch_draw155:
  ret
 
 ; EBP entry index -> EAX icon x, EBX icon y. Preserves other registers.
+sm_three_digits238:
+ cld
+ push ecx
+ xor edx,edx
+ mov ecx,100
+ div ecx
+ add al,'0'
+ stosb
+ mov eax,edx
+ pop ecx
+ jmp sm_two_digits155
+
 sm_switch_cell155:
  mov eax,ebp
+ sub eax,[sm_switch_first238]
  and eax,SM155_COLS-1
  imul eax,SM155_CELL
  add eax,[wm_switch_x154]
  add eax,30
  mov ebx,ebp
+ sub ebx,[sm_switch_first238]
  shr ebx,2
  imul ebx,SM155_TS_ROW
  add ebx,[sm_switch_y155]
@@ -2021,9 +2164,11 @@ wm_switch_pointer155:
 .dec: dec eax
  jmp .save
 .icons:
- xor ebp,ebp
+ mov ebp,[sm_switch_first238]
 .scan:
- cmp ebp,[wm_switch_count154]
+ mov eax,ebp
+ sub eax,[sm_switch_first238]
+ cmp eax,[sm_switch_visible238]
  jae .done
  call sm_switch_cell155
  mov ecx,[gfx_cursor_x]
@@ -2043,6 +2188,9 @@ wm_switch_pointer155:
 .done: popad
  ret
 
+%ifdef SHELL54
+%include "desktopicons237.asm"
+%else
 ; Four desktop shortcuts (2 columns, 2 rows). Hit rectangles are behind
 ; all live windows. Network and Recycle Bin are informational clients.
 ; EBP 0..3 -> x,y, EDI row data.
@@ -2112,6 +2260,8 @@ desktop_shortcut155:
  clc
  ret
 
+%endif
+
 ; Main and child menus. Action 0 disabled, 1..7 actual commands,
 ; 128+group opens a submenu. All labels and icon IDs remain separate data.
 sm_desktop_items155:
@@ -2142,7 +2292,11 @@ sm_main155 dd 7
  dd sm_find_name155,SM_ICON_FIND,132
  dd sm_help_name155,SM_ICON_HELP,5
  dd sm_run_name155,SM_ICON_RUN,133
+%ifdef SHELL54
+ dd sm_shutdown_name155,SM_ICON_SHUTDOWN,16
+%else
  dd sm_shutdown_name155,SM_ICON_SHUTDOWN,0
+%endif
 sm_programs155 dd 6
  dd sm_accessories_name155,SM_ICON_PROGRAMS,134
  dd sm_startup_name155,SM_ICON_PROGRAMS,135
@@ -2159,15 +2313,15 @@ sm_settings155 dd 2,sm_control_name155,SM_ICON_SETTINGS,3,sm_font_name155,SM_ICO
 %endif
 sm_find155 dd 2,sm_browse_name155,SM_ICON_EXPLORER,2,sm_search_name155,SM_ICON_FIND,0
 sm_run155 dd 6,sm_console_name155,SM_ICON_CONSOLE,1,sm_explorer_name155,SM_ICON_EXPLORER,2,sm_font_name155,SM_ICON_FONT,4,sm_window_name155,SM_ICON_WINDOW,7,sm_text_name155,SM_ICON_TEXT,10,sm_calc_name155,SM_ICON_CALCULATOR,11
-sm_accessories155 dd 6,sm_font_name155,SM_ICON_FONT,4,sm_info_name155,SM_ICON_INFO,6,sm_window_name155,SM_ICON_WINDOW,7,sm_calc_name155,SM_ICON_CALCULATOR,11,sm_help_name155,SM_ICON_HELP,5,sm_volume190,SM_ICON_SETTINGS,14
+sm_accessories155 dd 7,sm_font_name155,SM_ICON_FONT,4,sm_info_name155,SM_ICON_INFO,6,sm_window_name155,SM_ICON_WINDOW,7,sm_calc_name155,SM_ICON_CALCULATOR,11,sm_help_name155,SM_ICON_HELP,5,sm_volume190,SM_ICON_SETTINGS,14,sm_print207,SM_ICON_SETTINGS,15
 sm_startup155 dd 1,sm_empty_name155,SM_ICON_PROGRAMS,0
 sm_programs_name155 db 'Program',0
 sm_documents_name155 db 'Documents',0
 sm_settings_name155 db 'Settings',0
-sm_find_name155 db 'Find',0
+sm_find_name155 db 'Find ...',0
 sm_help_name155 db 'Help',0
 sm_run_name155 db 'Run...',0
-sm_shutdown_name155 db 'Shut Down...',0
+sm_shutdown_name155 db 'Shut Down ...',0
 sm_accessories_name155 db 'Accessories',0
 sm_startup_name155 db 'StartUp',0
 sm_console_name155 db 'DOS Prompt',0
@@ -2182,6 +2336,7 @@ sm_info_name155 db 'System Information',0
 sm_window_name155 db 'New Window',0
 sm_calc_name155 db 'Calculator',0
 sm_volume190 db 'Volume Control',0
+sm_print207 db 'Print Manager',0
 sm_empty_name155 db '(Empty)',0
 sm_start_title155 db 'Start',0
 sm_help_title155 db 'ReactOS DE Help',0
@@ -2197,7 +2352,11 @@ sm_help_line4 db 'Double click title to maximize or restore.',0
 sm_help_line5 db 'Mouse wheel scrolls the console.',0
 sm_info_line1 db 'ReactOS DE 2026 / IA-32',0
 sm_info_line2 db 'Desktop: 800 x 600 RGB565',0
+%ifdef SHELL54
+sm_info_line3 db 'Window slots: 128 (3 reserved)',0
+%else
 sm_info_line3 db 'Window slots: 12 (3 reserved)',0
+%endif
 sm_info_line4 db 'WDM policy host / kernel compositor',0
 sm_window_line1 db 'ReactOS DE 2026',0
 sm_window_line2 db 'Independent desktop window.',0
@@ -2208,7 +2367,9 @@ sm_calc_error155 db 'Error (overflow or division by zero)',0
 %endif
 sm_text_hint155 db 'Scratchpad (511 characters; no disk save)',0
 sm_switch_title155 db 'Alt+Tab - Switch To Window',0
-sm_switch_count_text155 db 'Window 00 of 00',0
+sm_switch_count_text155 db 'Window 000 of 000',0
+sm_switch_first238 dd 0
+sm_switch_visible238 dd 0
 sm_clock155 db '--:--',0
 sm_clock_new155 db '--:--',0
 align 4
@@ -2221,13 +2382,18 @@ sm_third_y155 dd 0
 sm_key_level155 dd 1
 sm_task_count155 dd 0
 sm_task_stride155 dd 150
+sm_task_total238 dd 0
+sm_task_first238 dd 0
+sm_task_focus238 dd -1
 sm_task_ids155 times WM_MAX155 db 0
 sm_cascade155 dd 0
 sm_window_bodies155 times WM_MAX155 dd 0
 sm_window_kind155 times WM_MAX155 db 0
 align 4
+%ifndef SHELL54
 sm_text_len155 times WM_MAX155 dd 0
 sm_text_buffers155 times WM_MAX155*512 db 0
+%endif
 %ifndef SHELL54
 sm_calc_states155 times WM_MAX155*16 db 0
 %endif
@@ -2241,134 +2407,13 @@ sm_clock_tick155 dd 0
 %include "starticons155.inc"
 
 %ifdef SHELL54
-; System-modal subsystem error, independent of application window slots.
-launch_message160:
- pushad
- call wm_menu_close
- mov byte [sh_menu],0
- mov dword [wm_system_menu],0
- mov byte [launch_modal160],1
- mov byte [launch_pressed160],0
- mov byte [comp_dirty],1
- popad
- ret
-
-launch_message_close160:
- mov byte [launch_modal160],0
- mov byte [launch_pressed160],0
- mov byte [comp_dirty],1
- ret
-
-launch_message_key160:
- cmp byte [launch_modal160],0
- je .pass
- test dword [edi+12],1
- jnz .used
- cmp dword [edi+8],13
- je .close
- cmp dword [edi+8],27
- jne .used
-.close: call launch_message_close160
-.used: stc
- ret
-.pass: clc
- ret
-
-launch_message_mouse160:
- cmp byte [launch_modal160],0
- je .pass
- pushad
- mov eax,[edi+12]
- and eax,1
- mov edx,[wm_button]
- mov [wm_button],eax
- cmp dword [gfx_cursor_x],367
- jb .outside
- cmp dword [gfx_cursor_x],433
- jae .outside
- cmp dword [gfx_cursor_y],328
- jb .outside
- cmp dword [gfx_cursor_y],348
- jae .outside
- test eax,eax
- jz .release
- test edx,edx
- jnz .done
- mov byte [launch_pressed160],1
- mov byte [comp_dirty],1
- jmp .done
-.release:
- cmp byte [launch_pressed160],1
- jne .done
- call launch_message_close160
- jmp .done
-.outside: cmp byte [launch_pressed160],0
- je .done
- mov byte [launch_pressed160],0
- mov byte [comp_dirty],1
-.done: popad
- stc
- ret
-.pass: clc
- ret
-
-launch_message_draw160:
- cmp byte [launch_modal160],1
- jne .done
- pushad
- mov eax,185
- mov ebx,230
- mov ecx,430
- mov esi,132
- mov dx,WIN95_FACE
- call gfx_fillrect
- call wm_bevel
- add eax,4
- add ebx,4
- sub ecx,8
- mov esi,19
- mov dx,0x0010
- call gfx_fillrect
- add eax,5
- add ebx,3
- mov esi,launch_title160
- mov ecx,610
- mov dx,0xffff
- call ui_menu_normal
- mov eax,201
- mov ebx,261
- mov esi,launch_line1_160
- call ed_label158
- add ebx,18
- mov esi,launch_line2_160
- call ed_label158
- add ebx,18
- mov esi,launch_line3_160
- call ed_label158
- mov eax,367
- mov ebx,328
- mov esi,launch_ok160
- mov al,[launch_pressed160]
- mov [btn_force167],al
- mov eax,367
- mov dword [btn_paint167],0
- call ed_button158
- mov byte [btn_force167],0
- popad
-.done: ret
-launch_modal160 db 0
-launch_pressed160 db 0
-launch_title160 db 'Cannot start application',0
-launch_line1_160 db 'This application cannot be started in the graphical environment.',0
-launch_line2_160 db 'It is intended for the text-mode dBASE environment.',0
-launch_line3_160 db 'Please start it from the dBASE environment.',0
-launch_ok160 db 'OK',0
+%include "modal221.asm"
 %endif
 
 %ifdef SHELL54
 align 4
-sm_app_names160 dd sm_cmd160,sm_exp160,sm_set160,sm_font160,sm_help160,sm_sys160,sm_win160,sm_net160,sm_rec160,sm_edit160,sm_calc160,sm_reg160,sm_vol160
-sm_app_icons160 dd SM_ICON_SETTINGS,SM_ICON_HELP,SM_ICON_SETTINGS,SM_ICON_EXPLORER,SM_ICON_CONSOLE,SM_ICON_FONT,SM_ICON_CALCULATOR,SM_ICON_INFO,SM_ICON_WINDOW,SM_ICON_NETWORK,SM_ICON_RECYCLE,SM_ICON_SETTINGS,SM_ICON_SETTINGS
+sm_app_names160 dd sm_cmd160,sm_exp160,sm_set160,sm_font160,sm_help160,sm_sys160,sm_win160,sm_net160,sm_rec160,sm_edit160,sm_calc160,sm_reg160,sm_vol160,sm_print160
+sm_app_icons160 dd SM_ICON_SETTINGS,SM_ICON_HELP,SM_ICON_SETTINGS,SM_ICON_EXPLORER,SM_ICON_CONSOLE,SM_ICON_FONT,SM_ICON_CALCULATOR,SM_ICON_INFO,SM_ICON_WINDOW,SM_ICON_NETWORK,SM_ICON_RECYCLE,SM_ICON_SETTINGS,SM_ICON_SETTINGS,SM_ICON_SETTINGS
 sm_cmd160 db 'CMD.EXE',0
 sm_exp160 db 'EXPLORER.EXE',0
 sm_set160 db 'SETTINGS.EXE',0
@@ -2382,4 +2427,5 @@ sm_edit160 db 'EDIT.EXE',0
 sm_calc160 db 'CALC.EXE',0
 sm_reg160 db 'REGEDIT.EXE',0
 sm_vol160 db 'SNDVOL32.EXE',0
+sm_print160 db 'PRINTMGR.EXE',0
 %endif

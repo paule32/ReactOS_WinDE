@@ -4,7 +4,7 @@
 struct gui_view
 {
     u32 id, kind, drive, media, busy, editor_flags, save_pending;
-    int caret;
+    int caret, cols, rows;
     char path[GUI_PATH];
     u16 cells[GUI_CELLS];
 };
@@ -65,6 +65,15 @@ static void gui_raise(int slot)
     if (modal149 >= 0 && modal149 != slot)
         gui_raise(modal149);
 }
+static int gui_dynamic217(u32 kind)
+{
+    return kind == GUI_EDIT || kind == GUI_CONSOLE || kind == GUI_PRINTSET209 ||
+           kind == GUI_DBASEC;
+}
+static int gui_rows211(u32 kind)
+{
+    return gui_dynamic217(kind) ? H : 25;
+}
 static int gui_reply(int slot)
 {
     rede_gui *r = &gui_request;
@@ -81,6 +90,12 @@ static int gui_reply(int slot)
     if (isedit)
         r->cliplen = 0;
 #endif
+    u32 kind = r->kind;
+    if (slot>=0 && gui_views[slot].id && r->op!=GUI_OPEN) kind=gui_views[slot].kind;
+    r->rows=(u32)gui_rows211(kind);
+    r->cols=gui_dynamic217(kind)?(u32)W:80u;
+    if(r->op==GUI_MOUSE && r->x>=(int)r->cols)r->x=(int)r->cols-1;
+    if (r->op==GUI_MOUSE && r->y>=(int)r->rows) r->y=(int)r->rows-1;
     int rc = RedeGuiCall(r);
 #ifndef REDE_DYNAMIC_CLIP
     if (!rc && isedit && r->cliplen <= GUI_CLIP_CAP &&
@@ -115,6 +130,7 @@ static int gui_reply(int slot)
     v->kind = r->kind;
     v->busy = r->kind == GUI_CONSOLE && r->console_busy;
     v->caret = r->caret;
+    v->cols=(int)r->cols;v->rows=(int)r->rows;
     v->editor_flags = r->editor_flags;
     for (unsigned i = 0; i < GUI_CELLS; i++)
         v->cells[i] = r->cells[i];
@@ -162,10 +178,15 @@ static int gui_launch(u32 kind, u32 drive, u32 media, const char *path)
                 slot = (int)i;
                 break;
             }
-    if (slot < 0 || (unsigned)length(path) >= GUI_PATH)
-        return 0;
     rede_gui *r = &gui_request;
     *r = (rede_gui){0};
+    if (slot < 0 || (unsigned)length(path) >= GUI_PATH)
+    {
+        r->kind = kind;
+        r->status = GUI_FAILED;
+        r->field = slot < 0 ? GUI_ERR_SLOTS229 : 0;
+        return 0;
+    }
     r->version = GUI_ABI;
     r->op = GUI_OPEN;
     r->kind = kind;
@@ -228,6 +249,15 @@ static void gui_finish(int slot)
             open_modal(gui_open_oom143() ? M_MEMORY143 : M_GUI_ERROR);
     }
 }
+static void gui_display211(void)
+{
+    gui_capture=NONE;
+    for (unsigned i=0;i<GUI_LIMIT;i++)
+        if(gui_views[i].id && gui_dynamic217(gui_views[i].kind)) {
+            gui_begin((int)i,GUI_DISPLAY211);
+            gui_finish((int)i);
+        }
+}
 static int gui_save142(int slot, u32 op, u32 drive, u32 media, const char *path, int confirmed)
 {
     gui_begin(slot, op);
@@ -274,7 +304,7 @@ static void gui_edit_action141(int slot, int op)
     gui_request.field = op;
     gui_finish(slot);
 }
-static void gui_key(u32 scan, u32 ch)
+static void gui_key_flags198(u32 scan, u32 ch, u32 flags)
 {
     int slot = gui_focus;
     if (slot < 0)
@@ -282,14 +312,21 @@ static void gui_key(u32 scan, u32 ch)
     gui_begin(slot, GUI_KEY);
     gui_request.scan = scan;
     gui_request.ch = ch;
+    gui_request.field = (int)flags;
     gui_finish(slot);
+}
+static void gui_key(u32 scan, u32 ch)
+{
+    gui_key_flags198(scan, ch, 0);
 }
 static int gui_hit(int slot, int x, int y)
 {
     u16 c;
     if (slot < 0 || x < 0 || x >= W || y < 1 || y >= H - 1)
         return 0;
-    c = gui_views[slot].cells[y * W + x];
+    struct gui_view *v=&gui_views[slot];
+    if(x>=v->cols||y>=v->rows-1)return 0;
+    c=v->cells[y*v->cols+x];
     return c && c != GUI_SHADOW;
 }
 static int gui_mouse(int x, int y, int pressed, int held, int wheel, int right)
@@ -359,13 +396,14 @@ static void gui_draw_modal149(void)
     struct gui_view *v = &gui_views[slot];
     for (int j = W; j < W * (H - 1); j++)
     {
-        u16 c = v->cells[j];
+        int x=j%W,y=j/W;
+        u16 c=(x<v->cols&&y<v->rows-1)?v->cells[y*v->cols+x]:0;
         if (c == GUI_SHADOW)
             s.frame[j] = (u16)((s.frame[j] & 255) | GUI_SHADOW);
         else if (c)
             s.frame[j] = c;
     }
-    s.caret = v->caret;
+    s.caret = v->caret<0||!v->cols||v->caret%v->cols>=W||v->caret/v->cols>=H-1?NONE:(v->caret/v->cols)*W+v->caret%v->cols;
 }
 static void gui_draw(void)
 {
@@ -374,15 +412,18 @@ static void gui_draw(void)
         struct gui_view *v = &gui_views[gui_order[i]];
         for (int j = W; j < W * (H - 1); j++)
         {
-            u16 c = v->cells[j];
+            int x=j%W,y=j/W;
+        u16 c=(x<v->cols&&y<v->rows-1)?v->cells[y*v->cols+x]:0;
             if (c == GUI_SHADOW)
                 s.frame[j] = (u16)((s.frame[j] & 255) | GUI_SHADOW);
             else if (c)
                 s.frame[j] = c;
         }
     }
-    if (gui_focus >= 0)
-        s.caret = gui_views[gui_focus].caret;
+    if (gui_focus >= 0){
+        struct gui_view *v=&gui_views[gui_focus];
+        s.caret=v->caret<0||!v->cols||v->caret%v->cols>=W||v->caret/v->cols>=H-1?NONE:(v->caret/v->cols)*W+v->caret%v->cols;
+    }
 }
 
 /* Snapshot the active editor using explicit chunks, without using or modifying
@@ -408,8 +449,35 @@ static int gui_log145(void)
             return (int)i;
     return NONE;
 }
+/* Keep the failure reason before closing a partial interpreter process. */
+static int gui_run_error229;
+static const char *gui_run_detail229(void)
+{
+    switch(gui_run_error229) {
+    case 1:return "Select a program in the editor first.";
+    case 2:return "Unable to read the editor source.";
+    case 3:return "Unable to transfer program to DBASEC.";
+    case 4:return "DBASEC failed while running the program.";
+    case GUI_ERR_SLOTS229:return "No free application/process slot.";
+    case GUI_ERR_SOURCE229:return "Cannot read or verify DBASEC.EXE.";
+    case GUI_ERR_PE229:return "Invalid DBASEC PE32 image or metadata.";
+    case GUI_ERR_MEMORY229:return "Not enough loader memory for DBASEC.";
+    case GUI_ERR_IMPORT229:return "Unable to load/bind required DLLs.";
+    case GUI_ERR_MAPPING229:return "Unable to map DBASEC image or stack.";
+    case GUI_ERR_STACK229:return "Unable to allocate interpreter stack.";
+    case GUI_ERR_CALL229:return "DBASEC entry call failed.";
+    case GUI_ERR_REPLY229:return "Invalid DBASEC GUI response.";
+    default:return "Check DBASEC.EXE and boot ISO version.";
+    }
+}
+static int gui_run_reason229(int fallback)
+{
+    int code=gui_request.field;
+    return gui_request.status==GUI_FAILED && code>=GUI_ERR_SLOTS229 && code<=GUI_ERR_REPLY229 ? code : fallback;
+}
 static int gui_run144(int editor_slot)
 {
+    gui_run_error229=0;
     int dst = gui_log145(), reuse = dst >= 0, transfer = 0;
     if (gui_modal149() >= 0)
     {
@@ -418,12 +486,10 @@ static int gui_run144(int editor_slot)
     }
     if (editor_slot < 0 || gui_views[editor_slot].kind != GUI_EDIT)
     {
-        if (!reuse)
-            return 0;
+        if (!reuse) {gui_run_error229=1;return 0;}
         gui_begin(dst, GUI_REFRESH);
         gui_request.pressed = 1;
-        if (!gui_reply(dst))
-            return 0;
+        if (!gui_reply(dst)) {gui_run_error229=gui_run_reason229(4);return 0;}
         gui_raise(dst);
         return 1;
     }
@@ -434,12 +500,12 @@ static int gui_run144(int editor_slot)
                 dst = (int)i;
                 break;
             }
-    if (dst < 0)
-        return 0;
+    if (dst < 0) {gui_run_error229=GUI_ERR_SLOTS229;return 0;}
     static u8 chunk[GUI_CLIP_CAP];
     int offset = 0, more = 1;
     while (more)
     {
+        gui_run_error229=2;
         gui_begin(editor_slot, GUI_SOURCE);
         gui_request.field = offset;
         gui_request.pressed = offset == 0 && !reuse;
@@ -463,18 +529,24 @@ static int gui_run144(int editor_slot)
             gui_request.x = x;
             gui_request.y = y;
             gui_request.pressed = w;
-            if (!gui_reply(dst))
-                return 0;
+            if (!gui_reply(dst)) {gui_run_error229=gui_run_reason229(0);return 0;}
             gui_raise(dst);
         }
         gui_begin(dst, GUI_SOURCE_APPEND);
         gui_request.pressed = offset == 0;
+        if(!offset){
+            struct gui_view *src218=&gui_views[editor_slot];
+            gui_request.cwd_drive=src218->drive?src218->drive:'C';
+            gui_request.cwd_media=src218->media;
+            dos_copy(gui_request.cwd_c,src218->path);
+            dos_copy(gui_request.cwd_d,src218->drive=='D'?cd_cwd56:src218->drive=='E'?dos_usb_cwd69:dos.cwd);
+            gui_request.scan=menu_clock152;
+        }
         gui_request.cliplen = n;
         transfer = 1;
         for (unsigned i = 0; i < n; i++)
             gui_request.clip[i] = chunk[i];
-        if (!gui_reply(dst))
-            goto fail;
+        if (!gui_reply(dst)) {gui_run_error229=gui_run_reason229(3);goto fail;}
         if (gui_request.search_result < 0)
         {
             more = 0;
@@ -483,9 +555,9 @@ static int gui_run144(int editor_slot)
         offset += (int)n;
     }
     gui_begin(dst, GUI_RUN);
-    if (!gui_reply(dst))
-        goto fail;
+    if (!gui_reply(dst)) {gui_run_error229=gui_run_reason229(4);goto fail;}
     gui_raise(dst);
+    gui_run_error229=0;
     return 1;
 fail:
     if ((!reuse || transfer) && gui_views[dst].id)
@@ -495,3 +567,18 @@ fail:
     }
     return 0;
 }
+
+#ifdef REDE_PRINT207
+#include "../../userland/printing/editor_print207.h"
+/* Return -1 if staging fails, -2 if a complete job cannot be dispatched. */
+static int gui_print207(int slot)
+{
+    if(slot<0||gui_views[slot].kind!=GUI_EDIT)return -1;
+    if((unsigned)gui_count>=GUI_LIMIT)return -1;
+    gui_begin(slot,GUI_PRINT207);
+    if(!gui_reply(slot)||gui_request.search_result!=1)return -1;
+    char path[22];
+    if(!editor_print_path207((unsigned)gui_request.field,path))return -1;
+    return gui_launch(GUI_CONSOLE,0,0,path)?1:-2;
+}
+#endif

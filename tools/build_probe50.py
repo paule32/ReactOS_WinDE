@@ -1,4 +1,9 @@
 """Build trusted i386 PE32 loader/CPU test fixtures; not normal applications."""
+try:
+    from .build_report227 import install as _install_report227
+except ImportError:
+    from build_report227 import install as _install_report227
+_install_report227()
 import argparse, pathlib, subprocess
 if __package__:
     from .pe_toolchain52 import pe_tools

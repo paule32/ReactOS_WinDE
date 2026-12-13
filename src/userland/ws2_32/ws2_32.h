@@ -28,6 +28,12 @@ WS_API int RedeSocketSend(int, const void *, uint32_t);
 WS_API int RedeSocketRecv(int, void *, uint32_t);
 WS_API int RedeSocketShutdown(int);
 WS_API int RedeSocketRelease(int);
+/* Nonblocking peer-bound datagrams. Local port zero selects an ephemeral
+ * port. Send/receive return the byte count, N70_AGAIN or a negative error. */
+WS_API int RedeUdpOpen(uint32_t peer, uint16_t port, uint16_t local);
+WS_API int RedeUdpSend(int, const void *, uint32_t);
+WS_API int RedeUdpRecv(int, void *, uint32_t);
+WS_API int RedeUdpClose(int);
 /* TCP states stable from native/network/network.h. */
 enum
 {

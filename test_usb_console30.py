@@ -22,7 +22,7 @@ U8=C.c_uint8
 class Event(C.Structure):
     _fields_=[('type',U32),('scan',U32),('ascii',U32),('flags',U32)]
 class HID(C.Structure):
-    _fields_=[('previous',U8*8),('caps',U8),('repeat',U8),('deadline',U32),('queue',Event*16),('head',U8),('tail',U8)]
+    _fields_=[('previous',U8*8),('caps',U8),('repeat',U8),('deadline',U32),('queue',Event*16),('head',U8),('tail',U8),('expired',U8),('last_report',U32)]
 class Interface(C.Structure):
     _fields_=[(x,U8) for x in ('config','iface','endpoint','maxpacket','interval')]
 class NetJob(C.Structure):
@@ -112,6 +112,38 @@ class USBConsole(unittest.TestCase):
                 self.report(s,0,[usage],1001)
                 self.assertEqual(self.events(s,1001)[0][3],flags)
 
+    def test_stale_report_watchdog200(self):
+        s=HID(); self.report(s,0,[79],0xfffffff0)
+        self.assertEqual(self.events(s,0xfffffff0),[(1,0x4d,0,2)])
+        # Periodic reports keep genuine long holds alive, including tick wrap.
+        for age in range(50,801,50):
+            now=(0xfffffff0+age)&0xffffffff
+            self.report(s,0,[79],now)
+            self.assertEqual(self.events(s,now),[(1,0x4d,0,18)])
+        last=(0xfffffff0+800)&0xffffffff
+        self.assertEqual(self.events(s,last+499),[(1,0x4d,0,18)])
+        self.assertEqual(self.events(s,last+500),[(1,0x4d,0,3)])
+        self.assertEqual(self.events(s,last+1500),[])
+        self.report(s,0,[79],last+1501); self.assertEqual(self.events(s,last+1501),[])
+        self.report(s,0,[],last+1502); self.assertEqual(self.events(s,last+1502),[])
+        self.report(s,0,[79],last+1503); self.assertEqual(self.events(s,last+1503),[(1,0x4d,0,2)])
+
+    def test_hid_editor_modifiers198(self):
+        for mod in (2, 0x20):
+            for usage, scan in ((79, 0x4d), (80, 0x4b), (81, 0x50), (82, 0x48), (73, 0x52)):
+                s=HID(); self.report(s,mod,[usage],100)
+                self.assertEqual(self.events(s,100),[(1,scan,0,10)])
+                self.assertEqual(self.events(s,150),[(1,scan,0,26)])
+                self.report(s,0,[usage],151)
+                self.assertEqual(self.events(s,155),[(1,scan,0,18)])
+                self.report(s,0,[],156)
+                self.assertEqual(self.events(s,156),[(1,scan,0,3)])
+        for mod in (1, 0x10):
+            s=HID(); self.report(s,mod,[73],100)
+            self.assertIn((1,0x52,0,0x22),self.events(s,100))
+            self.report(s,0,[],101); self.events(s,101)
+            self.report(s,0,[73],102)
+            self.assertEqual(self.events(s,102),[(1,0x52,0,2)])
     def test_hid_alt_tab147(self):
         s=HID()
         for mod,ascii,flags in [(0,9,0),(4,0,4),(6,0,12),(0x24,0,12),(0x40,9,0)]:

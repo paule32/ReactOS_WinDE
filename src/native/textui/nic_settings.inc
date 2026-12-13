@@ -187,7 +187,7 @@ static void nic_accept121(int id)
         return;
     }
     nic_snapshot121(&q);
-    nicui121.msg = "Settings applied. Changes last until reboot.";
+    nicui121.msg = q.now == N231_SAVED ? "Settings saved." : "Settings applied for this session only.";
 }
 static void nic_key121(u32 scan, u32 ch)
 {

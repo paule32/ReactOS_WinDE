@@ -64,7 +64,7 @@ def gas155(code):
         if m:
             syms.add(m[1])
     # External symbols in this particular host boundary/harness.
-    syms.update('COMP_MENU_TEXT COMP_UI_ATLAS COMP_MOVE_BG COMP_ICON16_157 COMP_ICON32_157 COMP_BRAND157 COMP_DESK COMP_WIN1 COMP_BIG_WIN2 COMP_WIN3 COMP_EXTRA155 wm_windows wm_restore_rects sh_vertical'.split())
+    syms.update('COMP_MENU_TEXT COMP_UI_ATLAS COMP_ARIAL221 COMP_MOVE_BG COMP_ICON16_157 COMP_ICON32_157 COMP_BRAND157 COMP_DESK COMP_WIN1 COMP_BIG_WIN2 COMP_WIN3 COMP_EXTRA155 wm_windows wm_restore_rects sh_vertical'.split())
     result, scope = [], ''
     for line in lines:
         if not line:
@@ -166,7 +166,7 @@ class Desktop155Assets(unittest.TestCase):
 
     def test_surface_and_integration(self):
         c=constants()
-        self.assertEqual(c['COMP_EXTRA155']+0x100000,c['COMP_BOOT_FB'])
+        self.assertEqual(c['COMP_EXTRA155']+0x100000,c['COMP_ARIAL221'])
         self.assertLessEqual(c['COMP_UI_ATLAS']+73245,c['COMP_EXTRA155'])
         self.assertIn('WM_MAX155 equ 12',(WM/'window.asm').read_text())
         self.assertIn('wm_restore_rects times WM_MAX155*4',(WM/'frame30.asm').read_text())

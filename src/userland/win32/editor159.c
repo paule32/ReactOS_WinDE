@@ -2,6 +2,10 @@
 #include "../shell32/heap.h"
 #include "../shell32/fsproxy.h"
 #include <stddef.h>
+#include "../printing/rich215.h"
+#ifdef REDE_RICH215
+#include "../printing/editor_print207.h"
+#endif
 typedef struct
 {
     u32 start, visual;
@@ -49,6 +53,7 @@ typedef struct
     u32 location_count, location_at;
     char longname[128];
     u32 name_cursor193, name_focus193, slot193;
+    uint16_t *styles215; u32 stylecap215, typing215, job215;
 } document159;
 static document159 document;
 static fat32 volume;
@@ -78,6 +83,19 @@ static int reserve(document159 *e, u32 need)
     e->capacity = cap;
     return 1;
 }
+static int styles_reserve215(document159 *e,u32 need)
+{
+    if(need<=e->stylecap215)return 1;
+    if(need>0x7fffffffu)return 0;
+    u32 cap=e->capacity>need?e->capacity:need;if(cap<e->len)cap=e->len;if(cap>0x7fffffffu)return 0;
+    uint16_t *p=HeapReAlloc(GetProcessHeap(),0,e->styles215,cap*2);
+    if(!p)return 0;
+    for(u32 i=e->stylecap215;i<cap;i++)p[i]=0;
+    e->styles215=p;e->stylecap215=cap;return 1;
+}
+static unsigned style215(document159 *e,u32 i){return e->styles215&&i<e->len?e->styles215[i]:0;}
+static int formatted215(document159 *e){for(u32 i=0;i<e->len;i++)if(style215(e,i))return 1;return 0;}
+static int rpt215(const char *p){unsigned n=0;while(p[n])n++;return n>=4&&p[n-4]=='.'&&(p[n-3]|32)=='r'&&(p[n-2]|32)=='p'&&(p[n-1]|32)=='t';}
 /* Logical line starts and prefix sums of visual rows. On allocation failure
  * use the original scanning path, never reject a document edit. */
 static void index_reset160(document159 *e)
@@ -356,21 +374,21 @@ static void span161(document159 *e, u32 *a, u32 *b)
 static int raw_replace161(document159 *e, u32 at, u32 oldn, const char *text, u32 n)
 {
     if (at > e->len || oldn > e->len - at || n > 0xfffffffeu - (e->len - oldn) ||
-        !reserve(e, e->len - oldn + n + 1))
+        !reserve(e, e->len - oldn + n + 1) || !styles_reserve215(e,e->len-oldn+n+1))
         return 0;
     char removed = oldn ? e->data[at] : 0;
     if (n > oldn)
     {
         for (u32 i = e->len; i > at + oldn; i--)
-            e->data[i - 1 + n - oldn] = e->data[i - 1];
+            {e->data[i - 1 + n - oldn] = e->data[i - 1];e->styles215[i-1+n-oldn]=e->styles215[i-1];}
     }
     else if (n < oldn)
     {
         for (u32 i = at + oldn; i < e->len; i++)
-            e->data[i - oldn + n] = e->data[i];
+            {e->data[i - oldn + n] = e->data[i];e->styles215[i-oldn+n]=e->styles215[i];}
     }
     for (u32 i = 0; i < n; i++)
-        e->data[at + i] = text[i];
+        {e->data[at + i] = text[i];e->styles215[at+i]=(uint16_t)e->typing215;}
     e->len = e->len - oldn + n;
     e->data[e->len] = 0;
     e->cursor = at + n;
@@ -388,9 +406,9 @@ static int replace161(document159 *e, u32 at, u32 oldn, const char *text, u32 n)
 {
     if (!oldn && !n)
         return 1;
-    if (oldn > 0xffffffffu - n || oldn + n > 0xffffffffu - sizeof(change161))
+    if (oldn > 0xffffffffu - n || oldn + n > (0xffffffffu - sizeof(change161))/3)
         return 0;
-    change161 *c = alloc_change161(e, (u32)sizeof *c + oldn + n);
+    change161 *c = alloc_change161(e, (u32)sizeof *c + 3*(oldn+n));
     if (!c)
         return 0;
     c->at = at;
@@ -399,9 +417,9 @@ static int replace161(document159 *e, u32 at, u32 oldn, const char *text, u32 n)
     c->before = e->revision;
     c->after = ++e->nextrev;
     for (u32 i = 0; i < oldn; i++)
-        c->bytes[i] = e->data[at + i];
+        {c->bytes[i] = e->data[at + i];unsigned v=style215(e,at+i);c->bytes[oldn+n+i*2]=(char)v;c->bytes[oldn+n+i*2+1]=(char)(v>>8);}
     for (u32 i = 0; i < n; i++)
-        c->bytes[oldn + i] = text[i];
+        {c->bytes[oldn + i] = text[i];c->bytes[oldn+n+2*(oldn+i)]=(char)e->typing215;c->bytes[oldn+n+2*(oldn+i)+1]=(char)(e->typing215>>8);}
     if (!raw_replace161(e, at, oldn, c->bytes + oldn, n))
     {
         free_change161(e, c);
@@ -423,6 +441,9 @@ static int history161(document159 *e, int redo)
     if (!raw_replace161(e, c->at, redo ? c->oldn : c->newn, c->bytes + (redo ? c->oldn : 0),
                         redo ? c->newn : c->oldn))
         return 0;
+    for(u32 i=0;i<(redo?c->newn:c->oldn);i++){
+        u32 k=c->oldn+c->newn+2*(i+(redo?c->oldn:0));
+        e->styles215[c->at+i]=(uint16_t)((u8)c->bytes[k]|((u32)(u8)c->bytes[k+1]<<8));}
     *src = c->next;
     c->next = *dst;
     *dst = c;
@@ -890,7 +911,7 @@ static void after(document159 *e, fat32 *fs)
     {
         index_reset160(e);
         reset_history161(e);
-        e->len = e->cursor = e->dirty = 0;
+        e->len = e->cursor = e->dirty = 0; e->typing215=0;
         if (e->data)
             e->data[0] = 0;
         e->path[0] = 0;
@@ -938,9 +959,18 @@ static int save(document159 *e, fat32 *fs, const char *path)
         return 0;
     }
     if (!fs || !mount166(fs, drive) || !fs->write || !shortpath(local, raw) || !raw[0] ||
-        same(raw, "HIVEA   DAT") || same(raw, "HIVEB   DAT") || same(raw, "PAGEFILESYS") ||
+        same(raw, "HIVEA   DAT") || same(raw, "HIVEB   DAT") || same(raw, "PAGEFILESYS") || same(raw, "WIN32      /HIVESA  R32") || same(raw, "WIN32      /HIVESB  R32") ||
         same(raw, "WIN32      /HIVES   R32") || !writable(fs, raw))
         goto fail;
+    if(!rpt215(path)&&formatted215(e)){status(e,"Use Save As with .RPT to preserve formatting");return 0;}
+    if(rpt215(path)){
+        char *markup=HeapAlloc(GetProcessHeap(),0,1048576u);if(!markup)goto fail;
+        unsigned z=r215_encode((const u8*)e->data,e->styles215,e->len,markup,1048576u);
+        int ok=z&&(!fat_open(fs,raw,&file)||!fat_create(fs,raw,&file));
+        while(ok&&total<z){unsigned k=z-total>4096?4096:z-total;ok=!fat_write_extend(&file,markup+total,k,&got)&&got==k;total+=k;}
+        if(ok)ok=!fat_truncate(&file,z);HeapFree(GetProcessHeap(),0,markup);if(!ok)goto fail;
+        goto saved215;
+    }
     if (fat_open(fs, raw, &file) && fat_create(fs, raw, &file))
         goto fail;
     for (u32 i = 0; i < e->len; i++)
@@ -961,6 +991,7 @@ static int save(document159 *e, fat32 *fs, const char *path)
     total += n;
     if (fat_truncate(&file, total))
         goto fail;
+saved215:
     strcopy(e->path, path, sizeof e->path);
     e->dirty = 0;
     e->saved = e->revision;
@@ -976,7 +1007,7 @@ static int load(document159 *e, fat32 *fs, const char *path)
     char raw[128];
     fatfile file;
     u32 got = 0, n = 0;
-    char *fresh = 0;
+    char *fresh = 0; uint16_t *freshstyles=0;
     const char *local = path;
     u32 drive = 'C', size = 0;
     if (path[0] && path[1] == ':')
@@ -1031,7 +1062,13 @@ static int load(document159 *e, fat32 *fs, const char *path)
             continue;
         fresh[n++] = fresh[i];
     }
+    if(n>0x7ffffffeu)goto fail;
+    freshstyles=HeapAlloc(GetProcessHeap(),0,(n+1)*2);if(!freshstyles)goto fail;
+    if(rpt215(path)){if(!r215_decode(fresh,n,freshstyles,&n)){status(e,"Unsupported or invalid RPT format");goto fail;}}
+    else for(u32 i=0;i<n;i++)freshstyles[i]=0;
     fresh[n] = 0;
+    if(e->styles215)HeapFree(GetProcessHeap(),0,e->styles215);
+    e->styles215=freshstyles;e->stylecap215=n+1;e->typing215=0;
     if (e->data)
         HeapFree(GetProcessHeap(), 0, e->data);
     e->data = fresh;
@@ -1048,6 +1085,7 @@ static int load(document159 *e, fat32 *fs, const char *path)
 fail:
     if (fresh)
         HeapFree(GetProcessHeap(), 0, fresh);
+    if(freshstyles)HeapFree(GetProcessHeap(),0,freshstyles);
     status(e, "WARNING: Open failed or insufficient memory");
     return 0;
 }
@@ -1258,11 +1296,47 @@ static void click(document159 *e, fat32 *fs, u32 id)
         e->name_focus193=1;
     }
 }
+static unsigned format_value215(unsigned s,unsigned cmd){
+    if(cmd>=20&&cmd<=27)return (s&~R215_COLOR)|((cmd-20)<<6);
+    if(cmd==19)return 0;
+    unsigned b=1u<<(cmd-13);return (s^b)&~(cmd==17?R215_SUP:cmd==18?R215_SUB:0u);
+}
+static void format215(document159 *e,u32 cmd){
+    u32 a,b;span161(e,&a,&b);unsigned v=format_value215(a<b?style215(e,a):e->typing215,cmd);
+    if(a==b){e->typing215=v;status(e,"Typing format changed");return;}
+    while(a&&((u8)e->data[a]&0xc0)==0x80)a--;
+    while(b<e->len&&((u8)e->data[b]&0xc0)==0x80)b++;
+    unsigned oldtyping=e->typing215;unsigned n=b-a;
+    if(replace161(e,a,n,e->data+a,n)){
+        change161 *c=e->undo;
+        for(u32 i=0;i<n;i++){
+            unsigned k=2*n+2*i,old=(u8)c->bytes[k]|((unsigned)(u8)c->bytes[k+1]<<8),next;
+            if(cmd>=20||cmd==19)next=format_value215(old,cmd);
+            else {unsigned mask=1u<<(cmd-13);next=(old&~mask)|(v&mask);if(cmd==17)next&=~R215_SUP;if(cmd==18)next&=~R215_SUB;}
+            e->styles215[a+i]=(uint16_t)next;c->bytes[k+2*n]=(char)next;c->bytes[k+2*n+1]=(char)(next>>8);
+        }
+        e->anchor=a;e->cursor=b;e->selecting=1;e->typing215=v;status(e,"Formatting applied");
+    }else {e->typing215=oldtyping;status(e,"WARNING: Formatting failed");}
+}
+static void print215(document159 *e){
+    e->job215=0;
+#ifdef REDE_RICH215
+    if(!e->len){status(e,"Nothing to print");return;}
+    char *p=HeapAlloc(GetProcessHeap(),0,PRINT207_MAX);if(p){
+        unsigned n=r215_encode((const u8*)e->data,e->styles215,e->len,p,PRINT207_MAX);
+        if(n)e->job215=editor_print214((const u8*)p,n,1);
+        HeapFree(GetProcessHeap(),0,p);
+    }
+#endif
+    status(e,e->job215?"Print job saved; sending to host":"WARNING: Print staging failed");
+}
 static void edit_command161(document159 *e, u32 cmd)
 {
     u32 a, b;
     span161(e, &a, &b);
     int ok = 1;
+    if(cmd>=13&&cmd<=27){format215(e,cmd);return;}
+    if(cmd==28){print215(e);return;}
     switch (cmd)
     {
     case 6:
@@ -1377,6 +1451,7 @@ static void key(document159 *e, fat32 *fs, u32 ch, u32 scan)
     e->manual = 0;
     u32 shift = scan & 0x100u;
     scan &= 255;
+    if(ch==2||ch==21||ch==16){edit_command161(e,ch==2?13:ch==21?15:28);return;}
     if (ch == 15)
     {
         request(e, fs, 2);
@@ -1695,6 +1770,7 @@ static void snapshot(document159 *e, editor159_wire *w)
         w->sel_lo[r] = w->sel_hi[r] = 0;
     }
     u32 n = 0;
+    clear(w->styles215,sizeof w->styles215);w->job215=e->job215;e->job215=0;
     if (e->cols && index_build160(e))
     {
         u32 wrap = e->cols;
@@ -1715,7 +1791,7 @@ static void snapshot(document159 *e, editor159_wire *w)
                 w->sel_hi[r] = b < start + mark ? b - start : mark;
             }
             for (u32 i = 0; i < k && n < ED158_CAP - 2; i++)
-                w->view.data[n++] = e->data[start + i];
+                {w->styles215[n]=(uint16_t)style215(e,start+i);w->view.data[n++] = e->data[start + i];}
             w->view.data[n++] = '\n';
         }
     }
@@ -1764,6 +1840,7 @@ u32 graph_editor_entry(editor159_wire *w)
             HeapFree(GetProcessHeap(), 0, e->index);
         if (e->data)
             HeapFree(GetProcessHeap(), 0, e->data);
+        if(e->styles215)HeapFree(GetProcessHeap(),0,e->styles215);
         clear(e, sizeof *e);
         status(e, "New document");
         break;

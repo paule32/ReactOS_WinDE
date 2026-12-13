@@ -34,8 +34,18 @@ enum
     N113_DNS_CONTROL,
     N121_NIC_CONFIG,
     N127_TCP_DIAG,
-    N159_NIC_CONFIG
+    N159_NIC_CONFIG,
+    N231_UDP_OPEN,
+    N231_UDP_SEND,
+    N231_UDP_RECV,
+    N231_UDP_CLOSE,
+    N231_PROFILE /* private supervisor/native request, never from ring 3 */
 };
+#define N231_UDP_TAG 0x8000u /* disjoint from TCP endpoint and listener IDs */
+#define N231_DEST 0x52323331u /* INFO/STATS peer = routed destination */
+#define N231_RESOLVER 0x44323331u
+#define N231_SAVED 0x53323331u
+#define N231_VOLATILE 0x56323331u
 /* N159_NIC_CONFIG: peer = NIC index, handle 0=query, 1=static, 2=DHCP.
  * dns=primary, ttl=secondary, port reports static/released flags. */
 /* N127_TCP_DIAG: peer=adapter index. N105_STATS: optional high word of
@@ -93,6 +103,13 @@ typedef struct
 {
     uint32_t ip, mask, gateway;
 } rede_route105;
+/* Three REG_BINARY chunks, keyed by MAC. No lease, socket or pointer data. */
+typedef struct
+{
+    uint8_t mac[6], version, manual;
+    uint32_t ip, mask, gateway, dns, secondary, override_dns, override_secondary;
+    rede_route105 routes[8];
+} rede_profile231;
 typedef struct
 {
     uint32_t ip, expires;

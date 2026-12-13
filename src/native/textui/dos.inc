@@ -2,16 +2,17 @@
  * the primary IDE slave C:. Removable volumes are routed via KERNEL32. */
 #include "format.h"
 extern int fat_dos_attr(fat32 *, const char *, u8, u8, u8 *);
-#define DOS_COLS 78
+#define DOS_COLS (W - 2)
+#define DOS_STORAGE_COLS (MAX_W213 - 2)
 #define DOS_SCROLLBACK 32
 #define DOS_ROWS (DOS_SCROLLBACK+1) /* completed lines plus active prompt */
-#define DOS_VIEW 22
+#define DOS_VIEW (H - 3)
 #define DOS_HISTORY 32
 #define DOS_LINE 256
 #define DOS_INPUT 512
 struct dos_state
 {
-    char lines[DOS_ROWS][DOS_COLS];
+    char lines[DOS_ROWS][DOS_STORAGE_COLS];
     char input[DOS_INPUT], cwd[DOS_LINE];
     char history[DOS_HISTORY][DOS_INPUT], draft[DOS_INPUT];
     int hist_next, hist_count, hist_pos;
@@ -86,7 +87,7 @@ static void dos_nl(void)
     if (dos.count < DOS_ROWS)
         dos.count++;
     dos.col = 0;
-    for (int i = 0; i < DOS_COLS; i++)
+    for (int i = 0; i < DOS_STORAGE_COLS; i++)
         dos.lines[dos.head][i] = ' ';
 }
 static void dos_put(int ch)
@@ -104,7 +105,7 @@ static void dos_put(int ch)
         dos_nl();
         return;
     }
-    if (dos.col == DOS_COLS)
+    if (dos.col >= DOS_COLS)
         dos_nl();
     dos.lines[dos.head][dos.col++] = (char)(printable((u8)ch) ? ch : '?');
 }
@@ -552,7 +553,7 @@ static void dos_layout_put(struct dos_layout *l, int ch)
 {
     if (l->col == DOS_COLS)
         dos_layout_nl(l);
-    if (l->draw == 1 && l->row >= l->first && l->top + l->row - l->first < 24)
+    if (l->draw == 1 && l->row >= l->first && l->top + l->row - l->first < H - 1)
         cell(1 + l->col, l->top + l->row - l->first, vga_char((u8)ch), 0x07);
     else if (!l->draw)
         dos_put(ch);
@@ -1825,7 +1826,7 @@ static void dos_key(u32 scan, u32 ch)
 }
 static void dos_draw(void)
 {
-    fill(0, 1, W, 23, ' ', 0x07);
+    fill(0, 1, W, H-2, ' ', 0x07);
 #ifdef REDE_SHELL54
     text(1, 1,
          cd_active56        ? " MS-DOS Prompt - D:"
@@ -1844,7 +1845,7 @@ static void dos_draw(void)
         {
             int r = (first + j + DOS_ROWS * 2) % DOS_ROWS;
             for (int i = 0; i < DOS_COLS; i++)
-                cell(1 + i, 2 + j, vga_char((u8)dos.lines[r][i]), 0x07);
+                cell(1 + i, 2 + j, vga_char((u8)(dos.lines[r][i]?dos.lines[r][i]:' ')), 0x07);
         }
         s.caret = NONE;
     }
@@ -1879,12 +1880,12 @@ static void dos_draw(void)
         {
             int r = (dos.head - history + j + DOS_ROWS) % DOS_ROWS;
             for (int i = 0; i < DOS_COLS; i++)
-                cell(1 + i, 2 + j, vga_char((u8)dos.lines[r][i]), 0x07);
+                cell(1 + i, 2 + j, vga_char((u8)(dos.lines[r][i]?dos.lines[r][i]:' ')), 0x07);
         }
         struct dos_layout render = {.draw = 1, .first = first, .top = 2 + history};
         dos_layout_run(&render, prompt, shown, dos.pos);
         s.caret = (2 + history + measure.cr - first) * W + 1 + measure.cc;
     }
-    fill(0, 24, W, 1, ' ', 0x30);
-    text(1, 24, "Esc Clear   PgUp/PgDn Scroll   Up/Down History   F1 Help   EXIT", 0x30, W);
+    fill(0, H-1, W, 1, ' ', 0x30);
+    text(1, H-1, "Esc Clear   PgUp/PgDn Scroll   Up/Down History   F1 Help   EXIT", 0x30, W);
 }

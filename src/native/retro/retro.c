@@ -358,6 +358,14 @@ static void icon(const Icon *a, int ox, int oy)
             box(m - 11 + i * 8, y + 14, 1, 25, WHITE);
         }
     }
+    else if (id == A233_FTP_ICON)
+    {
+        bevel(m-24, y+1, 48, 36);
+        box(m-20, y+5, 40, 24, BLUE);
+        text(m-10, y+10, "FTP", WHITE);
+        box(m-14, y+37, 28, 4, BLACK);
+        box(m+14, y+31, 5, 3, ORANGE);
+    }
     else if (id == 11)
         arrow_icon(m - 12, y + 3);
     else if (id == 12)
@@ -631,6 +639,13 @@ static void shell_render(const Win *v)
         line[2] = 'D';
         line[3] = 'F';
         line[4] = (char)('0' + request174.active_drive);
+    }
+    if (external174 && request174.net_status232)
+    {
+        const char *p = request174.net_prompt232;
+        if (!*p) p = "NET... ";
+        for (unsigned j = 0; j < 8; j++)
+            line[j] = *p ? *p++ : ' ';
     }
     for (int j = 0; j < shell_len; j++)
         line[8 + j] = shell_input[j];
@@ -983,6 +998,33 @@ static void draw_scene(void)
             if (request174.notice[0])
                 text(240, y + 95, request174.notice, BLACK);
         }
+        else if (request174.ftp_open233)
+        {
+            const int x = A233_FTP_X, y = A233_FTP_Y;
+            const char *buttons[] = {"Server", "PASV", "Users", "Save", "Cancel",
+                                      "Prev", "Next", "Add", "Delete"};
+            char (*lines)[48] = request174.ftp_lines233;
+            bevel(x, y, 400, 270);
+            box(x+4, y+4, 392, 23, BLUE);
+            text(x+12, y+8, lines[10], WHITE);
+            for (int i = 0; i < (lines[11][0] == 2 ? 9 : 5); i++)
+            {
+                int bx = x+12+76*(i%5), by = y+(i<5 ? 50 : 220);
+                bevel(bx, by, 66, 20);
+                if (i == lines[11][0]) box(bx+2, by+2, 61, 15, ORANGE);
+                text(bx+8, by+3, buttons[i], BLACK);
+            }
+            for (int i = 0; i < 5 && lines[i+5][0]; i++)
+            {
+                int fy = y+94+i*24;
+                text(x+12, fy+3, lines[i+5], BLACK);
+                int info = !lines[11][0] && i >= 2;
+                if (!info) box(x+132, fy, 260, 20, BLUE);
+                if (i == lines[11][1]) frame(x+131, fy-1, 262, 22, ORANGE);
+                text(x+139, fy+3, lines[i], info ? BLACK : WHITE);
+            }
+            text(x+12, y+248, request174.ftp_status233, BLACK);
+        }
         else if (request174.notice[0])
         {
             box(WB_LEFT, WB_BOTTOM - 18, WB_RIGHT - WB_LEFT, 18, WHITE);
@@ -1093,7 +1135,7 @@ static void request_shell174(unsigned op)
     request174.wm.dirty_slot = -1;
     /* request174 already contains the prior validated shell state on pointer
   * and RTC events. The renderer never mutates its text while external. */
-    if (op != A174_MOUSE && op != A181_TICK)
+    if (op != A174_MOUSE && op != A181_TICK && op != A232_NET_STEP)
     {
         request174.count = shell_count;
         request174.len = shell_len;
@@ -1431,7 +1473,7 @@ void retro_wb_key(u32 scan, u32 ascii, u32 flags)
         return;
     if (!external174 && (shell_slot < 0 || front != shell_slot))
         return;
-    if (external174 && !request174.dialog && (scan & 255) != 0x1d)
+    if (external174 && !request174.dialog && !request174.ftp_open233 && (scan & 255) != 0x1d)
     {
         int del = (scan & 255) == 0x53 && (!ascii || ascii == 127 || (flags & 2));
         int starter = del && amiga_starter_id181(selection) &&
@@ -1487,6 +1529,15 @@ void *retro_wb_exchange174(unsigned op)
     if (op == 11) return (void *)(uintptr_t)pcm190_dma;
     if (op == 12) return (void *)(uintptr_t)pcm190_hda_mmio;
 #endif
+    if (op == 13)
+    {
+        if (external174 && !pending174 && (request174.net_status232 || request174.net_background232))
+        {
+            request_shell174(A232_NET_STEP);
+            return &request174;
+        }
+        return 0;
+    }
     if (op == 5)
     {
         if (c64_active && !c64_graphics191() && (!basic_running || basic_wait))
@@ -1551,6 +1602,8 @@ void *retro_wb_exchange174(unsigned op)
     if (!pending174 || op != 2)
         return 0;
     pending174 = 0;
+    if (request174.op == A232_NET_STEP)
+        return 0; /* no output or only the background service advanced */
     if (request174.total_pages)
     {
         free177 = request174.free_pages;

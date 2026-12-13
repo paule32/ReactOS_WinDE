@@ -29,6 +29,7 @@
 #define fat_remove_dir130 mock_fat_remove_dir130
 #include "../src/native/fat32.c"
 #include "../src/userland/shell32/abi.h"
+#include "../src/userland/shell32/display213.h"
 #include <assert.h>
 #include <string.h>
 
@@ -40,6 +41,7 @@
 static u8 disk122[SECTORS122][512];
 static fat32 volume122;
 static unsigned fail_op122;
+static unsigned display_mode_mock213=DISPLAY213_COUNT;
 static int rd122(void *c, u32 l, void *b)
 {
     (void)c;
@@ -65,6 +67,7 @@ void mock_init122(void)
     memset(disk122[1] + 8, 255, 4);
     memcpy(disk122[1 + FAT_SECTORS122], disk122[1], 512);
     fail_op122 = 0;
+    display_mode_mock213=DISPLAY213_COUNT;
 }
 void mock_fail_next122(unsigned op)
 {
@@ -167,6 +170,12 @@ uint32_t RedeFsCall(rede_request54 *r)
     r->writable = volume122.write != 0;
     switch (r->op)
     {
+    case R54_DISPLAY_GET213:
+        if(display_mode_mock213<DISPLAY213_COUNT){r->offset=display_mode_mock213;rc=0;}
+        break;
+    case R54_DISPLAY_SET213:
+        if(r->offset<DISPLAY213_COUNT){display_mode_mock213=r->offset;rc=0;}
+        break;
     case R54_MOUNT:
         rc = 0;
         break;

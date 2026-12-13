@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "net_dll231.inc"
 static ul32 pages[512][1024], used[512], kd[1024], live;
 static ul32 pa(void *c)
 {
@@ -121,7 +122,7 @@ int main(int argc, char **argv)
     fail_lba = 0xffffffffu;
     ul_process *p =
         ul_spawn_source50(&loader, &ps, &shared.platform, &shared, &fs, "DBASE      /SHELL32 EXE",
-                          0, "DBASE      ", 0, 0, iso_image55, &iso);
+                          0, "DBASE      ", attach231, &loader, iso_image55, &iso);
     assert(p && p->state == UL_READY);
     assert(ul_get_auto50(&loader, "TVISION.DLL") == 0x61000000 &&
            ul_get_auto50(&loader, "KERNEL32.DLL") == 0x61100000);

@@ -1458,7 +1458,7 @@ int app_entry(rede_app70 *r)
         if (fs72(R54_MOUNT, "", 0, 0, 0, &f) || !f.writable)
             return fail70(r, "C: unavailable or read-only");
         if (load122(&config122, ini122) != 1 || !config122.count)
-            return fail70(r, "Missing or invalid SHARE.INI; Apply settings first");
+            return fail70(r, "Missing or invalid FTP Registry; Apply settings first");
         wipe70(ini122, sizeof ini122);
         if (!root72(config122.root, root) || !dir122(&config122, 1, public122) ||
             fs72(R54_DIR, public122, 0, 0, 0, &f))

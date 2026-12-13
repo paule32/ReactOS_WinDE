@@ -1,7 +1,7 @@
 #ifndef REDE_PROCESS41_H
 #define REDE_PROCESS41_H
 #include "pe_image.h"
-#define UL_PROCESS_LIMIT 32
+#define UL_PROCESS_LIMIT 272
 #define UL_USER_LOW 0x40000000u
 #define UL_USER_HIGH 0x80000000u
 #define UL_STACK_TOP 0x7ff00000u
@@ -20,7 +20,7 @@ typedef struct
 } ul_backend;
 typedef struct
 {
-    ul32 pid, space, state, entry, stack, exit_code, base, size;
+    ul32 pid, space, state, entry, stack, exit_code, base, size, last_error;
 } ul_process;
 typedef struct
 {

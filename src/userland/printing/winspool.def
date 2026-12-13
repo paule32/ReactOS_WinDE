@@ -1,0 +1,10 @@
+LIBRARY WINSPOOL.DRV
+EXPORTS
+OpenPrinterA=_OpenPrinterA@12
+ClosePrinter=_ClosePrinter@4
+StartDocPrinterA=_StartDocPrinterA@12
+StartPagePrinter=_StartPagePrinter@4
+WritePrinter=_WritePrinter@16
+EndPagePrinter=_EndPagePrinter@4
+EndDocPrinter=_EndDocPrinter@4
+AbortPrinter=_AbortPrinter@4

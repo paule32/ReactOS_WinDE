@@ -327,3 +327,90 @@ TV_API int TWindowToggleMaximize(TWindow *w, TWindowZoom *z)
     }
     return z->maximized;
 }
+
+/* Stage 217: packed surfaces of arbitrary supported desktop dimensions.
+ * Only the visible portion is touched; the logical window may extend outside
+ * either horizontal edge or below the workspace. */
+TV_API void TFillSurface(tv_surface *s, int x, int y, int w, int h, int c, int a)
+{
+    if (!s || w < 0 || h < 0 || w > 1024 || h > 1024) return;
+    for (int j = y < 1 ? 1 : y; j < y + h && j < s->rows - 1; j++)
+        for (int i = x < 0 ? 0 : x; i < x + w && i < s->cols; i++)
+            tv_put(s, i, j, (unsigned char)c, (unsigned char)a);
+}
+TV_API void TTextSurface(tv_surface *s, int x, int y, const char *p, int a, int end)
+{
+    if (!p) return;
+    while (*p && x < end)
+        tv_put(s, x++, y, tchar((unsigned char)*p++), (unsigned char)a);
+}
+TV_API void TButtonSurface(tv_surface *s, int x, int y, int w, const char *label,
+                           int pressed, int face, int viewport)
+{
+    if (!s || w < 1 || w > 1024) return;
+    int shadow = viewport & 0xf0;
+    if (pressed) x++;
+    else {
+        tv_put(s, x+w, y, 0xdc, (unsigned char)shadow);
+        for (int i=1;i<=w;i++) tv_put(s,x+i,y+1,0xdf,(unsigned char)shadow);
+    }
+    TFillSurface(s,x,y,w,1,' ',face);
+    TTextSurface(s,x,y,label,face,x+w);
+}
+TV_API void TWindowMoveEx(TWindow *w, int x, int y, int cols, int rows)
+{
+    if (!w || cols < 2 || rows < 3) return;
+    int lo=2-w->bounds.w;
+    w->bounds.x=x<lo?lo:x>cols-2?cols-2:x;
+    w->bounds.y=y<1?1:y>rows-2?rows-2:y;
+}
+TV_API void TWindowInitEx(TWindow *w,int x,int y,int width,int height,unsigned char attr,
+                          int cols,int rows)
+{
+    if (!w) return;
+    w->bounds.w=width<4?4:width>1024?1024:width;
+    w->bounds.h=height<3?3:height>1024?1024:height;
+    w->attr=attr;
+    TWindowMoveEx(w,x,y,cols,rows);
+}
+TV_API int TWindowContainsEx(const TWindow *w,int x,int y,int cols,int rows)
+{
+    return w && x>=0 && x<cols && y>=1 && y<rows-1 &&
+           x>=w->bounds.x && x<w->bounds.x+w->bounds.w &&
+           y>=w->bounds.y && y<w->bounds.y+w->bounds.h;
+}
+TV_API void TWindowDrawEx(tv_surface *s,const TWindow *w,const char *title)
+{
+    if (!s || !w) return;
+    tv_rect r=w->bounds;
+    if (r.w<4 || r.h<3 || r.w>1024 || r.h>1024) return;
+    TFillSurface(s,r.x,r.y,r.w,r.h,' ',w->attr);
+    for (int x=1;x<r.w-1;x++) {
+        tv_put(s,r.x+x,r.y,196,w->attr);
+        tv_put(s,r.x+x,r.y+r.h-1,196,w->attr);
+    }
+    for (int y=1;y<r.h-1;y++) {
+        tv_put(s,r.x,r.y+y,179,w->attr);
+        tv_put(s,r.x+r.w-1,r.y+y,179,w->attr);
+    }
+    tv_put(s,r.x,r.y,218,w->attr);
+    tv_put(s,r.x+r.w-1,r.y,191,w->attr);
+    tv_put(s,r.x,r.y+r.h-1,192,w->attr);
+    tv_put(s,r.x+r.w-1,r.y+r.h-1,217,w->attr);
+    TTextSurface(s,r.x+1,r.y,"[x]",w->attr,r.x+4);
+    TTextSurface(s,r.x+5,r.y,title,w->attr,r.x+r.w-1);
+}
+TV_API int TWindowToggleMaximizeEx(TWindow *w,TWindowZoom *z,int cols,int rows)
+{
+    if (!w || !z || cols<4 || rows<5) return 0;
+    if (z->maximized) {
+        w->bounds=z->normal;
+        TWindowMoveEx(w,w->bounds.x,w->bounds.y,cols,rows);
+        z->maximized=0;
+    } else {
+        z->normal=w->bounds;
+        w->bounds=(tv_rect){0,1,cols,rows-2};
+        z->maximized=1;
+    }
+    return z->maximized;
+}

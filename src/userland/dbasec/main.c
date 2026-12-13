@@ -6,6 +6,15 @@
 #include "../tvision/tvision.h"
 #include "../tvision/utf8.h"
 static db_program program;
+/* Geometry of the current packed GUI surface, supplied by SHELL32. */
+static int screen_cols=80, screen_rows=25;
+static void form_init(TWindow *w,tv_rect r)
+{
+    /* Preserve logical size when the viewport shrinks; clip only drawing. */
+    if (r.w>(int)DISPLAY213_MAX_COLS) r.w=DISPLAY213_MAX_COLS;
+    if (r.h>(int)DISPLAY213_MAX_ROWS-2) r.h=DISPLAY213_MAX_ROWS-2;
+    TWindowInitEx(w,r.x,r.y,r.w,r.h,0x1f,screen_cols,screen_rows);
+}
 static unsigned char *source;
 static uint32_t used, capacity, id;
 static int started, ran, oom, log_open, scroll_y, scroll_x, front = -1, drag = -2, gx, gy,
@@ -39,7 +48,7 @@ static void sync_forms(void)
             tv_rect old = form_requested[i];
             if (!form_open[i] || form_generation[i] != o->generation)
             {
-                TWindowInit(&forms[i], request.x, request.y, request.w, request.h, 0x1f);
+                form_init(&forms[i],request);
                 form_zoom[i] = (TWindowZoom){0};
                 form_generation[i] = o->generation;
             }
@@ -47,7 +56,7 @@ static void sync_forms(void)
                      request.h != old.h)
             {
                 TWindow updated;
-                TWindowInit(&updated, request.x, request.y, request.w, request.h, 0x1f);
+                form_init(&updated,request);
                 if (form_zoom[i].maximized)
                     form_zoom[i].normal = updated.bounds;
                 else
@@ -126,11 +135,17 @@ static void free_source(void)
     source = 0;
     used = capacity = 0;
 }
+#ifdef REDE_PP218
+#include "pp_gui218.inc"
+#endif
 static void run(void)
 {
     if (ran)
         return;
     ran = 1;
+#ifdef REDE_PP218
+    if(!oom){pp_run218();return;}
+#endif
     if (!oom && db_parse(&program, source, used))
     {
         db_execute(&program);
@@ -151,15 +166,15 @@ static int hit(int x, int y)
 {
     int modal = modal_form();
     if (modal >= 0)
-        return TWindowContains(&forms[modal], x, y) ? modal : -2;
-    if (front == -1 && log_open && TWindowContains(&log_window, x, y))
+        return TWindowContainsEx(&forms[modal], x, y, screen_cols, screen_rows) ? modal : -2;
+    if (front == -1 && log_open && TWindowContainsEx(&log_window, x, y, screen_cols, screen_rows))
         return -1;
-    if (front >= 0 && form_open[front] && TWindowContains(&forms[front], x, y))
+    if (front >= 0 && form_open[front] && TWindowContainsEx(&forms[front], x, y, screen_cols, screen_rows))
         return front;
-    if (log_open && TWindowContains(&log_window, x, y))
+    if (log_open && TWindowContainsEx(&log_window, x, y, screen_cols, screen_rows))
         return -1;
     for (int i = (int)program.object_count - 1; i >= 0; i--)
-        if (form_open[i] && TWindowContains(&forms[i], x, y))
+        if (form_open[i] && TWindowContainsEx(&forms[i], x, y, screen_cols, screen_rows))
             return i;
     return -2;
 }
@@ -224,7 +239,7 @@ static void close_window(int i)
                 break;
             }
 }
-/* Keep the log's resize handle and both bars inside the 80x23 workspace. */
+/* Keep the log resize handle and scrollbars inside the active workspace. */
 enum
 {
     LOG_GREEN = 0x2f,
@@ -269,6 +284,10 @@ static void reset_run(void)
     for (unsigned i = 0; i < DB_CLASS_LIMIT; i++)
         form_open[i] = 0;
     ran = oom = scroll_x = scroll_y = 0;
+    program.exited=0;program.exit_code=program.last_error=0;
+#ifdef REDE_PP218
+    pp218_abort(&preprocessor218);pp_state218=0;pp_debug_button218=-1;pp_help218=0;preprocessor218.messages=0;
+#endif
     log_open = 1;
     front = -1;
     drag = -2;
@@ -278,10 +297,16 @@ static void reset_run(void)
 }
 static int log_rows(void)
 {
-    return !ran || oom ? 1
+#ifdef REDE_PP218
+    if(ran&&!oom){if(pp_state218!=PP218_OK)return (int)preprocessor218.messages+2;}
+    int extra=ran&&!oom?(int)preprocessor218.messages:0;
+#else
+    int extra=0;
+#endif
+    return extra+(program.exited?1:0)+( !ran || oom ? 1
            : program.error
                ? 2
-               : 1 + (int)program.output_count + (program.runtime_error ? 3 : (int)program.count);
+               : 1 + (int)program.output_count + (program.runtime_error ? 3 : (int)program.count));
 }
 /* Logical lines are not wrapped: the horizontal bar exposes the entire line. */
 static void log_line(int row, char *b)
@@ -299,13 +324,30 @@ static void log_line(int row, char *b)
         append(b, "Error: not enough memory for source.");
         return;
     }
+#ifdef REDE_PP218
+    if(row<(int)preprocessor218.messages){
+        pp218_message *m=&preprocessor218.message[row];
+        char *p=append(b,m->level==0?"Info: ":m->level==1?"Warning: ":"Error: ");
+        p=decimal(p,m->pos.line);p=append(p," ");unsigned n=(unsigned)(p-b);
+        const char *name=preprocessor218.names[m->pos.file];while(*name&&n<100){*p++=*name++;n++;}*p=0;p=append(p,": ");n=(unsigned)(p-b);
+        const char *t=m->text;while(*t&&n+1<DB_TEXT_CAP){*p++=*t++;n++;}*p=0;return;
+    }
+    row-=(int)preprocessor218.messages;
+    if(pp_state218!=PP218_OK){if(!row)pp_pos218(b,pp_state218==PP218_PAUSED?"Preprocessor paused at line ":"Preprocessor error at line ",preprocessor218.where);
+        else append(b,pp_state218==PP218_PAUSED?"Next / Cancel / Help":preprocessor218.error);return;}
+#endif
+    if(program.exited&&row==1+(int)program.output_count+(int)program.count){decimal(append(b,"Exit code: "),program.exit_code);return;}
     if (program.error)
     {
         if (row == 0)
         {
+#ifdef REDE_PP218
+            pp_pos218(b,"Syntax error at line ",pp218_location(&preprocessor218,program.error_line));
+#else
             char *p = append(b, "Syntax error at line ");
             p = decimal(p, program.error_line);
             append(p, ":");
+#endif
         }
         else
             append(b, program.error);
@@ -327,9 +369,13 @@ static void log_line(int row, char *b)
     {
         if (!row)
         {
+#ifdef REDE_PP218
+            pp_pos218(b,"Runtime error at line ",pp218_location(&preprocessor218,program.runtime_line));
+#else
             char *p = append(b, "Runtime error at line ");
             p = decimal(p, program.runtime_line);
             append(p, ":");
+#endif
         }
         else if (row == 1)
             append(b, program.runtime_error);
@@ -372,7 +418,7 @@ static int log_cols(void)
     }
     return max;
 }
-static void log_text(tv_cell *f, int x, int y, const char *s, int attr, int end)
+static void log_text(tv_surface *f, int x, int y, const char *s, int attr, int end)
 {
     int n = text_len(s), col = 0;
     for (int at = 0; at < n && x < end;)
@@ -384,7 +430,7 @@ static void log_text(tv_cell *f, int x, int y, const char *s, int attr, int end)
         at = next;
         for (int i = 0; i < count && x < end; i++, col++)
             if (col >= scroll_x)
-                TCell(f, x++, y, glyph[i], attr, 1);
+                tv_put(f, x++, y, glyph[i], (unsigned char)attr);
     }
 }
 static int log_page(int vertical)
@@ -416,14 +462,13 @@ static void log_clamp(void)
 }
 static void log_move(int x, int y)
 {
-    tv_rect b = log_window.bounds;
-    TWindowMove(&log_window, clamp(x, 0, 80 - b.w), clamp(y, 1, 24 - b.h));
+    TWindowMoveEx(&log_window, x, y, screen_cols, screen_rows);
 }
 static void log_resize(int x, int y)
 {
     tv_rect *b = &log_window.bounds;
-    b->w = clamp(x - b->x + 1, LOG_MIN_W, 80 - b->x);
-    b->h = clamp(y - b->y + 1, LOG_MIN_H, 24 - b->y);
+    b->w = clamp(x - b->x + 1, LOG_MIN_W, screen_cols);
+    b->h = clamp(y - b->y + 1, LOG_MIN_H, screen_rows - 2);
     log_clamp();
 }
 static int bar_first(int vertical)
@@ -471,13 +516,14 @@ static void bar_drag(int vertical, int pos)
         *log_offset(vertical) = (at * limit + travel / 2) / travel;
     }
     else
-        log_scroll(vertical, clamp(pos - drag_last, -80, 80));
+        log_scroll(vertical, clamp(pos - drag_last, -screen_cols, screen_cols));
     drag_last = pos;
 }
 /* Owner-relative coordinates are zero based inside the form frame. */
 static int button_hit(int owner, int x, int y)
 {
-    if (owner < 0 || !form_open[owner])
+    if (owner < 0 || !form_open[owner] || x < 0 || x >= screen_cols ||
+        y < 1 || y >= screen_rows - 1)
         return -1;
     tv_rect b = forms[owner].bounds;
     if (x <= b.x || x >= b.x + b.w - 1 || y <= b.y || y >= b.y + b.h - 1)
@@ -485,10 +531,10 @@ static int button_hit(int owner, int x, int y)
     for (int j = (int)program.object_count - 1; j >= 0; j--)
     {
         db_object *o = &program.objects[j];
-        if (!o->active || o->class_id != DB_BASE_BUTTON || o->owner != owner)
+        if (!o->active || !db_button_class(&program, o->class_id) || o->owner != owner)
             continue;
         int bx = b.x + 1 + o->x, by = b.y + 1 + o->y;
-        if (x >= bx && x < bx + o->w && y == by)
+        if (x >= bx && x < bx + o->w && y >= by && y < by + o->h)
             return j;
     }
     return -1;
@@ -549,7 +595,7 @@ static void mouse(const rede_gui *r)
             if (drag == -1)
                 log_move(r->x - gx, r->y - gy);
             else
-                TWindowMove(window(drag), r->x - gx, r->y - gy);
+                TWindowMoveEx(window(drag), r->x - gx, r->y - gy, screen_cols, screen_rows);
         }
         return;
     }
@@ -583,7 +629,7 @@ static void mouse(const rede_gui *r)
             (uint32_t)(r->tick - click_tick) <= DOUBLE_CLICK_TICKS)
         {
             cancel_click();
-            TWindowToggleMaximize(w, zoom(i));
+            TWindowToggleMaximizeEx(w, zoom(i), screen_cols, screen_rows);
             if (i == -1)
                 log_clamp();
             return;
@@ -627,15 +673,15 @@ static void mouse(const rede_gui *r)
 }
 /* The shell uses GUI_SHADOW for transparent shadow cells; preserve glyphs of
  * FORM windows already drawn into this same DBASEC surface as well. */
-static void log_shadow_cell(tv_cell *f, int x, int y)
+static void log_shadow_cell(tv_surface *f, int x, int y)
 {
-    if (x >= 0 && x < 80 && y >= 1 && y < 24)
+    if (x >= 0 && x < f->cols && y >= 1 && y < f->rows - 1)
     {
-        int at = y * 80 + x;
-        f[at] = (tv_cell)((f[at] & 255) | GUI_SHADOW);
+        int at = y * f->cols + x;
+        f->cells[at] = (tv_cell)((f->cells[at] & 255) | GUI_SHADOW);
     }
 }
-static void draw_log(tv_cell *f)
+static void draw_log(tv_surface *f)
 {
     char line[DB_TEXT_CAP];
     tv_rect b = log_window.bounds;
@@ -644,91 +690,147 @@ static void draw_log(tv_cell *f)
         log_shadow_cell(f, b.x + b.w, y);
     for (int x = b.x + 1; x < b.x + b.w; x++)
         log_shadow_cell(f, x, b.y + b.h);
-    TWindowDraw(f, &log_window, "Interpreter log - DBASEC");
-    TFill(f, b.x + 1, b.y + 1, b.w - 2, b.h - 2, ' ', attr, 1);
+    TWindowDrawEx(f, &log_window, "Interpreter log - DBASEC");
+    TFillSurface(f, b.x + 1, b.y + 1, b.w - 2, b.h - 2, ' ', attr);
     log_clamp();
     for (int row = 0; row < log_page(1); row++)
     {
         log_line(scroll_y + row, line);
-        log_text(f, b.x + 2, b.y + 1 + row, line, attr, b.x + b.w - 1);
+        int row_attr=attr;
+#ifdef REDE_PP218
+        if(ran&&!oom){int index=scroll_y+row;if(index<(int)preprocessor218.messages)row_attr=preprocessor218.message[index].level?LOG_ERROR:LOG_GREEN;
+            else if(pp_state218==PP218_ERROR)row_attr=LOG_ERROR;}
+#endif
+        log_text(f, b.x + 2, b.y + 1 + row, line, row_attr, b.x + b.w - 1);
     }
-    tv_surface surface = {f, 80, 25};
-    tv_scrollbar(&surface, b.x + b.w - 1, b.y + 1, bar_length(1), 1, log_total(1), log_page(1),
+    tv_scrollbar(f, b.x + b.w - 1, b.y + 1, bar_length(1), 1, log_total(1), log_page(1),
                  scroll_y, LOG_GREEN);
-    tv_scrollbar(&surface, b.x + 1, b.y + b.h - 1, bar_length(0), 0, log_total(0), log_page(0),
+    tv_scrollbar(f, b.x + 1, b.y + b.h - 1, bar_length(0), 0, log_total(0), log_page(0),
                  scroll_x, LOG_GREEN);
-    TCell(f, b.x + b.w - 1, b.y + b.h - 1, 217, LOG_GREEN, 1);
+    tv_put(f, b.x + b.w - 1, b.y + b.h - 1, 217, LOG_GREEN);
 }
 static tv_cell button_surface[GUI_CELLS];
-static void draw_form(tv_cell *f, unsigned i)
+static void draw_form(tv_surface *f, unsigned i)
 {
     TWindow *w = &forms[i];
     tv_rect b = w->bounds;
-    TWindowDraw(f, w, program.objects[i].text);
+    TWindowDrawEx(f, w, program.objects[i].text);
     for (unsigned j = 0; j < program.object_count; j++)
     {
         db_object *o = &program.objects[j];
-        if (!o->active || o->class_id != DB_BASE_BUTTON || o->owner != (int)i)
+        if (!o->active || !db_button_class(&program, o->class_id) || o->owner != (int)i)
             continue;
         int x = b.x + 1 + o->x, y = b.y + 1 + o->y;
         if (o->x < 0 || o->y < 0 || x >= b.x + b.w - 1 || y >= b.y + b.h - 1)
             continue;
-        int width = clamp(o->w, 1, 80);
+        int width = clamp(o->w, 1, (int)DISPLAY213_MAX_COLS);
+        tv_surface button = {button_surface, f->cols, f->rows};
         for (unsigned k = 0; k < GUI_CELLS; k++)
             button_surface[k] = 0;
-        TButtonEx(button_surface, x, y, width, o->text, button_capture == (int)j && button_pressed,
-                  0x70, w->attr, 1);
-        for (int yy = clamp(y, 1, 24); yy <= y + 1 && yy < b.y + b.h - 1 && yy < 24; yy++)
-            for (int xx = clamp(x, 0, 80); xx <= x + width + 1 && xx < b.x + b.w - 1 && xx < 80;
+        int height = clamp(o->h, 1, (int)DISPLAY213_MAX_ROWS-2);
+        int pressed = button_capture == (int)j && button_pressed;
+        if (height == 1)
+            TButtonSurface(&button, x, y, width, o->text, pressed, 0x70, w->attr);
+        else
+        {
+            int face_x = x + pressed;
+            TFillSurface(&button, face_x, y, width, height, ' ', 0x70);
+            int label_width = 0;
+            while (o->text[label_width] && label_width < width) label_width++;
+            TTextSurface(&button, face_x + (width - label_width) / 2, y + height / 2,
+                  o->text, 0x70, face_x + width);
+            if (!pressed)
+            {
+                for (int yy = y; yy < y + height; yy++)
+                    tv_put(&button, x + width, yy, 0xdc, w->attr & 0xf0);
+                for (int xx = x + 1; xx <= x + width; xx++)
+                    tv_put(&button, xx, y + height, 0xdf, w->attr & 0xf0);
+            }
+        }
+        for (int yy = clamp(y, 1, f->rows-1); yy <= y + height && yy < b.y + b.h - 1 && yy < f->rows-1; yy++)
+            for (int xx = clamp(x, 0, f->cols); xx <= x + width + 1 && xx < b.x + b.w - 1 && xx < f->cols;
                  xx++)
             {
-                int k = yy * 80 + xx;
+                int k = yy * f->cols + xx;
                 if (button_surface[k])
-                    f[k] = button_surface[k];
+                    f->cells[k] = button_surface[k];
             }
     }
 }
 static void draw(rede_gui *r)
 {
+    tv_surface surface={r->cells,screen_cols,screen_rows};
     for (unsigned i = 0; i < GUI_CELLS; i++)
         r->cells[i] = 0;
     for (unsigned i = 0; i < program.object_count; i++)
         if (form_open[i] && (int)i != front)
-            draw_form(r->cells, i);
+            draw_form(&surface, i);
     if (log_open)
-        draw_log(r->cells);
+        draw_log(&surface);
     if (front >= 0 && form_open[front])
-        draw_form(r->cells, (unsigned)front);
+        draw_form(&surface, (unsigned)front);
+#ifdef REDE_PP218
+    if(ran&&pp_state218==PP218_PAUSED)pp_draw218(&surface);
+#endif
+}
+static void fit_log_rect217(tv_rect *b)
+{
+    b->w=clamp(b->w,LOG_MIN_W,screen_cols);
+    b->h=clamp(b->h,LOG_MIN_H,screen_rows-2);
+    b->x=clamp(b->x,2-b->w,screen_cols-2);
+    b->y=clamp(b->y,1,screen_rows-2);
+}
+static void change_geometry217(int cols,int rows)
+{
+    if (cols==screen_cols && rows==screen_rows) return;
+    screen_cols=cols; screen_rows=rows;
+    if (!started) return;
+    drag=-2; button_capture=-1; button_pressed=0; cancel_click();
+    tv_rect full={0,1,cols,rows-2};
+    if (log_zoom.maximized) {
+        fit_log_rect217(&log_zoom.normal);
+        log_window.bounds=full;
+    } else fit_log_rect217(&log_window.bounds);
+    log_clamp();
+    for (unsigned i=0;i<program.object_count;i++) if (form_open[i]) {
+        TWindow *w=&forms[i];
+        if (form_zoom[i].maximized) {
+            TWindow saved=*w;
+            saved.bounds=form_zoom[i].normal;
+            TWindowMoveEx(&saved,saved.bounds.x,saved.bounds.y,cols,rows);
+            form_zoom[i].normal=saved.bounds;
+            w->bounds=full;
+        } else TWindowMoveEx(w,w->bounds.x,w->bounds.y,cols,rows);
+    }
 }
 int gui_entry(rede_gui *r)
 {
     if (!r || r->version != GUI_ABI || r->kind != GUI_DBASEC || !r->id)
         return -1;
+    if (r->op==GUI_OPEN ? started : (!started || id!=r->id)) return -1;
+    int valid=display213_mode(r->cols,r->rows)>=0;
+    change_geometry217(valid?(int)r->cols:80,valid?(int)r->rows:25);
     if (r->op == GUI_OPEN)
     {
-        if (started)
-            return -1;
         started = 1;
         id = r->id;
         log_open = 1;
         int x = r->x, y = r->y, w = r->pressed;
         if (w < 36)
             w = 36;
-        if (w > 79)
-            w = 79;
+        if (w > screen_cols - 1)
+            w = screen_cols - 1;
         if (x < 0)
             x = 0;
-        if (x > 79 - w)
-            x = 79 - w;
+        if (x > screen_cols - 1 - w)
+            x = screen_cols - 1 - w;
         if (y < 1)
             y = 1;
-        if (y > 17)
-            y = 17;
-        TWindowInit(&log_window, x, y, w, 6, LOG_GREEN);
+        if (y > screen_rows - 8)
+            y = screen_rows - 8;
+        TWindowInitEx(&log_window, x, y, w, 6, LOG_GREEN, screen_cols, screen_rows);
         log_move(x, y);
     }
-    else if (!started || id != r->id)
-        return -1;
     else if (r->op == GUI_SOURCE_APPEND)
     {
         if (modal_form() >= 0)
@@ -739,8 +841,12 @@ int gui_entry(rede_gui *r)
         {
             if (r->cliplen > GUI_CLIP_CAP)
                 return -1;
-            if (r->pressed)
+            if (r->pressed){
                 reset_run();
+#ifdef REDE_PP218
+                pp_source218(r);
+#endif
+            }
             if (ran)
                 return -1;
             r->search_result = add(r->clip, r->cliplen) ? 1 : -1;
@@ -748,8 +854,12 @@ int gui_entry(rede_gui *r)
     }
     else if (r->op == GUI_RUN)
         run();
-    else if (r->op == GUI_MOUSE)
+    else if (r->op == GUI_MOUSE){
+#ifdef REDE_PP218
+        if(ran&&pp_state218==PP218_PAUSED)pp_mouse218(r);else
+#endif
         mouse(r);
+    }
     else if (r->op == GUI_TASK_SWITCH)
     {
         if ((r->field != 1 && r->field != -1) || (r->pressed != 0 && r->pressed != 1))
@@ -760,6 +870,10 @@ int gui_entry(rede_gui *r)
     else if (r->op == GUI_KEY)
     {
         cancel_click();
+#ifdef REDE_PP218
+        if(ran&&pp_state218==PP218_PAUSED){if(r->ch==13)pp_next218(0);else if(r->ch==27)pp_next218(1);else if(r->scan==0x3b)pp_next218(2);}
+        else
+#endif
         if (r->scan == 0x3e || r->ch == 27)
             close_window(front);
         else if (front == -1 && log_open)
@@ -796,19 +910,26 @@ int gui_entry(rede_gui *r)
     }
     else if (r->op == GUI_CLOSE)
     {
+#ifdef REDE_PP218
+        pp218_abort(&preprocessor218);
+#endif
         db_cancel(&program);
         free_source();
         log_open = 0;
         for (unsigned i = 0; i < program.object_count; i++)
             form_open[i] = 0;
     }
-    else if (r->op != GUI_REFRESH && r->op != GUI_KEY)
+    else if (r->op != GUI_REFRESH && r->op != GUI_KEY && r->op != GUI_DISPLAY211)
         return -1;
     r->editor_flags = modal_form() >= 0 ? GUI_EDIT_MODAL : 0;
     r->cliplen = 0;
     r->caret = -1;
     r->help = 0;
     r->capture = drag != -2 || button_capture >= 0;
+#ifdef REDE_PP218
+    if(ran&&pp_state218==PP218_PAUSED){r->editor_flags|=GUI_EDIT_MODAL;r->capture=pp_debug_button218>=0;}
+    if(pp_help218){r->help=7;pp_help218=0;}
+#endif
     r->status = live() ? GUI_LIVE : GUI_CLOSED;
     if (r->status == GUI_LIVE)
         draw(r);

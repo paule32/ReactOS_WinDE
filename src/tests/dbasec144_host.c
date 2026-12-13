@@ -102,8 +102,19 @@ u32 RedeNetCall(rede_net70 *r)
     (void)r;
     return 1;
 }
+#ifdef REDE_PRINT_TEST207
+static unsigned print_calls207;
+static char print_command207[APP70_IN];
+#endif
 u32 RedeAppCall(rede_app70 *r)
 {
+#ifdef REDE_PRINT_TEST207
+    if(r->op==APP70_START && !strcmp(r->program,"SPOOLSV.EXE")) {
+        print_calls207++;
+        strcpy(print_command207,r->input);
+        r->status=APP70_DONE; strcpy((char*)r->output,"Durably queued on Windows host: OK 1\n");r->length=(uint32_t)strlen((char*)r->output); return 0;
+    }
+#endif
     (void)r;
     return 1;
 }
@@ -120,16 +131,28 @@ void *HeapReAlloc(void *h, u32 flags, void *old, u32 n)
     return p;
 }
 int edit_a_entry(rede_gui *), dbasec_entry(rede_gui *);
+#ifdef REDE_PRINT_TEST207
+int console207_entry(rede_gui *);
+static int live[3];
+#else
 static int live[2];
+#endif
 static u32 tick144 = 100;
 static unsigned chunks, log_opens, green_starts;
+static int fail_open229;
 u32 RedeGuiCall(rede_gui *r)
 {
     int i;
     if (r->op == GUI_OPEN)
     {
         i = r->kind == GUI_DBASEC;
-        if (i)
+#ifdef REDE_PRINT_TEST207
+        if(r->kind==GUI_CONSOLE)i=2;
+#endif
+        if (i==1 && fail_open229) {
+            r->status=GUI_FAILED;r->field=GUI_ERR_MEMORY229;return 0;
+        }
+        if (i==1)
             log_opens++;
         assert(!live[i]);
         live[i] = 1;
@@ -137,12 +160,20 @@ u32 RedeGuiCall(rede_gui *r)
     }
     else
         i = (int)r->id - 100;
-    assert(i >= 0 && i < 2 && live[i]);
+    assert(i >= 0 && (unsigned)i < sizeof live/sizeof live[0] && live[i]);
+#ifdef REDE_PRINT_TEST207
+    r->kind = i==2 ? GUI_CONSOLE : i ? GUI_DBASEC : GUI_EDIT;
+#else
     r->kind = i ? GUI_DBASEC : GUI_EDIT;
+#endif
     r->tick = tick144;
     if (r->op == GUI_SOURCE_APPEND)
         chunks++;
+#ifdef REDE_PRINT_TEST207
+    int rc = (i==2 ? console207_entry : i ? dbasec_entry : edit_a_entry)(r);
+#else
     int rc = (i ? dbasec_entry : edit_a_entry)(r);
+#endif
     assert(!rc);
     if (r->op == GUI_SOURCE_APPEND && r->pressed)
     {
@@ -212,12 +243,24 @@ int main(int argc, char **argv)
     assert(menu_longest144(&menus[0]) == 11);
     assert(menu_caption144("Save  Ctrl+S") == 4);
     assert(!strcmp(menu_shortcut144("Save  Ctrl+S"), "Ctrl+S"));
+    if(argc>1 && !strcmp(argv[1],"load-error")) {
+        fail_open229=1;key(0x3c,0,0);
+        assert(s.modal==M_DBASE_RUN229 && gui_count==1 && gui_views[edslot].id);
+        assert(!strcmp(gui_run_detail229(),"Not enough loader memory for DBASEC."));
+        /* Render the actual modal: the old generic search/error branch must not take it. */
+        u16 frame[GUI_CELLS]={0};s.dirty=1;textui_present(frame);
+        const char *detail="Not enough loader memory for DBASEC.";
+        for(unsigned j=0;detail[j];j++)assert((frame[(s.modaly+4)*W+s.modalx+3+j]&255)==(u8)detail[j]);
+        key(0,13,0);assert(!s.modal);
+        assert(clipboard_size==n && !memcmp(clipboard,data,n));
+        fail_open229=0;
+    }
     key(0x3c, 0, 0);
     assert(gui_count == 2 && gui_views[gui_focus].kind == GUI_DBASEC && chunks >= 3);
     int slot = gui_focus;
     assert(clipboard_size == n && !memcmp(clipboard, data, n));
     assert(token(slot, "Interpreter log - DBASEC", 0x2f));
-    if (argc > 1)
+    if (argc > 1 && !strcmp(argv[1],"error"))
     {
         assert(token(slot, "Syntax error at line 3:", 0x4f) &&
                token(slot, "Unknown parent class", 0x4f) && !token(slot, "form1", 0x1f));

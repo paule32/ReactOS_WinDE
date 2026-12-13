@@ -26,8 +26,20 @@ static int menu_clock_dirty152;
 #else
 #include "help_default.inc"
 #endif
+#if defined(REDE_GUI_EXTERNAL) || defined(REDE_GUI_CHILD)
+#include "../../userland/shell32/display213.h"
+static int display_cols213 = 80;
+#define W display_cols213
+#define MAX_W213 132
+static int display_rows211 = 25;
+#define H display_rows211
+#define MAX_H211 60
+#else
 #define W 80
+#define MAX_W213 80
 #define H 25
+#define MAX_H211 25
+#endif
 #define CAP 8192 /* legacy recovery and bounded help text, not EDIT.EXE */
 #if defined(REDE_DYNAMIC_EDITOR)
 #include "../../userland/edit/document.h"
@@ -114,7 +126,10 @@ enum
     A_SAVE_AS142,
     A_UNDO143,
     A_REDO143,
-    A_RUN144
+    A_RUN144,
+    A_PRINT207,
+    A_PRINTSET209,
+    A_DISPLAY211, A_DISPLAY25_211, A_DISPLAY50_211, A_DISPLAY60_212, A_DISPLAY13225_213, A_DISPLAY13243_213, A_DISPLAY13250_213, A_DISPLAY13260_213, A_START_GUI219, A_POWER228, A_POWER_CONFIRM228
 };
 enum
 {
@@ -130,7 +145,10 @@ enum
     M_SEARCH_IO,
     M_SEARCH_EMPTY,
     M_SAVE_ERROR142,
-    M_MEMORY143
+    M_MEMORY143,
+    M_PRINT_ERROR207,
+    M_PRINT_QUEUED207,
+    M_DISPLAY_UNSUPPORTED213, M_DISPLAY_SAVE213, M_GUI_BUSY219, M_GUI_UNSUPPORTED219, M_GUI_RESOURCES219, M_POWER_CONFIRM228, M_POWER_ERROR228, M_DBASE_RUN229
 };
 /* Each editor owns its document, caret, selection, viewport and geometry.
  * Order is back-to-front, with the active editor always on top. */
@@ -179,7 +197,7 @@ struct state
 #endif
 #endif
     u8 clip[CAP];
-    u16 frame[W * H];
+    u16 frame[MAX_W213 * MAX_H211];
     int cliplen, focus, tab, menu, row, status, modal;
     int context, ctxx, ctxy, ctxrow, modalx, modaly, modalbutton;
     int drag, dragx, dragy, kmode;
@@ -204,6 +222,9 @@ static const struct item file_items[] = {{"New", A_NEW_MENU},
                                          {"Open  Ctrl+O", A_OPEN},
                                          {"Save  Ctrl+S", A_SAVE142},
                                          {"Save As ...", A_SAVE_AS142},
+#ifdef REDE_PRINT207
+                                         {"Print  Ctrl+P", A_PRINT207},
+#endif
                                          {"", 0},
                                          {"Close     F4", A_CLOSE}};
 static const struct item new_items140[] = {{"Table Designer", A_TABLE}, {"Program", A_NEW}};
@@ -258,6 +279,7 @@ static const struct item gadget_items[] = {{"ASCII Table", A_ASCII},
 #ifdef REDE_GUI_EXTERNAL
                                            ,
                                            {"", 0},
+                                           {"Display Settings", A_DISPLAY211},
                                            {"DOS-Prompt", A_DOS}
 #endif
 #endif
@@ -265,16 +287,33 @@ static const struct item gadget_items[] = {{"ASCII Table", A_ASCII},
 #ifdef REDE_NETWORK70
 static const struct item network_items121[] = {
     {"DNS Settings", A_DNS114},    {"", 0}, {"NIC A Settings", A_NICA121},
-    {"NIC B Settings", A_NICB121}, {"", 0}, {"FTP Settings", A_FTP122}};
+    {"NIC B Settings", A_NICB121}, {"", 0}, {"FTP Settings", A_FTP122}
+#if defined(REDE_GUI_EXTERNAL) && defined(REDE_PRINT207)
+    , {"Print Manager", A_PRINTSET209}
+#endif
+};
+static const struct item display_items211[] = {
+    {"80 x 25 Display", A_DISPLAY25_211}, {"80 x 50 Display", A_DISPLAY50_211},
+    {"80 x 60 Display", A_DISPLAY60_212}, {"", 0},
+    {"132 x 25 Display", A_DISPLAY13225_213}, {"132 x 43 Display", A_DISPLAY13243_213},
+    {"132 x 50 Display", A_DISPLAY13250_213}, {"132 x 60 Display", A_DISPLAY13260_213},
+#ifdef REDE_GUI_EXTERNAL
+    {"", 0}, {"Start GUI Desktop", A_START_GUI219}, {"Power Off ...", A_POWER228}
+#endif
+};
 #ifdef REDE_GUI_EXTERNAL
 #define NETWORK_TAB121 5
 #else
 #define NETWORK_TAB121 6
 #endif
 #define NETWORK_ROW121 5
-#define NETWORK_X121 19
+#define NETWORK_X121 (menu_width144(&menus[NETWORK_TAB121]))
 #define NETWORK_Y121 6
-#define NETWORK_W121 19
+#define NETWORK_W121 20
+#define DISPLAY_ROW211 7
+#define SUB_COUNT211 (s.network_menu121 == 2 ? (int)(sizeof(display_items211)/sizeof(display_items211[0])) : NETWORK_COUNT121)
+#define SUB_Y211 (s.network_menu121 == 2 ? DISPLAY_ROW211 + 1 : NETWORK_Y121)
+#define SUB_ITEMS211 (s.network_menu121 == 2 ? display_items211 : network_items121)
 #define NETWORK_COUNT121 ((int)(sizeof(network_items121)/sizeof(network_items121[0])))
 #endif
 static const struct menu menus[] = {
@@ -362,7 +401,7 @@ static int menu_width144(const struct menu *m)
     int k = 0;
     for (int i = 0; i < m->count; i++)
         k = max(k, length(menu_shortcut144(m->items[i].label)));
-    return max(19, menu_longest144(m) + (k ? 2 + k : 1) + 3);
+    return max(19, menu_longest144(m) + (k ? 2 + k : 1) + 3) + (m->title[0] == '=' ? 3 : 0);
 }
 #else
 static int menu_width144(const struct menu *m)
@@ -422,15 +461,20 @@ static void text(int x, int y, const char *p, int a, int end)
 #else
 static void cell(int x, int y, int c, int attr)
 {
-    TCell(s.frame, x, y, c, attr, work_clip);
+    if (W == 80 && H == 25) TCell(s.frame, x, y, c, attr, work_clip);
+    else if (x >= 0 && x < W && y >= 0 && y < H && (!work_clip || (y >= 1 && y < H-1)))
+        s.frame[y*W+x]=(u16)((attr<<8)|c);
 }
 static void fill(int x, int y, int w, int h, int c, int a)
 {
-    TFill(s.frame, x, y, w, h, c, a, work_clip);
+    if (W == 80 && H == 25) TFill(s.frame, x, y, w, h, c, a, work_clip);
+    else for (int j=max(y,0);j<min(y+h,H);j++)
+        for (int i=max(x,0);i<min(x+w,W);i++) cell(i,j,c,a);
 }
 static void text(int x, int y, const char *p, int a, int end)
 {
-    TText(s.frame, x, y, p, a, end, work_clip);
+    if (W == 80 && H == 25) TText(s.frame, x, y, p, a, end, work_clip);
+    else while (*p && x<end) cell(x++,y,vga_char((u8)*p++),a);
 }
 #endif
 #ifdef REDE_DYNAMIC_EDITOR
@@ -804,7 +848,7 @@ static void insert_char(unsigned c)
     if (n)
         insert(b, n);
 }
-static void vertical(int delta)
+static void vertical(int delta, int extend)
 {
     int r, c;
     coords(ed->pos, &r, &c);
@@ -813,7 +857,8 @@ static void vertical(int delta)
     int p = line_index(max(0, r + delta));
     if (p < 0)
         p = line_start(ed->len);
-    ed->pos = ed->anchor = column_pos(p, ed->preferred);
+    ed->pos = column_pos(p, ed->preferred);
+    if (!extend) ed->anchor = ed->pos;
     visible();
 }
 /* A native character-cell TScrollBar. The two arrow cells bound the track.
@@ -944,6 +989,18 @@ static void box_frame(int, int, int, int, int);
 #ifdef REDE_GUI_EXTERNAL
 #include "gui_shell.inc"
 #include "search_dialog.inc"
+static int display_pending213, start_gui219, gui_available220, power_pending228;
+static void display_change213(unsigned mode)
+{
+    int cols=(int)display213_cols(mode),rows=(int)display213_rows(mode);
+    if(!rows)return;
+    s.mx=s.mx*cols/W;s.my=s.my*rows/H;
+    display_cols213=cols;display_rows211=rows;
+    s.drag=DR_NONE;s.button_capture=NONE;
+    if(s.help_open){s.help_view.x=clamp(s.help_view.x,0,W-2);s.help_view.y=clamp(s.help_view.y,1,H-2);s.help_view.w=min(s.help_view.w,W);s.help_view.h=min(s.help_view.h,H-2);}
+    if(search140.open){search140.x=clamp(search140.x,0,max(0,W-SEARCH_W));search140.y=clamp(search140.y,1,max(1,H-1-SEARCH_H));search140.drag=search140.drop=0;search140.capture=NONE;}
+    gui_display211();s.dirty=1;
+}
 #else
 #include "table.inc"
 #endif
@@ -960,13 +1017,16 @@ static char *number(char *, int);
 #endif
 static int enabled(int action)
 {
+#ifdef REDE_GUI_EXTERNAL
+    if (action == A_START_GUI219) return gui_available220;
+#endif
 #ifdef REDE_EDIT_EXTERNAL
     if (action == A_RUN144)
         return gui_run_target144() >= 0 || gui_log145() >= 0;
     int slot = gui_target141();
     if ((action == A_UNDO143 || action == A_REDO143) && slot < 0)
         return 0;
-    if (action == A_SAVE142 || action == A_SAVE_AS142)
+    if (action == A_SAVE142 || action == A_SAVE_AS142 || action == A_PRINT207)
         return slot >= 0 && gui_views[slot].kind == GUI_EDIT;
     if (action == A_NEXT)
         return gui_count > 1;
@@ -1045,7 +1105,7 @@ static void open_modal(int kind)
     s.modal = kind;
     s.modalx = 12;
     s.modaly = 8;
-    s.modalbutton = kind == M_CLOSE ? 1 : 0;
+    s.modalbutton = (kind == M_CLOSE || kind == M_POWER_CONFIRM228) ? 1 : 0;
     s.drag = s.kmode = s.context = 0;
     s.button_capture = NONE;
 }
@@ -1123,12 +1183,22 @@ static void action(int a)
         return;
 #ifdef REDE_EDIT_EXTERNAL
     int target141 = gui_target141();
+#ifdef REDE_PRINT207
+    if (a == A_PRINT207)
+    {
+        focus_editor();
+        gui_raise(target141);
+        int rc=gui_print207(target141);
+        if(rc<0)open_modal(rc==-2?M_PRINT_QUEUED207:M_PRINT_ERROR207);
+        return;
+    }
+#endif
     if (a == A_RUN144)
     {
         int run = gui_run_target144();
         focus_editor();
         if (!gui_run144(run))
-            open_modal(M_GUI_ERROR);
+            open_modal(M_DBASE_RUN229);
         return;
     }
     if (a == A_NEXT)
@@ -1223,12 +1293,12 @@ static void action(int a)
     search140.focus = 0;
 #endif
 #if defined(REDE_SHELL54) && defined(REDE_NETWORK70)
-    if (a == A_NETWORK121)
+    if (a == A_NETWORK121 || a == A_DISPLAY211)
     {
         s.menu = s.tab = NETWORK_TAB121;
-        s.row = NETWORK_ROW121;
+        s.row = a == A_DISPLAY211 ? DISPLAY_ROW211 : NETWORK_ROW121;
         s.focus = F_MENU;
-        s.network_menu121 = 1;
+        s.network_menu121 = a == A_DISPLAY211 ? 2 : 1;
         s.network_row121 = 0;
         return;
     }
@@ -1298,6 +1368,47 @@ static void action(int a)
         break;
  #if defined(REDE_SHELL54) && defined(REDE_NETWORK70)
  #ifdef REDE_GUI_EXTERNAL
+    case A_DISPLAY25_211:
+    case A_DISPLAY50_211:
+    case A_DISPLAY60_212:
+    case A_DISPLAY13225_213:
+    case A_DISPLAY13243_213:
+    case A_DISPLAY13250_213:
+    case A_DISPLAY13260_213:
+        display_change213((unsigned)(a-A_DISPLAY25_211));
+        display_pending213=1;
+        break;
+    case A_POWER228:
+        open_modal(M_POWER_CONFIRM228);
+        break;
+    case A_POWER_CONFIRM228:
+    case A_START_GUI219:
+        /* Save all modified editors before closing any. Other child programs
+         * must be closed normally (they may own their own unsaved state). */
+        if(s.count){open_modal(M_GUI_BUSY219);break;}
+        for(unsigned i=0;i<GUI_LIMIT;i++)if(gui_views[i].id &&
+            (gui_views[i].kind!=GUI_EDIT || (gui_views[i].editor_flags&GUI_EDIT_MODAL))){
+            open_modal(M_GUI_BUSY219);return;
+        }
+        for(unsigned i=0;i<GUI_LIMIT;i++)if(gui_views[i].id &&
+            (gui_views[i].editor_flags&GUI_EDIT_DIRTY220)){
+            int rc=gui_save142((int)i,GUI_SAVE,0,0,0,GUI_SAVE_SWITCH220);
+            if(rc==2){gui_raise((int)i);of_editor_save_show142((int)i);return;}
+            if(rc!=1 && rc!=0){open_modal(M_SAVE_ERROR142);return;}
+            if(!gui_views[i].id || (gui_views[i].editor_flags&GUI_EDIT_DIRTY220)){
+                open_modal(M_SAVE_ERROR142);return;
+            }
+        }
+        for(unsigned i=0;i<GUI_LIMIT;i++)if(gui_views[i].id){
+            gui_begin((int)i,GUI_CLOSE);gui_finish((int)i);
+        }
+        if(gui_count)open_modal(M_GUI_BUSY219);
+        else if(a==A_POWER_CONFIRM228)power_pending228=1;
+        else start_gui219=1;
+        break;
+    case A_PRINTSET209:
+        if (!gui_launch(GUI_PRINTSET209,0,0,"")) open_modal(M_GUI_ERROR);
+        break;
     case A_FTP122:
     case A_DNS114:
     case A_NICA121:
@@ -1415,7 +1526,7 @@ static int status_x(int x)
 }
 static void geometry(int x, int y, int w, int h)
 {
-    int nw = clamp(w, MINW, 80), nh = clamp(h, MINH, 23), keep_caret = 0;
+    int nw = clamp(w, MINW, W), nh = clamp(h, MINH, H-2), keep_caret = 0;
     if (nw != ed->w || nh != ed->h)
     {
         int r, c;
@@ -1423,8 +1534,8 @@ static void geometry(int x, int y, int w, int h)
         keep_caret =
             r >= ed->top && r < ed->top + ed->h - 2 && c >= ed->left && c < ed->left + ed->w - 2;
     }
-    ed->x = clamp(x, 0, 78);
-    ed->y = clamp(y, 1, 23);
+    ed->x = clamp(x, 0, W-2);
+    ed->y = clamp(y, 1, H-2);
     ed->w = nw;
     ed->h = nh;
     /* Do not jump to the caret when dragging a manually scrolled window. */
@@ -1472,6 +1583,9 @@ static void modal_accept(int button)
     s.button_capture = NONE;
     if (kind == M_CLOSE && button == 0)
         close_doc();
+#if defined(REDE_GUI_EXTERNAL) && !defined(REDE_GUI_CHILD)
+    if(kind==M_POWER_CONFIRM228 && button==0) action(A_POWER_CONFIRM228);
+#endif
 }
 #include "help.inc"
 #if defined(REDE_SHELL54) || defined(REDE_DOS_HOST)
@@ -1486,11 +1600,13 @@ static void gui_help(int topic)
 {
     gui_focus = NONE;
     help_show();
-    s.help_modeless123 = 1;
+    s.help_modeless123 = topic!=7;
     s.float_focus123 = 2;
     (void)help_load(literal(topic == 1   ? "ftp"
                             : topic == 2 ? "network"
                             : topic == 4 ? "search140"
+                            : topic == 7 ? "preprocessor218"
+                            : topic == 6 ? "print211"
                             : topic == 5 ? "index"
                                          : "file130"),
                     (struct mo_string){0, 0});
@@ -1552,8 +1668,9 @@ static void nic_help121(void)
 static void mouse(int dx, int dy, int buttons, int wheel)
 {
     /* Accumulate relative motion at character-cell resolution. Clamp before adding. */
-    s.mx = clamp(s.mx + clamp(dx, -640, 640), 0, 639);
-    s.my = clamp(s.my + clamp(dy, -400, 400), 0, 399);
+    s.mx = clamp(s.mx + clamp(dx, -640, 640), 0, W*8-1);
+    dy = clamp(dy, -400, 400) * H / 25;
+    s.my = clamp(s.my + dy, 0, H * 16 - 1);
     int x = s.mx / 8, y = s.my / 16, pressed = (buttons & 1) && !(s.buttons & 1),
         held = buttons & 1;
     int right = (buttons & 2) && !(s.buttons & 2);
@@ -1564,7 +1681,7 @@ static void mouse(int dx, int dy, int buttons, int wheel)
     s.buttons = buttons;
 #ifdef REDE_GUI_EXTERNAL
     int modal149 = gui_modal149();
-    if (modal149 >= 0)
+    if (modal149 >= 0 && !(s.help_open && !s.help_modeless123))
     {
         if (gui_focus != modal149)
             gui_raise(modal149);
@@ -1850,7 +1967,7 @@ static void mouse(int dx, int dy, int buttons, int wheel)
 #ifdef REDE_SHELL54
     if (s.menu < 0 && !s.context && !s.drag &&
         !(s.editor_front && ed->open && x >= ed->x && x < ed->x + ed->w && y >= ed->y &&
-          y < ed->y + ed->h && y > 0 && y < 24) &&
+          y < ed->y + ed->h && y > 0 && y < H-1) &&
         TGadgetMouse(x, y, pressed, held))
     {
         s.editor_front = 0;
@@ -1909,14 +2026,14 @@ static void mouse(int dx, int dy, int buttons, int wheel)
         if (s.drag == DR_MOVE)
         {
             /* Relative motion continues after the pointer reaches a screen edge. */
-            s.dragx = clamp(s.dragx + clamp(dx, -640, 640), 0, 78 * 8);
-            s.dragy = clamp(s.dragy + clamp(dy, -400, 400), 16, 23 * 16);
+            s.dragx = clamp(s.dragx + clamp(dx, -640, 640), 0, (W-2) * 8);
+            s.dragy = clamp(s.dragy + clamp(dy, -400, 400), 16, (H - 2) * 16);
             geometry(s.dragx / 8, s.dragy / 16, ed->w, ed->h);
         }
         else if (s.drag == DR_SIZE)
         {
-            s.dragx = clamp(s.dragx + clamp(dx, -640, 640), MINW * 8, 80 * 8);
-            s.dragy = clamp(s.dragy + clamp(dy, -400, 400), MINH * 16, 23 * 16);
+            s.dragx = clamp(s.dragx + clamp(dx, -640, 640), MINW * 8, W * 8);
+            s.dragy = clamp(s.dragy + clamp(dy, -400, 400), MINH * 16, (H - 2) * 16);
             geometry(ed->x, ed->y, s.dragx / 8, s.dragy / 16);
         }
         else
@@ -1946,17 +2063,17 @@ static void mouse(int dx, int dy, int buttons, int wheel)
         }
 #if defined(REDE_SHELL54) && defined(REDE_NETWORK70)
         if (s.menu == NETWORK_TAB121 && s.network_menu121 && x >= NETWORK_X121 &&
-            x < NETWORK_X121 + NETWORK_W121 && y >= NETWORK_Y121 &&
-            y < NETWORK_Y121 + NETWORK_COUNT121 + 2)
+            x < NETWORK_X121 + NETWORK_W121 && y >= SUB_Y211 &&
+            y < SUB_Y211 + SUB_COUNT211 + 2)
         {
-            if (y > NETWORK_Y121 && y <= NETWORK_Y121 + NETWORK_COUNT121)
+            if (y > SUB_Y211 && y <= SUB_Y211 + SUB_COUNT211)
             {
-                int row = y - NETWORK_Y121 - 1;
-                if (network_items121[row].action)
+                int row = y - SUB_Y211 - 1;
+                if (SUB_ITEMS211[row].action && enabled(SUB_ITEMS211[row].action))
                 {
                     s.network_row121 = row;
                     if (pressed)
-                        action(network_items121[row].action);
+                        action(SUB_ITEMS211[row].action);
                 }
             }
             return;
@@ -1992,9 +2109,9 @@ static void mouse(int dx, int dy, int buttons, int wheel)
             s.new_menu140 = 0;
 #endif
 #if defined(REDE_SHELL54) && defined(REDE_NETWORK70)
-            if (a == A_NETWORK121)
+            if (a == A_NETWORK121 || a == A_DISPLAY211)
             {
-                if (!s.network_menu121)
+                if (s.network_menu121 != (a == A_DISPLAY211 ? 2 : 1))
                     action(a);
                 return;
             }
@@ -2032,7 +2149,7 @@ static void mouse(int dx, int dy, int buttons, int wheel)
             popup(t);
         return;
     }
-    if (y == 24)
+    if (y == H - 1)
     {
         int t = status_x(x);
         if (t >= 0)
@@ -2153,13 +2270,13 @@ static void key(u32 scan, u32 ch, u32 flags)
         return;
 #ifdef REDE_GUI_EXTERNAL
     int modal149 = gui_modal149();
-    if (modal149 >= 0)
+    if (modal149 >= 0 && !(s.help_open && !s.help_modeless123))
     {
         if (gui_focus != modal149)
             gui_raise(modal149);
         if ((scan == 0x0f && (flags & 4)) || scan == 0x3c)
             return;
-        gui_key(scan, ch);
+        gui_key_flags198(scan, ch, flags);
         return;
     }
 
@@ -2176,7 +2293,7 @@ static void key(u32 scan, u32 ch, u32 flags)
             modal_accept(1);
             return;
         }
-        if (s.modal == M_CLOSE)
+        if (s.modal == M_CLOSE || s.modal == M_POWER_CONFIRM228)
         {
             if (ch == 'y' || ch == 'Y' || ch == 'j' || ch == 'J')
             {
@@ -2209,7 +2326,7 @@ static void key(u32 scan, u32 ch, u32 flags)
 #ifdef REDE_EDIT_EXTERNAL
         if (gui_focus >= 0 && (gui_views[gui_focus].editor_flags & GUI_EDIT_MODAL))
         {
-            gui_key(scan, ch);
+            gui_key_flags198(scan, ch, flags);
             return;
         }
 #endif
@@ -2231,6 +2348,13 @@ static void key(u32 scan, u32 ch, u32 flags)
         if (gui_focus >= 0)
         {
 #ifdef REDE_EDIT_EXTERNAL
+#ifdef REDE_PRINT207
+            if ((ch == 16 || ((flags & 32u) && scan == 0x19)) && gui_views[gui_focus].kind == GUI_EDIT)
+            {
+                action(A_PRINT207);
+                return;
+            }
+#endif
             if (ch == 19 && gui_views[gui_focus].kind == GUI_EDIT)
             {
                 action(A_SAVE142);
@@ -2262,7 +2386,7 @@ static void key(u32 scan, u32 ch, u32 flags)
                 return;
             }
 #endif
-            gui_key(scan, ch);
+            gui_key_flags198(scan, ch, flags);
             return;
         }
         if (s.help_open && s.float_focus123 == 2)
@@ -2378,21 +2502,21 @@ static void key(u32 scan, u32 ch, u32 flags)
         {
             do
             {
-                s.network_row121 = (s.network_row121 + NETWORK_COUNT121 + (scan == 0x48 ? -1 : 1)) %
-                                   NETWORK_COUNT121;
-            } while (!network_items121[s.network_row121].action);
+                s.network_row121 = (s.network_row121 + SUB_COUNT211 + (scan == 0x48 ? -1 : 1)) %
+                                   SUB_COUNT211;
+            } while (!SUB_ITEMS211[s.network_row121].action || !enabled(SUB_ITEMS211[s.network_row121].action));
             return;
         }
         if (ch == 13 || ch == ' ')
         {
-            action(network_items121[s.network_row121].action);
+            action(SUB_ITEMS211[s.network_row121].action);
             return;
         }
         return;
     }
-    if (s.menu == NETWORK_TAB121 && s.row == NETWORK_ROW121 && scan == 0x4d)
+    if (s.menu == NETWORK_TAB121 && (s.row == NETWORK_ROW121 || (menus[s.menu].items[s.row].action == A_DISPLAY211)) && scan == 0x4d)
     {
-        action(A_NETWORK121);
+        action(menus[s.menu].items[s.row].action);
         return;
     }
 #endif
@@ -2612,6 +2736,11 @@ static void key(u32 scan, u32 ch, u32 flags)
         clamp_scroll();
         return;
     }
+    if (scan == 0x52 && (flags & (0x20u | 8u)))
+    {
+        action(flags & 0x20u ? A_COPY : A_PASTE);
+        return;
+    }
     if (ch == 1)
     {
         action(A_ALL);
@@ -2674,21 +2803,21 @@ static void key(u32 scan, u32 ch, u32 flags)
             remove_range(ed->pos, doc_next(ed->pos));
     }
     else if (scan == 0x4b)
-        setpos(selection() ? lo() : doc_prev(ed->pos), 0);
+        setpos(!(flags & 8u) && selection() ? lo() : doc_prev(ed->pos), (flags & 8u) != 0);
     else if (scan == 0x4d)
-        setpos(selection() ? hi() : doc_next(ed->pos), 0);
+        setpos(!(flags & 8u) && selection() ? hi() : doc_next(ed->pos), (flags & 8u) != 0);
     else if (scan == 0x47)
-        setpos(line_start(ed->pos), 0);
+        setpos(line_start(ed->pos), (flags & 8u) != 0);
     else if (scan == 0x4f)
-        setpos(line_end(ed->pos), 0);
+        setpos(line_end(ed->pos), (flags & 8u) != 0);
     else if (scan == 0x48)
-        vertical(-1);
+        vertical(-1, (flags & 8u) != 0);
     else if (scan == 0x50)
-        vertical(1);
+        vertical(1, (flags & 8u) != 0);
     else if (scan == 0x49)
-        vertical(-(ed->h - 2));
+        vertical(-(ed->h - 2), (flags & 8u) != 0);
     else if (scan == 0x51)
-        vertical(ed->h - 2);
+        vertical(ed->h - 2, (flags & 8u) != 0);
 #endif
 }
 static char *number(char *p, int n)
@@ -2732,7 +2861,7 @@ static void editor(int active)
 {
     int x = ed->x, y = ed->y, w = ed->w, h = ed->h;
     rectangle_shadow(x, y, w, h);
-    /* Clip all writes to the work area: menu and status always own rows 0,24. */
+    /* Clip all writes to the work area: menu and status always own rows 0,H-1. */
     fill(x + 1, y + 1, w - 2, h - 2, ' ', 0x1e);
     for (int j = 1; j < h - 1; j++)
     {
@@ -2842,7 +2971,7 @@ static void editor(int active)
              ))
     {
         int cx = x + 1 + c - ed->left, cy = y + 1 + r - ed->top;
-        if (cx > x && cx < x + w - 1 && cy > y && cy < y + h - 1 && cx < W && cy < 24)
+        if (cx > x && cx < x + w - 1 && cy > y && cy < y + h - 1 && cx < W && cy < H-1)
             s.caret = cy * W + cx;
     }
 }
@@ -2850,8 +2979,8 @@ static void editor(int active)
 static void box_frame(int x, int y, int w, int h, int attr)
 {
 #ifdef REDE_SHELL54
-    TFrame(s.frame, x, y, w, h, attr, work_clip);
-#else
+    if (W == 80 && H == 25) {TFrame(s.frame, x, y, w, h, attr, work_clip);return;}
+#endif
     fill(x, y, w, h, ' ', attr);
     for (int i = 1; i < w - 1; i++)
     {
@@ -2867,7 +2996,6 @@ static void box_frame(int x, int y, int w, int h, int attr)
     cell(x + w - 1, y, 191, attr);
     cell(x, y + h - 1, 192, attr);
     cell(x + w - 1, y + h - 1, 217, attr);
-#endif
 }
 static void draw_context(void)
 {
@@ -2888,8 +3016,8 @@ static void draw_context(void)
 static void button(int x, int y, int w, const char *label, int id, int bg)
 {
 #ifdef REDE_SHELL54
-    TButton(s.frame, x, y, w, label, s.button_capture == id, bg, work_clip);
-#else
+    if (W == 80 && H == 25) {TButton(s.frame, x, y, w, label, s.button_capture == id, bg, work_clip);return;}
+#endif
     if (s.button_capture == id)
     {
         x++;
@@ -2902,7 +3030,6 @@ static void button(int x, int y, int w, const char *label, int id, int bg)
     }
     fill(x, y, w, 1, ' ', BUTTON_ATTR);
     text(x, y, label, BUTTON_ATTR, x + w);
-#endif
 }
 static void draw_help(void)
 {
@@ -2951,16 +3078,56 @@ static void draw_modal(void)
     rectangle_shadow(x, y, DIALOG_W, DIALOG_H);
     box_frame(x, y, DIALOG_W, DIALOG_H, DIALOG_ATTR);
     text(x + 23, y, " Message ", DIALOG_ATTR, end);
-    if (s.modal == M_CLOSE)
+    if (s.modal == M_CLOSE || s.modal == M_POWER_CONFIRM228)
     {
-        text(x + 3, y + 2, "Unsaved text will be discarded.", DIALOG_ATTR, end);
-        text(x + 3, y + 4, "Close editor?", DIALOG_ATTR, end);
+        text(x + 3, y + 2, s.modal==M_POWER_CONFIRM228?"Save changes and shut down?":"Unsaved text will be discarded.", DIALOG_ATTR, end);
+        text(x + 3, y + 4, s.modal==M_POWER_CONFIRM228?"Power off the computer?":"Close editor?", DIALOG_ATTR, end);
         button(x + 19, y + 7, 8, "[Y] Yes", 0, BUTTON_SHADOW);
         button(x + 30, y + 7, 8, "[N] No", 1, BUTTON_SHADOW);
         s.caret = (y + 7) * W + x + (s.modalbutton ? 30 : 19);
     }
 
 #ifdef REDE_GUI_EXTERNAL
+    else if (s.modal == M_PRINT_ERROR207 || s.modal == M_PRINT_QUEUED207)
+    {
+        text(x + 3, y + 2, s.modal==M_PRINT_QUEUED207 ? "Job saved in C:\\SPOOL." : "Unable to create print job.", DIALOG_ATTR, end);
+        text(x + 3, y + 4, s.modal==M_PRINT_QUEUED207 ? "Use SPOOLSV to send the saved job." : "Check C:, document size and free slots.", DIALOG_ATTR, end);
+        button(x + 19, y + 7, 11, "[Enter] OK", 0, BUTTON_SHADOW);
+        s.caret = (y + 7) * W + x + 19;
+    }
+    else if (s.modal == M_DISPLAY_UNSUPPORTED213 || s.modal == M_DISPLAY_SAVE213)
+    {
+        text(x+3,y+2,s.modal==M_DISPLAY_SAVE213?"Display changed; registry save failed.":"Display mode unavailable; using 80 x 25.",DIALOG_ATTR,end);
+        text(x+3,y+4,s.modal==M_DISPLAY_SAVE213?"Check that C: is mounted and writable.":"Use QEMU standard VGA for 132 columns.",DIALOG_ATTR,end);
+        button(x+19,y+7,11,"[Enter] OK",0,BUTTON_SHADOW);
+        s.caret=(y+7)*W+x+19;
+    }
+    else if (s.modal == M_POWER_ERROR228)
+    {
+        text(x+3,y+2,"Power off failed or system busy.",DIALOG_ATTR,end);
+        text(x+3,y+4,"Check C:, ACPI and active programs.",DIALOG_ATTR,end);
+        button(x+19,y+7,11,"[Enter] OK",0,BUTTON_SHADOW);
+        s.caret=(y+7)*W+x+19;
+    }
+    else if (s.modal == M_GUI_BUSY219 || s.modal == M_GUI_UNSUPPORTED219 ||
+             s.modal == M_GUI_RESOURCES219)
+    {
+        const char *line1=s.modal==M_GUI_BUSY219?"Close other dBASE programs first.":
+            s.modal==M_GUI_UNSUPPORTED219?"GUI mode unavailable on this adapter.":"Unable to initialize the GUI desktop.";
+        const char *line2=s.modal==M_GUI_BUSY219?"Stop FTP and disable active paging.":
+            s.modal==M_GUI_UNSUPPORTED219?"Use QEMU -vga std or boot the GUI.":"Check memory and the boot ISO.";
+        text(x+3,y+2,line1,DIALOG_ATTR,end);
+        text(x+3,y+4,line2,DIALOG_ATTR,end);
+        button(x+19,y+7,11,"[Enter] OK",0,BUTTON_SHADOW);
+        s.caret=(y+7)*W+x+19;
+    }
+    else if (s.modal == M_DBASE_RUN229)
+    {
+        text(x+3,y+2,"Unable to start/run dBASE program (F2).",DIALOG_ATTR,end);
+        text(x+3,y+4,gui_run_detail229(),DIALOG_ATTR,end);
+        button(x+19,y+7,11,"[Enter] OK",0,BUTTON_SHADOW);
+        s.caret=(y+7)*W+x+19;
+    }
     else if (s.modal >= M_SEARCH_TEXT)
     {
         box_frame(x, y, DIALOG_W, DIALOG_H, 0x4e);
@@ -2983,8 +3150,31 @@ static void draw_modal(void)
 #endif
     else if (s.modal == M_GUI_ERROR)
     {
-        text(x + 3, y + 2, "Unable to start GUI application.", DIALOG_ATTR, end);
-        text(x + 3, y + 4, "Check ISO or available process slots.", DIALOG_ATTR, end);
+        const char *what = "Unable to start GUI application.";
+        const char *why = "Application startup failed.";
+#ifdef REDE_GUI_EXTERNAL
+        switch (gui_request.kind)
+        {
+        case GUI_DNS: what = "Cannot start DNSSET.EXE."; break;
+        case GUI_NIC_A: case GUI_NIC_B: what = "Cannot start NICSET.EXE."; break;
+        case GUI_FTP: what = "Cannot start FTPSET.EXE."; break;
+        case GUI_PRINTSET209: what = "Cannot start PRINTSET.EXE."; break;
+        }
+        switch (gui_request.status == GUI_FAILED ? gui_request.field : 0)
+        {
+        case GUI_ERR_SLOTS229: why = "No free application/process slot."; break;
+        case GUI_ERR_SOURCE229: why = "Cannot read or verify program file."; break;
+        case GUI_ERR_PE229: why = "Invalid PE32 image or metadata."; break;
+        case GUI_ERR_MEMORY229: why = "Not enough loader memory."; break;
+        case GUI_ERR_IMPORT229: why = "Cannot load required DLLs."; break;
+        case GUI_ERR_MAPPING229: why = "Cannot map image or stack."; break;
+        case GUI_ERR_STACK229: why = "Stack allocation failed."; break;
+        case GUI_ERR_CALL229: why = "Application entry call failed."; break;
+        case GUI_ERR_REPLY229: why = "Invalid application response."; break;
+        }
+#endif
+        text(x + 3, y + 2, what, DIALOG_ATTR, end);
+        text(x + 3, y + 4, why, DIALOG_ATTR, end);
         button(x + 19, y + 7, 11, "[Enter] OK", 0, BUTTON_SHADOW);
         s.caret = (y + 7) * W + x + 19;
     }
@@ -3057,7 +3247,7 @@ static void draw_menu123(void)
             text(x + 2, 2 + i, m->items[i].label, a, x + w - 1);
 #endif
 #if defined(REDE_SHELL54) && defined(REDE_NETWORK70)
-            if (act == A_NETWORK121 || act == A_NEW_MENU)
+            if (act == A_NETWORK121 || act == A_NEW_MENU || act == A_DISPLAY211)
                 cell(x + w - 2, 2 + i, 16, a);
 #endif
         }
@@ -3079,11 +3269,11 @@ static void draw_menu123(void)
 #if defined(REDE_SHELL54) && defined(REDE_NETWORK70)
         if (s.menu == NETWORK_TAB121 && s.network_menu121)
         {
-            box_frame(NETWORK_X121, NETWORK_Y121, NETWORK_W121, NETWORK_COUNT121 + 2, 0x70);
-            for (int i = 0; i < NETWORK_COUNT121; i++)
+            box_frame(NETWORK_X121, SUB_Y211, NETWORK_W121, SUB_COUNT211 + 2, 0x70);
+            for (int i = 0; i < SUB_COUNT211; i++)
             {
-                int a = i == s.network_row121 ? 0x2f : 0x70, y = NETWORK_Y121 + 1 + i;
-                if (!network_items121[i].action)
+                int a = !enabled(SUB_ITEMS211[i].action) ? 0x78 : i == s.network_row121 ? 0x2f : 0x70, y = SUB_Y211 + 1 + i;
+                if (!SUB_ITEMS211[i].action)
                 {
                     cell(NETWORK_X121, y, 195, 0x70);
                     fill(NETWORK_X121 + 1, y, NETWORK_W121 - 2, 1, 196, 0x70);
@@ -3091,14 +3281,32 @@ static void draw_menu123(void)
                     continue;
                 }
                 fill(NETWORK_X121 + 1, y, NETWORK_W121 - 2, 1, ' ', a);
-                text(NETWORK_X121 + 2, y, network_items121[i].label, a,
+                text(NETWORK_X121 + 2, y, SUB_ITEMS211[i].label, a,
                      NETWORK_X121 + NETWORK_W121 - 1);
             }
-            s.caret = (NETWORK_Y121 + 1 + s.network_row121) * W + NETWORK_X121 + 2;
+            s.caret = (SUB_Y211 + 1 + s.network_row121) * W + NETWORK_X121 + 2;
         }
 #endif
     }
 }
+#ifdef REDE_SHELL54
+/* TVISION accessories still use an 80x25 ABI. Never let a fixed-stride
+ * routine draw directly into a 132-column desktop. Keep native cells and
+ * coordinates, including the original workspace clipping (rows 1..23). */
+static void gadget_draw216(void)
+{
+    if (W == 80) {
+        TGadgetDraw(s.frame);
+        return;
+    }
+    u16 legacy[80 * 25];
+    for (int y=0;y<25;y++)
+        for (int x=0;x<80;x++) legacy[y*80+x]=s.frame[y*W+x];
+    TGadgetDraw(legacy);
+    for (int y=1;y<24;y++)
+        for (int x=0;x<80;x++) s.frame[y*W+x]=legacy[y*80+x];
+}
+#endif
 static void render(void)
 {
     s.caret = NONE;
@@ -3117,18 +3325,17 @@ static void render(void)
 #ifdef REDE_SHELL54
     if (TGadgetCount())
     {
-        TGadgetDraw(s.frame);
+        gadget_draw216();
         if (TGadgetActive())
             s.caret = NONE;
     }
     if (s.editor_front && ed->open)
         editor(1);
-    TMenuBar(s.frame);
-    TStatusBar(s.frame);
-#else
-    fill(0, 0, W, 1, ' ', 0x70);
-    fill(0, 24, W, 1, ' ', 0x30);
 #endif
+    /* Both bars belong to the desktop, not the legacy 80x25 TVISION
+     * surface. Fill complete rows using the current packed stride. */
+    fill(0, 0, W, 1, ' ', 0x70);
+    fill(0, H - 1, W, 1, ' ', 0x30);
     for (int i = 0; i < NTABS; i++)
     {
         const struct menu *m = &menus[i];
@@ -3143,16 +3350,16 @@ static void render(void)
     {
         int active = s.focus == F_STATUS && s.status == i;
         int a = active ? 0x2f : 0x30;
-        text(statuses[i].x, 24, statuses[i].label, a, W);
+        text(statuses[i].x, H - 1, statuses[i].label, a, W);
         if (active)
-            s.caret = 24 * W + statuses[i].x;
+            s.caret = (H - 1) * W + statuses[i].x;
     }
     if (ed->open && !s.kmode)
-        text(56, 24, ed->show_eol ? "F11 EOL:on" : "F11 EOL:off", 0x30, W);
+        text(56, H - 1, ed->show_eol ? "F11 EOL:on" : "F11 EOL:off", 0x30, W);
     if (s.kmode)
     {
-        text(57, 24, s.kmode == DR_MOVE ? "Arrows: Move / Enter" : "Arrows: Size / Enter", 0x30, W);
-        s.caret = 24 * W + 57;
+        text(57, H - 1, s.kmode == DR_MOVE ? "Arrows: Move / Enter" : "Arrows: Size / Enter", 0x30, W);
+        s.caret = (H - 1) * W + 57;
     }
     draw_menu123();
 #if defined(REDE_GUI_EXTERNAL)
@@ -3163,7 +3370,7 @@ static void render(void)
         if (s.editor_front && ed->open)
             editor(1);
         else if (TGadgetActive())
-            TGadgetDraw(s.frame);
+            gadget_draw216();
     }
     if (s.help_open && s.help_modeless123)
     {
@@ -3177,7 +3384,7 @@ static void render(void)
         }
         else if (TGadgetActive() && s.float_focus123 != 2)
         {
-            TGadgetDraw(s.frame);
+            gadget_draw216();
             s.caret = NONE;
         }
     }
@@ -3238,7 +3445,7 @@ static void render(void)
             if (s.editor_front && ed->open)
                 editor(1);
             else if (TGadgetActive())
-                TGadgetDraw(s.frame);
+                gadget_draw216();
         }
         work_clip = 0;
         draw_menu123();
@@ -3285,7 +3492,7 @@ static void render(void)
     if (s.modal)
         draw_modal();
 #ifdef REDE_GUI_EXTERNAL
-    gui_draw_modal149();
+    if(!(s.help_open&&!s.help_modeless123))gui_draw_modal149();
 #endif
 #if defined(REDE_SHELL54) && !defined(REDE_GUI_CHILD)
     /* The last eight menu cells are reserved; paint before the mouse glyph. */
@@ -3301,6 +3508,14 @@ static void render(void)
 }
 void textui_init(void)
 {
+#if defined(REDE_GUI_EXTERNAL) && !defined(REDE_GUI_CHILD)
+    display_cols213 = 80;
+    display_rows211 = 25;
+    display_pending213 = 0;
+    start_gui219 = 0;
+    power_pending228 = 0;
+    gui_available220 = 0;
+#endif
 #ifdef REDE_SHELL54
 #ifndef REDE_GUI_CHILD
     menu_clock152 = 0;
@@ -3346,8 +3561,8 @@ void textui_init(void)
     s.menu = NONE;
     ed->preferred = NONE;
     s.focus = F_MENU;
-    s.mx = 639;
-    s.my = 399;
+    s.mx = W*8-1;
+    s.my = H*16-1;
     s.button_capture = NONE;
     mo_open(&s.catalog, embedded_help, (u32)sizeof(embedded_help));
     s.dirty = 1;
@@ -3355,6 +3570,18 @@ void textui_init(void)
 int textui_event(const u32 *e)
 {
     int was_count = s.count, was_help = s.help_open;
+#if defined(REDE_GUI_EXTERNAL) && !defined(REDE_GUI_CHILD)
+    if(e[0]==REDE228_POWER_FAILED_EVENT){
+        open_modal(M_POWER_ERROR228);s.dirty=1;return 0;
+    }
+    if(e[0]==REDE219_GUI_FAILED_EVENT){
+        if(e[1]==REDE219_GUI_UNSUPPORTED)gui_available220=0;
+        open_modal(e[1]==REDE219_GUI_BUSY?M_GUI_BUSY219:
+            e[1]==REDE219_GUI_UNSUPPORTED?M_GUI_UNSUPPORTED219:M_GUI_RESOURCES219);
+        s.dirty=1;
+        return 0;
+    }
+#endif
 #if defined(REDE_SHELL54) && !defined(REDE_GUI_CHILD)
     if (e[0] == 3 && e[1] && e[1] <= 86400u && e[1] != menu_clock152)
     {
@@ -3385,6 +3612,10 @@ int textui_event(const u32 *e)
     else
         return 0;
     s.dirty = 1;
+#if defined(REDE_GUI_EXTERNAL) && !defined(REDE_GUI_CHILD)
+    if(power_pending228){power_pending228=0;return REDE228_POWER_OFF;}
+    if(start_gui219){start_gui219=0;return REDE219_START_GUI;}
+#endif
     return s.count > was_count ? 1 : !was_help && s.help_open ? (s.help_error ? 3 : 2) : 0;
 }
 /* Return the hardware cursor cell; -1 hides an off-screen caret only. */
@@ -3438,7 +3669,7 @@ int textui_set_catalog(const u8 *p, u32 n)
  * init/input events, returning through the ring-3 trampoline each time. */
 int shell_entry(u32 op, u32 a, u32 b, u32 c, u32 d)
 {
-    static u16 screen[W * H];
+    static u16 screen[MAX_W213 * MAX_H211];
     static int initialized;
     int event = 0;
     if (op == REDE54_INIT)
@@ -3447,8 +3678,15 @@ int shell_entry(u32 op, u32 a, u32 b, u32 c, u32 d)
             return -1;
         textui_init();
         editor_custom59 = a == 1;
+#ifdef REDE_GUI_EXTERNAL
+        gui_available220 = c == 1;
+#endif
         menu_clock152 = b <= 86400u ? b : 0;
         initialized = 1;
+#ifdef REDE_GUI_EXTERNAL
+        rede_request54 r={0};r.version=REDE54_ABI;r.op=R54_DISPLAY_GET213;
+        if(!RedeFsCall(&r)&&r.offset<DISPLAY213_COUNT) display_change213(r.offset);
+#endif
     }
     else if (!initialized)
         return -1;
@@ -3462,6 +3700,21 @@ int shell_entry(u32 op, u32 a, u32 b, u32 c, u32 d)
     int caret = textui_present(screen);
     if (caret < 0 || caret >= W * H)
         caret = -1;
+#ifdef REDE_GUI_EXTERNAL
+    unsigned mode=(unsigned)display213_mode(W,H);
+    if (RedePresent(screen,(int)(REDE213_FRAME|(mode<<16)|(caret<0?0xffffu:(u32)caret)))==0){
+        if(display_pending213){
+            rede_request54 r={0};r.version=REDE54_ABI;r.op=R54_DISPLAY_SET213;r.offset=mode;
+            display_pending213=0;
+            if(RedeFsCall(&r)){open_modal(M_DISPLAY_SAVE213);s.dirty=1;}
+        }
+        return event;
+    }
+    display_pending213=0;
+    display_change213(0);
+    open_modal(M_DISPLAY_UNSUPPORTED213);
+    caret=textui_present(screen);
+#endif
     return RedePresent(screen, caret) == 0 ? event : -1;
 }
 #elif defined(REDE_TEXTUI_MODULE)

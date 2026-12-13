@@ -1,4 +1,9 @@
 """Package the existing subsystem algorithms as import-free PE32 services."""
+try:
+    from .build_report227 import install as _install_report227
+except ImportError:
+    from build_report227 import install as _install_report227
+_install_report227()
 import argparse, subprocess, tempfile
 from pathlib import Path
 try:

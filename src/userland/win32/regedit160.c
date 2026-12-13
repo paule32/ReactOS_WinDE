@@ -1,4 +1,5 @@
 #include "registry160.h"
+#include "../printing/settings209.h"
 static unsigned selected = 1, first, value_first;
 static unsigned ids[32], depths[32], count;
 static void append(char *d, unsigned cap, const char *s)
@@ -52,6 +53,9 @@ uint32_t panel_entry159(panel159_wire *p)
     visit(w, 1, 0);
     if (p->op == 0)
     {
+        print_settings209 cfg;
+        (void)psregistry209(&cfg,0);
+        volatile char *secret=(volatile char*)&cfg;for(unsigned i=0;i<sizeof cfg;i++)secret[i]=0;
         selected = 1;
         first = value_first = 0;
     }
@@ -109,7 +113,9 @@ uint32_t panel_entry159(panel159_wire *p)
         char *r = p->lines[row++] + 24;
         bounded(r, 24, v->name, 32);
         append(r, 24, ": ");
-        if (v->type == 1 || v->type == 7)
+        if (v->name[0]=='P' && v->name[1]=='r' && v->name[2]=='i' && v->name[3]=='n' && v->name[4]=='t' && v->name[5]=='T' && v->name[6]=='o' && v->name[7]=='k' && v->name[8]=='e' && v->name[9]=='n' && !v->name[10])
+            append(r,24,"(hidden)");
+        else if (v->type == 1 || v->type == 7)
         {
             char text[65];
             bounded(text, 65, (const char *)v->data, v->length);

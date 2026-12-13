@@ -1,19 +1,22 @@
 #ifndef REDE_GUI_H
 #define REDE_GUI_H
 #include "abi.h"
+#include "display213.h"
 /* Fixed-size wire format, no cross-address-space pointers. Shell is the
  * compositor; each child owns its state. Events execute cooperatively. */
 #define REDE_GUI 0x0147u
-#define GUI_ABI 6u
+#define GUI_ABI 9u
 #define GUI_LIMIT 10u
-#define GUI_CELLS 2000u
+#define GUI_CELLS DISPLAY213_MAX_CELLS
 #define GUI_SHADOW 0x0700u
-#define GUI_STACK_REQUEST 16384u
+#define GUI_STACK_REQUEST 28672u
 #define GUI_CLIP_CAP 8192u
 #define GUI_EDIT_SELECTED 1u
 #define GUI_EDIT_MODAL 2u
 #define GUI_EDIT_UNDO 4u
 #define GUI_EDIT_REDO 8u
+#define GUI_EDIT_DIRTY220 16u
+#define GUI_SAVE_SWITCH220 1u /* GUI_SAVE.field only: bypass key-repeat cooldown */
 #define GUI_PATH 256u
 enum
 {
@@ -25,9 +28,11 @@ enum
     GUI_TABLE,
     GUI_CONSOLE,
     GUI_EDIT,
-    GUI_DBASEC
+    GUI_DBASEC,
+    GUI_PRINTSET209
 };
-/* DBASEC: GUI_SOURCE_APPEND.pressed marks the first chunk of a new run;
+/* GUI_KEY.field carries input flags (bit 3 Shift, bit 5 Ctrl).
+ * DBASEC: GUI_SOURCE_APPEND.pressed marks the first chunk of a new run;
  * GUI_REFRESH.pressed raises/reopens its log without parsing.
  * GUI_MOUSE.field carries the desktop mouse-press serial (uint32 bit pattern).
  * GUI_TASK_SWITCH: DBASEC only, field = direction (+1/-1), pressed =
@@ -35,7 +40,7 @@ enum
  * search_result = 1 selected, 0 end of group.
  * DBASEC sets GUI_EDIT_MODAL in editor_flags while ReadModal is suspended.
  * The shell routes mouse and keyboard events to this process until it clears.
- * Wire layout unchanged. */
+ * Stage 213 expands the wire layout to 7920 cells with explicit rows/cols. */
 enum
 {
     GUI_OPEN = 1,
@@ -54,7 +59,9 @@ enum
     GUI_SOURCE,
     GUI_SOURCE_APPEND,
     GUI_RUN,
-    GUI_TASK_SWITCH
+    GUI_TASK_SWITCH,
+    GUI_PRINT207, /* EDIT: field = completed local job ID; search_result = 1 on success. */
+    GUI_DISPLAY211 /* desktop geometry changed; preserve child state */
 };
 enum
 {
@@ -74,9 +81,14 @@ enum
     GUI_LIVE,
     GUI_CLOSED
 };
+/* GUI_FAILED only: field carries the kernel failure reason, not an event. */
+enum { GUI_ERR_SLOTS229=101, GUI_ERR_SOURCE229, GUI_ERR_PE229, GUI_ERR_MEMORY229,
+       GUI_ERR_IMPORT229, GUI_ERR_MAPPING229, GUI_ERR_STACK229, GUI_ERR_CALL229,
+       GUI_ERR_REPLY229 };
 typedef struct
 {
     uint32_t version, op, kind, id, status, drive, media;
+    uint32_t rows, cols; /* geometry of packed surface; legacy roles use 80x25 */
     int32_t x, y, pressed, held, wheel, right;
     uint32_t scan, ch;
     int32_t caret, capture, help;

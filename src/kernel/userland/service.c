@@ -31,6 +31,11 @@ ul32 ul_dispatch49(ul_service49 *t, ul32 fn, ul32 a, ul32 b, ul32 c, ul32 d, ul3
         t->exit_requested = 1;
         t->exit_code = a;
         return 0;
+    case UL218_GET_LAST_ERROR:
+        return p->last_error;
+    case UL218_SET_LAST_ERROR:
+        p->last_error = a;
+        return 0;
     case UL49_PID:
         return p->pid;
     case CAB120_SYSCALL:

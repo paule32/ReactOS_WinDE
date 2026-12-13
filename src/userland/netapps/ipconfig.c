@@ -1,4 +1,11 @@
 #include "common.h"
+static void saved231(rede_app70 *r, const rede_net70 *q)
+{
+    if (q->now == N231_VOLATILE)
+        out70(r, "Warning: applied for this session only (registry unavailable).\n");
+    if (q->now == N231_SAVED)
+        out70(r, "Saved to registry.\n");
+}
 static void details(rede_app70 *r, const rede_net70 *n)
 {
     if (n->length != sizeof(rede_net_diag92))
@@ -89,6 +96,7 @@ static int dns_config113(rede_app70 *r, char *tail)
         }
         if (call105(&q, N113_DNS_CONTROL))
             return fail70(r, "DNS configuration failed (network.kmod required)");
+        saved231(r, &q);
     }
     rede_dns113 d;
     if (dns_stats113(&d))
@@ -192,6 +200,7 @@ int app_entry(rede_app70 *r)
                 out70(r, "Selected adapter ");
                 num70(r, q.state);
                 out70(r, "\n");
+                saved231(r, &q);
                 return done70(r);
             }
             if (!eq70(cmd, "/static"))
@@ -215,8 +224,9 @@ int app_entry(rede_app70 *r)
                 r, "Only one default gateway is allowed. Clear the other NIC gateway first.");
         if (config_rc)
             return fail70(r, "Configuration failed");
+        saved231(r, &q);
         out70(r, q.handle == 2   ? "DHCP discovery started.\n"
-                 : q.handle == 1 ? "Static IPv4 configured (volatile).\n"
+                 : q.handle == 1 ? "Static IPv4 configured.\n"
                  : q.state       ? "DHCPRELEASE sent; local IPv4 released.\n"
                                  : "Local IPv4 released (DHCPRELEASE not sent).\n");
         return done70(r);

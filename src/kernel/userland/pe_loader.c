@@ -47,10 +47,14 @@ static int filename(const char *s, char out[13], char packed[12])
     if (!i || s[i] != '.')
         return 0;
     out[i++] = '.';
+    int spool = i == 9;
+    for (j = 0; spool && j < 8; j++)
+        if (packed[j] != "WINSPOOL"[j]) spool = 0;
+    const char *ext = spool ? "DRV" : "DLL";
     for (j = 0; j < 3; j++)
     {
         c = up((ul8)s[i + j]);
-        if (c != (ul8) "DLL"[j])
+        if (c != (ul8) ext[j])
             return 0;
         out[i + j] = (char)c;
         packed[8 + j] = (char)c;
@@ -515,6 +519,8 @@ ul_process *ul_spawn_source50(ul_loader50 *t, ul_processes *ps, ul_platform43 *p
     ul_pe *pe = 0;
     ul32 n, base, space = 0, temp = 0, mask = 0;
     int initialized = 0, ok = 0;
+    ul32 error=UL_SPAWN_SLOTS229;
+    if (t) t->spawn_error229=error;
     if (!t || !ps || !p || !fs || !path || !ps->next_pid || ps->ops.ctx != p)
         return 0;
     b = &ps->ops;
@@ -528,23 +534,30 @@ ul_process *ul_spawn_source50(ul_loader50 *t, ul_processes *ps, ul_platform43 *p
     }
     if (!s)
         return 0;
-    pe = b->alloc(b->ctx, sizeof(*pe));
-    if (!pe ||
-        !(source ? source(source_ctx, path, b, &f, &n) : ul_fat_image(fs, path, b, &f, &n)) ||
-        !ul_pe_parse(f, n, pe) || (pe->flags & UL_DLL) || !b->create(b->ctx, &space))
-        goto done;
-    *s = (ul_process){ps->next_pid++, space, UL_READY, 0, UL_STACK_TOP, 0, 0, 0};
+    error=UL_SPAWN_MEMORY229;
+    pe=b->alloc(b->ctx,sizeof(*pe));
+    if(!pe) goto done;
+    error=UL_SPAWN_SOURCE229;
+    if(!(source ? source(source_ctx,path,b,&f,&n) : ul_fat_image(fs,path,b,&f,&n))) goto done;
+    error=UL_SPAWN_PE229;
+    if(!ul_pe_parse(f,n,pe) || (pe->flags&UL_DLL)) goto done;
+    error=UL_SPAWN_MEMORY229;
+    if(!b->create(b->ctx,&space)) goto done;
+    *s = (ul_process){ps->next_pid++, space, UL_READY, 0, UL_STACK_TOP, 0, 0, 0, 0};
     if (!ul_loader_init50(t, ps, p, shared, fs, s->pid, dir, call, opaque))
         goto done;
     t->source = source;
     t->source_ctx = source_ctx;
     initialized = 1;
     t->busy = 1;
+    error=UL_SPAWN_MAPPING229;
     base = choose(t, pe, wanted);
-    if (!base)
-        goto done;
+    if (!base) goto done;
+    error=UL_SPAWN_MEMORY229;
     image = b->alloc(b->ctx, pe->size);
-    if (!image || !ul_pe_map(f, n, pe, image, pe->size, base) ||
+    if (!image) goto done;
+    error=UL_SPAWN_PE229;
+    if (!ul_pe_map(f, n, pe, image, pe->size, base) ||
         !ul_pack_info120(pe, image, base, &t->root_pack120))
         goto done;
     b->release(b->ctx, f);
@@ -555,15 +568,17 @@ ul_process *ul_spawn_source50(ul_loader50 *t, ul_processes *ps, ul_platform43 *p
     /* Reserve EXE's range while recursively choosing DLL addresses. */
     t->depth = 1;
     t->pending[0] = (ul_pending50){"", base, pe->size};
+    error=UL_SPAWN_MAPPING229;
     if (!b->map(b->ctx, space, UL_STACK_TOP - UL_STACK_SIZE, 0, UL_STACK_SIZE, 0xc0000000u) ||
         !b->map(b->ctx, space, UL_DLL_STACK_TOP - UL_DLL_STACK_SIZE, 0, UL_DLL_STACK_SIZE,
-                0xc0000000u) ||
-        !imports(t, pe, image, &temp) || !ul_module_bind(&t->modules, pe, image, &mask))
-        goto done;
+                0xc0000000u)) goto done;
+    error=UL_SPAWN_IMPORT229;
+    if (!imports(t, pe, image, &temp) || !ul_module_bind(&t->modules, pe, image, &mask)) goto done;
     t->root_deps = mask;
     unpin(t, temp);
     temp = 0;
     t->depth = 0;
+    error=UL_SPAWN_MAPPING229;
     if (!install(t, pe, image, base))
         goto done;
     ok = 1;
@@ -587,6 +602,7 @@ done:
         b->release(b->ctx, image);
     if (pe)
         b->release(b->ctx, pe);
+    t->spawn_error229=ok?UL_SPAWN_NONE229:error;
     return ok ? s : 0;
 }
 

@@ -14,6 +14,10 @@
 %define BI_HEIGHT 32
 %define BI_DRIVE 36
 %define BI_TARGET 40
+; Optional Stage 219 VBE descriptor immediately after the unchanged ABI.
+%define BI_GUI219_FB 44
+%define BI_GUI219_MAGIC 48
+%define GUI219_MAGIC 0x39313247
 %define BOOT_TARGET_TEXTUI 1
 %define BOOT_TARGET_DESKTOP 2
 %define BOOT_TARGET_C64 3

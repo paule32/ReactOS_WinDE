@@ -4,6 +4,7 @@ import platform, shutil, subprocess, tempfile, unittest
 from test_desktop155 import gas155, WM
 from test_desktop158 import source158
 from build_iso import stage_win32_apps
+from tools.build_shell54 import NET_IMAGES232, NET_DIRS232
 from tools.build_shell54 import GRAPH_APPS, GRAPH_IPCONFIG
 ROOT=Path(__file__).resolve().parent
 
@@ -22,16 +23,17 @@ class Stage169(unittest.TestCase):
   self.assertIn('call exp_fast169',idle)
   self.assertIn('jmp exp_mark169',(WM/'panel159.asm').read_text())
  def test_network_iso_layout(self):
-  files={internal:internal.encode() for internal,_,_,_ in GRAPH_APPS}
+  files={name:name.encode() for row in NET_IMAGES232.values() for name in row}
+  files.update({internal:internal.encode() for internal,_,_,_ in GRAPH_APPS})
   files.update({n:n.encode() for n in ('PING.EXE','IPCONFIG.EXE','FTP.EXE')})
   files[GRAPH_IPCONFIG]=b'graph ipconfig'
   with tempfile.TemporaryDirectory() as d:
    p=Path(d);stage_win32_apps(p,files)
-   self.assertEqual((p/'WIN32/APPS/NET/IPCONFIG.EXE').read_bytes(),b'graph ipconfig')
-   self.assertEqual(files['IPCONFIG.EXE'],b'IPCONFIG.EXE')
+   self.assertEqual((p/'WIN32/NET/IPCONFIG.EXE').read_bytes(),b'graph ipconfig')
+   self.assertEqual((p/'DBASE/NET/IPCONFIG.EXE').read_bytes(),b'IPCONFIG.EXE')
    for n in ('PING.EXE','FTP.EXE'):
-    self.assertEqual((p/'WIN32/APPS/NET'/n).read_bytes(),n.encode())
-   self.assertEqual(set(files),{'IPCONFIG.EXE','FTP.EXE'})
+    self.assertEqual((p/'WIN32/NET'/n).read_bytes(),NET_IMAGES232[n][1].encode())
+   self.assertFalse(files)
  @unittest.skipUnless(platform.system()=='Linux' and platform.machine()=='x86_64' and shutil.which('as') and shutil.which('ld'),'GNU x86 tools required')
  def test_dirty_rectangle(self):
   s=source158(shell=True)
@@ -90,6 +92,12 @@ class Stage169(unittest.TestCase):
  mov BYTE PTR [comp_dirty],0
  call exp_fast169
  cmp DWORD PTR [exp_fast_frames169],1
+ jne fail
+ cmp DWORD PTR [exp_pub_x0238],72
+ jne fail
+ cmp DWORD PTR [exp_pub_x1238],240
+ jne fail
+ cmp BYTE PTR [comp_only_cursor],3
  jne fail
  cmp DWORD PTR [comp_move_y0],130
  jne fail

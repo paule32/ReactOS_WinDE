@@ -5,6 +5,7 @@
 #include "../../../userland/win32/registry160.h"
 #include "../../../userland/win32/apps160.h"
 _Static_assert(sizeof(editor158) == 4644, "legacy view offsets");
+_Static_assert(offsetof(editor159_wire,styles215)-offsetof(editor159_wire,view)==7236,"rich wire raster offset");
 typedef struct
 {
     app_slot117 app, network160;
@@ -18,7 +19,8 @@ typedef struct
         explorer168_wire explorer;
     };
 } graph_slot159;
-static graph_slot159 *graph159[9];
+#define GRAPH_LIMIT238 (WDM155_MAX_WINDOWS-3u)
+static graph_slot159 *graph159[GRAPH_LIMIT238];
 static const struct graph_desc160 *pending160;
 #include "launch160.h"
 static unsigned boot_fat_subsystem160(shell_state54 *s, const char *name)
@@ -104,6 +106,8 @@ static void graph_release159(shell_state54 *s, graph_slot159 *g)
 {
     if (!g)
         return;
+    if (g->app.loader && ftp_owner232(s, g->app.loader->space))
+        app_stop_slot141(s, &s->ftp117);
     app_stop_slot141(s, &g->network160);
     if (!g->app.loader)
         return;
@@ -165,10 +169,30 @@ static int graph_start159(shell_state54 *s, graph_slot159 *g, unsigned kind)
     message(kind == 1 ? "EDIT159 RING3 APP LOADED\n" : "PANEL159 RING3 APP LOADED\n");
     return 1;
 }
+/* Start/step SPOOLSV only after the Ring-3 editor has published a complete
+ * RPT file. No untrusted path is accepted from the editor. */
+static void graph_print215(shell_state54 *s,graph_slot159 *g,ul32 caller,unsigned id)
+{
+    rede_app70 r={0};r.version=REDE_APP70_ABI;
+    if(id){
+        if(g->network160.pid){const char *m="Print queued locally; another job is sending";zero(g->wire.view.status,64);for(unsigned i=0;m[i];i++)g->wire.view.status[i]=m[i];return;}
+        if(id>2048||!app_start_slot160(s,&g->network160,"SPOOLSV EXE",caller,1)){
+            const char *m="Print retained locally; cannot start SPOOLSV";zero(g->wire.view.status,64);for(unsigned i=0;m[i];i++)g->wire.view.status[i]=m[i];return;}
+        r.op=APP70_START;const char *name="SPOOLSV.EXE",*arg="AUTO C:\\SPOOL\\P0000000.RPT";
+        for(unsigned i=0;name[i];i++)r.program[i]=name[i];
+        for(unsigned i=0;arg[i];i++)r.input[i]=arg[i];
+        for(int i=21;i>=15;i--){r.input[i]=(char)('0'+id%10);id/=10;}
+    }else r.op=APP70_STEP;
+    app_run117(s,&g->network160,&r);
+    if(r.status==APP70_DONE||r.status==APP70_FAILED){
+        const char *m=r.status==APP70_DONE?"Host accepted print job; local copy retained":"Print failed/unknown; local copy retained";
+        zero(g->wire.view.status,64);for(unsigned i=0;m[i];i++)g->wire.view.status[i]=m[i];
+    }
+}
 static editor158 *boot_editor159(const ul32 *q)
 {
     shell_state54 *s = desktop153;
-    if (!s || !q || q[0] > 11 || q[1] < 4 || q[1] > 12)
+    if (!s || !q || q[0] > 11 || q[1] < 4 || q[1] > WDM155_MAX_WINDOWS)
         return 0;
     ul32 op = q[0], slot = q[1], a = q[2], b = q[3];
     graph_slot159 *g = graph159[slot - 4];
@@ -283,13 +307,16 @@ static editor158 *boot_editor159(const ul32 *q)
     }
     if (v->closed)
         graph_release159(s, g);
+    else if(g->wire.job215 && ((op==3&&a==28)||(op==2&&a==16)))
+        graph_print215(s,g,p->space,g->wire.job215);
+    g->wire.job215=0;
     return v;
 }
 
 static panel159_wire *boot_panel159(const ul32 *q)
 {
     shell_state54 *s = desktop153;
-    if (!s || !q || q[0] > 7 || q[1] < 4 || q[1] > 12 || !panel159_valid_kind(q[4]))
+    if (!s || !q || q[0] > 7 || q[1] < 4 || q[1] > WDM155_MAX_WINDOWS || !panel159_valid_kind(q[4]))
         return 0;
     ul32 op = q[0], slot = q[1], kind = q[4];
     graph_slot159 *g = graph159[slot - 4];
@@ -321,8 +348,15 @@ static panel159_wire *boot_panel159(const ul32 *q)
     }
     if (!g || !g->app.loader || g->kind != kind || op > (kind == APP160_DOS ? 5u : 3u))
         return 0;
-    if (op == 1 && (kind == APP160_CALC || kind == APP160_FONT))
+    if (op == 1 && (kind == 3 || kind == APP160_CALC))
         return &g->panel;
+    if (op == 1 && kind == APP160_FONT)
+    {
+        if ((!q[2] && !q[3]) || g->panel.mode == 1 ||
+            g->font.rows == font_rows_for_height237(q[3]))
+            return &g->panel;
+        g->view_w168=q[2]; g->view_h168=q[3];
+    }
     if (op == 1 && kind == APP160_EXPLORER)
     {
         if ((!q[2] && !q[3]) || (q[2] == g->view_w168 && q[3] == g->view_h168))
@@ -355,12 +389,11 @@ static panel159_wire *boot_panel159(const ul32 *q)
         !ul_copy46(&s->shared.platform, p->space, va, w, sizeof *w, 0) ||
         w->version != PANEL159_ABI || w->op != op || w->kind != kind || w->slot != slot ||
         w->a != q[2] || w->b != q[3] ||
-        w->mode > (kind == APP160_DOS        ? 5u
-                   : kind == APP160_EXPLORER ? 2u
-                                             : 1u) ||
+        (!(kind == 3 && (w->mode == 3 || w->mode == 4)) &&
+         w->mode > (kind == APP160_DOS ? 5u : kind == APP160_EXPLORER ? 2u : 1u)) ||
         w->adapter > 1 || w->automatic > 1 || w->focus > 4 || w->help > 1 ||
-        w->selected > (kind == 15 ? 10u : (kind == REG160_KIND || kind == APP160_EXPLORER || kind == APP160_FONT) ? 11u
-                       : kind == APP160_DOS                                                    ? 8u
+        w->selected > (kind == 15 ? 10u : (kind == REG160_KIND || kind == APP160_EXPLORER || kind == APP160_FONT || kind == 16) ? 11u
+                       : kind == APP160_DOS ? 19u
                                             : 1u) ||
         w->available > 3)
     {
@@ -370,6 +403,12 @@ static panel159_wire *boot_panel159(const ul32 *q)
     for (unsigned i = 0; i < 5; i++)
     {
         w->fields[i][15] = 0;
+    }
+    if (kind == 3 && w->mode != 3) {
+        unsigned n = 0;
+        while (n < 15 && w->fields[w->focus][n]) n++;
+        if ((unsigned char)w->lines[0][0] > n) w->lines[0][0] = (char)n;
+        w->lines[0][1] &= 31;
     }
     for (unsigned i = 0; i < 12; i++)
     {
@@ -400,7 +439,11 @@ static panel159_wire *boot_panel159(const ul32 *q)
     {
         if (!ul_copy46(&s->shared.platform, p->space, va + sizeof *w, g->font.mask,
                        sizeof g->font - sizeof *w, 0) ||
-            g->font.ready > 1)
+            g->font.ready > 1 || !g->font.rows || g->font.rows > 12 ||
+            g->font.total > FONT237_LIMIT || g->font.top > g->font.total ||
+            g->font.visible > g->font.rows || g->font.visible > g->font.total-g->font.top ||
+            g->font.top > (g->font.total>g->font.rows ? g->font.total-g->font.rows : 0) ||
+            (g->font.visible && w->selected >= g->font.visible))
         {
             graph_release159(s, g);
             return 0;
@@ -409,8 +452,13 @@ static panel159_wire *boot_panel159(const ul32 *q)
     if (kind == APP160_EXPLORER)
     {
         explorer168_wire *e = &g->explorer;
+        unsigned pane_mask238 = 3;
+        if (op == 2 && q[2] >= 301 && q[2] <= 306)
+            pane_mask238 = w->available ? 1u << ((q[2] - 301u) & 1u) : 0;
+        else if (op == 2 && q[2] >= 200 && q[2] < 200 + EXP168_ROWS && w->available != 2)
+            pane_mask238 = w->available ? 1u : 0;
         if (!ul_copy46(&s->shared.platform, p->space, va + sizeof *w, &e->split,
-                       sizeof *e - sizeof *w, 0) ||
+                       offsetof(explorer168_wire,pane) - sizeof *w, 0) ||
             e->split < 80 || e->split > 800 || !e->rows || e->rows > EXP168_ROWS)
         {
             graph_release159(s, g);
@@ -418,12 +466,21 @@ static panel159_wire *boot_panel159(const ul32 *q)
         }
         for (unsigned j = 0; j < 2; j++)
         {
+            if ((pane_mask238 & (1u << j)) &&
+                !ul_copy46(&s->shared.platform, p->space,
+                           va + offsetof(explorer168_wire,pane) + j * sizeof e->pane[j],
+                           e->pane[j], sizeof e->pane[j], 0))
+            {
+                graph_release159(s, g);
+                return 0;
+            }
             if (e->top[j] > e->total[j] || e->total[j] > 0x100000u || e->left[j] > e->max_left[j] ||
                 e->max_left[j] > 512)
             {
                 graph_release159(s, g);
                 return 0;
             }
+            if (!(pane_mask238 & (1u << j))) continue;
             for (unsigned i = 0; i < EXP168_ROWS; i++)
             {
                 e->pane[j][i].label[EXP168_LABEL - 1] = 0;
@@ -434,10 +491,10 @@ static panel159_wire *boot_panel159(const ul32 *q)
     }
     w->status[95] = 0;
     if (kind == APP160_DOS && op != 4 &&
-        (w->mode == 3 || w->mode == 4 || w->mode == 5 || (op == 5 && g->network160.pid)))
+        (w->mode == 3 || w->mode == 4 || w->mode == 5 || (op == 5 && (g->network160.pid || ftp_owner232(s, p->space)))))
     {
-        static const char *const names[] = {"PING.EXE", "IPCONFIG.EXE", "FTP.EXE", "AUDIOTST.EXE", "MODPLAY.EXE", "SIDPLAY.EXE", "FORMAT.EXE", "DISKINFO.EXE", "CHKDSK.EXE"};
-        static const char *const packed[] = {"PING    EXE", "IPCONFIGEXE", "FTP     EXE", "AUDIOTSTEXE", "MODPLAY EXE", "SIDPLAY EXE", "FORMAT  EXE", "DISKINFOEXE", "CHKDSK  EXE"};
+        static const char *const names[] = {"PING.EXE", "IPCONFIG.EXE", "FTP.EXE", "AUDIOTST.EXE", "MODPLAY.EXE", "SIDPLAY.EXE", "FORMAT.EXE", "DISKINFO.EXE", "CHKDSK.EXE", "PRINT.EXE", "SPOOLSV.EXE", "PRINTMGR.EXE", "ROUTE.EXE", "ARP.EXE", "TRACERT.EXE", "NSLOOKUP.EXE", "NETSTAT.EXE", "TELNET.EXE", "FTPSRV.EXE", "NETDUMP.EXE"};
+        static const char *const packed[] = {"PING    EXE", "IPCONFIGEXE", "FTP     EXE", "AUDIOTSTEXE", "MODPLAY EXE", "SIDPLAY EXE", "FORMAT  EXE", "DISKINFOEXE", "CHKDSK  EXE", "PRINT   EXE", "SPOOLSV EXE", "PRINTMGREXE", "ROUTE   EXE", "ARP     EXE", "TRACERT EXE", "NSLOOKUPEXE", "NETSTAT EXE", "TELNET  EXE", "FTPSRV  EXE", "NETDUMP EXE"};
         rede_app70 r = {0};
         r.version = REDE_APP70_ABI;
         if (w->mode == 3)
@@ -448,20 +505,22 @@ static panel159_wire *boot_panel159(const ul32 *q)
                 r.program[i] = name[i];
             for (unsigned i = 0; i < sizeof w->status && w->status[i]; i++)
                 r.input[i] = w->status[i];
-            if (g->network160.pid)
+            if (network_app232(name, 0))
+                console_call232(s, &g->network160, p->space, NET_WIN232, &r);
+            else if (g->network160.pid || ftp_owner232(s, p->space))
                 app_error70(&r, "Network program already running.\n");
             else if (!app_start_slot160(s, &g->network160, packed[w->selected], p->space, 1))
                 app_error70(&r, "Command unavailable: missing/invalid PE or another operation active.\n");
             else
                 app_run117(s, &g->network160, &r);
         }
-        else if (g->network160.pid)
+        else if (g->network160.pid || ftp_owner232(s, p->space))
         {
             r.op = w->mode == 4 ? APP70_STOP : w->mode == 5 ? APP70_INPUT : APP70_STEP;
             if (r.op == APP70_INPUT)
                 for (unsigned i = 0; i < sizeof w->status && w->status[i]; i++)
                     r.input[i] = w->status[i];
-            app_run117(s, &g->network160, &r);
+            console_call232(s, &g->network160, p->space, NET_WIN232, &r);
         }
         else
             app_error70(&r, "No network program running.\n");
@@ -488,7 +547,7 @@ static panel159_wire *boot_panel159(const ul32 *q)
 
 /* Cooperative idle round-robin: one bounded, trusted entry per tick slice.
  * No preemption or execution on an interrupt stack. */
-static unsigned graph_next160, graph_due160, graph_panel_due164[9];
+static unsigned graph_next160, graph_due160, graph_panel_due164[GRAPH_LIMIT238];
 static unsigned graph_hash160(const void *data, unsigned n)
 {
     const ul8 *p = data;
@@ -507,16 +566,18 @@ static int boot_graph_tick160(const ul32 *unused)
     if ((int)(now - graph_due160) < 0)
         return 0;
     graph_due160 = now + 1;
-    for (unsigned i = 0; i < 9; i++)
+    ftp_tick232(s);
+    for (unsigned i = 0; i < GRAPH_LIMIT238; i++)
     {
         unsigned slot = graph_next160;
-        graph_next160 = (graph_next160 + 1) % 9;
+        graph_next160 = (graph_next160 + 1) % GRAPH_LIMIT238;
         graph_slot159 *g = graph159[slot];
         if (!g || !g->app.loader)
             continue;
         ul32 q[5] = {g->kind == APP160_DOS ? 5u : 1u, slot + 4, 0, 0, g->kind};
         unsigned before, after;
-        if (g->kind == 1 || g->kind == APP160_EXPLORER || g->kind == APP160_FONT ||
+        if(g->kind==1&&g->network160.pid){graph_print215(s,g,0,0);return g->network160.pid?0:(int)(slot+4);}
+        if (g->kind == 1 || g->kind == 3 || g->kind == APP160_EXPLORER || g->kind == APP160_FONT ||
             g->kind == APP160_CALC)
             continue; /* editor has no autonomous work; input drives its snapshots */
         if (g->kind == APP160_DOS)

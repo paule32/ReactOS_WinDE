@@ -169,6 +169,7 @@ ps2_init:
  in al,0x21
  and al,0xf9
  out 0x21,al
+ mov byte [ps2_ready200],1
  popad
  popfd
  clc
@@ -224,17 +225,38 @@ ps2_wheel_ready db 'PS2 WHEEL READY',10,0
 ps2_config db 0
 ; IRQ1/12 share controller. Route by AUX status, not IRQ number.
 ps2_irq:
+ pushad
+ mov ebp,32
+.next:
  in al,0x64
  test al,1
  jz .done
  mov ah,al
  in al,0x60
  test ah,0xc0
- jnz .done
+ jnz .advance
  test ah,0x20
  jnz .mouse
  call input_key
- ret
+ jmp .advance
 .mouse:
  call input_mouse
+.advance:
+ dec ebp
+ jnz .next
+.done:
+ popad
+ ret
+
+; Ring-3 SHELL32/EDIT calls mask IRQs for the duration of a dispatch.
+; Read any pending controller bytes before the next queued event, including
+; break sequences for which a second edge-triggered IRQ may have been lost.
+ps2_poll200:
+ cmp byte [ps2_ready200],1
+ jne .done
+ pushfd
+ cli
+ call ps2_irq
+ popfd
 .done: ret
+ps2_ready200 db 0

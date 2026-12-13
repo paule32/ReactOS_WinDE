@@ -16,6 +16,7 @@ static int app_equal70(const char *a, const char *b)
     return !strcmp(a, b);
 }
 #include "amiga_image.inc"
+#include "net_dll231.inc"
 static ul32 pages[512][1024], used[512], kd[1024], live;
 static ul32 pa(void *c)
 {
@@ -90,7 +91,7 @@ int main(int argc, char **argv)
         assert(amiga_image174(&s, paths[j], &shared.backend, &bytes, &n) && n > 1024);
         mf(0, bytes);
         ul_process *p = ul_spawn_source50(&loader, &ps, &shared.platform, &shared, &fs, paths[j], 0,
-                                          AMIGA_DIR174, 0, 0, amiga_image174, &s);
+                                          AMIGA_DIR174, attach231, &loader, amiga_image174, &s);
         assert(p && p->state == UL_READY);
         if (j == 0)
             assert(ul_get_auto50(&loader, "WDM.DLL") == 0x67000000);

@@ -1,5 +1,6 @@
 #include "../../userland/shell32/heap.h"
 #include "shell_service.h"
+#include "../../common/cabinet.h"
 /* Only this supervisor component uses native FAT32 and format operations. */
 #if defined(REDE_TEXTUI_MODULE) || defined(REDE_DOS_HOST)
 #include "../../native/textui/format.h"
@@ -268,7 +269,11 @@ static void visit130(void *c, const char *n, u8 a, u16 created, u16 date, u32 si
 }
 static int regpath160(const char *p)
 {
-    return fmt_equal((const u8 *)p, "WIN32      /HIVES   R32", 24);
+    return fmt_equal((const u8 *)p, "WIN32      /HIVESA  R32", 24) ||
+           fmt_equal((const u8 *)p, "WIN32      /HIVESB  R32", 24) ||
+           fmt_equal((const u8 *)p, "WIN32      /HIVES   R32", 24) ||
+           fmt_equal((const u8 *)p, "WIN32      /PRINT   R32", 24) ||
+           fmt_equal((const u8 *)p, "WIN32      /DISPLAY R32", 24);
 }
 static int regdir160(const char *p)
 {
@@ -279,12 +284,20 @@ static int writable(ul_shell54 *s, const char *p)
     u8 a;
     return s->fs.write && !fat_dos_attr(&s->fs, p, 0, 0, &a) && !(a & 1);
 }
+
+#include "registry214.inc"
+#include "network231.inc"
 static int fileop(ul_shell54 *s, ul_platform43 *p, ul32 space, rede_request54 *r)
 {
     fatfile f;
     ul8 b[REDE54_IO], a = 0;
     ul32 got = 0;
     int rc = -1;
+    if(r->op==R54_FTP_GET214||r->op==R54_FTP_SET214)return ftp_registry214(s,p,space,r);
+    if(r->op==R54_DISPLAY_GET213||r->op==R54_DISPLAY_SET213)
+        return s->shell_space70 && space==s->shell_space70 ? display_registry213(s,r) : -1;
+    if (r->op == R54_PRINT_GET209 || r->op == R54_PRINT_SET209)
+        return print_registry209(s,r);
     if (r->op == R54_MOUNT)
         return *r->path ? -1 : mount(s, r);
     if (r->op == R54_DISKINFO115 || r->op == R54_CHECK115)
@@ -633,9 +646,12 @@ static int net_request117(ul_shell54 *s, ul32 space, rede_net70 *r)
             *owner = 0;
         return rc;
     }
-    if (r->op < N70_TCP_CONNECT || r->op > N70_TCP_ABORT)
-        return s->net_call70(r);
-    int fresh = r->op == N70_TCP_CONNECT || r->op == N70_TCP_LISTEN,
+    int udp = r->op >= N231_UDP_OPEN && r->op <= N231_UDP_CLOSE;
+    if (!udp && (r->op < N70_TCP_CONNECT || r->op > N70_TCP_ABORT))
+        return net_config_call231(s, r);
+    if (udp && (r->op == N231_UDP_OPEN ? r->handle != 0 : !(r->handle & N231_UDP_TAG)))
+        return deny_net117(r);
+    int fresh = r->op == N70_TCP_CONNECT || r->op == N70_TCP_LISTEN || r->op == N231_UDP_OPEN,
         create = fresh || r->op == N70_TCP_ACCEPT;
     int own = -1, free_slot = -1;
     for (unsigned i = 0; i < NET117_OWNERS; i++)
@@ -661,7 +677,7 @@ static int net_request117(ul_shell54 *s, ul32 space, rede_net70 *r)
             return deny_net117(r);
         s->net_owners117[free_slot] = (net_owner117){space, r->handle};
     }
-    else if (r->op == N70_TCP_ABORT)
+    else if (r->op == N70_TCP_ABORT || r->op == N231_UDP_CLOSE)
         s->net_owners117[own] = (net_owner117){0};
     return 0;
 }
@@ -698,8 +714,8 @@ void ul_net_release117(ul_shell54 *s, ul32 space)
             {
                 rede_net70 r = {0};
                 r.version = REDE_NET70_ABI;
-                r.op = N70_TCP_ABORT;
                 r.handle = s->net_owners117[i].handle;
+                r.op = (r.handle & N231_UDP_TAG) ? N231_UDP_CLOSE : N70_TCP_ABORT;
                 (void)s->net_call70(&r);
             }
             s->net_owners117[i] = (net_owner117){0};
@@ -840,7 +856,7 @@ ul32 ul_shell_service54(void *ctx, ul_platform43 *p, ul32 space, ul32 fn, ul32 a
         rede_gui *r = &s->gui_wire;
         if (!s->gui_call || space != s->shell_space70 ||
             !ul_user_range(p, space, a, sizeof *r, 1) || !ul_copy46(p, space, a, r, sizeof *r, 0) ||
-            r->version != GUI_ABI || r->op < GUI_OPEN || r->op > GUI_TASK_SWITCH)
+            r->version != GUI_ABI || r->op < GUI_OPEN || r->op > GUI_DISPLAY211 || display213_mode(r->cols,r->rows)<0)
             return REDE54_ERR;
         r->path[GUI_PATH - 1] = 0;
         r->status = GUI_FAILED;
@@ -879,7 +895,7 @@ ul32 ul_shell_service54(void *ctx, ul_platform43 *p, ul32 space, ul32 fn, ul32 a
     {
         rede_net70 r;
         if (!ul_user_range(p, space, a, sizeof r, 1) || !ul_copy46(p, space, a, &r, sizeof r, 0) ||
-            r.version != REDE_NET70_ABI || r.op == N70_RESET || r.length > REDE_NET70_DATA)
+            r.version != REDE_NET70_ABI || r.op == N70_RESET || r.op == N231_PROFILE || r.length > REDE_NET70_DATA)
             return REDE54_ERR;
         r.result = N70_ERROR;
         r.reserved[0] = r.reserved[1] = 0;
@@ -916,7 +932,7 @@ ul32 ul_shell_service54(void *ctx, ul_platform43 *p, ul32 space, ul32 fn, ul32 a
             return REDE54_ERR;
         r.result = r.size = r.attr = 0;
         int rc;
-        if (r.path[0] && r.path[1] == ':')
+        if (r.op != R54_PRINT_GET209 && r.op != R54_PRINT_SET209 && r.path[0] && r.path[1] == ':')
             rc = usb_request69(s, p, space, &r);
         else
         {
@@ -940,6 +956,29 @@ ul32 ul_shell_service54(void *ctx, ul_platform43 *p, ul32 space, ul32 fn, ul32 a
     }
     if (fn == REDE54_PRESENT)
     {
+        if ((b & 0xfff80000u)==REDE213_FRAME){
+            unsigned mode=(b>>16)&7u,caret=b&0xffffu;
+            unsigned cells=display213_cols(mode)*display213_rows(mode);
+            if(!cells||!s->present213||!s->shell_space70||space!=s->shell_space70||
+                (caret!=0xffffu&&caret>=cells)||!ul_copy46(p,space,a,s->frame213,cells*sizeof(ul16),0))return REDE54_ERR;
+            return s->present213(s->ui,s->frame213,caret==0xffffu?-1:(int)caret,mode)?0:REDE54_ERR;
+        }
+        if ((b & 0xffff0000u) == REDE212_FRAME60) {
+            ul32 caret = b & 0xffffu;
+            if (!s->present60 || !s->shell_space70 || space != s->shell_space70 ||
+                (caret != 0xffffu && caret >= 4800) ||
+                !ul_copy46(p, space, a, s->frame213, 4800*sizeof(ul16), 0))
+                return REDE54_ERR;
+            return s->present60(s->ui, s->frame213, caret == 0xffffu ? -1 : (int)caret) ? 0 : REDE54_ERR;
+        }
+        if ((b & 0xffff0000u) == REDE211_FRAME50) {
+            ul32 caret = b & 0xffffu;
+            if (!s->present50 || !s->shell_space70 || space != s->shell_space70 ||
+                (caret != 0xffffu && caret >= 4000) ||
+                !ul_copy46(p, space, a, s->frame213, 4000*sizeof(ul16), 0))
+                return REDE54_ERR;
+            return s->present50(s->ui, s->frame213, caret == 0xffffu ? -1 : (int)caret) ? 0 : REDE54_ERR;
+        }
         ul16 frame[2000];
         if (!s->present ||
             (s->shell_space70 && space != s->shell_space70 &&
@@ -985,9 +1024,13 @@ ul32 ul_shell_service54(void *ctx, ul_platform43 *p, ul32 space, ul32 fn, ul32 a
     return REDE54_ERR;
 }
 #endif
-/* SH54 header, count=3 or 4; entries are 12-byte packed name + offset,size,hash.
+#define EXPANDED235 (256u * 1024u)
+/* SH54 header, count=3, 4 or 9; entries are 12-byte packed name + offset,size,hash.
  * Validate exact order, exact coverage and content before any image mapping. */
-static const char names54[4][12] = {"SHELL32 EXE", "KERNEL32DLL", "TVISION DLL", "CABINET DLL"};
+static const char names54[][12] = {
+    "SHELL32 EXE", "KERNEL32DLL", "TVISION DLL", "CABINET DLL", "DNSSET  EXE",
+    "NICSET  EXE", "FTPSET  EXE", "PRINTSETEXE", "WINSPOOLDRV"
+};
 static int equal54(const char *a, const char *b, ul32 n)
 {
     for (ul32 i = 0; i < n; i++)
@@ -1013,10 +1056,10 @@ static ul32 hash54(const ul8 *p, ul32 n)
 }
 int ul_shell_bundle54(const ul8 *b, ul32 cap)
 {
-    if (!b || cap < 84 || cap > UL_SHELL_BUNDLE_MAX || !equal54((const char *)b, "SH54", 4))
+    if (!b || cap < 84 || cap > EXPANDED235 || !equal54((const char *)b, "SH54", 4))
         return 0;
     ul32 count = ul_get32(b + 8), total = ul_get32(b + 4), end;
-    if (count != 3 && count != 4)
+    if (count != 3 && count != 4 && count != sizeof names54 / sizeof names54[0])
         return 0;
     end = 12 + 24 * count;
     if (total < end || total > cap)
@@ -1032,14 +1075,14 @@ int ul_shell_bundle54(const ul8 *b, ul32 cap)
     }
     return end == total;
 }
-int ul_shell_image54(void *ctx, const char *path, const ul_backend *ops, ul8 **out, ul32 *n)
+static int bundle_file235(const ul8 *b, ul32 cap, const char *path, const ul_backend *ops,
+                          ul8 **out, ul32 *n)
 {
-    const ul8 *b = ctx;
     if (!out || !n)
         return 0;
     *out = 0;
     *n = 0;
-    if (!path || !ops || !ops->alloc || !ul_shell_bundle54(b, UL_SHELL_BUNDLE_MAX))
+    if (!path || !ops || !ops->alloc || !ul_shell_bundle54(b, cap))
         return 0;
     const char *prefix = "DBASE      /";
     for (unsigned i = 0; i < 12; i++)
@@ -1061,4 +1104,29 @@ int ul_shell_image54(void *ctx, const char *path, const ul_backend *ops, ul8 **o
             return 1;
         }
     return 0;
+}
+
+/* The BIOS only loads the compressed bytes. Release the temporary expansion
+ * before the PE loader maps sections or recursively resolves imports. */
+int ul_shell_image54(void *ctx, const char *path, const ul_backend *ops, ul8 **out, ul32 *n)
+{
+    const ul8 *b = ctx;
+    if (!b || ul_get32(b) != 0x3250434bu)
+        return bundle_file235(b, UL_SHELL_BUNDLE_MAX, path, ops, out, n);
+    if (!out || !n)
+        return 0;
+    *out = 0;
+    *n = 0;
+    ul32 size = ul_get32(b + 4), packed = ul_get32(b + 8);
+    if (size < 12 + sizeof names54 / sizeof names54[0] * 24 || size > EXPANDED235 ||
+        packed < 17 || packed >= UL_SHELL_BUNDLE_MAX || !ops || !ops->alloc || !ops->release)
+        return 0;
+    ul8 *data = ops->alloc(ops->ctx, size);
+    if (!data)
+        return 0;
+    int ok = cab_decode(b, packed, data, size, EXPANDED235) &&
+             ul_get32(data + 4) == size && ul_get32(data + 8) == sizeof names54 / sizeof names54[0] &&
+             bundle_file235(data, size, path, ops, out, n);
+    ops->release(ops->ctx, data);
+    return ok;
 }

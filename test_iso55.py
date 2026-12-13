@@ -6,7 +6,7 @@ import subprocess
 import tempfile
 import unittest
 from tools.iso_manifest55 import build_manifest, verify_manifest
-from tools.shell_bundle54 import NAMES
+from tools.shell_bundle54 import NAMES, PACKED_NAMES
 ROOT = pathlib.Path(__file__).resolve().parent
 K = ROOT / 'src/kernel/userland'
 BLOCK = 2048
@@ -43,7 +43,7 @@ def directory(records):
 def fixture():
     """Single-volume primary ISO with real PE files, two-block DBASE directory."""
     root, dbase, first = 21, 22, 24
-    payloads = {n: (ROOT/'dist/shell54'/n).read_bytes() for n in NAMES}
+    payloads = {n: (ROOT/'dist/shell54'/n).read_bytes() for n in PACKED_NAMES}
     payloads['README.TXT'] = bytes((i*13+7)&255 for i in range(4100))
     extents = {}
     for n, data in payloads.items():
@@ -72,7 +72,7 @@ def fixture():
                         record(b'DBASE',dbase,2*BLOCK,2),record(b'README.TXT;1',extents['README.TXT'],4100)]))
     rs = [record(b'\0',dbase,2*BLOCK,2),record(b'\1',root,BLOCK,2)]
     rs += [record(f'FILL{i:04}.TXT;1'.encode(),0,0) for i in range(41)]
-    rs += [record((n+';1').encode(),extents[n],len(payloads[n])) for n in NAMES]
+    rs += [record((n+';1').encode(),extents[n],len(payloads[n])) for n in PACKED_NAMES]
     d = directory(rs);assert len(d)==2*BLOCK;put(dbase,d)
     for n,data in payloads.items():put(extents[n],data)
     return image
@@ -123,7 +123,7 @@ class Iso55(unittest.TestCase):
     @unittest.skipUnless(shutil.which('xorriso'),'xorriso unavailable')
     def test_xorriso_generated_iso(self):
         tree=self.t/'tree';(tree/'DBASE').mkdir(parents=True)
-        for n in NAMES:shutil.copyfile(ROOT/'dist/shell54'/n,tree/'DBASE'/n)
+        for n in PACKED_NAMES:shutil.copyfile(ROOT/'dist/shell54'/n,tree/'DBASE'/n)
         (tree/'README.TXT').write_bytes(bytes((i*13+7)&255 for i in range(4100)))
         path=self.t/'actual.iso'
         subprocess.run(['xorriso','-as','mkisofs','-o',str(path),str(tree)],check=True)

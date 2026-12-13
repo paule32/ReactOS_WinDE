@@ -37,7 +37,7 @@ def digest(path):
 def source_digest(root):
     root = Path(root)
     files = [(p.name, p) for p in root.glob('*.py') if not p.name.startswith('test_')]
-    for folder in ('src', 'tools', 'assets', 'data'):
+    for folder in ('src', 'tools', 'assets', 'data', 'manifests'):
         files.extend((p.relative_to(root).as_posix(), p) for p in (root / folder).rglob('*')
                      if p.is_file() and '__pycache__' not in p.parts and p.suffix not in ('.pyc', '.pyo'))
     # Build inputs may also be supplied outside the source tree.

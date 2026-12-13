@@ -4,8 +4,7 @@
 /* Private desktop protocol, not Microsoft's Windows Driver Model. All
  * fields are values, never kernel addresses or process-local pointers. */
 #define WDM153_ABI 1u
-#define WDM155_MAX_WINDOWS 12u
-#define WDM155_LIVE_MASK 0x1ffeu
+#define WDM155_MAX_WINDOWS 128u
 #define REDE_WDM153_VERSION 0x014fu
 #define WDM153_WORK_W 800
 #define WDM153_WORK_H 566
@@ -36,6 +35,13 @@ typedef struct
     uint32_t flags, id;
     int32_t result, rx, ry, rw, rh; /* response only */
 } wdm_request153;
+/* Cycle only: a,b,c,d,flags contain handle-indexed bitset (1..128). */
+static inline int wdm_cycle_visible238(const wdm_request153 *r, unsigned id)
+{
+    if (!id || id > WDM155_MAX_WINDOWS) return 0;
+    uint32_t words[5] = {(uint32_t)r->a,(uint32_t)r->b,(uint32_t)r->c,(uint32_t)r->d,r->flags};
+    return !!(words[id/32] & (1u << (id%32)));
+}
 #if defined(_WIN32) && defined(REDE_WDM_BUILD)
 #define WDM_API __declspec(dllexport)
 #elif defined(_WIN32)

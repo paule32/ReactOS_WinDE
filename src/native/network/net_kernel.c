@@ -2,7 +2,7 @@
 #include "net.h"
 #include "../../drivers/network/rtl8139.h"
 /* All adapters have independent NIC, DMA, IPv4, ARP and TCP state. One
- * application-selected interface is used by the serialized Ring-3 API. */
+ * selected interface for configuration, route-based choice for traffic. */
 #define MAX_ADAPTERS105 2u
 typedef struct
 {
@@ -10,12 +10,17 @@ typedef struct
     rtl8139 nic;
     int enabled, echo_socket;
     u32 status, dhcp_suppressed121;
+    rede_route105 saved_routes231[8];
 } adapter105;
 static rtl8139 legacy_nic105;
 static u32 legacy_status105;
 static adapter105 *adapters105[MAX_ADAPTERS105];
 static u32 count105, selected105;
 static const rtl_service105 *driver105;
+static net_state *egress231(u32);
+static net_state *ping_nic231, *dns_nic231;
+static void restore_routes231(adapter105 *a);
+static void promote231(void);
 static u8 receive[NET_FRAME], echo[NET_UDP_MAX];
 static adapter105 *current105(void)
 {
@@ -78,7 +83,7 @@ static void nic_values121(adapter105 *a, rede_net70 *r)
     r->ip = n->state == NET_BOUND ? n->ip : 0;
     r->mask = n->state == NET_BOUND ? n->mask : 0;
     r->gateway = default_gateway121(a);
-    r->dns = n->dns;
+    r->dns = n->dns_override231 ? n->dns_override231 : n->dns;
     r->port = (n->static105 ? N105_STATIC : 0) | (n->released105 ? N105_RELEASED : 0) |
               (n->state == NET_BOUND && a->dhcp_suppressed121 ? N121_DHCP_SUPPRESSED : 0);
     r->local = other_gateway121(a, &r->rtt);
@@ -185,8 +190,9 @@ static int nic_request159(rede_net70 *r)
             return 0;
         }
         if (!n->static105 || n->ip != r->ip || n->mask != r->mask ||
-            default_gateway121(a) != r->gateway || n->dns != primary ||
-            n->dns_secondary113 != secondary)
+            default_gateway121(a) != r->gateway ||
+            (n->dns_override231 ? n->dns_override231 : n->dns) != primary ||
+            (n->dns_override231 ? n->dns_backup231 : n->dns_secondary113) != secondary)
         {
             rede_net70 q = {0};
             q.version = REDE_NET70_ABI;
@@ -215,7 +221,7 @@ static int nic_request159(rede_net70 *r)
         a->dhcp_suppressed121 = 0;
     }
     nic_values121(a, r);
-    r->ttl = n->dns_secondary113;
+    r->ttl = n->dns_override231 ? n->dns_backup231 : n->dns_secondary113;
     r->result = N70_OK;
     return 0;
 }
@@ -264,6 +270,7 @@ static void event(void *ctx, int e, u32 n)
     {
     case NET_EV_BOUND:
         dhcp_gateway121(a);
+        restore_routes231(a);
         if (a->dhcp_suppressed121)
             log("NET121 DHCP DEFAULT GATEWAY SUPPRESSED\n");
         log("NET30 DHCP BOUND ");
@@ -298,6 +305,7 @@ int native_net_start(u32 now)
 {
     (void)now;
     count105 = selected105 = 0;
+    ping_nic231 = dns_nic231 = 0;
     legacy_nic105.pci = 0xffffffffu;
     legacy_status105 = failure105(-2);
     return -2;
@@ -310,6 +318,7 @@ int native_net_start105(u32 now, u32 (*alloc)(u32), int (*release)(u32, u32))
         (RTL105_DMA_BYTES + sizeof(adapter105) + sizeof(net_capture105) + 4095u) / 4096u;
     u32 after = 0xffffffffu;
     count105 = selected105 = 0;
+    ping_nic231 = dns_nic231 = 0;
     legacy_status105 = N92_NIC_MISSING;
     legacy_nic105.pci = 0xffffffffu;
     while (count105 < MAX_ADAPTERS105)
@@ -346,6 +355,9 @@ int native_net_start105(u32 now, u32 (*alloc)(u32), int (*release)(u32, u32))
             continue;
         }
         net_init(&a->net, a->nic.mac, tx, event, a, now);
+        a->net.egress231 = egress231;
+        for (unsigned j = 0; j < 8; j++)
+            a->saved_routes231[j] = (rede_route105){0};
         a->echo_socket = net_udp_bind(&a->net, 7000);
         a->enabled = 1;
         a->status = N92_NIC_READY;
@@ -400,9 +412,10 @@ int native_net_poll(u32 now)
                 log("NET30 UDP ECHO OK\n");
         }
     }
+    promote231();
     return live ? 0 : -1;
 }
-/* For new TCP connections choose the NIC by local address, longest
+/* For new IPv4 flows choose the NIC by local address, longest
  * connected/static route, then the single default route. Loopback is
  * delivered to an actual local listener; prefer the selected interface. */
 static int bound127(unsigned i)
@@ -460,6 +473,7 @@ static int adapter127(u32 ip, u32 port)
         }
     return best;
 }
+#include "routing231.inc"
 /* TCP handles include their owning adapter. The supervisor validates the
  * complete handle against the calling process on all subsequent requests. */
 int native_net_request70(rede_net70 *r)
@@ -467,10 +481,58 @@ int native_net_request70(rede_net70 *r)
     adapter105 *a = current105();
     if (!r || r->version != REDE_NET70_ABI || r->length > REDE_NET70_DATA)
         return -1;
-    if (r->op == N121_NIC_CONFIG)
-        return nic_request121(r);
-    if (r->op == N159_NIC_CONFIG)
-        return nic_request159(r);
+    if (r->op >= N231_UDP_OPEN && r->op <= N231_UDP_CLOSE)
+        return datagram231(r);
+    if (r->op == N231_PROFILE)
+        return profile231(r);
+    if (r->op == N121_NIC_CONFIG || r->op == N159_NIC_CONFIG)
+    {
+        int rc = r->op == N121_NIC_CONFIG ? nic_request121(r) : nic_request159(r);
+        if (!rc && !r->result && r->handle)
+            restore_routes231(adapters105[r->peer]);
+        return rc;
+    }
+    if ((r->op >= N70_PING_START && r->op <= N70_PING_CANCEL) ||
+        (r->op >= N70_DNS_START && r->op <= N70_DNS_CANCEL))
+        return diagnostic_request231(r);
+    if ((r->op == N70_INFO || r->op == N105_STATS) && r->state == N231_DEST)
+        return net_request92(egress231(r->peer), r);
+    if ((r->op == N70_INFO || (r->op == N113_DNS_CONTROL && !r->handle)) &&
+        r->state == N231_RESOLVER)
+    {
+        net_state *owner = resolver231(r->peer);
+        int rc = net_request92(owner, r);
+        /* NSLOOKUP measures deltas across retries. The primary and secondary
+         * DNS servers can be reached through different adapters. */
+        if (!rc && !r->result && r->op == N113_DNS_CONTROL && r->length == sizeof(rede_dns113))
+        {
+            rede_dns113 d;
+            for (unsigned j = 0; j < sizeof d; j++)
+                ((u8 *)&d)[j] = r->data[j];
+            for (unsigned i = 0; i < count105; i++)
+            {
+                net_state *n = &adapters105[i]->net;
+                if (n == owner)
+                    continue;
+                d.wire_rx += n->dns_wire_rx113;
+                d.wire_drop += n->dns_wire_drop113;
+                d.wire_checksum += n->dns_wire_checksum113;
+                d.wire_oversize += n->dns_wire_oversize113;
+            }
+            for (unsigned j = 0; j < sizeof d; j++)
+                r->data[j] = ((u8 *)&d)[j];
+        }
+        return rc;
+    }
+    if ((r->op == N105_ROUTE || r->op == N105_ARP) && !r->handle && r->local)
+    {
+        if (r->local > count105 || !adapters105[r->local - 1]->enabled)
+        {
+            reply121(r, N70_OFFLINE);
+            return 0;
+        }
+        return net_request92(&adapters105[r->local - 1]->net, r);
+    }
     if (r->op == N105_ADAPTERS && r->version == REDE_NET70_ABI && r->length <= REDE_NET70_DATA)
     {
         r->result = N70_ERROR;
@@ -501,7 +563,7 @@ int native_net_request70(rede_net70 *r)
                                      b->net.ip,
                                      b->net.mask,
                                      default_gateway121(b),
-                                     b->net.dns,
+                                     b->net.dns_override231 ? b->net.dns_override231 : b->net.dns,
                                      b->nic.dma,
                                      {0},
                                      {0}};
@@ -565,8 +627,15 @@ int native_net_request70(rede_net70 *r)
     }
     if (r->op == N70_RESET && count105)
     {
+        ping_nic231 = dns_nic231 = 0;
         for (u32 i = 0; i < count105; i++)
-            net_request92(&adapters105[i]->net, r);
+        {
+            net_state *n = &adapters105[i]->net;
+            for (unsigned j = 0; j < NET_SOCKETS; j++)
+                if (n->sockets[j].target231)
+                    net_udp_close(n, (int)j + 1);
+            net_request92(n, r);
+        }
         return 0;
     }
     if (r->op >= N70_TCP_CONNECT && r->op <= N70_TCP_ABORT && r->handle > 65535u)
@@ -593,7 +662,14 @@ int native_net_request70(rede_net70 *r)
     }
     int rc = net_request92(native_net_state(), r);
     if (!rc && a && r->result == N70_OK && r->op == N105_CONFIG)
+    {
         a->dhcp_suppressed121 = 0;
+        restore_routes231(a);
+    }
+    if (!rc && a && !r->result && r->op == N105_ROUTE && r->handle)
+        for (unsigned i = 0; i < 8; i++)
+            a->saved_routes231[i] = (rede_route105){a->net.routes105[i].ip,
+                a->net.routes105[i].mask, a->net.routes105[i].gateway};
     if (!rc && r->op == N70_INFO)
     {
         rtl8139 *d = a ? &a->nic : &legacy_nic105;

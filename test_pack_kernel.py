@@ -49,7 +49,7 @@ class NativeDecoderTests(unittest.TestCase):
         root = Path(__file__).resolve().parent
         raw = (bytes(range(256))*100 + b'ABCD'*5000).ljust(kernel_bytes(30), b'\0')
         packed = pack_kernel_image(raw)
-        code = (root/'src/loader.asm').read_text().split('boot_unpack_kernel:',1)[1].split('boot_progress_init:',1)[0]
+        code = (root/'src/loader.asm').read_text().split('boot_unpack_kernel:',1)[1].split('%endif ; PACK223 legacy decoder',1)[0]
         code = gas('boot_unpack_kernel:'+code)
         with tempfile.TemporaryDirectory() as d:
             p = Path(d)
@@ -58,7 +58,7 @@ class NativeDecoderTests(unittest.TestCase):
             source = '''.intel_syntax noprefix
 .code64
 .equ PACKED_KERNEL_HEADER,16
-.equ KERNEL_BYTES,262144
+.equ KERNEL_BYTES,327680
 .equ KERNEL_END,KERNEL_BASE+KERNEL_BYTES
 .text
 .global _start

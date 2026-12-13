@@ -7,7 +7,11 @@ WM_H equ 12
 WM_TITLE equ 16
 WM_LIVE equ 20
 WM_SIZE equ 24
+%ifdef SHELL54
+WM_MAX155 equ 128
+%else
 WM_MAX155 equ 12
+%endif
 ; EAX handle -> EDI record, CF invalid.
 wm_get:
  cmp eax,1
@@ -148,6 +152,7 @@ wm_destroy:
  call console_close_state
 .not_console:
 %ifdef SHELL54
+ call frame_destroy221
  call btn_destroy167
  call ed_is158
  jc .not_editor159

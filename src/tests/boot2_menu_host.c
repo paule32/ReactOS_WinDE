@@ -8,7 +8,7 @@ extern unsigned char menuFlag;
 /* The after-guard is part of the array so its address is guaranteed. */
 uint16_t screen[2000 + 16];
 uint16_t rtc_hm = 0x1723, rtc_s = 0x1100, key_value;
-unsigned char rtc_error, key_pending, chosen;
+unsigned char rtc_error, key_pending, chosen, boot_graphics220=1;
 static void key(uint16_t value)
 {
     key_value = value;
@@ -79,6 +79,13 @@ int main(void)
     text(0, 71, "00:00:00");
     for (int i = 2000; i < 2016; i++)
         assert(screen[i] == 0x55aa);
+    boot_graphics220=0;
+    run_menu_draw();
+    assert(menuFlag==1);
+    for(int row=9;row<=12;row++)if(row!=10)assert((screen[row*80+16]>>8)==0x18);
+    chosen=0;key(0x4800);key(0x5000);assert(menuFlag==1);
+    for(int n=2;n<=4;n++){key((uint16_t)('0'+n));assert(!chosen&&menuFlag==1);}
+    key(0x1c0d);assert(chosen==1);
     puts("Boot2 host: original screen, navigation, four targets, clock and bounds OK");
     return 0;
 }

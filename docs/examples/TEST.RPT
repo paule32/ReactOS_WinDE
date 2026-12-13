@@ -1,0 +1,8 @@
+<print><b>ReactOS DE Stage 214</b><br/>
+Normaler schwarzer Text
+<b>Fett</b>, <i>kursiv</i>, <u>unterstrichen</u>, <s>durchgestrichen</s>
+Wasser: H<sub>2</sub>O    Potenz: x<sup>2</sup>
+<color value="#FF0000">Rot</color>, <color value="#008000">Gruen</color>, <color value="#0000FF">Blau</color>
+<b><i><u><color value="#800080">Kombinierte Formatierung</color></u></i></b>
+<color value="black">Wieder schwarz</color>
+</print>

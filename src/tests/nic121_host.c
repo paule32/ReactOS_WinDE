@@ -118,8 +118,8 @@ static void menu121(void)
     row121(21, 9, "NIC A Settings");
     row121(21, 10, "NIC B Settings");
     row121(21, 12, "FTP Settings");
-    assert((s.frame[8 * W + 19] & 255) == 195 && (s.frame[8 * W + 37] & 255) == 180);
-    assert((s.frame[11 * W + 19] & 255) == 195 && (s.frame[11 * W + 37] & 255) == 180);
+    assert((s.frame[8 * W + 19] & 255) == 195 && (s.frame[8 * W + 38] & 255) == 180);
+    assert((s.frame[11 * W + 19] & 255) == 195 && (s.frame[11 * W + 38] & 255) == 180);
     key(0x4b, 0, 0);
     assert(!s.network_menu121 && s.menu == NETWORK_TAB121 && s.row == NETWORK_ROW121);
     key(0, 13, 0);

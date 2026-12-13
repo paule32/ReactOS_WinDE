@@ -1,14 +1,33 @@
 #include "common.h"
+/* One adapter per output page, without switching the configuration NIC. */
+static unsigned page231, total231;
 int app_entry(rede_app70 *r)
 {
     r->length = 0;
+    rede_net70 q = {0};
+    if (r->op == APP70_STEP && page231 < total231)
+        goto display;
+    page231 = total231 = 0;
     if (r->op != APP70_START)
         return done70(r);
-    rede_net70 q = {0};
     if (eq70(r->input, "-d *"))
         q.handle = 1;
     else if (*r->input && !eq70(r->input, "-a"))
         return fail70(r, "Usage: ARP -a | -d *");
+    if (!q.handle)
+    {
+        rede_net70 list = {0};
+        if (!call105(&list, N105_ADAPTERS) && list.length <= 2 * sizeof(rede_adapter105))
+            total231 = list.length / sizeof(rede_adapter105);
+    }
+display:
+    if (total231)
+    {
+        q.local = ++page231;
+        out70(r, "Adapter ");
+        num70(r, page231 - 1);
+        out70(r, "\n");
+    }
     if (call105(&q, N105_ARP))
         return fail70(r, "ARP unavailable");
     if (q.handle)
@@ -35,6 +54,11 @@ int app_entry(rede_app70 *r)
         out70(r, "  ");
         num70(r, a.expires * 10);
         out70(r, "\n");
+    }
+    if (page231 < total231)
+    {
+        r->status = APP70_RUNNING;
+        return 0;
     }
     return done70(r);
 }

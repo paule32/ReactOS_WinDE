@@ -80,70 +80,10 @@ int main(void){
 
     @unittest.skipUnless(shutil.which('as') and shutil.which('ld'),'GNU x86 host harness required')
     def test_modal_keyboard_mouse(self):
-        from test_desktop158 import source158
-        s=source158(shell=True).replace('launch_modal160: .byte 0\n','')
-        raw=(WM/'start155.asm').read_text();i=raw.index('launch_message160:');j=raw.index('%endif',i)
-        code=raw[i:j]
-        # Real shared button painter and capture state are in source158.
-        s+='\n.section .host155,"awx",@progbits\n'+gas155(code)+'\n'
-        needle=' xor edi,edi\n jmp quit\nfail: mov edi,[case_no]'
-        self.assertIn(needle,s)
-        extra=''' mov DWORD PTR [case_no],160
- call launch_message160
- cmp BYTE PTR [launch_modal160],1
- jne fail
- mov edi,OFFSET FLAT:launch_test_event160
- mov DWORD PTR [edi+8],65
- call launch_message_key160
- jnc fail
- cmp BYTE PTR [launch_modal160],1
- jne fail
- mov DWORD PTR [edi+8],13
- mov DWORD PTR [edi+12],1
- call launch_message_key160
- cmp BYTE PTR [launch_modal160],1
- jne fail
- mov DWORD PTR [edi+12],0
- call launch_message_key160
- cmp BYTE PTR [launch_modal160],0
- jne fail
- call launch_message160
- mov DWORD PTR [wm_button],0
- mov DWORD PTR [gfx_cursor_x],380
- mov DWORD PTR [gfx_cursor_y],336
- mov DWORD PTR [edi+12],1
- call launch_message_mouse160
- cmp BYTE PTR [launch_pressed160],1
- jne fail
- call comp_target
- call launch_message_draw160
- cmp WORD PTR [COMP_DESK+328*1600+367*2],WIN95_SHADOW
- jne fail
- mov DWORD PTR [gfx_cursor_x],450
- call launch_message_mouse160
- call launch_message_draw160
- cmp WORD PTR [COMP_DESK+328*1600+367*2],WIN95_LIGHT
- jne fail
- mov DWORD PTR [gfx_cursor_x],380
- mov DWORD PTR [edi+12],0
- call launch_message_mouse160
- cmp BYTE PTR [launch_modal160],1
- jne fail
- mov DWORD PTR [edi+12],1
- call launch_message_mouse160
- mov DWORD PTR [edi+12],0
- call launch_message_mouse160
- cmp BYTE PTR [launch_modal160],0
- jne fail
- call launch_message_key160
- jc fail
-'''
-        s=s.replace(needle,extra+needle)+'\n.balign 4\nlaunch_test_event160: .zero 16\n'
-        with tempfile.TemporaryDirectory() as d:
-            p=Path(d);(p/'r.s').write_text(s)
-            subprocess.run(['as','--64',str(p/'r.s'),'-o',str(p/'r.o')],check=True)
-            subprocess.run(['ld','-m','elf_x86_64',str(p/'r.o'),'-o',str(p/'r')],check=True)
-            subprocess.run([str(p/'r')],check=True,timeout=10,stdout=subprocess.DEVNULL)
+        # Stage 221 moved this modal to a shared draggable implementation.
+        # Its dedicated harness retains keyboard/press/leave/release coverage.
+        from test_stage221 import Stage221
+        Stage221('test_modal_and_caption_capture').test_modal_and_caption_capture()
 
 class Hive160(NativeTests):
     def test_single_file_two_slots(self):

@@ -223,7 +223,7 @@ static int contains(const u8 *r, u8 k)
     return 0;
 }
 /* USB usage IDs -> Set-1 scans and German QWERTZ, single-byte Windows-1252 console encoding. */
-static hid_event translate(u8 k, u8 mod, u8 caps)
+static hid_event translate_raw198(u8 k, u8 mod, u8 caps)
 {
     hid_event e = {1, 0, 0, 0};
     int shift = (mod & 0x22) != 0;
@@ -430,6 +430,13 @@ static hid_event translate(u8 k, u8 mod, u8 caps)
     }
     return e;
 }
+static hid_event translate(u8 k, u8 mod, u8 caps)
+{
+    hid_event e = translate_raw198(k, mod, caps);
+    if (mod & 0x22) e.flags |= 8u;
+    if (mod & 0x11) e.flags |= 0x20u;
+    return e;
+}
 static void enqueue(hid_keyboard *s, hid_event e)
 {
     if (!e.scan)
@@ -454,6 +461,7 @@ void hid_report(hid_keyboard *s, const u8 *r, u32 now)
             s->repeat = 0;
             return;
         }
+    s->last_report = now;
     /* Report every ordinary break, including cursor keys. Tab-up must
      * precede Alt-up for the task switcher. Never generate ASCII on break. */
     for (u32 i = 2; i < 8; i++)
@@ -463,6 +471,7 @@ void hid_report(hid_keyboard *s, const u8 *r, u32 now)
         int duplicate = 0;
         for (u32 j = 2; j < i; j++) if (s->previous[j] == k) duplicate = 1;
         if (duplicate) continue;
+        if (s->expired == k) { s->expired = 0; continue; }
         hid_event e = translate(k, s->previous[0], s->caps);
         e.ascii = 0;
         e.flags = (e.flags & 6u) | 1u;
@@ -507,6 +516,15 @@ int hid_next(hid_keyboard *s, u32 now, hid_event *e)
 {
     if (!s || !e)
         return 0;
+    if (s->repeat && (u32)(now - s->last_report) >= 500u)
+    {
+        /* The endpoint stopped supplying reports. Emit a break and require
+         * an actual release before repeating this key again. */
+        hid_event up = translate(s->repeat,s->previous[0],s->caps);
+        up.ascii=0; up.flags=(up.flags&6u)|1u;
+        s->expired=s->repeat; s->repeat=0;
+        enqueue(s,up);
+    }
     if (s->tail == s->head && s->repeat && (int32_t)(now - s->deadline) >= 0)
     {
         hid_event repeat = translate(s->repeat, s->previous[0], s->caps);

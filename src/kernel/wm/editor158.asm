@@ -39,6 +39,7 @@ ED_DNAME166 equ ED_FLIST166+24*48
 ED_NAMECUR193 equ ED_DNAME166+128
 ED_NAMEFOCUS193 equ ED_NAMECUR193+4
 ED_DIRSELECT193 equ ED_NAMEFOCUS193+4
+ED_STYLES215 equ ED_DIRSELECT193+4
 %ifdef SHELL54
 ED_CELL161 equ 9
 ED_LINE161 equ 17
@@ -216,6 +217,31 @@ ed_changed158:
 ; Drop-in for user initiated close; internal wm_destroy remains primitive.
 ed_close158:
 %ifdef SHELL54
+ ; Caption X, system menu and Alt+F4 all pass this point. Let GSET
+ ; resolve any pending FTP edits before destroying its private process.
+ cmp eax,4
+ jb .alias234
+ cmp eax,WM_MAX155
+ ja .alias234
+ cmp byte [sm_window_kind155+eax-1],3
+ jne .alias234
+ pushad
+ mov ebp,eax
+ call btn_cancel167
+ mov eax,2
+ mov ecx,-1
+ xor edx,edx
+ call panel_call159
+ test eax,eax
+ jz .unavailable234
+ call panel_changed159
+ popad
+ clc
+ ret
+.unavailable234:
+ popad
+ jmp wm_destroy
+.alias234:
  call ed_alias166
  jc .normal166
  pushad
@@ -286,6 +312,19 @@ ed_key158:
  mov ecx,[edi+8]
  mov edx,[edi+4]
 %ifdef SHELL54
+ ; Ctrl+I shares ASCII 9 with Tab; distinguish by scan code.
+ cmp ecx,9
+ jne .not_italic215
+ cmp edx,0x17
+ jne .not_italic215
+ mov eax,3
+ mov ecx,14
+ xor edx,edx
+ call ed_call158
+ call ed_changed158
+ jmp .used
+.not_italic215:
+
  test dword [edi+12],8
  jz .no_shift161
  or edx,0x100
@@ -323,6 +362,17 @@ ed_alt_close158:
  test dword [edi+12],1
  jnz .pass
 %ifdef SHELL54
+ cmp dword [edi+8],2
+ je .edit161
+ cmp dword [edi+8],21
+ je .edit161
+ cmp dword [edi+8],16
+ je .edit161
+ cmp dword [edi+8],9
+ jne .not_italic215
+ cmp dword [edi+4],0x17
+ je .edit161
+.not_italic215:
  cmp dword [edi+8],1
  je .edit161
  cmp dword [edi+8],3
@@ -556,6 +606,198 @@ ed_mono158:
 .done: pop dword [gfx_width]
  popad
  ret
+%ifdef SHELL54
+; Fixed 9-pixel cells; same Consolas atlas, per-character ink and attributes.
+ed_rich_line215:
+ pushad
+ xor edi,edi
+.next:
+ cmp edi,[ed_cols158]
+ jae .done
+ mov al,[ed_line158+edi]
+ test al,al
+ jz .done
+ mov [ed_char158],al
+ mov esi,[ed_style_line215]
+ movzx ebp,word [esi+edi*2]
+ and ebp,511
+ mov edx,ebp
+ shr edx,6
+ and edx,7
+ movzx edx,word [ed_palette215+edx*2]
+ cmp edi,[ed_sel_start161]
+ jb .ink
+ cmp edi,[ed_sel_end161]
+ jae .ink
+ mov dx,WIN95_HIGHLIGHT
+.ink:
+ mov eax,edi
+ imul eax,ED_CELL161
+ add eax,9
+ mov ecx,[gfx_width]
+ sub ecx,8
+ test byte [ed_calc_bars161],1
+ jz .bound
+ sub ecx,14
+.bound:
+ cmp eax,ecx
+ jae .done
+ push edi
+ mov esi,ed_char158
+ call ed_glyph215
+ pop edi
+ inc edi
+ jmp .next
+.done:
+ popad
+ ret
+
+; EAX x, EBX y, ECX right, EDX RGB565, EBP style, ESI one-char string.
+; Transform atlas into a bounded mask, not the desktop itself.
+ed_glyph215:
+ pushad
+ mov [ed_style215],ebp
+ mov [ed_ink215],dx
+ push dword [gfx_width]
+ cmp ecx,[gfx_width]
+ jbe .clip
+ mov ecx,[gfx_width]
+.clip:
+ lea edi,[eax+ED_CELL161]
+ cmp ecx,edi
+ jbe .clip2
+ mov ecx,edi
+.clip2:
+ mov [gfx_width],ecx
+ ; Plain and color-only cells reuse the existing cached glyph path.
+ test dword [ed_style215],51
+ jz .fallback
+ movzx ecx,byte [esi]
+ cmp ecx,9
+ jne .char
+ mov ecx,32
+.char:
+ sub ecx,32
+ cmp ecx,95
+ jae .fallback
+ cmp byte [ED_MONO_READY158],1
+ jne .fallback
+ imul ecx,257
+ lea edi,[ED_MONO158+ecx+1]
+ cmp byte [edi-1],0
+ je .fallback
+ mov [ed_src215],edi
+ push eax
+ push ebx
+ mov edi,ed_mask215
+ xor eax,eax
+ mov ecx,64
+ rep stosd
+ xor ebx,ebx
+.row:
+ xor ecx,ecx
+ mov eax,ebx
+ test dword [ed_style215],48
+ jz .source_y
+ test dword [ed_style215],16
+ jz .sup
+ sub eax,5
+.sup:
+ cmp eax,11
+ jae .nextrow
+ imul eax,16
+ xor edx,edx
+ mov esi,11
+ div esi
+.source_y:
+ shl eax,4
+ add eax,[ed_src215]
+ mov [ed_row_src215],eax
+.column:
+ mov eax,ecx
+ test dword [ed_style215],2
+ jz .not_italic
+ cmp ebx,8
+ jae .not_italic
+ dec eax
+.not_italic:
+ test dword [ed_style215],48
+ jz .sample
+ cmp eax,6
+ jae .nextcol
+ imul eax,9
+ xor edx,edx
+ mov esi,6
+ div esi
+.sample:
+ cmp eax,ED_CELL161
+ jae .nextcol
+ mov esi,[ed_row_src215]
+ movzx edx,byte [esi+eax]
+ test dword [ed_style215],1
+ jz .write
+ test eax,eax
+ jz .write
+ movzx eax,byte [esi+eax-1]
+ cmp eax,edx
+ jbe .write
+ mov edx,eax
+.write:
+ mov eax,ebx
+ shl eax,4
+ add eax,ecx
+ mov [ed_mask215+eax],dl
+.nextcol:
+ inc ecx
+ cmp ecx,ED_CELL161
+ jb .column
+.nextrow:
+ inc ebx
+ cmp ebx,16
+ jb .row
+ pop ebx
+ pop eax
+ mov ebp,ed_mask215
+ mov ecx,16
+ mov esi,16
+ mov dx,[ed_ink215]
+ call gfx_alpha_mask
+ jmp .decor
+.fallback:
+ ; Built-in fallback font (normal glyph; bold and lines still available).
+ mov dx,[ed_ink215]
+ mov ecx,[gfx_width]
+ mov ebp,[ed_style215]
+ call ed_mono158
+.decor:
+ mov dx,[ed_ink215]
+ test dword [ed_style215],4
+ jz .strike
+ add ebx,15
+ mov ecx,ED_CELL161
+ mov esi,1
+ call gfx_fillrect
+ sub ebx,15
+.strike:
+ test dword [ed_style215],8
+ jz .done
+ add ebx,8
+ mov ecx,ED_CELL161
+ mov esi,1
+ call gfx_fillrect
+.done:
+ pop dword [gfx_width]
+ popad
+ ret
+ed_style_line215 dd 0
+ed_style215 dd 0
+ed_ink215 dw 0
+ed_src215 dd 0
+ed_row_src215 dd 0
+ed_palette215 dw 0x0000,0xf800,0x0400,0x001f,0x4208,0x8010,0xfc00,0x0410
+ed_mask215 times 256 db 0
+%endif
+
 ; Common text and raised button helpers; EAX/EBX x/y, ESI caption.
 ed_label158:
  pushad
@@ -738,6 +980,11 @@ ed_draw158:
  mov eax,[ed_row161]
  cmp eax,[ed_rows158]
  jae .caret161
+ mov eax,esi
+ sub eax,edi
+ sub eax,ED_DATA158
+ lea eax,[edi+ED_STYLES215+eax*2]
+ mov [ed_style_line215],eax
  push edi
  mov edi,ed_line158
  xor ecx,ecx
@@ -785,51 +1032,12 @@ ed_draw158:
  mov esi,ED_LINE161
  mov dx,WIN95_ACTIVE_TITLE
  call gfx_fillrect
- ; Left, selected and right substrings are disjoint, one ink pass each.
- mov ecx,[ed_sel_start161]
- mov al,[ed_line158+ecx]
- mov [ed_saved_char161],al
- mov byte [ed_line158+ecx],0
- mov eax,9
- mov esi,ed_line158
- mov ecx,[gfx_width]
- xor edx,edx
- call ed_mono158
- mov ecx,[ed_sel_start161]
- mov al,[ed_saved_char161]
- mov [ed_line158+ecx],al
- mov ecx,[ed_sel_end161]
- mov al,[ed_line158+ecx]
- mov [ed_saved_char161],al
- mov byte [ed_line158+ecx],0
- mov esi,[ed_sel_start161]
- mov eax,esi
- imul eax,ED_CELL161
- add eax,9
- add esi,ed_line158
- mov ecx,[gfx_width]
- mov dx,WIN95_HIGHLIGHT
- call ed_mono158
- mov esi,[ed_sel_end161]
- mov al,[ed_saved_char161]
- mov [ed_line158+esi],al
- mov eax,esi
- imul eax,ED_CELL161
- add eax,9
- add esi,ed_line158
- jmp .draw_text161
+ jmp .styled161
 .normal161:
- mov eax,9
- mov esi,ed_line158
-.draw_text161:
- mov ecx,[gfx_width]
- sub ecx,8
- test byte [ed_calc_bars161],1
- jz .clip161
- sub ecx,14
-.clip161:
- xor edx,edx
- call ed_mono158
+ mov dword [ed_sel_start161],0
+ mov dword [ed_sel_end161],0
+.styled161:
+ call ed_rich_line215
  pop esi
  inc dword [ed_row161]
  add ebx,ED_LINE161
@@ -3146,6 +3354,7 @@ btn_focus_change167:
  mov byte [comp_dirty],1
 .legacy:
  call dlg_button_cancel167
+ call frame_cancel221
 .done: ret
 ; Called while destroying a live handle, before handle reuse.
 btn_destroy167:

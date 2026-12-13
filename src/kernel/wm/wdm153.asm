@@ -152,13 +152,9 @@ wm_frame_press153:
  rep movsd
  jmp .used
 .min:
- call sh_minimize
- jmp .used
 .max:
- call wm_toggle_max153
- jmp .used
 .close:
- call ed_close158
+ call frame_arm221
 .used:
  popad
  stc
@@ -348,17 +344,15 @@ wm_cycle153:
  call wdm_begin153
  mov eax,[wm_focus]
  mov [wdm_wire153+WD_ID],eax
- xor ecx,ecx
  mov eax,1
 .loop:
  call sh_visible
  jc .next
- bts ecx,eax
+ bts dword [wdm_wire153+WD_A],eax
 .next:
  inc eax
  cmp eax,WM_MAX155+1
  jb .loop
- mov [wdm_wire153+WD_A],ecx
  call wdm_send153
  jc .fallback
  mov eax,[wdm_wire153+WD_RESULT]

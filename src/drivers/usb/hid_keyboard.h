@@ -15,6 +15,8 @@ typedef struct
     u32 deadline;
     hid_event queue[16];
     u8 head, tail;
+    u8 expired;
+    u32 last_report;
 } hid_keyboard;
 int hid_find_boot(const u8 *, u32, hid_interface *);
 int hid_find_boot_mouse(const u8 *, u32, hid_interface *);

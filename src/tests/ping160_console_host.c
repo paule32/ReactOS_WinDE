@@ -97,6 +97,32 @@ int main(void)
     assert(w.mode == 3 && !strcmp(w.status, "8.8.8.8"));
     output("First line\r\nSecond line\n", APP70_FAILED);
     assert(!w.mode && contains("First line") && contains("Second line"));
+    command("D:\\WIN32\\APPS\\NET\\ROUTE.EXE print");
+    assert(w.mode == 3 && w.selected == 12 && !strcmp(w.status, "print"));
+    output("Adapter 0\n", APP70_RUNNING);
+    output("Adapter 1\n", APP70_DONE);
+    assert(contains("Adapter 0") && contains("Adapter 1"));
+    command("arp -a");
+    assert(w.mode == 3 && w.selected == 13 && !strcmp(w.status, "-a"));
+    output("MAC address\n", APP70_DONE);
+    command("tracert.exe -d 192.168.10.10");
+    assert(w.mode == 3 && w.selected == 14 && !strcmp(w.status, "-d 192.168.10.10"));
+    output("trace\n", APP70_DONE);
+    command("nslookup /debug test.lan");
+    assert(w.mode == 3 && w.selected == 15 && !strcmp(w.status, "/debug test.lan"));
+    output("DNS\n", APP70_DONE);
+    const char *extra[] = {"NETSTAT","TELNET","FTPSRV","NETDUMP"};
+    for (unsigned i = 0; i < 4; i++)
+    {
+        char path[48] = "D:/WIN32/NET/";
+        strcat(path, extra[i]);
+        strcat(path, ".EXE");
+        command(path);
+        assert(w.mode == 3 && w.selected == 16 + i);
+        output("ready\n", APP70_DONE);
+    }
+    assert(!net_command169("D:/AMIGA/NET/TELNET.EXE"));
+    assert(!net_command169("D:/DBASE/NET/PING.EXE"));
     command("EDIT");
     assert(w.mode == 2 && !strcmp(w.status, "EDIT"));
     return 0;

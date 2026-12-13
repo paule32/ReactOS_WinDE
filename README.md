@@ -2,11 +2,20 @@
 
 Experimentelles IA-32-Betriebssystem in NASM mit langfristigem Ziel der Windows-XP-Treiberkompatibilität.
 
-Preview dBASE Umgebung 1.0
+Preview BOOT BIOS
+![December 2026-12-05](img/boot.png)
+
+Preview dBASE Umgebung 1.0 a
+![December 2026-12-05](img/dbase.png)
+
+Preview dBASE Umgebung 1.0 b
 ![December 2026-12-05](img/screen0003.png)
 
-Preview ReactOS DE 1.0
+Preview ReactOS DE 1.0 a
 ![December 2026-12-01](img/screen0001.png)
+
+Preview ReactOS DE 1.0 b
+![December 2026-12-05](img/gui.png)
 
 Preview AMIGA 500
 ![December 2026-12-01](img/screen2000.png)

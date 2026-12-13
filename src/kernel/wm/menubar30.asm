@@ -67,15 +67,19 @@ wm_menu_heading161:
  mov esi,[calc_menu_titles168+ebx*4]
  jmp .width
 .normal168:
- cmp ebx,2
- jne .width
  cmp ebp,4
  jb .width
  cmp ebp,WM_MAX155
  ja .width
  cmp byte [sm_window_kind155+ebp-1],1
  jne .width
+%ifdef SHELL54
+ mov esi,[rich_menu_titles215+ebx*4]
+%else
+ cmp ebx,2
+ jne .width
  mov esi,menu_options158
+%endif
 .width:
  call ui_menu_width153
  lea edx,[eax+8]
@@ -130,7 +134,13 @@ wm_menu_count168:
  jne .calc
  mov edx,5
  ret
-.calc: cmp byte [sm_window_kind155+eax-1],9
+.calc: cmp byte [sm_window_kind155+eax-1],1
+ jne .not_editor215
+%ifdef SHELL54
+ mov edx,5
+%endif
+ ret
+.not_editor215: cmp byte [sm_window_kind155+eax-1],9
  jne .done
  mov edx,3
 .done: ret
@@ -201,6 +211,13 @@ wm_menu_layout:
  jmp .table161
 .normal168:
  call wm_menu_kind
+%ifdef SHELL54
+ cmp eax,5
+ jne .group215
+ mov esi,[rich_menu_groups215+ecx*4]
+ jmp .table161
+.group215:
+%endif
  shl eax,4
  mov esi,[app_menu_groups+eax+ecx*4]
  jmp .table161
@@ -628,6 +645,8 @@ wm_menu_execute:
 .not_folder193:
  cmp ebx,40
  jne .normal168
+ cmp byte [sm_window_kind155+ebp-1],1
+ je .normal168
  mov eax,2
  mov ecx,309
  xor edx,edx
@@ -638,7 +657,7 @@ wm_menu_execute:
 %endif
  cmp ebx,20
  jb .old_command158
- cmp ebx,31
+ cmp ebx,47
  ja .done
  mov eax,ebp
  mov ecx,ebx
@@ -916,7 +935,11 @@ app_menu_groups:
  dd menu_settings_file,menu_settings_edit,menu_generic_view,menu_keys
  dd menu_console_file,menu_console_edit,menu_console_view,menu_keys
  dd menu_editor_file158,menu_editor_edit158,menu_editor_options158,menu_keys
+%ifdef SHELL54
+menu_editor_file158 dd 7,mi_new158,20,mi_open158,21,mi_save158,22,mi_saveas158,23,mi_print215,47,mi_separator158,-1,mi_close158,24
+%else
 menu_editor_file158 dd 6,mi_new158,20,mi_open158,21,mi_save158,22,mi_saveas158,23,mi_separator158,-1,mi_close158,24
+%endif
 menu_editor_edit158 dd 7,mi_undo158,25,mi_redo161,26,mi_separator158,-1,mi_cut158,27,mi_copy,28,mi_paste,29,mi_all161,30
 menu_editor_context161 dd 4,mi_cut158,27,mi_copy,28,mi_paste,29,mi_all161,30
 %ifdef SHELL54
@@ -928,6 +951,29 @@ mi_folder_new_key193 db "CTRL + N",0
 mi_folder_delete_key193 db "Del",0
 %endif
 menu_editor_options158 dd 1,mi_wordwrap161,31
+rich_menu_titles215 dd menu_file,menu_edit,menu_format215,menu_color215,menu_help
+rich_menu_groups215 dd menu_editor_file158,menu_editor_edit158,menu_format_group215,menu_color_group215,menu_keys
+menu_format_group215 dd 8,mi_bold215,32,mi_italic215,33,mi_under215,34,mi_strike215,35,mi_sub215,36,mi_sup215,37,mi_reset215,38,mi_wordwrap161,31
+menu_color_group215 dd 8,mi_black215,39,mi_red215,40,mi_green215,41,mi_blue215,42,mi_gray215,43,mi_purple215,44,mi_orange215,45,mi_teal215,46
+menu_format215 db 'Format',0
+menu_color215 db 'Color',0
+mi_bold215 db 'Bold',0
+mi_italic215 db 'Italic',0
+mi_under215 db 'Underline',0
+mi_strike215 db 'Strikethrough',0
+mi_sub215 db 'Subscript',0
+mi_sup215 db 'Superscript',0
+mi_reset215 db 'Clear formatting',0
+mi_print215 db 'Print',0
+mi_printkey215 db 'CTRL + P',0
+mi_black215 db 'Black',0
+mi_red215 db 'Red',0
+mi_green215 db 'Green',0
+mi_blue215 db 'Blue',0
+mi_gray215 db 'Dark gray',0
+mi_purple215 db 'Purple',0
+mi_orange215 db 'Orange',0
+mi_teal215 db 'Teal',0
 menu_options158 db 'Options',0
 mi_new158 db 'New',0
 mi_open158 db 'Open',0
@@ -998,6 +1044,11 @@ app_menu_open_msg db 'WM APP MENU OPEN',10,0
 
  ; ESI label -> ESI shortcut (0 if none), all other registers preserved.
 wm_menu_shortcut158:
+ cmp esi,mi_print215
+ jne .not_print215
+ mov esi,mi_printkey215
+ ret
+.not_print215:
 %ifdef SHELL54
  cmp esi,mi_folder_new193
  je .folder_new193

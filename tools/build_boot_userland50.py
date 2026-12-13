@@ -1,4 +1,9 @@
 """Link the opt-in ring-3 boot selftest at the aligned end of the NASM kernel."""
+try:
+    from .build_report227 import install as _install_report227
+except ImportError:
+    from build_report227 import install as _install_report227
+_install_report227()
 import argparse, os, pathlib, shlex, struct, subprocess, sys
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 def build(base,cc=None,ld=None,objcopy=None,out=None,shell=False,iso_only=False,usb_storage=False,usb_boot=False):
@@ -43,16 +48,9 @@ def build(base,cc=None,ld=None,objcopy=None,out=None,shell=False,iso_only=False,
             a,b=name.split('.');rows.append(f'{{"{a:8s}{b:3s}",0x{h:08x}u,{len(data)}u}}')
         (out/'probe_hashes50.h').write_text('static const struct {char name[12];unsigned hash,size;} probe_hashes[]={'+','.join(rows)+'};\n')
     k=ROOT/'src/kernel/userland';native=ROOT/'src/native';objects=[]
-    sources=[*sorted(k.glob('*.c')),k/('boot/boot_shell.c' if shell else 'boot/boot_probe.c'),k/'context.S',native/'fat32.c',native/'ata_pio.c',native/'runtime.c']
-    if shell:
-        sources.append(ROOT/'src/common/sha25675.c')
-        sources.append(k/'boot/pagefile.c')
-        sources += [p for p in sorted((ROOT/'src/kernel/kmod').glob('*.c')) if p.name not in ('peloader.c','subsystem.c')]
+    from tools.source_manifest import supervisor_sources
     if usb_boot:usb_storage=True
-    if usb_storage:
-        if not shell:raise ValueError("USB storage requires shell mode")
-        usb=ROOT/"src/drivers/usb"
-        sources += [usb/name for name in ("uhci.c","hid_keyboard.c","storage.c","bulk.c","volume.c","drives.c","media.c","ehci.c","xhci.c","manager.c")]
+    sources=supervisor_sources(ROOT,shell,usb_storage)
     for src in sources:
         obj=out/(src.stem+'.o');objects.append(str(obj));flags=['-m32','-march=i386','-ffreestanding','-fno-pic','-fno-pie','-fno-stack-protector']
         if src.suffix=='.c':flags+=['-DREDE_FREESTANDING=1','-DREDE_TEXTUI_MODULE=1','-I',str(out.resolve()),'-I',str(ROOT/'src/userland/tvision'),'-fno-builtin','-fno-asynchronous-unwind-tables','-fno-unwind-tables','-ffunction-sections','-fdata-sections','-Oz' if 'clang' in cc.lower() else '-Os','-Wall','-Wextra','-Werror']
@@ -79,6 +77,11 @@ SECTIONS {{ . = 0x{base:x}; .ul_api : {{ KEEP(*(.ul_api)) }} .text : {{ *(EXCLUD
     loader_payload=out/'pe_loader.kmod.bin'
     subprocess.run([*shlex.split(objcopy),'-O','binary','--remove-section=.pe_loader',str(elf),str(supervisor)],check=True)
     subprocess.run([*shlex.split(objcopy),'-O','binary','--only-section=.pe_loader',str(elf),str(loader_payload)],check=True)
+    # objcopy starts at the first allocated section and drops leading
+    # alignment gaps. The API label must exactly match the NASM append site.
+    linked_base=struct.unpack_from('<I',elf.read_bytes(),24)[0]  # ELF32 e_entry
+    if linked_base != base:
+        raise ValueError(f'Boot API linked at {linked_base:#x}, expected {base:#x}')
     data=binary.read_bytes()
     core=supervisor.read_bytes();loader_data=loader_payload.read_bytes()
     loader_offset=len(data)-len(loader_data)

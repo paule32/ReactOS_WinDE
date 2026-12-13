@@ -28,6 +28,12 @@ wm_frame_press:
  mov ebx,[gfx_cursor_y]
  sub ebx,[edi+WM_Y]
  call wm_caption_hit
+%ifdef SHELL54
+ test edx,edx
+ jz .edges
+ call frame_arm221
+ jmp .used
+%endif
  cmp edx,3
  je .close
  cmp edx,2
@@ -411,7 +417,12 @@ wm_extra_buttons:
  call comp_element_begin
  xor eax,eax
  xor ebx,ebx
+%ifdef SHELL54
+ mov edx,1
+ call frame_bevel221
+%else
  call wm_bevel
+%endif
  mov eax,4
  mov ebx,11
  mov ecx,8
@@ -433,7 +444,12 @@ wm_extra_buttons:
  call comp_element_begin
  xor eax,eax
  xor ebx,ebx
+%ifdef SHELL54
+ mov edx,2
+ call frame_bevel221
+%else
  call wm_bevel
+%endif
  mov eax,ebp
  call wm_is_maximized
  jc .restore_icon
@@ -485,7 +501,7 @@ wm_caption_outline154:
  popad
  ret
 
-wm_maximized dd 0
+wm_maximized times (WM_MAX155/32+1) dd 0
 wm_restore_rects times WM_MAX155*4 dd 0
 wm_resize_edges dd 0
 wm_resize_id dd 0

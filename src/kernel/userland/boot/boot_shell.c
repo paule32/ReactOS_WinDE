@@ -10,7 +10,7 @@
 #include "../../../common/sha25675.h"
 #include "../../../common/clock152.h"
 #include "net_hashes70.h"
-#define ARENA_SIZE (4u*1024u*1024u)
+#define ARENA_SIZE REDE_ARENA_MAX229
 #include "boot_support.h"
 #include "ahci_boot.h"
 #ifdef REDE_USB_KERNEL69
@@ -25,6 +25,7 @@
 static void out8(ul16, ul8);
 static ul8 in8(ul16);
 #include "vga_font.h"
+#include "vga_display211.h"
 typedef struct
 {
     ul_loader50 *loader;
@@ -42,6 +43,7 @@ typedef struct
 typedef struct
 {
     font59_state font;
+    vga_display211 display211;
     ul_shared50 shared;
     ul_processes processes;
     ul_loader50 loader;
@@ -50,6 +52,7 @@ typedef struct
     ata_disk disk;
     iso_fs55 iso;
     atapi55 cd;
+    int recovery235;
     ahci56 sata;
     boot_env50 *env;
     ul32 pid, gate_lo, gate_hi;
@@ -167,6 +170,26 @@ static int usb_image69(void *ctx, const char *path, const ul_backend *b, ul8 **o
 #endif
 #endif
 #include "kmod_boot.inc"
+/* Re-select the secondary channel after a transient boot failure. Keep the
+ * primary channel reserved for the guest's data disks. */
+static int mount_atapi235(shell_state54 *s)
+{
+    for (unsigned attempt = 0; attempt < 3; attempt++)
+    {
+        s->cd = (atapi55){0x170, 0x376, attempt == 2, 0, 0};
+        if (!atapi_probe55(&s->cd))
+            continue;
+        if (iso_mount_capacity55(&s->iso, &s->cd, atapi_read55, s->cd.blocks))
+        {
+            s->service.cd = &s->iso;
+            if (attempt)
+                message("SH235 ATAPI MOUNT RETRY OK\n");
+            return 1;
+        }
+        message("SH235 ATAPI READY - ISO9660 MOUNT FAILED\n");
+    }
+    return 0;
+}
 #include "netapps.inc"
 #include "gui_apps.inc"
 static shell_state54 *active;
@@ -225,11 +248,10 @@ static ul16 date(void *c)
     }
     return 0;
 }
-static void present(void *c, const ul16 *f, int caret)
+static void present_cells211(const ul16 *f, int caret, unsigned cells)
 {
-    (void)c;
     volatile ul16 *v = (volatile ul16 *)0xb8000;
-    for (ul32 i = 0; i < 2000; i++)
+    for (ul32 i = 0; i < cells; i++)
         if (v[i] != f[i])
             v[i] = f[i];
     out8(0x3d4, 9);
@@ -245,6 +267,38 @@ static void present(void *c, const ul16 *f, int caret)
         out8(0x3d4, 0x0f);
         out8(0x3d5, (ul8)caret);
     }
+}
+static void present(void *c, const ul16 *f, int caret)
+{
+    shell_state54 *s=c;
+    (void)vga_mode213(&s->display211,0);
+    present_cells211(f,caret,2000);
+}
+static int present50(void *c, const ul16 *f, int caret)
+{
+    shell_state54 *s=c;
+    if(!vga_mode213(&s->display211,1))return 0;
+    present_cells211(f,caret,4000);return 1;
+}
+static int present60(void *c, const ul16 *f, int caret)
+{
+    shell_state54 *s=c;
+    if(!vga_mode213(&s->display211,2))return 0;
+    present_cells211(f,caret,4800);return 1;
+}
+static int present213(void *c,const ul16 *f,int caret,unsigned mode)
+{
+    shell_state54 *s=c;
+    if(mode>=3 && s->display211.mode213!=mode){
+        int found=0;
+        for(unsigned d=0;d<32;d++)for(unsigned f=0;f<8;f++){
+            ul32 dev=0x80000000u|(d<<11)|(f<<8);
+            if(pci_read56(dev,0)==0x11111234u && (pci_read56(dev,8)>>16)==0x0300u)found=1;
+        }
+        if(!found)return 0;
+    }
+    if(!vga_mode213(&s->display211,mode))return 0;
+    present_cells211(f,caret,display213_cols(mode)*display213_rows(mode));return 1;
 }
 static void beep(void *c)
 {
@@ -410,6 +464,7 @@ static void cleanup(shell_state54 *s)
         ul_pagefile_close144(&s->pagefile144);
         s->service.swap_active144 = 0;
     }
+    (void)vga_mode213(&s->display211,0);
     font59_restore(&s->font);
     e->idt[0x80 * 2] = s->gate_lo;
     e->idt[0x80 * 2 + 1] = s->gate_hi;
@@ -430,6 +485,21 @@ static int call(shell_state54 *s, ul32 op, const ul32 *ev, ul32 *out)
         for (unsigned i = 0; i < 4; i++)
             a[i + 1] = ev[i];
     return ul_call_entry50(&s->invoke, p->pid, p->entry, a, 5, 0, out);
+}
+static int gui_available220(void);
+static void network_bindings231(shell_state54 *s)
+{
+    /* Existing native module owns the physical NIC and idle polling. */
+    const volatile ul32 *native = (const volatile ul32 *)NATIVE_LOAD_BASE;
+    if (native[0] == 0x344e4452u && native[1] == 1 && native[0xa4 / 4] == REDE_NET70_MAGIC &&
+        native[0xa8 / 4] >= NATIVE_LOAD_BASE && native[0xa8 / 4] < NATIVE_CODE_END)
+        s->service.net_call70 = (int (*)(rede_net70 *))(uintptr_t)native[0xa8 / 4];
+    if (s->service.net_call70 && native[0xac / 4] == NET92_NATIVE_MAGIC &&
+        native[0xb0 / 4] >= NATIVE_LOAD_BASE && native[0xb0 / 4] < NATIVE_CODE_END)
+        net_bind_native92 = (int (*)(const net_service91 *))(uintptr_t)native[0xb0 / 4];
+    if (s->service.net_call70 && native[0xb4 / 4] == NET105_NATIVE_MAGIC &&
+        native[0xbc / 4] >= NATIVE_LOAD_BASE && native[0xbc / 4] < NATIVE_CODE_END)
+        rtl_bind_native105 = (int (*)(const rtl_service105 *))(uintptr_t)native[0xbc / 4];
 }
 static int boot_main(boot_env50 *e)
 {
@@ -457,17 +527,8 @@ static int boot_main(boot_env50 *e)
     ul_platform43 raw = {e, e->directory, e->pa, e->pf, phys, allocate, release};
     if (!ul_shared_init50(&s->shared, &raw) || !ul_process_init(&s->processes, &s->shared.backend))
         goto fail;
-    /* Existing native module owns the physical NIC and idle polling. */
+    network_bindings231(s);
     const volatile ul32 *native = (const volatile ul32 *)NATIVE_LOAD_BASE;
-    if (native[0] == 0x344e4452u && native[1] == 1 && native[0xa4 / 4] == REDE_NET70_MAGIC &&
-        native[0xa8 / 4] >= NATIVE_LOAD_BASE && native[0xa8 / 4] < NATIVE_CODE_END)
-        s->service.net_call70 = (int (*)(rede_net70 *))(uintptr_t)native[0xa8 / 4];
-    if (s->service.net_call70 && native[0xac / 4] == NET92_NATIVE_MAGIC &&
-        native[0xb0 / 4] >= NATIVE_LOAD_BASE && native[0xb0 / 4] < NATIVE_CODE_END)
-        net_bind_native92 = (int (*)(const net_service91 *))(uintptr_t)native[0xb0 / 4];
-    if (s->service.net_call70 && native[0xb4 / 4] == NET105_NATIVE_MAGIC &&
-        native[0xbc / 4] >= NATIVE_LOAD_BASE && native[0xbc / 4] < NATIVE_CODE_END)
-        rtl_bind_native105 = (int (*)(const rtl_service105 *))(uintptr_t)native[0xbc / 4];
     if (native[0] == 0x344e4452u && native[1] == 1 &&
         native[0xe4/4] >= NATIVE_LOAD_BASE && native[0xe4/4] < NATIVE_CODE_END)
     {
@@ -498,6 +559,10 @@ static int boot_main(boot_env50 *e)
     s->service.dma_ctx115 = s;
     s->service.date = date;
     s->service.present = present;
+    s->service.present50 = present50;
+    s->service.present60 = present60;
+    s->service.present213 = present213;
+    s->service.ui = s;
     s->service.beep = beep;
     s->invoke.service.platform = &s->shared.platform;
     s->invoke.service.processes = &s->processes;
@@ -510,9 +575,11 @@ static int boot_main(boot_env50 *e)
 #ifdef REDE_USB_KERNEL69
     usb_start69(s);
 #endif
-    s->cd = (atapi55){0x170, 0x376, 0, 0, 0};
-    int iso =
-        atapi_probe55(&s->cd) && iso_mount_capacity55(&s->iso, &s->cd, atapi_read55, s->cd.blocks);
+#ifndef REDE_ISO_ONLY55
+    /* Text boot stages the bundle even when the initial CD probe succeeds. */
+    s->recovery235 = ul_get32(BUNDLE) == 0x3250434bu;
+#endif
+    int iso = mount_atapi235(s);
     if (!iso && ahci_boot56(e, &s->sata))
     {
         iso = iso_mount_capacity55(&s->iso, &s->sata, ahci_read56, s->sata.blocks);
@@ -536,8 +603,8 @@ static int boot_main(boot_env50 *e)
         goto fail;
 #else
         message("SH55 ISO UNAVAILABLE - BUNDLE FALLBACK\n");
-        if (!ul_shell_bundle54(BUNDLE, UL_SHELL_BUNDLE_MAX))
-            goto fail;
+        /* ul_shell_image54 validates the complete bundle before each read. */
+        kmods_iso91(e, 0);
 #endif
     }
 
@@ -576,6 +643,8 @@ loaded69:;
     ul_process *shell = ul_process_find(&s->processes, s->pid);
     if (!shell)
         goto fail;
+    if (ul_network_restore231(&s->service))
+        message("NET231 REGISTRY RESTORED\n");
     s->service.shell_space70 = shell->space;
     ul32 result, init[4] = {0};
     message(
@@ -584,6 +653,7 @@ loaded69:;
     init[0] = 0;
     clock_last152 = clock_read152();
     init[1] = clock_last152;
+    init[2] = (ul32)gui_available220();
     clock_next152 = s->env->ticks ? *s->env->ticks + 100u : 0;
     message("SH125 VGA CP437 - UNICODE ESCAPES\n");
     if (!call(s, REDE54_INIT, init, &result) || result)
@@ -615,13 +685,7 @@ static int boot_event(const ul32 *e)
             }
         }
         e = tick_event;
-        if (active->ftp117.pid && active->ftp117.background)
-        {
-            rede_app70 r = {0};
-            r.version = REDE_APP70_ABI;
-            r.op = APP70_STEP;
-            (void)app_run117(active, &active->ftp117, &r);
-        }
+        ftp_tick232(active);
         int search_pending = 0;
         for (unsigned i = 0; i < GUI_LIMIT; i++)
             search_pending |= active->gui[i].search_pending | active->gui[i].save_pending;
@@ -634,7 +698,7 @@ static int boot_event(const ul32 *e)
         usb_media_poll69(usb_media);
 #endif
     ul32 result;
-    if (!call(active, REDE54_EVENT, e, &result) || result > 3)
+    if (!call(active, REDE54_EVENT, e, &result) || result > REDE228_POWER_OFF)
     {
         message("SH54 EVENT FAILED\n");
         cleanup(active);
@@ -643,8 +707,10 @@ static int boot_event(const ul32 *e)
     return (int)result;
 }
 #include "desktop153.inc"
+#include "desktop219.inc"
 #include "editor159.inc"
 #include "amiga174.inc"
+#include "environment221.inc"
 /* Preserve existing v3 offsets; append the graphical host entry points. */
 __attribute__((section(".ul_api"), used)) const struct
 {
@@ -661,10 +727,12 @@ __attribute__((section(".ul_api"), used)) const struct
     int (*graph_tick)(const ul32 *);
     int (*amiga)(boot_env50 *);
     int (*amiga_event)(amiga174 *);
+    int (*start_gui219)(boot_env50 *);
+    int (*switch_environment221)(unsigned);
 } ul_boot_api = {0x35424c55u,     3,
                  boot_main,       ul_cpu_abort46,
                  boot_event,      swap_fault144,
                  boot_desktop153, boot_desktop_event153,
                  boot_editor159,  boot_panel159,
                  boot_launch160,  boot_graph_tick160,
-                 boot_amiga174,   boot_amiga_event174};
+                 boot_amiga174,   boot_amiga_event174, boot_start_gui219, boot_switch_environment221};

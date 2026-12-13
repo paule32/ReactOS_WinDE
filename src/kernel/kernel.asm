@@ -235,6 +235,9 @@ start:
  jc fatal
  ; All destructive GUI checks have used the RAM scanout. Compose the
  ; restored desktop once more before the only real framebuffer publish.
+%ifdef SHELL54
+ call desktop_remove_fixture237
+%endif
  call wm_paint
  call comp_boot_finish
  jc fatal
@@ -366,6 +369,12 @@ idle:
  call usb30_idle
 %endif
  call input_idle
+%if STAGE >= 30
+%ifdef SHELL54
+ call textui30_switch219
+ call environment_switch221
+%endif
+%endif
 %endif
 %ifdef NATIVE28
  call native_idle
@@ -715,7 +724,7 @@ amiga_title db 'AMIGA 500 SIMULATOR PREVIEW',0
 video_text db 'VIDEO=TEXT ',0
 video_graphics db 'VIDEO=GRAPHICS ',0
 %if STAGE >= 30
-release160fix1 db 'REACTOS DE STAGE 197',10,0
+release160fix1 db 'REACTOS DE STAGE 238',10,0
 %endif
 %if STAGE >= 30
 ready db 'ReactOS DE Stage 30: PMM SELFTEST OK',0
@@ -969,8 +978,13 @@ page_b dd 0
 %include "panel159.asm"
 %include "apps168.asm"
 %include "explorer169.asm"
+%include "fontlist237.asm"
 %endif
 %include "textui30.asm"
+%ifdef SHELL54
+%include "desktop219.asm"
+%include "frame221.asm"
+%endif
 %endif
 %endif
 %endif
@@ -983,7 +997,8 @@ page_b dd 0
 %ifdef USERLAND_TEST50
 %include "userlandboot50.asm"
 ; build.py links and appends the C module exactly at this aligned label.
-align 16, db 0
+; GCC aligns the C API table to a 32-byte boundary.
+align 32, db 0
 
 ul_boot_module50:
 %endif

@@ -76,7 +76,7 @@ unsigned ul_dma_audit115(const rede_net70 *q, const ul8 *used, const ul8 *owned,
         {
             ul32 de = p->kernel_dir[i];
             if ((de & 1) && !(de & 128))
-                result |= check_table(base, used, owned, p, de & MASK, i == (DMA115_ARENA >> 22));
+                result |= check_table(base, used, owned, p, de & MASK, i >= (DMA115_ARENA >> 22) && i < ((DMA115_ARENA+REDE_ARENA_MAX229)>>22));
         }
         for (unsigned i = 0; i < UL_PROCESS_LIMIT; i++)
             if (ps->slots[i].pid && ps->slots[i].space)

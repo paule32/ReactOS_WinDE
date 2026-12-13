@@ -25,43 +25,7 @@ static int overlaps(unsigned a, unsigned an, unsigned b, unsigned bn)
 API int RedeCabinetDecompress(const unsigned char *src, unsigned sn, unsigned char *dst,
                               unsigned dn)
 {
-    unsigned i = 16, j = 0, k, n, t, d, h = 2166136261u;
-    if (!src || !dst || sn < 17 || !dn || dn > CAB120_MAX_CODE || get32(src) != 0x3250434bu ||
-        get32(src + 4) != dn || get32(src + 8) != sn)
-        return 0;
-    while (i < sn)
-    {
-        t = src[i++];
-        n = (t & 128u) ? (t & 127u) + 3u : t + 1u;
-        if (n > dn - j)
-            return 0;
-        if (t & 128u)
-        {
-            if (sn - i < 2)
-                return 0;
-            d = (unsigned)src[i] | ((unsigned)src[i + 1] << 8);
-            i += 2;
-            if (!d || d > j)
-                return 0;
-            for (k = 0; k < n; k++)
-            {
-                dst[j] = dst[j - d];
-                j++;
-            }
-        }
-        else
-        {
-            if (n > sn - i)
-                return 0;
-            for (k = 0; k < n; k++)
-                dst[j++] = src[i++];
-        }
-    }
-    if (j != dn)
-        return 0;
-    for (i = 0; i < dn; i++)
-        h = (h ^ dst[i]) * 16777619u;
-    return h == get32(src + 12);
+    return cab_decode(src, sn, dst, dn, CAB120_MAX_CODE);
 }
 /* Expand to the separate writable scratch section. The loader owns the
  * read-only destination pages; no code page is made writable in user mode. */
@@ -128,7 +92,7 @@ API int RedeCabinetExpandImage(unsigned char *image, unsigned size, unsigned mr,
         !range(mr, CAB120_HEADER, size))
         return 0;
     m = image + mr;
-    if (get32(m) != CAB120_MAGIC || get32(m + 4) != CAB120_VERSION || get32(m + 8) != CAB120_HEADER)
+    if (get32(m) != CAB120_MAGIC || (get32(m + 4) != CAB120_VERSION && get32(m + 4) != CAB230_VERSION) || get32(m + 8) != CAB120_HEADER)
         return 0;
     code = get32(m + 12);
     n = get32(m + 16);

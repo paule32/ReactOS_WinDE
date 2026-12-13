@@ -8,11 +8,14 @@ typedef uint16_t ul16;
 typedef uint32_t ul32;
 static ul8 seq[256], gc[256], crt[256], si, gi, ci, plane[65536], original[65536];
 static unsigned irq_off;
+static ul8 misc;
 static ul32 bad_off = 0xffffffffu;
 static ul8 in8(ul16 port)
 {
     switch (port)
     {
+    case 0x3cc:
+        return misc;
     case 0x3c4:
         return si;
     case 0x3c5:
@@ -35,6 +38,9 @@ static void out8(ul16 port, ul8 value)
     assert(irq_off);
     switch (port)
     {
+    case 0x3c2:
+        misc = value;
+        break;
     case 0x3c4:
         si = value;
         break;
@@ -51,7 +57,7 @@ static void out8(ul16 port, ul8 value)
         ci = value;
         break;
     case 0x3d5:
-        crt[ci] = value;
+        if(ci>7 || !(crt[0x11]&0x80u))crt[ci] = value;
         break;
     default:
         assert(0);
@@ -91,6 +97,7 @@ static void reset(unsigned map, unsigned height)
     memset(seq, 0, sizeof seq);
     memset(gc, 0, sizeof gc);
     memset(crt, 0, sizeof crt);
+    misc=0x67;
     seq[2] = 3;
     seq[3] = (ul8)map;
     seq[4] = 2;

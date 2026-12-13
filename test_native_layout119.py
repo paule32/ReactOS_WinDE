@@ -55,7 +55,11 @@ class NativeLayout119(unittest.TestCase):
     def test_loader_instructions(self):
         from test_resize_cursor import gas
         text=(ROOT/'src/loader.asm').read_text()
-        relocate='boot_relocate_native119:'+text.split('boot_relocate_native119:',1)[1].split('%endif',1)[0]
+        relocate_body=text.split('boot_relocate_native119:',1)[1].split('%ifdef PACK223\n; Verify',1)[0]
+        import re
+        relocate_body=re.sub(r'%ifdef PACK223\n.*?%else\n(.*?)%endif',r'\1',relocate_body,flags=re.S)
+        relocate_body=re.sub(r'%ifdef PACK223\n.*?%endif','',relocate_body,flags=re.S)
+        relocate='boot_relocate_native119:'+relocate_body.rsplit('%endif',1)[0]
         e820='kernel_range_usable:'+text.split('kernel_range_usable:',1)[1].split('%endif',1)[0]
         e820=e820.replace('mov esi,MAP','mov esi,OFFSET FLAT:map_entries119')
         sector=text.split('load_native:',1)[1].split('%if STAGE >= 30',1)[1].split('%else',1)[0]

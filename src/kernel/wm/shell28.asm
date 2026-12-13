@@ -62,7 +62,9 @@ sh_background:
  call gfx_fillrect
 %if STAGE >= 30
  call desktop_icons155
+%ifndef SHELL54
  call desktop_icon_draw
+%endif
 %else
  mov eax,16
  mov ebx,16
@@ -438,7 +440,7 @@ sh_update_hover:
  popad
  ret
 sh_hover db 0
-sh_hidden dd 0
+sh_hidden times (WM_MAX155/32+1) dd 0
 sh_menu db 0
 sh_brand db 'REACTOS DE',0
 sh_start db 'START',0

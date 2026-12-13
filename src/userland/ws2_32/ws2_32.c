@@ -66,8 +66,8 @@ WS_API int RedePingPollEx(uint32_t *rtt, uint32_t *ttl, uint32_t *flags)
         }
         if ((r.state & N92_LOCAL) && ping_target != 0x7f000001u)
         {
-            rede_net70 info;
-            if (RedeNetInfo(&info) || info.state != 3 || info.ip != ping_target)
+            rede_net70 info = {.state = N231_DEST, .peer = ping_target};
+            if (call(&info, N70_INFO) || info.state != 3 || info.ip != ping_target)
             {
                 ping_target = 0;
                 return N70_ERROR;
@@ -217,4 +217,39 @@ WS_API int RedeSocketRelease(int h)
     rede_net70 r = {0};
     r.handle = (uint32_t)h;
     return call(&r, N70_TCP_ABORT);
+}
+
+WS_API int RedeUdpOpen(uint32_t peer, uint16_t port, uint16_t local)
+{
+    rede_net70 r = {.peer = peer, .port = port, .local = local};
+    int rc = call(&r, N231_UDP_OPEN);
+    return rc ? rc : (int)r.handle;
+}
+WS_API int RedeUdpSend(int h, const void *buf, uint32_t len)
+{
+    rede_net70 r = {.handle = (uint32_t)h, .length = len};
+    if (len > sizeof r.data || (!buf && len))
+        return N70_ERROR;
+    for (unsigned i = 0; i < len; i++)
+        r.data[i] = ((const uint8_t *)buf)[i];
+    int rc = call(&r, N231_UDP_SEND);
+    return rc ? rc : (int)len;
+}
+WS_API int RedeUdpRecv(int h, void *buf, uint32_t cap)
+{
+    rede_net70 r = {.handle = (uint32_t)h};
+    if (!buf && cap)
+        return N70_ERROR;
+    r.length = cap < sizeof r.data ? cap : sizeof r.data;
+    int rc = call(&r, N231_UDP_RECV);
+    if (rc || r.length > cap || r.length > sizeof r.data)
+        return rc ? rc : N70_ERROR;
+    for (unsigned i = 0; i < r.length; i++)
+        ((uint8_t *)buf)[i] = r.data[i];
+    return (int)r.length;
+}
+WS_API int RedeUdpClose(int h)
+{
+    rede_net70 r = {.handle = (uint32_t)h};
+    return call(&r, N231_UDP_CLOSE);
 }

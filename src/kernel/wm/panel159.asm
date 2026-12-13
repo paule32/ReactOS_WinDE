@@ -1,5 +1,6 @@
 ; Private process presentation protocol. Kernel draws validated snapshots only.
 PN_MODE equ 24
+PN_NET_CLOSED236 equ 4
 PN_ADAPTER equ 28
 PN_AVAILABLE equ 32
 PN_AUTO equ 36
@@ -9,6 +10,14 @@ PN_SELECTED equ 48
 PN_FIELDS equ 52
 PN_STATUS equ 132
 PN_LINES equ 228
+; The FTP pages, account actions and close prompt use the same TButtons.
+PN_FTP_PAGE234 equ PN_LINES+528
+PN_FTP_BUTTON234 equ 0x10000
+PN_FTP_LEFT234 equ 12
+PN_FTP_STEP234 equ 76
+PN_FTP_TOP234 equ 50
+PN_FTP_BOTTOM234 equ 220
+PN_FTP_PROMPT234 equ 130
 DOS_COLS164 equ 804
 DOS_ROWS164 equ 808
 DOS_CARETX164 equ 812
@@ -28,7 +37,7 @@ panel_kind159:
  jb .no
  cmp byte [sm_window_kind155+eax-1],14
  je .no
- cmp byte [sm_window_kind155+eax-1],15
+ cmp byte [sm_window_kind155+eax-1],16
  ja .no
  clc
  ret
@@ -90,8 +99,11 @@ panel_draw159:
  mov eax,1
  xor ecx,ecx
  xor edx,edx
+ cmp byte [sm_window_kind155+ebp-1],8
+ je .view237
  cmp byte [sm_window_kind155+ebp-1],6
  jne .not_exp168
+.view237:
  mov ecx,[gfx_width]
  mov edx,[gfx_height]
  jmp .request164
@@ -142,8 +154,13 @@ panel_draw159:
  je .registry
  cmp byte [sm_window_kind155+ebp-1],4
  je .help
+ ; A completed close is never a live adapter overview.
+ cmp dword [edi+PN_MODE],PN_NET_CLOSED236
+ je .used
  cmp dword [edi+PN_MODE],1
  je .dialog
+ cmp dword [edi+PN_MODE],3
+ je .ftp233
  xor ebp,ebp
 .card:
  imul eax,ebp,198
@@ -177,49 +194,98 @@ panel_draw159:
 .nextcard: inc ebp
  cmp ebp,2
  jb .card
- jmp .status
-.dialog:
- xor ebp,ebp
-.field:
  mov eax,12
- imul ebx,ebp,28
- add ebx,54
- mov esi,[panel_labels159+ebp*4]
+ mov ebx,148
+ mov esi,ftp_title233
+ call ed_button158
+ jmp .status
+.ftp233:
+ ; GSET projects five values, five labels, title and page/focus.
+ cmp byte [edi+PN_FTP_PAGE234],3
+ jne .ftp_page234
+ mov eax,PN_FTP_LEFT234
+ mov ebx,76
+ mov esi,ftp_close234
  call ed_label158
- mov eax,144
- sub ebx,2
- mov ecx,220
- mov esi,20
- mov dx,WIN95_HIGHLIGHT
- cmp dword [edi+PN_AUTO],0
- je .fill
- mov dx,WIN95_FACE
-.fill: call gfx_fillrect
- call wm_sunken
- add eax,4
- add ebx,2
- mov esi,ebp
- shl esi,4
- lea esi,[edi+PN_FIELDS+esi]
- mov ecx,360
- xor edx,edx
- cmp dword [edi+PN_AUTO],0
- je .ink
- mov dx,WIN95_SHADOW
-.ink: call ui_menu_normal
- cmp dword [edi+PN_AUTO],0
- jne .nextfield
- cmp ebp,[edi+PN_FOCUS]
- jne .nextfield
- ; Show selected input with a blue marker beside its left border.
- mov eax,140
- mov ecx,2
- mov esi,16
+ mov ebx,99
+ mov esi,ftp_question234
+ call ed_label158
+ xor ebp,ebp
+.prompt234:
+ imul eax,ebp,PN_FTP_STEP234
+ add eax,PN_FTP_LEFT234
+ mov ebx,PN_FTP_PROMPT234
+ mov esi,[ftp_choices234+ebp*4]
+ call ed_button158
+ inc ebp
+ cmp ebp,3
+ jb .prompt234
+ jmp .status
+.ftp_page234:
+ mov eax,12
+ mov ebx,74
+ lea esi,[edi+PN_LINES+480]
+ call ed_label158
+ xor ebp,ebp
+.ftp_row:
+ imul eax,ebp,PN_FTP_STEP234
+ add eax,PN_FTP_LEFT234
+ mov ebx,PN_FTP_TOP234
+ mov esi,[ftp_tabs233+ebp*4]
+ call ed_button158
+ cmp byte [edi+PN_FTP_PAGE234],2
+ jne .ftp_field
+ cmp ebp,4
+ jae .ftp_field
+ mov ebx,PN_FTP_BOTTOM234
+ mov esi,[ftp_users233+ebp*4]
+ call ed_button158
+.ftp_field:
+ imul esi,ebp,48
+ lea esi,[edi+PN_LINES+240+esi]
+ cmp byte [esi],0
+ je .ftp_next
+ imul ebx,ebp,24
+ add ebx,97
+ mov eax,12
+ call ed_label158
+ movzx ecx,byte [edi+PN_LINES+529]
+ cmp ecx,ebp
+ jne .ftp_box
+ mov eax,126
+ mov ecx,3
+ mov esi,14
  mov dx,0x0010
  call gfx_fillrect
-.nextfield: inc ebp
+.ftp_box:
+ mov eax,132
+ sub ebx,3
+ mov ecx,260
+ mov esi,20
+ mov dx,WIN95_HIGHLIGHT
+ cmp byte [edi+PN_FTP_PAGE234],0
+ jne .ftp_fill
+ cmp ebp,2
+ jb .ftp_fill
+ mov dx,WIN95_FACE
+.ftp_fill:
+ call gfx_fillrect
+ call wm_sunken
+ add eax,4
+ add ebx,3
+ imul esi,ebp,48
+ lea esi,[edi+PN_LINES+esi]
+ mov ecx,389
+ xor edx,edx
+ call ui_menu_normal
+.ftp_next:
+ inc ebp
  cmp ebp,5
- jb .field
+ jb .ftp_row
+ jmp .status
+.dialog:
+ mov ecx,31
+ call net_fields222
  mov eax,16
  mov ebx,202
  mov edx,[edi+PN_AUTO]
@@ -309,6 +375,13 @@ panel_draw159:
  call gfx_fillrect
  jmp .status
 .app_list160:
+ cmp byte [sm_window_kind155+ebp-1],8
+ jne .legacy_list237
+ cmp dword [edi+PN_MODE],0
+ jne .legacy_list237
+ call font_list_draw237
+ jmp .status
+.legacy_list237:
  mov eax,8
  mov ebx,48
  mov ecx,[gfx_width]
@@ -341,6 +414,8 @@ panel_draw159:
  push ecx
  xor edx,edx
  cmp byte [sm_window_kind155+ebp-1],6
+ je .select160
+ cmp byte [sm_window_kind155+ebp-1],16
  je .select160
  cmp byte [sm_window_kind155+ebp-1],8
  jne .ink160
@@ -499,8 +574,97 @@ panel_click159:
  je .registry
  cmp byte [sm_window_kind155+ebp-1],4
  je .help
+ ; A completed close is never a live adapter overview.
+ cmp dword [edi+PN_MODE],PN_NET_CLOSED236
+ je .used
  cmp dword [edi+PN_MODE],1
  je .dialog
+ cmp dword [edi+PN_MODE],3
+ jne .ftp_open
+ ; Capture only live buttons. Use the very same local rectangle for
+ ; drawing and tracking, including the ten-pixel gaps between columns.
+ mov ecx,1
+ mov edx,5
+ mov eax,PN_FTP_TOP234
+ cmp byte [edi+PN_FTP_PAGE234],3
+ jne .ftp_normal234
+ mov edx,3
+ mov eax,PN_FTP_PROMPT234
+ jmp .ftp_buttons234
+.ftp_normal234:
+ cmp ebx,PN_FTP_TOP234+20
+ jb .ftp_buttons234
+ cmp ebx,PN_FTP_BOTTOM234
+ jb .ftp_fields234
+ cmp byte [edi+PN_FTP_PAGE234],2
+ jne .used
+ mov eax,PN_FTP_BOTTOM234
+ mov ecx,6
+ mov edx,4
+.ftp_buttons234:
+ sub ebx,eax
+ cmp ebx,20
+ jae .used
+ mov ebx,eax
+ mov eax,esi
+ sub eax,PN_FTP_LEFT234
+ jb .used
+ mov esi,edx
+ xor edx,edx
+ push ecx
+ mov ecx,PN_FTP_STEP234
+ div ecx
+ pop ecx
+ cmp eax,esi
+ jae .used
+ cmp edx,66
+ jae .used
+ add ecx,eax
+ add ecx,PN_FTP_BUTTON234
+ imul edx,eax,PN_FTP_STEP234
+ add edx,PN_FTP_LEFT234
+ mov eax,ebp
+ jmp .arm167
+.ftp_fields234:
+ cmp esi,132
+ jb .used
+ cmp esi,392
+ jae .used
+ cmp ebx,94
+ jb .used
+ cmp ebx,190
+ jb .ftp_text234
+ cmp ebx,210
+ jae .used
+ cmp byte [edi+PN_LINES+432],0
+ je .used
+ mov eax,ebp
+ mov edx,132
+ mov ebx,190
+ mov ecx,PN_FTP_BUTTON234+24
+ mov esi,2
+ call btn_arm167
+ mov dword [btn_w168],260
+ jmp .used
+.ftp_text234:
+ mov ecx,esi
+ mov edx,ebx
+ jmp .event233
+.ftp_open:
+ cmp ebx,148
+ jb .adapter233
+ cmp ebx,168
+ jae .used
+ cmp esi,12
+ jb .used
+ cmp esi,78
+ jae .used
+ mov ecx,12
+ mov edx,12
+ mov ebx,148
+ mov eax,ebp
+ jmp .arm167
+.adapter233:
  cmp ebx,55
  jb .used
  cmp ebx,131
@@ -544,7 +708,14 @@ panel_click159:
  cmp esi,122
  jae .used
  mov ecx,4
- jmp .send
+ mov eax,ebp
+ mov edx,16
+ mov ebx,201
+ mov esi,2
+ call btn_arm167
+ mov dword [btn_w168],106
+ mov dword [btn_h168],21
+ jmp .used
 .buttons:
  cmp ebx,228
  jb .used
@@ -625,8 +796,14 @@ panel_click159:
  call exp_click168
  jmp .used
 .not_explorer168:
+ cmp byte [sm_window_kind155+ebp-1],16
+ je .list160
  cmp byte [sm_window_kind155+ebp-1],8
  jne .used
+ cmp dword [edi+PN_MODE],0
+ jne .used
+ call font_click237
+ jmp .used
 .list160:
  cmp esi,8
  jb .used
@@ -689,8 +866,9 @@ panel_click159:
  call btn_arm167
  jmp .used
 .send:
- mov eax,2
  mov edx,[timer_ticks]
+.event233:
+ mov eax,2
  call panel_call159
  call panel_changed159
 .used: popad
@@ -705,6 +883,11 @@ panel_key159:
  mov eax,ebp
  call panel_kind159
  jc .pass
+ ; A keyboard page change cannot turn a held button into another action.
+ cmp byte [sm_window_kind155+ebp-1],3
+ jne .send234
+ call btn_cancel167
+.send234:
  mov eax,3
  mov ecx,[edi+8]
  mov edx,[edi+4]
@@ -725,12 +908,41 @@ panel_changed159:
  cmp dword [panel_req159],2
  jne .not_scroll169
  mov ecx,[panel_req159+8]
+ cmp ecx,200
+ jb .not_scroll169
+ cmp ecx,224
+ jae .scroll_action238
+ cmp dword [eax+PN_AVAILABLE],2
+ je .not_scroll169
+ mov ecx,301
+ jmp exp_mark169
+.scroll_action238:
  cmp ecx,301
  jb .not_scroll169
  cmp ecx,306
  ja .not_scroll169
  jmp exp_mark169
 .not_scroll169:
+ cmp byte [sm_window_kind155+ebp-1],8
+ jne .not_font237
+ call font_changed237
+ ret
+.not_font237:
+ cmp byte [sm_window_kind155+ebp-1],3
+ jne .not_net222
+ cmp dword [eax+PN_MODE],PN_NET_CLOSED236
+ jne .net_live234
+ mov eax,ebp
+ call wm_destroy
+ mov byte [comp_dirty],1
+ ret
+.net_live234:
+ cmp dword [eax+PN_MODE],1
+ jne .not_net222
+ movzx ecx,byte [eax+PN_LINES+1]
+ test ecx,ecx
+ jnz net_mark222
+.not_net222:
  cmp byte [sm_window_kind155+ebp-1],7
  jne .launch_check160
  cmp dword [eax+PN_MODE],1
@@ -786,7 +998,109 @@ panel_changed159:
 .normal164:
  call wm_geometry_dirty
  ret
+net_fields222:
+ pushad
+ mov [net_draw_mask222],ecx
+ xor ebp,ebp
+.field:
+ bt dword [net_draw_mask222],ebp
+ jnc .nextfield
+ mov eax,12
+ imul ebx,ebp,28
+ add ebx,54
+ mov esi,[panel_labels159+ebp*4]
+ call ed_label158
+ ; Clear the previous focus marker before painting the field.
+ mov eax,140
+ mov ecx,2
+ mov esi,16
+ mov dx,WIN95_FACE
+ call gfx_fillrect
+ mov eax,144
+ sub ebx,2
+ mov ecx,220
+ mov esi,20
+ mov dx,WIN95_HIGHLIGHT
+ cmp dword [edi+PN_AUTO],0
+ je .fill
+ mov dx,WIN95_FACE
+.fill: call gfx_fillrect
+ call wm_sunken
+ add eax,4
+ add ebx,2
+ mov esi,ebp
+ shl esi,4
+ lea esi,[edi+PN_FIELDS+esi]
+ mov ecx,360
+ xor edx,edx
+ cmp dword [edi+PN_AUTO],0
+ je .ink
+ mov dx,WIN95_SHADOW
+.ink: call ui_menu_normal
+ cmp dword [edi+PN_AUTO],0
+ jne .nextfield
+ cmp ebp,[edi+PN_FOCUS]
+ jne .nextfield
+ mov eax,[btn_paint167]
+ cmp eax,[wm_focus]
+ jne .nextfield
+ ; Show selected input with a blue marker beside its left border.
+ mov eax,140
+ mov ecx,2
+ mov esi,16
+ mov dx,0x0010
+ call gfx_fillrect
+ ; Use the same font advance as the text, not a fixed pixel width.
+ movzx ecx,byte [edi+PN_LINES]
+ cmp ecx,15
+ jbe .count
+ mov ecx,15
+.count:
+ mov esi,ebp
+ shl esi,4
+ lea esi,[edi+PN_FIELDS+esi]
+ xor eax,eax
+.copy:
+ cmp eax,ecx
+ jae .endprefix
+ mov dl,[esi+eax]
+ test dl,dl
+ jz .endprefix
+ mov [net_caret_buf222+eax],dl
+ inc eax
+ jmp .copy
+.endprefix:
+ mov byte [net_caret_buf222+eax],0
+ mov esi,net_caret_buf222
+ call ui_menu_width153
+ add eax,148
+ cmp eax,360
+ jae .nextfield
+ mov ecx,1
+ mov esi,16
+ xor edx,edx
+ call gfx_fillrect
+.nextfield: inc ebp
+ cmp ebp,5
+ jb .field
+ popad
+ ret
+%include "netfields222.asm"
 align 4
+ftp_choices234 dd ftp_save233,ftp_discard234,ftp_back234
+ftp_close234 db 'FTP Server  /  Unsaved changes',0
+ftp_question234 db 'Save changes to the registry before closing?',0
+ftp_discard234 db 'Discard',0
+ftp_back234 db 'Back',0
+ftp_tabs233 dd ftp_main233,ftp_pasv233,ftp_accounts233,ftp_save233,panel_cancel
+ftp_users233 dd panel_prev,panel_next,ftp_add233,ftp_delete233
+ftp_title233 db 'FTP Server',0
+ftp_main233 db 'Server',0
+ftp_pasv233 db 'PASV',0
+ftp_accounts233 db 'Users',0
+ftp_save233 db 'Save',0
+ftp_add233 db 'Add',0
+ftp_delete233 db 'Delete',0
 panel_req159 times 5 dd 0
 panel_labels159 dd panel_ip,panel_mask,panel_gateway,panel_dns1,panel_dns2
 panel_title159 db 'Network Settings',0

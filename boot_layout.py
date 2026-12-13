@@ -1,7 +1,7 @@
 """BIOS floppy layout, mirrored by src/include/bootlayout.inc.
 
 Stage 160 Fix 2 keeps the 192 KiB compressed disk/staging slot and
-expands the relocated Stage 30 kernel to 256 KiB in extended RAM. Stages 2-29 keep
+expands the relocated Stage 30 kernel to 320 KiB in extended RAM. Stages 2-29 keep
 their original sector positions and physical addresses.
 """
 from native_layout119 import (STAGE_BASE as NATIVE_STAGE_BASE, LOAD_BASE as NATIVE_LOAD_BASE,
@@ -29,7 +29,7 @@ def kernel_disk_bytes(stage):
 
 
 def kernel_bytes(stage):
-    return 256 * 1024 if stage == 30 else kernel_disk_bytes(stage)
+    return 320 * 1024 if stage == 30 else kernel_disk_bytes(stage)
 
 
 def fat_lba(stage):
@@ -95,3 +95,16 @@ SHELL_BUNDLE_BASE=0x78000
 SHELL_BUNDLE_MAX=128*1024
 def shell_bundle_lba(stage):
     return c64_rom_lba(stage)+C64_ROM_SECTORS
+
+# Optional Stage 223 codec extension after the maximum PE boot bundle.
+BOOTCODEC223_BASE = 0xa000
+BOOTCODEC223_SECTORS = 16
+BOOTCODEC223_BYTES = BOOTCODEC223_SECTORS * SECTOR_BYTES
+def bootcodec223_lba(stage):
+    if stage != 30: raise ValueError('boot codec requires Stage 30')
+    return shell_bundle_lba(stage) + SHELL_BUNDLE_MAX // SECTOR_BYTES
+
+# Optional dBASE network module. Do not shift the boot codec or BIOS PE window.
+NET235_BYTES = 28 * 1024
+def net235_lba(stage):
+    return bootcodec223_lba(stage) + BOOTCODEC223_SECTORS

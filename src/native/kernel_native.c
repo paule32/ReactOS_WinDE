@@ -13,9 +13,12 @@
 #define SNAP_BYTES (CM_BYTES+4u)
 static ata_disk disk;
 static fat32 volume;
-static fatfile ha, hb, source;
+static fatfile source;
+#ifndef REDE_HIVES160
+static fatfile ha, hb;
+#endif
 #ifdef REDE_HIVES160
-static fatfile hive160;
+#include "registry214.h"
 #endif
 static ttf font;
 static raster_work workspace;
@@ -57,6 +60,7 @@ static void put(u8 *p, u32 v)
     for (u32 i = 0; i < 4; i++)
         p[i] = (u8)(v >> (i * 8));
 }
+#ifndef REDE_HIVES160
 static int name_ok(const u8 *p)
 {
     for (u32 i = 0; i < 32; i++)
@@ -102,6 +106,10 @@ static int snapshot_ok(const u8 *p)
     }
     return 1;
 }
+#else
+#define snapshot_ok reg214_valid
+#endif
+#ifndef REDE_HIVES160
 static int ensure(const char *n, fatfile *f, u32 bytes)
 {
     if (fat_open(&volume, n, f) && fat_create(&volume, n, f))
@@ -110,6 +118,7 @@ static int ensure(const char *n, fatfile *f, u32 bytes)
         return -1;
     return 0;
 }
+ #endif
 /* Only the dedicated REDE FAT32 superfloppy on primary slave is writable. */
 int native_attach(void *ctx, sector_io reader, sector_io writer, u32 sectors, void *keys, u32 *next)
 {
@@ -126,17 +135,7 @@ int native_attach(void *ctx, sector_io reader, sector_io writer, u32 sectors, vo
     int mount = fat_mount(&volume, ctx, reader, writer, sectors);
     if (mount)
         return mount;
-#ifdef REDE_HIVES160
-    /* ISO is read-only. Persist on C:/WIN32/HIVES.R32, not on the CD. */
-    if (fat_open(&volume, "WIN32      /HIVES   R32", &hive160))
-    {
-        (void)fat_mkdir(&volume, "WIN32      ");
-        if (ensure("WIN32      /HIVES   R32", &hive160, 16384))
-            return volume.write ? -1 : FAT_MOUNT_MIRROR;
-    }
-    else if (hive160.size != 16384)
-        return -1;
-#else
+#ifndef REDE_HIVES160
     if (ensure("HIVEA   DAT", &ha, 8192) || ensure("HIVEB   DAT", &hb, 8192))
         return volume.write ? -1 : FAT_MOUNT_MIRROR;
 #endif
@@ -154,22 +153,7 @@ int native_attach(void *ctx, sector_io reader, sector_io writer, u32 sectors, vo
     }
 #endif
 #ifdef REDE_HIVES160
-    int load = hive_load160(&hive160, snapshot, SNAP_BYTES, &sequence, snapshot_ok);
-    /* Migrate the previous two-file format without deleting it. Only use legacy
- * data when neither new slot validates, never on a new-hive I/O failure. */
-    if (load == -1 && !fat_open(&volume, "HIVEA   DAT", &ha) &&
-        !fat_open(&volume, "HIVEB   DAT", &hb))
-    {
-        load = hive_load_checked(&ha, &hb, snapshot, SNAP_BYTES, &sequence, snapshot_ok);
-        if (!load)
-        {
-            if (sequence == 0xffffffffu ||
-                hive_save160(&hive160, snapshot, SNAP_BYTES, sequence + 1))
-                registry_load_io = 1;
-            else
-                sequence++;
-        }
-    }
+    int which=0;int load=reg214_open(&volume,snapshot,&sequence,&which);
 #else
     int load = hive_load_checked(&ha, &hb, snapshot, SNAP_BYTES, &sequence, snapshot_ok);
 #endif
@@ -218,7 +202,13 @@ int native_sync(const void *keys, u32 next)
     if (sequence == 0xffffffffu)
         return NATIVE_REG_SEQUENCE;
     #ifdef REDE_HIVES160
-    int r = hive_save160(&hive160, snapshot, SNAP_BYTES, sequence + 1);
+    /* Re-read the current generation: the shell service can commit settings too. */
+    int which=0;u32 current=0;u8 latest[SNAP_BYTES];
+    int loaded=reg214_load(&volume,latest,&current,&which);
+    if(loaded==-2)return NATIVE_REG_LOAD_IO;
+    sequence=current;
+    int r=reg214_commit(&volume,snapshot,sequence,which);
+    if(r>0)r=0;
 #else
     int r = hive_save(&ha, &hb, snapshot, SNAP_BYTES, sequence + 1);
 #endif

@@ -15,13 +15,21 @@ enum
 #define FONT168_W 896u
 #define FONT168_H 32u
 #define FONT168_STRIDE (FONT168_W/8u)
+#define FONT237_LIMIT 4096u
+static inline unsigned font_rows_for_height237(unsigned height)
+{
+    unsigned rows = height > 74 ? (height-74)/18 : 1;
+    return rows > 12 ? 12 : rows ? rows : 1;
+}
 typedef struct
 {
     panel159_wire panel;
     unsigned char mask[64 * 64];
     uint32_t ready;
     unsigned char samples[3][FONT168_H][FONT168_STRIDE];
+    uint32_t top, total, rows, visible; /* Stage 237 TListBox snapshot */
 } font160_wire;
+_Static_assert(sizeof(font160_wire)==15672, "Font Viewer snapshot layout");
 #define EXP168_ROWS 24u
 #define EXP168_LABEL 96u
 typedef struct

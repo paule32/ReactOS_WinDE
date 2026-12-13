@@ -1,0 +1,37 @@
+{
+  "format": 1,
+  "groups": {
+    "boot": [
+      "src/boot.asm"
+    ],
+    "stage1": [
+      "src/stage1/loader.asm"
+    ],
+    "loader": [
+      "src/loader.asm"
+    ],
+    "kernel": [
+      "src/kernel/kernel.asm"
+    ],
+    "codec": [
+      "src/bootcodec/decode223.c"
+    ],
+    "fixtures9": [
+      "src/tests/pe_demo.asm"
+    ],
+    "fixtures14": [
+      "src/tests/wdm_demo.asm"
+    ],
+    "fixtures16": [
+      "src/tests/win32_demo.asm"
+    ],
+    "fixtures19": [
+      "src/tests/ntdll_demo.asm"
+    ],
+    "fixtures20": [
+      "src/subsystem/win32/ntdll20.asm",
+      "src/subsystem/win32/kernel32_20.asm",
+      "src/tests/dll_demo.asm"
+    ]
+  }
+}

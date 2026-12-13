@@ -246,12 +246,20 @@ wm_input:
  cmp dword [edi],2
  jne .key
 %if STAGE >= 30
+%ifdef SHELL54
+ call desk_capture_event237
+ jc .done
+ call font_capture_event237
+ jc .done
+ call launch_message_mouse160
+ jc .done
+ call frame_event221
+ jc .done
+%endif
  call dlg_button_event154
  jc .done
 %ifdef SHELL54
  call btn_event167
- jc .done
- call launch_message_mouse160
  jc .done
 %endif
  call wm_switch_mouse154
@@ -328,9 +336,13 @@ wm_input:
 %if STAGE >= 30
  jnz .window_hit
  call desktop_shortcut155
+%ifdef SHELL54
+ jc .done
+%else
  jc .redraw
  call desktop_icon_press
  jc .redraw
+%endif
  call wm_click_reset
  jmp .done
 .window_hit:
@@ -378,9 +390,13 @@ wm_input:
 %ifdef SHELL54
  call panel_click159
  jnc .panel_pass166
+ cmp byte [comp_dirty],11
+ je .done
  cmp byte [comp_dirty],6
  je .done
  cmp byte [comp_dirty],8
+ je .done
+ cmp byte [comp_dirty],9
  je .done
  cmp byte [comp_dirty],0
  je .done
@@ -662,6 +678,8 @@ wm_input:
 %endif
 .menu_done161:
 %ifdef SHELL54
+ cmp byte [comp_dirty],11
+ je .done
  cmp byte [comp_dirty],5
  je .done
 %endif

@@ -4,7 +4,7 @@
 #include <string.h>
 #include <stdio.h>
 static ul8 bitmap[8192], owned[8192];
-static ul32 kd[1024], arena[1024], ud[1024], ut[1024];
+static ul32 kd[1024], arena[1024], arena2[1024], ud[1024], ut[1024];
 static const ul32 d1 = 0x400000, d2 = 0x500000, dir = 0x200000, arena_pa = 0x201000,
                   udir = 0x202000, utab = 0x203000;
 static void mark(ul32 a)
@@ -20,6 +20,7 @@ static void *phys(void *c, ul32 a)
         return kd;
     if (a == arena_pa)
         return arena;
+    if (a == 0x206000) return arena2;
     if (a == udir)
         return ud;
     if (a == utab)
@@ -75,6 +76,11 @@ int main(void)
     arena[0] = d1 | 3;
     assert(AUDIT(0) & DMA115_MAPPING);
     arena[0] = 0x204000 | 3;
+    mark(0x206000);kd[(DMA115_ARENA>>22)+3]=0x206000|3;
+    arena2[0]=d1|3;
+    assert(AUDIT(0)&DMA115_MAPPING);
+    arena2[0]=0;
+    assert(!AUDIT(0));
     ut[0] = d2 | 7;
     assert(AUDIT(0) & DMA115_MAPPING);
     ut[0] = 0x205000 | 7;

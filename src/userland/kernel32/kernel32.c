@@ -12,6 +12,22 @@ static uint32_t trap(uint32_t n, uint32_t a, uint32_t b)
     return REDE54_ERR;
 #endif
 }
+/* Win32 names and stdcall ABI; error state belongs to the calling guest process. */
+K32_WINAPI218 uint32_t K32_STDCALL218 GetLastError(void)
+{
+    return trap(REDE218_GET_LAST_ERROR, 0, 0);
+}
+K32_WINAPI218 void K32_STDCALL218 SetLastError(uint32_t error)
+{
+    (void)trap(REDE218_SET_LAST_ERROR, error, 0);
+}
+K32_WINAPI218 void K32_STDCALL218 ExitProcess(uint32_t code)
+{
+    (void)trap(0x100u, code, 0);
+#if defined(__i386__) || defined(_M_IX86)
+    __asm__ volatile("ud2");
+#endif
+}
 K32_API uint32_t RedePcmCall(rede_pcm187 *r)
 {
     return trap(REDE_PCM187, (uint32_t)(uintptr_t)r, 0);

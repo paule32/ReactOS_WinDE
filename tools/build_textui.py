@@ -1,4 +1,9 @@
 """Link the independent text UI into the reserved Stage-30 kernel subregion."""
+try:
+    from .build_report227 import install as _install_report227
+except ImportError:
+    from build_report227 import install as _install_report227
+_install_report227()
 import argparse
 import os
 import shlex

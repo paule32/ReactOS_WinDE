@@ -13,28 +13,51 @@ def fnv(data):
     for b in data:h=((h^b)*16777619)&0xffffffff
     return h
 
-def build_bundle(directory):
+# Only the expanded copy in kernel memory may exceed the BIOS window.
+RECOVERY235=PACKED_NAMES+('DNSSET.EXE','NICSET.EXE','FTPSET.EXE','PRINTSET.EXE','WINSPOOL.DRV')
+EXPANDED235=256*1024
+
+def build_bundle(directory, recovery=False):
     try:
         from .pack_pe120 import is_packed
     except ImportError:
         from pack_pe120 import is_packed
     directory=Path(directory)
     names=PACKED_NAMES if any(is_packed((directory/n).read_bytes()) for n in NAMES) else NAMES
+    if recovery: names=RECOVERY235
     pieces=[(directory/n).read_bytes() for n in names]
-    if len(names)==4 and is_packed(pieces[-1]):raise ValueError('CABINET.DLL must remain uncompressed')
+    if len(names)>=4 and is_packed(pieces[3]):raise ValueError('CABINET.DLL must remain uncompressed')
     header=12+24*len(names);total=header+sum(map(len,pieces))
-    if total>LIMIT or any(not p.startswith(b'MZ') for p in pieces):raise ValueError('invalid shell PE bundle or size exceeds 128 KiB')
+    if total>(EXPANDED235 if recovery else LIMIT) or any(not p.startswith(b'MZ') for p in pieces):raise ValueError('invalid shell PE bundle or expanded size')
     out=bytearray(struct.pack('<4sII',MAGIC,total,len(names)));offset=header
     for n,p in zip(names,pieces):
         out+=struct.pack('<12sIII',packed_name(n),offset,len(p),fnv(p));offset+=len(p)
-    return bytes(out)+b''.join(pieces)
+    data=bytes(out)+b''.join(pieces)
+    if recovery:
+        from tools.pack_kernel import pack_kernel_image
+        data=pack_kernel_image(data,'lzss')
+        if len(data)>=LIMIT: raise ValueError('compressed recovery bundle exceeds 128 KiB')
+    return data
 
 def parse_bundle(data):
+    recovery=data[:4]==b'KCP2'
+    if recovery:
+        from tools.pack_kernel import packed_info,unpack_kernel_image
+        info=packed_info(data)
+        if info.unpacked_size>EXPANDED235 or info.packed_size>=LIMIT:
+            raise ValueError('recovery bundle too large')
+        data=unpack_kernel_image(data)
     if len(data)<HEADER:raise ValueError('truncated shell bundle')
     magic,total,count=struct.unpack_from('<4sII',data)
     header=12+24*count
-    if magic!=MAGIC or count not in (3,4) or not header<=total<=min(LIMIT,len(data)):raise ValueError('invalid shell bundle header')
-    names=NAMES if count==3 else PACKED_NAMES
+    if recovery:
+        names=RECOVERY235
+        if total!=len(data): raise ValueError('invalid recovery bundle length')
+    else:
+        names=NAMES if count==3 else PACKED_NAMES
+        if total>LIMIT: raise ValueError('oversized shell bundle')
+    if magic!=MAGIC or count!=len(names) or not header<=total<=len(data):
+        raise ValueError('invalid shell bundle header')
     result={};end=header
     for i,n in enumerate(names):
         name,off,size,h=struct.unpack_from('<12sIII',data,12+i*24)

@@ -72,4 +72,14 @@ TV_API void TWindowDraw(tv_cell *, const TWindow *, const char *);
 TV_API int TWindowContains(const TWindow *, int, int);
 TV_API void TWindowPut(tv_cell *, const TWindow *, int, int, int, int);
 TV_API int TWindowChildBounds(const TWindow *, int, int, int, int, tv_rect *);
+/* Explicit surface geometry: clipped workspace, no fixed 80-column stride.
+ * Legacy TWindow/TCell entry points remain binary compatible. */
+TV_API void TFillSurface(tv_surface *, int, int, int, int, int, int);
+TV_API void TTextSurface(tv_surface *, int, int, const char *, int, int);
+TV_API void TButtonSurface(tv_surface *, int, int, int, const char *, int, int, int);
+TV_API void TWindowMoveEx(TWindow *, int, int, int, int);
+TV_API void TWindowInitEx(TWindow *, int, int, int, int, unsigned char, int, int);
+TV_API int TWindowContainsEx(const TWindow *, int, int, int, int);
+TV_API void TWindowDrawEx(tv_surface *, const TWindow *, const char *);
+TV_API int TWindowToggleMaximizeEx(TWindow *, TWindowZoom *, int, int);
 #endif

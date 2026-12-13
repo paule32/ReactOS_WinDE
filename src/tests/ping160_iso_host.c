@@ -15,6 +15,8 @@ typedef struct
     } service;
 } shell_state54;
 #include "image.inc"
+#define PING_ISO_PATH160 "WIN32      /NET        /PING    EXE"
+#include "net_dll231.inc"
 static ul32 pages[512][1024], used[512], kd[1024], live;
 static ul32 pa(void *c)
 {
@@ -85,7 +87,7 @@ int main(int argc, char **argv)
     assert(!app_image70(&s, "DBASE      /PING    EXE", &shared.backend, &bytes, &n) && !bytes &&
            !n);
     ul_process *p = ul_spawn_source50(&loader, &ps, &shared.platform, &shared, &fs,
-                                      PING_ISO_PATH160, 0, "DBASE      ", 0, 0, app_image70, &s);
+                                      PING_ISO_PATH160, 0, "DBASE      ", attach231, &loader, app_image70, &s);
     assert(p && p->state == UL_READY);
     assert(ul_get_auto50(&loader, "KERNEL32.DLL") == 0x61100000 &&
            ul_get_auto50(&loader, "WS2_32.DLL") == 0x61200000);

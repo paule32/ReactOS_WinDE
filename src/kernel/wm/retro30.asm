@@ -266,6 +266,19 @@ retro_tick181:
 %ifdef SHELL54
  cmp byte [retro_pe174],1
  jne .done
+ ; 100 Hz cooperative network service, independent of the 4 Hz RTC.
+ mov eax,[timer_ticks]
+ cmp eax,[retro_net_last232]
+ je .done
+ mov [retro_net_last232],eax
+ NC_ENTER
+ push dword 13
+ call [RETRO_EXCHANGE174]
+ NC_EXIT
+ test eax,eax
+ jz .clock232
+ call retro_exchange174
+.clock232:
  mov eax,[timer_ticks]
  mov edx,eax
  sub eax,[retro_tick_last181]
@@ -285,6 +298,7 @@ retro_steps188 dd 0
 retro_run_last185 dd 0
 retro_blink_phase185 dd 0
 retro_tick_last181 dd 0
+retro_net_last232 dd 0
 retro_pe174 db 0
 retro_target dd 0
 retro_wb_active db 0

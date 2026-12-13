@@ -2,6 +2,7 @@
 from pathlib import Path
 import hashlib, shutil, struct, subprocess, tempfile, unittest
 from build_iso import stage_win32_apps
+from tools.build_shell54 import NET_IMAGES232, NET_DIRS232
 from tools.build_shell54 import GRAPH_APPS, GRAPH_IPCONFIG
 from tools.net_manifest70 import header
 from test_iso55 import BLOCK, both, record, directory
@@ -11,7 +12,7 @@ K=ROOT/'src/kernel/userland'
 
 def ipconfig_iso(tamper=False):
     """Nested directories and exact, real PE binaries in a primary ISO."""
-    payloads={name:(PE/name).read_bytes() for name in ('IPCONFIG.EXE','GIPCFG.EXE','KERNEL32.DLL','WS2_32.DLL')}
+    payloads={name:(PE/name).read_bytes() for name in ('IPCONFIG.EXE','GIPCFG.EXE','KERNEL32.DLL','WS2_32.DLL','CABINET.DLL')}
     if tamper:
         payloads['IPCONFIG.EXE'],payloads['GIPCFG.EXE']=payloads['GIPCFG.EXE'],payloads['IPCONFIG.EXE']
     root,dbase,win,apps,net=21,22,23,24,25
@@ -26,33 +27,36 @@ def ipconfig_iso(tamper=False):
     put(16,p);put(17,desc(255))
     def dr(lba,parent,*entries):put(lba,directory([record(b'\0',lba,BLOCK,2),record(b'\1',parent,BLOCK,2),*entries]))
     dr(root,root,record(b'DBASE',dbase,BLOCK,2),record(b'WIN32',win,BLOCK,2))
-    dr(dbase,root,*[record((n+';1').encode(),ext[n],len(payloads[n])) for n in ('IPCONFIG.EXE','KERNEL32.DLL','WS2_32.DLL')])
-    dr(win,root,record(b'APPS',apps,BLOCK,2));dr(apps,win,record(b'NET',net,BLOCK,2))
-    dr(net,apps,record(b'IPCONFIG.EXE;1',ext['GIPCFG.EXE'],len(payloads['GIPCFG.EXE'])))
+    dr(dbase,root,record(b'NET',apps,BLOCK,2),*[record((n+';1').encode(),ext[n],len(payloads[n])) for n in ('KERNEL32.DLL','WS2_32.DLL','CABINET.DLL')])
+    dr(apps,dbase,record(b'IPCONFIG.EXE;1',ext['IPCONFIG.EXE'],len(payloads['IPCONFIG.EXE'])))
+    dr(win,root,record(b'NET',net,BLOCK,2))
+    dr(net,win,record(b'IPCONFIG.EXE;1',ext['GIPCFG.EXE'],len(payloads['GIPCFG.EXE'])))
     for n,data in payloads.items():put(ext[n],data)
     return image
 
 
 class Stage170(unittest.TestCase):
     def test_iso_staging(self):
-        files={internal:internal.encode() for internal,_,_,_ in GRAPH_APPS}
+        files={name:name.encode() for row in NET_IMAGES232.values() for name in row}
+        files.update({internal:internal.encode() for internal,_,_,_ in GRAPH_APPS})
         files.update({'PING.EXE':b'ping','IPCONFIG.EXE':b'text PE',GRAPH_IPCONFIG:b'graph PE','FTP.EXE':b'ftp'})
         with tempfile.TemporaryDirectory() as d:
             p=Path(d);stage_win32_apps(p,files)
-            self.assertEqual((p/'WIN32/APPS/NET/IPCONFIG.EXE').read_bytes(),b'graph PE')
-            self.assertEqual(files['IPCONFIG.EXE'],b'text PE')
+            self.assertEqual((p/'WIN32/NET/IPCONFIG.EXE').read_bytes(),b'graph PE')
+            self.assertEqual((p/'DBASE/NET/IPCONFIG.EXE').read_bytes(),b'text PE')
             self.assertNotIn(GRAPH_IPCONFIG,files)
     def test_no_missing_variant(self):
         for name in ('IPCONFIG.EXE',GRAPH_IPCONFIG):
-            files={internal:internal.encode() for internal,_,_,_ in GRAPH_APPS}
-            files.update({'PING.EXE':b'ping',name:b'only one'})
+            files={name:name.encode() for row in NET_IMAGES232.values() for name in row}
+            files.update({internal:internal.encode() for internal,_,_,_ in GRAPH_APPS})
+            del files[name]
             with tempfile.TemporaryDirectory() as d,self.assertRaises(ValueError):
                 stage_win32_apps(Path(d),files)
     def test_dispatch(self):
         net=(K/'boot/netapps.inc').read_text();editor=(K/'boot/editor159.inc').read_text()
-        self.assertRegex(net, r'graphical\s*\?\s*IPCONFIG_ISO_PATH170\s*:\s*IPCONFIG_DBASE_PATH170')
-        self.assertRegex(net, r'app_start_slot160\(s,\s*slot,\s*name,\s*caller,\s*0\)')
-        self.assertRegex(editor, r'app_start_slot160\(s,\s*&g->network160,\s*packed\[w->selected\],\s*p->space,\s*1\)')
+        self.assertIn('net_prefix232[environment]', net)
+        self.assertIn('tool->packed[0]', net)
+        self.assertIn('p->space, NET_WIN232, &r',editor)
     @unittest.skipUnless((PE/GRAPH_IPCONFIG).is_file() and shutil.which('gcc'),'PE build and GCC required')
     def test_real_pe_and_iso_loader(self):
         blobs=[(PE/n).read_bytes() for n in ('IPCONFIG.EXE',GRAPH_IPCONFIG)]

@@ -626,7 +626,9 @@ exp_scroll168:
 .increment: cmp esi,edx
  jae .done
  lea edx,[esi+1]
-.send: mov ecx,[exp_capture_axis168]
+.send: cmp edx,esi
+ je .done
+ mov ecx,[exp_capture_axis168]
  add ecx,300
  mov eax,2
  call panel_call159

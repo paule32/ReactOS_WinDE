@@ -1,0 +1,45 @@
+{
+  "format": 1,
+  "groups": {
+    "pe32": [
+      "src/common/sha25675.c",
+      "src/native/raster.c",
+      "src/native/runtime.c",
+      "src/native/ttf.c",
+      "src/userland/cabinet/cabinet.c",
+      "src/userland/crypto/crypto.c",
+      "src/userland/dsound/dsound.c",
+      "src/userland/kernel32/kernel32.c",
+      "src/userland/netapps/arp.c",
+      "src/userland/netapps/audiotst.c",
+      "src/userland/netapps/chkdsk.c",
+      "src/userland/netapps/diskinfo.c",
+      "src/userland/netapps/format197.c",
+      "src/userland/netapps/ftp.c",
+      "src/userland/netapps/ftpsrv.c",
+      "src/userland/netapps/ipconfig.c",
+      "src/userland/netapps/mem.c",
+      "src/userland/netapps/music190.c",
+      "src/userland/netapps/netdump.c",
+      "src/userland/netapps/netstat.c",
+      "src/userland/netapps/nslookup.c",
+      "src/userland/netapps/ping.c",
+      "src/userland/netapps/print207.c",
+      "src/userland/netapps/route.c",
+      "src/userland/netapps/telnet.c",
+      "src/userland/netapps/tracert.c",
+      "src/userland/printing/spool207.c",
+      "src/userland/tvision/tvision.c",
+      "src/userland/winmm/winmm.c",
+      "src/userland/ws2_32/ws2_32.c"
+    ],
+    "experimental_apps": [
+      "src/userland/apps/dbfdes.c",
+      "src/userland/apps/dbfedit.c",
+      "src/userland/apps/editor.c"
+    ],
+    "experimental_common": [
+      "src/userland/tvision/tvision.c"
+    ]
+  }
+}

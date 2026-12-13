@@ -75,6 +75,32 @@ exp_fast169:
  test eax,eax
  jz .full
  mov esi,eax
+ mov eax,[esi+EX_SPLIT168]
+ cmp eax,80
+ jb .full
+ mov ecx,[edi+WM_W]
+ sub ecx,100
+ cmp eax,ecx
+ ja .full
+ mov eax,[edi+WM_X]
+ add eax,8
+ test dword [exp_pending169],1
+ jnz .left238
+ mov eax,[edi+WM_X]
+ add eax,[esi+EX_SPLIT168]
+ add eax,5
+.left238:
+ mov [exp_pub_x0238],eax
+ mov eax,[edi+WM_X]
+ test dword [exp_pending169],2
+ jz .left_end238
+ add eax,[edi+WM_W]
+ sub eax,8
+ jmp .end238
+.left_end238:
+ add eax,[esi+EX_SPLIT168]
+.end238:
+ mov [exp_pub_x1238],eax
  mov eax,[edi+WM_Y]
  add eax,EX_Y168
  mov [comp_move_y0],eax
@@ -99,7 +125,7 @@ exp_fast169:
  mov dword [exp_draw_mask169],0
  call comp_target
  call wm_cursor_update
- mov byte [comp_only_cursor],2
+ mov byte [comp_only_cursor],3
  call comp_publish
  inc dword [exp_fast_frames169]
  popad
@@ -112,3 +138,5 @@ align 4
 exp_owner169 dd 0
 exp_pending169 dd 0
 exp_fast_frames169 dd 0
+exp_pub_x0238 dd 0
+exp_pub_x1238 dd 0

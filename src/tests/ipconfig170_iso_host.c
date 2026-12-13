@@ -15,6 +15,7 @@ typedef struct
     } service;
 } shell_state54;
 #include "image.inc"
+#include "net_dll231.inc"
 static ul32 pages[512][1024], used[512], kd[1024], live;
 static ul32 pa(void *c)
 {
@@ -78,7 +79,7 @@ int main(int argc, char **argv)
     shell_state54 s = {{&iso}};
     ul_platform43 raw = {0, kd, pa, pf, ph, ma, mf};
     assert(ul_shared_init50(&shared, &raw) && ul_process_init(&ps, &shared.backend));
-    const char *paths[] = {IPCONFIG_DBASE_PATH170, IPCONFIG_ISO_PATH170};
+    const char *paths[] = {"DBASE      /NET        /IPCONFIGEXE", "WIN32      /NET        /IPCONFIGEXE"};
     ul8 *bytes = 0;
     ul32 n = 0;
     for (unsigned j = 0; j < 2; j++)
@@ -86,7 +87,7 @@ int main(int argc, char **argv)
         assert(app_image70(&s, paths[j], &shared.backend, &bytes, &n) && n > 1024);
         mf(0, bytes);
         ul_process *p = ul_spawn_source50(&loader, &ps, &shared.platform, &shared, &fs, paths[j], 0,
-                                          "DBASE      ", 0, 0, app_image70, &s);
+                                          "DBASE      ", attach231, &loader, app_image70, &s);
         assert(p && p->state == UL_READY);
         assert(ul_get_auto50(&loader, "KERNEL32.DLL") == 0x61100000 &&
                ul_get_auto50(&loader, "WS2_32.DLL") == 0x61200000);

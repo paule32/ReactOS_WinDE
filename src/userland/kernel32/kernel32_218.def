@@ -1,0 +1,8 @@
+LIBRARY KERNEL32.DLL
+EXPORTS
+GetLastError=_GetLastError@0
+SetLastError=_SetLastError@4
+ExitProcess=_ExitProcess@4
+_GetLastError@0=_GetLastError@0
+_SetLastError@4=_SetLastError@4
+_ExitProcess@4=_ExitProcess@4

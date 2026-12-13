@@ -84,7 +84,7 @@ static int edit_open141(rede_gui *r)
     int n = length(r->path);
     if (n && n < 3)
         return 0;
-    if (n && !dos_eq(r->path + n - 3, "PRG") && !dos_eq(r->path + n - 3, "TXT"))
+    if (n && !dos_eq(r->path + n - 3, "PRG") && !dos_eq(r->path + n - 3, "TXT") && !dos_eq(r->path + n - 3, "RPT"))
         return 0;
     new_doc();
     if (!ed->open)
@@ -180,12 +180,12 @@ static int edit_save142(rede_gui *r)
         return as ? -1 : 3;
     /* Coalesce key repeats without sleeping. A changed document within the
   * cooldown is queued by the shell and retried on periodic events. */
-    if (!as && document142.attempted && (u32)(r->tick - document142.last_tick) < 35u)
+    if (!as && r->field != GUI_SAVE_SWITCH220 && document142.attempted && (u32)(r->tick - document142.last_tick) < 35u)
         return 3;
     int n = length(path);
     if (n < 11 || n >= DOS_LINE || (drive != 'C' && drive != 'E'))
         return -1;
-    if (!dos_eq(path + n - 3, "PRG") && !dos_eq(path + n - 3, "TXT"))
+    if (!dos_eq(path + n - 3, "PRG") && !dos_eq(path + n - 3, "TXT") && !dos_eq(path + n - 3, "RPT"))
         return -1;
     fat32 *fs = &dos_fs;
     if (drive == 'E')
@@ -431,7 +431,7 @@ static void edit_context_action141(int row)
     if (row >= 0 && row < 4)
         edit_action141(ops[row]);
 }
-static void edit_key141(u32 scan, u32 ch)
+static void edit_key141(u32 scan, u32 ch, u32 flags)
 {
     edit_zoom151.candidate = 0;
     if (s.modal)
@@ -520,6 +520,11 @@ static void edit_key141(u32 scan, u32 ch)
         return;
     }
 #endif
+    if (!s.context && scan == 0x52 && (flags & (0x20u | 8u)))
+    {
+        edit_action141(flags & 0x20u ? GUI_ED_COPY : GUI_ED_PASTE);
+        return;
+    }
     if (ch == 1 || ch == 3 || ch == 24 || ch == 22)
     {
         edit_action141(ch == 1    ? GUI_ED_ALL
@@ -571,21 +576,21 @@ static void edit_key141(u32 scan, u32 ch)
             remove_range(ed->pos, doc_next(ed->pos));
     }
     else if (scan == 0x4b)
-        setpos(selection() ? lo() : doc_prev(ed->pos), 0);
+        setpos(!(flags & 8u) && selection() ? lo() : doc_prev(ed->pos), (flags & 8u) != 0);
     else if (scan == 0x4d)
-        setpos(selection() ? hi() : doc_next(ed->pos), 0);
+        setpos(!(flags & 8u) && selection() ? hi() : doc_next(ed->pos), (flags & 8u) != 0);
     else if (scan == 0x47)
-        setpos(line_start(ed->pos), 0);
+        setpos(line_start(ed->pos), (flags & 8u) != 0);
     else if (scan == 0x4f)
-        setpos(line_end(ed->pos), 0);
+        setpos(line_end(ed->pos), (flags & 8u) != 0);
     else if (scan == 0x48)
-        vertical(-1);
+        vertical(-1, (flags & 8u) != 0);
     else if (scan == 0x50)
-        vertical(1);
+        vertical(1, (flags & 8u) != 0);
     else if (scan == 0x49)
-        vertical(-(ed->h - 2));
+        vertical(-(ed->h - 2), (flags & 8u) != 0);
     else if (scan == 0x51)
-        vertical(ed->h - 2);
+        vertical(ed->h - 2, (flags & 8u) != 0);
 }
 static void edit_mouse141(rede_gui *r)
 {
@@ -682,14 +687,14 @@ static void edit_mouse141(rede_gui *r)
         {
             if (edit_zoom151.maximized)
                 return;
-            s.dragx = clamp(s.dragx + dx, 0, 78 * 8);
-            s.dragy = clamp(s.dragy + dy, 16, 23 * 16);
+            s.dragx = clamp(s.dragx + dx, 0, (W-2) * 8);
+            s.dragy = clamp(s.dragy + dy, 16, (H-2) * 16);
             geometry(s.dragx / 8, s.dragy / 16, ed->w, ed->h);
         }
         else if (s.drag == DR_SIZE)
         {
-            s.dragx = clamp(s.dragx + dx, MINW * 8, 80 * 8);
-            s.dragy = clamp(s.dragy + dy, MINH * 16, 23 * 16);
+            s.dragx = clamp(s.dragx + dx, MINW * 8, W * 8);
+            s.dragy = clamp(s.dragy + dy, MINH * 16, (H-2) * 16);
             geometry(ed->x, ed->y, s.dragx / 8, s.dragy / 16);
         }
         else if (s.drag == DR_SELECT)

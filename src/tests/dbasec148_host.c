@@ -67,7 +67,7 @@ int main(void)
     assert(
         !parse("TRY\n ? \"ok\"\n CATCH (Exception E)\n ? E.Message\n FINALLY\n broken\n ENDTRY"));
     assert(!db_execute(&p) && p.output_count == 0);
-    assert(!parse("TRY\n ? \"ok\"\n ENDTRY") && !strcmp(p.error, "Expected CATCH or FINALLY"));
+    run("TRY\n ? \"ok\"\n ENDTRY"); /* Stage 198: lexical TRY without handlers. */
     assert(!parse("TRY\n ? \"ok\"\n FINALLY\n ? \"done\""));
     mock_init122();
     textui_init();

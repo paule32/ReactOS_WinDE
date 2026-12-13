@@ -108,7 +108,7 @@ static void ftp_show122(void)
     if (rc < 0)
     {
         defaults122(&ftpui122.cfg);
-        ftpui122.msg = "C: unavailable or invalid SHARE.INI. Cancel to leave unchanged.";
+        ftpui122.msg = "C: unavailable or invalid FTP Registry. Cancel to leave unchanged.";
         return;
     }
     ftpui122.ready = 1;

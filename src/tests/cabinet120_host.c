@@ -8,10 +8,12 @@
 #include <stdlib.h>
 #include <string.h>
 int RedeCabinetExpandImage(unsigned char *, unsigned, unsigned, unsigned);
-#define NP 2048u
+#define NP 4096u
 static ul32 pages[NP][1024], used[NP], kd[1024], live;
 static const char *packed_dir, *plain_dir;
+static const char *root_name="SHELL32.EXE";
 static unsigned attaches, detaches, commits, root_calls, fail_cabinet;
+static ul32 max_request229=0xffffffffu;
 static ul_shared50 shared;
 static ul_processes ps;
 static ul32 pa(void *c)
@@ -39,6 +41,7 @@ static void *ph(void *c, ul32 a)
 static void *ma(void *c, ul32 n)
 {
     (void)c;
+    if(n>max_request229)return 0;
     void *p = malloc(n);
     if (p)
         live++;
@@ -112,6 +115,18 @@ static void verify_code(ul_platform43 *p, ul32 space, ul_pack120 *pk, const char
     assert(!memcmp(m + pk->code, code, pk->bytes));
     assert(!ul_user_range(p, space, pk->base + pk->code, pk->bytes, 1));
     assert(!ul_user_range(p, space, pk->base + pk->scratch, pk->bytes, 0));
+    /* Initialized data is already available at entry, and its pages are RW.
+     * Compare the complete .data image including the zero-filled tail. */
+    ul32 h=ul_get32(f+60), table=h+24+f[h+20]+((ul32)f[h+21]<<8);
+    for (ul32 i=0;i<pe.count;i++) {
+        if(memcmp(f+table+i*40,".data\0\0\0",8)) continue;
+        ul_section *d=&pe.sec[i];
+        ul8 *actual=malloc(d->span);
+        assert(actual && ul_user_range(p,space,pk->base+d->va,d->span,1));
+        assert(ul_copy46(p,space,pk->base+d->va,actual,d->span,0));
+        assert(!memcmp(m+d->va,actual,d->span));
+        free(actual);
+    }
     free(code);
     free(m);
     free(f);
@@ -141,7 +156,7 @@ static int enter(void *opaque, ul32 space, ul32 entry, ul32 sp, ul32 *out)
     ul32 stack[4], cabaddr, iat, kind = 0;
     ul8 stub[64];
     ul_pe pe;
-    int dll = sp < UL_DLL_STACK_TOP;
+    int dll = sp == UL_DLL_STACK_TOP-16u;
     assert(ul_copy46(p, space, sp, stack, dll ? 16 : 4, 0) && stack[0] == UL_CALL_GATE50);
     if (dll)
     {
@@ -162,7 +177,7 @@ static int enter(void *opaque, ul32 space, ul32 entry, ul32 sp, ul32 *out)
     else
     {
         pk = &l->root_pack120;
-        name = "SHELL32.EXE";
+        name = root_name;
         root_calls++;
         assert(proc && entry == proc->entry);
     }
@@ -275,6 +290,24 @@ int main(int argc, char **argv)
         ul_spawn_source50(&b, &ps, &shared.platform, &shared, &fs, "DBASE      /SHELL32 EXE",
                           0x64000000, "DBASE      ", ul_dll_invoke50, &ib, source, 0);
     assert(y && attaches == 4 && commits == 4 && phys_at(y->space, tv->base + 4096) == tvcode);
+    /* The writable data of two instances is private, even with shared DLL code. */
+    ul32 fn;
+    ul8 *file=read_file(plain_dir,"SHELL32.EXE",&fn);
+    ul_pe original;
+    assert(file && ul_pe_parse(file,fn,&original));
+    ul32 phdr=ul_get32(file+60), stab=phdr+24+file[phdr+20]+((ul32)file[phdr+21]<<8);
+    ul32 data_rva=0;
+    for(ul32 i=0;i<original.count;i++)
+        if(!memcmp(file+stab+i*40,".data\0\0\0",8)) data_rva=original.sec[i].va;
+    assert(data_rva && phys_at(x->space,x->base+data_rva)!=phys_at(y->space,y->base+data_rva));
+    ul8 before_x, before_y, changed, after_y;
+    assert(ul_copy46(&shared.platform,x->space,x->base+data_rva,&before_x,1,0));
+    assert(ul_copy46(&shared.platform,y->space,y->base+data_rva,&before_y,1,0));
+    changed=before_x^0xffu;
+    assert(ul_copy46(&shared.platform,x->space,x->base+data_rva,&changed,1,1));
+    assert(ul_copy46(&shared.platform,y->space,y->base+data_rva,&after_y,1,0) && after_y==before_y);
+    assert(ul_copy46(&shared.platform,x->space,x->base+data_rva,&before_x,1,1));
+    free(file);
     ul32 result, arg = 0;
     assert(ul_call_entry50(&ia, x->pid, x->entry, &arg, 1, 0, &result) && result == 42 &&
            commits == 5);
@@ -301,6 +334,30 @@ int main(int argc, char **argv)
     assert(ul_call_entry50(&ic, x->pid, x->entry, &arg, 1, 0, &result) && result == 42);
     close_process(&c, x);
     clean();
+    /* The real packed interpreter must coexist with the shell and editor. */
+    x=ul_spawn_source50(&a,&ps,&shared.platform,&shared,&fs,"DBASE      /SHELL32 EXE",0,
+                        "DBASE      ",ul_dll_invoke50,&ia,source,0);
+    y=ul_spawn_source50(&b,&ps,&shared.platform,&shared,&fs,"DBASE      /EDIT    EXE",0,
+                        "DBASE      ",ul_dll_invoke50,&ib,source,0);
+    assert(x && y);
+    /* Simulate a too-small contiguous loader allocation, then retry. */
+    unsigned before=live;
+    max_request229=2*1024*1024u;
+    assert(!ul_spawn_source50(&c,&ps,&shared.platform,&shared,&fs,"DBASE      /DBASEC  EXE",0,
+                              "DBASE      ",ul_dll_invoke50,&ic,source,0));
+    assert(c.spawn_error229==UL_SPAWN_MEMORY229 && live==before);
+    max_request229=0xffffffffu;
+    root_name="DBASEC.EXE";
+    ul_process *z=ul_spawn_source50(&c,&ps,&shared.platform,&shared,&fs,"DBASE      /DBASEC  EXE",0,
+                        "DBASE      ",ul_dll_invoke50,&ic,source,0);
+    assert(z && c.spawn_error229==UL_SPAWN_NONE229 && z->size>2*1024*1024u);
+    assert(ul_module_get(&c.modules,"WINSPOOL.DRV"));
+    assert(ps.ops.map(ps.ops.ctx,z->space,UL_DBASE_STACK_BASE201,0,UL_DBASE_STACK_SIZE201,0xc0000000u));
+    z->stack=UL_DBASE_STACK_TOP201;
+    assert(ul_call_entry50(&ic,z->pid,z->entry,&arg,1,0,&result) && result==42);
+    assert(c.root_pack120.state==CAB120_READY);
+    close_process(&c,z);close_process(&b,y);close_process(&a,x);clean();
+    puts("Stage229: packed DBASEC, WINSPOOL, memory-failure retry and coexistence with EDIT/SHELL OK");
     printf(
         "PE120: %u DLL attaches, %u detaches, %u commits, %u EXE calls; missing CABINET rollback OK\n",
         attaches, detaches, commits, root_calls);

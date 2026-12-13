@@ -72,6 +72,36 @@ static void reset_view(panel159_wire *w)
 static char path[256], names[12][256];
 static unsigned attrs[12], sizes[12], page, count, sel, cd, preview;
 static unsigned last_click, last_tick;
+#if APP160_ROLE==8
+/* Enumerate the immutable ISO directory once per viewer instance. Keep the
+ * names and sizes in Ring 3, not in the window manager or kernel heap. */
+struct font_file237 { char name[256]; unsigned size; };
+static struct font_file237 *font_files237;
+static unsigned font_total237, font_rows237=12;
+static int font_index237(void)
+{
+    if (font_files237) HeapFree(GetProcessHeap(), 0, font_files237);
+    font_files237 = HeapAlloc(GetProcessHeap(), 0, FONT237_LIMIT * sizeof *font_files237);
+    font_total237=0;
+    if (!font_files237) return 0;
+    rede_cd56 r = {0};
+    r.version=REDE54_ABI; r.op=R56_NEXT;
+    cp(r.path, sizeof r.path, path);
+    while (font_total237 < FONT237_LIMIT) {
+        if (RedeCdNext(&r)) { font_total237=0; return 0; }
+        if (!r.result) break;
+        unsigned n=len(r.name);
+        if ((r.attr & 16) || n<4 || !eq160(r.name+n-4, ".ttf")) continue;
+        cp(font_files237[font_total237].name, 256, r.name);
+        font_files237[font_total237++].size=r.size;
+    }
+    return 1;
+}
+static unsigned font_max237(void)
+{
+    return font_total237>font_rows237 ? font_total237-font_rows237 : 0;
+}
+#endif
 static int cat(char *d, unsigned cap, const char *base, const char *name)
 {
     unsigned n = len(base), m = len(name);
@@ -123,6 +153,17 @@ static int fat_command160(char *out, unsigned cap, const char *base, const char 
 static int list160(void)
 {
     count = 0;
+#if APP160_ROLE==8
+    if (page>font_max237()) page=font_max237();
+    while (font_files237 && count<font_rows237 && page+count<font_total237) {
+        cp(names[count], 256, font_files237[page+count].name);
+        attrs[count]=0;
+        sizes[count]=font_files237[page+count].size;
+        count++;
+    }
+    if (sel>=count) sel=count?count-1:0;
+    return font_files237 != 0;
+#else
     if (cd)
     {
         rede_cd56 r = {0};
@@ -174,6 +215,7 @@ static int list160(void)
     if (sel >= count)
         sel = count ? count - 1 : 0;
     return 1;
+#endif
 }
 static void parent160(void)
 {
@@ -330,7 +372,7 @@ static con_state state;
 static fat32 fs;
 static unsigned net_status169, net_program169, net_used169, net_partial_used169;
 static char net_input169[96], net_partial169[CON_LINE];
-static const char *const net_names169[] = {"PING", "IPCONFIG", "FTP", "AUDIOTST", "MODPLAY", "SIDPLAY", "FORMAT", "DISKINFO", "CHKDSK"};
+static const char *const net_names169[] = {"PING", "IPCONFIG", "FTP", "AUDIOTST", "MODPLAY", "SIDPLAY", "FORMAT", "DISKINFO", "CHKDSK", "PRINT", "SPOOLSV", "PRINTMGR", "ROUTE", "ARP", "TRACERT", "NSLOOKUP", "NETSTAT", "TELNET", "FTPSRV", "NETDUMP"};
 static void net_wipe169(void *p, unsigned n)
 {
     volatile unsigned char *d = p;
@@ -486,126 +528,61 @@ uint32_t panel_entry159(panel159_wire *w)
     if (op == 0)
     {
         page = count = sel = preview = last_click = 0;
-        cd = APP160_ROLE == 8;
-        cp(path, sizeof path, cd ? "D:/WIN32/FONTS" : "");
-    }
-    if (op == 0 || (!count && !preview))
-    {
-        if (!list160())
-            cp(w->status, 96, "Directory unavailable");
-    }
-    if (op == 3 && a == 27 && preview)
-        preview = 0;
-    else if (op == 3 && (a == 8 || b == 0x4b))
-    {
-        parent160();
+        cd = 1;
+        font_rows237=12;
+        cp(path, sizeof path, "D:/WIN32/FONTS");
+        if (!font_index237()) cp(w->status, 96, "Directory unavailable");
         list160();
     }
-    else if (op == 3 && (a == 'C' || a == 'c' || a == 'D' || a == 'd') && APP160_ROLE == 6)
-    {
-        cd = a == 'D' || a == 'd';
-        cp(path, 256, cd ? "D:/" : "");
-        page = sel = preview = 0;
-        list160();
-    }
-    else if (!preview && op == 3 && b == 0x48)
-    {
-        if (sel)
-            sel--;
-        else if (page)
-        {
-            page--;
-            sel = 11;
+    if (op == 1 && b && !preview) {
+        unsigned rows=font_rows_for_height237(b);
+        if (rows!=font_rows237) {
+            unsigned selected=page+sel;
+            font_rows237=rows;
+            if (selected>=page+rows) page=selected-rows+1;
+            if (page>font_max237()) page=font_max237();
+            sel=selected>=page?selected-page:0;
             list160();
+            last_click=0;
         }
     }
-    else if (!preview && op == 3 && b == 0x50)
-    {
-        if (sel + 1 < count)
-            sel++;
-        else if (count == 12)
-        {
-            page++;
-            sel = 0;
-            if (!list160() || !count)
-            {
-                page--;
-                sel = 11;
-                list160();
-            }
-        }
+    if (op==3 && a==27 && preview) {
+        preview=0; last_click=0;
+        /* The next geometry request will adjust the visible row count. */
     }
-    else if (!preview && op == 3 && (b == 0x49 || b == 0x51))
-    {
-        if (b == 0x49 && page)
-        {
-            page--;
-            sel = 0;
-            list160();
+    int open = !preview && op==3 && a==13;
+    if (!preview) {
+        unsigned selected=page+sel, top=page;
+        if (op==2 && a==30) top=b;
+        else if (op==3 && b==0x48 && selected) {
+            selected--; if (selected<top) top=selected;
         }
-        else if (b == 0x51 && count == 12)
-        {
-            page++;
-            sel = 0;
-            if (!list160() || !count)
-            {
-                page--;
-                list160();
-            }
+        else if (op==3 && b==0x50 && selected+1<font_total237) {
+            selected++; if (selected>=top+font_rows237) top=selected-font_rows237+1;
         }
-    }
-    int open = op == 3 && a == 13;
-    if (op == 2 && a >= 10 && a < 22 && a - 10 < count)
-    {
-        sel = a - 10;
-        open = last_click == a && b - last_tick <= 50;
-        last_click = a;
-        last_tick = b;
-    }
-    if (open && !preview && count)
-    {
-        if (attrs[sel] & 16)
-        {
-            char next[256];
-            if (cat(next, 256, path, names[sel]))
-            {
-                cp(path, 256, next);
-                page = sel = 0;
-                list160();
-            }
-        }
-        else
-        {
-#if APP160_ROLE==6
-            unsigned n = len(names[sel]);
-            if (cd && n > 4 && eq160(names[sel] + n - 4, ".EXE") &&
-                (eq160(path, "D:/DBASE") || eq160(path, "D:/WIN32/APPS")))
-            {
-                if (cat(w->status, sizeof w->status, path, names[sel]))
-                {
-                    w->mode = 2;
-                    return 0;
-                }
-            }
-            if (!cd && names[sel][8] == 'E' && names[sel][9] == 'X' && names[sel][10] == 'E' &&
-                fat_command160(w->status, sizeof w->status, path, names[sel]))
-            {
-                w->mode = 2;
-                return 0;
-            }
-#endif
-#if APP160_ROLE==8
-            preview = load_font();
-            if (!preview)
-                cp(w->status, 96, "Unsupported font or read failure");
-#else
-            preview = 1;
-#endif
+        else if (op==3 && b==0x49) { top=top>font_rows237?top-font_rows237:0; selected=top; }
+        else if (op==3 && b==0x51) { top+=font_rows237; selected=top; }
+        else if (op==3 && b==0x47) { top=selected=0; }
+        else if (op==3 && b==0x4f && font_total237) { top=font_max237(); selected=font_total237-1; }
+        if (top>font_max237()) top=font_max237();
+        if (selected<top) selected=top;
+        if (selected>=top+font_rows237) selected=top+font_rows237-1;
+        if (top!=page) { page=top; sel=selected-page; list160(); last_click=0; }
+        else sel=count?(selected-page<count?selected-page:count-1):0;
+        if (op==2 && a>=10 && a<22 && a-10<count) {
+            sel=a-10;
+            open=last_click==a && b-last_tick<=50;
+            last_click=a; last_tick=b;
+        } else if (op==2 || op==3) last_click=0;
+        if (open && count) {
+            preview=load_font();
+            if (!preview) cp(w->status,96,"Unsupported font or read failure");
         }
     }
 #if APP160_ROLE==8
     font160_wire *fw = (font160_wire *)w;
     fw->ready = 0;
+    fw->top=page; fw->total=font_total237; fw->rows=font_rows237; fw->visible=count;
     if (preview && font_data)
     {
         if (op == 3 && a >= 32 && a <= 126)
@@ -664,13 +641,12 @@ uint32_t panel_entry159(panel159_wire *w)
             cp(name, 256, names[i]);
         else
             shortname160(name, names[i]);
-        cp(w->lines[i], 48, (attrs[i] & 16) ? "[DIR] " : "      ");
-        add(w->lines[i], 48, name);
+        cp(w->lines[i], 48, name);
     }
     w->selected = sel;
     if (!w->status[0])
         cp(w->status, 96,
-           APP160_ROLE == 8 ? "Enter: preview | PgUp/PgDn: page"
+           APP160_ROLE == 8 ? "Enter: preview | Wheel / PgUp / PgDn: scroll"
                             : "C/D: drive | Enter: open | Backspace: parent");
 #elif APP160_ROLE==7
     if (op == 0)
@@ -755,7 +731,7 @@ uint32_t panel_entry159(panel159_wire *w)
                 w->mode = 2;
                 cp(w->status, 96, state.draft);
             }
-            else if (rc >= 6 && rc <= 14)
+            else if (rc >= 6 && (unsigned)(rc - 6) < sizeof net_names169 / sizeof net_names169[0])
             {
                 if (len(state.draft) >= sizeof w->status)
                     con_output(&state, "Network arguments too long");

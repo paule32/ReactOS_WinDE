@@ -1,0 +1,17 @@
+{
+  "format": 1,
+  "groups": {
+    "pe32": [
+      "src/userland/user32/user32.c",
+      "src/userland/wdm/host.c",
+      "src/userland/wdm/policy.c",
+      "src/userland/win32/apps160.c",
+      "src/userland/win32/editor159.c",
+      "src/userland/win32/help159.c",
+      "src/userland/win32/printmgr207.c",
+      "src/userland/win32/regedit160.c",
+      "src/userland/win32/settings159.c",
+      "src/userland/win32/sndvol190.c"
+    ]
+  }
+}

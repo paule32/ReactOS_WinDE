@@ -139,6 +139,7 @@ static void dns_accept114(int id)
     dns_reload114();
     if (dnsui114.ready)
         dnsui114.msg =
+            q.now == N231_VOLATILE ? "Applied for this session only." :
             id == 3 ? "DHCP DNS restored; cache cleared." : "DNS servers applied; cache cleared.";
 }
 static void dns_key114(u32 scan, u32 ch)

@@ -65,7 +65,7 @@ static void hid191_bind(const u8 *b,u32 n,u16 root)
         if(!io) break;
         if(!report && control(0x21,11,0,desc[j].iface,0)) continue;
         if(report) usb_log("USB HID WHEEL REPORT READY\n");
-        if(control(0x21,10,0,desc[j].iface,0) && !io) break;
+        if(control(0x21,10,kind[j]==2?0:0x7d00,desc[j].iface,0) && !io) break;
         hid191_slot *s=&hid191[count191++];
         *s=(hid191_slot){0}; s->desc=desc[j]; s->addr=address; s->slow=low_speed;
         s->root=root; s->mouse=kind[j]==2; s->live=1;

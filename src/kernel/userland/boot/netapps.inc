@@ -1,14 +1,15 @@
 /* Run only build-bound cooperative PE32 applications. Untrusted arbitrary
  * executables cannot be run on this non-preemptive ring-3 trampoline. */
-#define PING_ISO_PATH160 "WIN32      /APPS       /NET        /PING    EXE"
-#define IPCONFIG_ISO_PATH170 "WIN32      /APPS       /NET        /IPCONFIGEXE"
-#define IPCONFIG_DBASE_PATH170 "DBASE      /IPCONFIGEXE"
-#define IPCONFIG_GRAPH_PACKED170 "GIPCFG  EXE"
+enum { NET_DBASE232, NET_WIN232, NET_AMIGA232 };
+static const char net_prefix232[][25] = {
+    "DBASE      /NET        /", "WIN32      /NET        /", "AMIGA      /NET        /"
+};
 #define FORMAT_ISO_PATH197 "WIN32      /APPS       /FORMAT  EXE"
 #define DISKINFO_ISO_PATH197 "WIN32      /APPS       /DISKINFOEXE"
 #define CHKDSK_ISO_PATH197 "WIN32      /APPS       /CHKDSK  EXE"
+#define PRINT_ISO_PATH207 "WIN32      /APPS       /PRINT   EXE"
+#define SPOOL_ISO_PATH207 "WIN32      /APPS       /SPOOLSV EXE"
 #define AUDIO_ISO_PATH189 "WIN32      /APPS       /AUDIOTSTEXE"
-#define FTP_ISO_PATH169 "WIN32      /APPS       /NET        /FTP     EXE"
 static int app_equal70(const char *a, const char *b)
 {
     while (*a && *b && *a == *b)
@@ -18,27 +19,46 @@ static int app_equal70(const char *a, const char *b)
     }
     return *a == *b;
 }
+static const struct net_desc232 *network_app232(const char *name, int packed)
+{
+    for (unsigned i = 0; i < sizeof net_apps232 / sizeof net_apps232[0]; i++)
+        if (app_equal70(name, packed ? net_apps232[i].packed[0] : net_apps232[i].name))
+            return &net_apps232[i];
+    return 0;
+}
+/* Resolve the public 8.3 path to the exact environment's build-bound image. */
+static const char *network_image232(const char *path)
+{
+    for (unsigned e = 0; e < 3; e++)
+    {
+        unsigned j = 0;
+        while (j < 24 && path[j] == net_prefix232[e][j])
+            j++;
+        if (j == 24)
+        {
+            const struct net_desc232 *app = network_app232(path + 24, 1);
+            return app ? app->packed[e] : 0;
+        }
+    }
+    return 0;
+}
 static int app_image70(void *ctx, const char *path, const ul_backend *b, ul8 **out, ul32 *n)
 {
     shell_state54 *s = ctx;
     const char *prefix = "DBASE      /";
     *out = 0;
     *n = 0;
-    const char *packed = 0;
-    if (app_equal70(path, PING_ISO_PATH160))
-        packed = "PING    EXE";
-    else if (app_equal70(path, IPCONFIG_ISO_PATH170))
-        packed = IPCONFIG_GRAPH_PACKED170;
-    else if (app_equal70(path, FORMAT_ISO_PATH197))
+    const char *packed = network_image232(path);
+    if (app_equal70(path, FORMAT_ISO_PATH197))
         packed = "FORMAT  EXE";
     else if (app_equal70(path, DISKINFO_ISO_PATH197))
         packed = "DISKINFOEXE";
     else if (app_equal70(path, CHKDSK_ISO_PATH197))
         packed = "CHKDSK  EXE";
+    else if (app_equal70(path, PRINT_ISO_PATH207)) packed = "PRINT   EXE";
+    else if (app_equal70(path, SPOOL_ISO_PATH207)) packed = "SPOOLSV EXE";
     else if (app_equal70(path,AUDIO_ISO_PATH189))
         packed="AUDIOTSTEXE";
-    else if (app_equal70(path, FTP_ISO_PATH169))
-        packed = "FTP     EXE";
     for (unsigned i = 0; i < sizeof graph_apps160 / sizeof graph_apps160[0]; i++)
         if (app_equal70(path, graph_apps160[i].path))
         {
@@ -51,8 +71,12 @@ static int app_image70(void *ctx, const char *path, const ul_backend *b, ul8 **o
             if (!path[i] || path[i] != prefix[i])
                 return 0;
         packed = path + 12;
-        if (app_equal70(packed, "PING    EXE") || app_equal70(packed, IPCONFIG_GRAPH_PACKED170) ||
-            app_equal70(packed, "FORMAT  EXE"))
+        /* Do not allow direct DBASE access to any internal network image. */
+        for (unsigned i = 0; i < sizeof net_apps232 / sizeof net_apps232[0]; i++)
+            for (unsigned e = 0; e < 3; e++)
+                if (app_equal70(packed, net_apps232[i].packed[e]))
+                    return 0;
+        if (app_equal70(packed, "FORMAT  EXE"))
             return 0;
         for (unsigned i = 0; i < sizeof graph_apps160 / sizeof graph_apps160[0]; i++)
             if (app_equal70(packed, graph_apps160[i].internal))
@@ -69,14 +93,16 @@ static int app_image70(void *ctx, const char *path, const ul_backend *b, ul8 **o
                 fat32 *f = usb_media_lookup69(usb_media, 'E', 0, &generation);
                 if (f && generation == boot_generation69)
                     ok = ul_fat_image(f,
-                                      (app_equal70(packed, "PING    EXE") ||
-                                       app_equal70(packed, "IPCONFIGEXE") ||
-                                       app_equal70(packed, IPCONFIG_GRAPH_PACKED170) ||
-                                       app_equal70(packed, "FTP     EXE") || app_equal70(packed,"AUDIOTSTEXE"))
+                                      (network_image232(path) || app_equal70(packed,"AUDIOTSTEXE"))
                                           ? packed
                                           : path + 12,
                                       b, out, n);
             }
+#endif
+#if defined(BUNDLE) && !defined(REDE_ISO_ONLY55)
+            /* Keep the same per-image SHA-256 checks as on optical media. */
+            if (!ok && s->recovery235)
+                ok = ul_shell_image54((void *)BUNDLE, path, b, out, n);
 #endif
             if (!ok)
                 return 0;
@@ -219,19 +245,29 @@ static app_slot117 *app_owner_slot141(shell_state54 *s, ul32 space)
     return space == s->service.shell_space70 ? &s->app70 : 0;
 }
 static int app_start_slot160(shell_state54 *s, app_slot117 *slot, const char *name, ul32 caller,
-                             int graphical)
+                             unsigned environment)
 {
-    char path[sizeof PING_ISO_PATH160] = "DBASE      /";
-    const char *netpath = app_equal70(name, "PING    EXE") ? PING_ISO_PATH160
-                          : app_equal70(name, "IPCONFIGEXE")
-                              ? (graphical ? IPCONFIG_ISO_PATH170 : IPCONFIG_DBASE_PATH170)
+    char path[36] = "DBASE      /";
+    int graphical = environment == NET_WIN232;
+    const struct net_desc232 *tool = network_app232(name, 1);
+    if (environment > NET_AMIGA232 || (!tool && environment == NET_AMIGA232))
+        return 0;
+    const char *netpath = tool ? 0
                           : graphical && app_equal70(name, "FORMAT  EXE") ? FORMAT_ISO_PATH197
                           : graphical && app_equal70(name, "DISKINFOEXE") ? DISKINFO_ISO_PATH197
                           : graphical && app_equal70(name, "CHKDSK  EXE") ? CHKDSK_ISO_PATH197
+                          : graphical && app_equal70(name, "PRINT   EXE") ? PRINT_ISO_PATH207
+                          : graphical && app_equal70(name, "SPOOLSV EXE") ? SPOOL_ISO_PATH207
                           : app_equal70(name,"AUDIOTSTEXE") && graphical ? AUDIO_ISO_PATH189
-                          : app_equal70(name, "FTP     EXE") ? FTP_ISO_PATH169
-                                                             : 0;
-    if (netpath)
+                          : 0;
+    if (tool)
+    {
+        for (unsigned i = 0; i < 24; i++)
+            path[i] = net_prefix232[environment][i];
+        for (unsigned i = 0; i < 12; i++)
+            path[24+i] = name[i];
+    }
+    else if (netpath)
     {
         unsigned i = 0;
         do
@@ -272,20 +308,20 @@ static int app_start_slot160(shell_state54 *s, app_slot117 *slot, const char *na
         s->service.ftp_active117 = 1;
         s->service.ftp_space117 = p->space;
     }
-    if (app_equal70(name, "PING    EXE"))
-        message("PING160 RING3 LOAD /WIN32/APPS/NET/PING.EXE\n");
-    if (app_equal70(name, "IPCONFIGEXE"))
-        message(graphical ? "IPCONFIG170 RING3 LOAD /WIN32/APPS/NET/IPCONFIG.EXE\n"
-                          : "IPCONFIG170 RING3 LOAD /DBASE/IPCONFIG.EXE\n");
+    if (tool)
+    {
+        message(environment == NET_DBASE232 ? "NET232 /DBASE/NET/" :
+                environment == NET_WIN232 ? "NET232 /WIN32/NET/" : "NET232 /AMIGA/NET/");
+        message(tool->name);
+        message("\n");
+    }
     message("NET70 RING3 APP LOADED\n");
     return 1;
 }
-static int app_call70(void *ctx, rede_app70 *r)
+static int console_call232(shell_state54 *s, app_slot117 *own, ul32 caller,
+                           unsigned environment, rede_app70 *r)
 {
-    shell_state54 *s = ctx;
     app_slot117 *slot;
-    ul32 caller = s->service.app_caller141;
-    app_slot117 *own = app_owner_slot141(s, caller);
     if (r->op == APP70_START)
     {
         int ftp = app_equal70(r->program, "FTPSRV.EXE");
@@ -303,10 +339,12 @@ static int app_call70(void *ctx, rede_app70 *r)
             (net_eq92(r->program, "modload") || net_eq92(r->program, "modunload") ||
              net_eq92(r->program, "modstart") || net_eq92(r->program, "modstop")))
             return app_error70(r, "Stop FTP before changing kernel modules.\n");
-        if (kmod_app91(r))
+        if (environment == NET_DBASE232 && kmod_app91(r))
             return 0;
-        const char *name = 0;
-        for (unsigned i = 0; i < sizeof net_images70 / sizeof net_images70[0]; i++)
+        const struct net_desc232 *tool = network_app232(r->program, 0);
+        const char *name = tool ? tool->packed[0] : 0;
+        for (unsigned i = 0; !name && environment == NET_DBASE232 &&
+             i < sizeof net_images70 / sizeof net_images70[0]; i++)
             if (net_images70[i].executable && app_equal70(r->program, net_images70[i].name))
             {
                 name = net_images70[i].packed;
@@ -315,7 +353,7 @@ static int app_call70(void *ctx, rede_app70 *r)
         if (!name)
             return app_error70(r, "Program is not in the trusted network application set.\n");
         slot = ftp ? &s->ftp117 : own;
-        if (!app_start_slot160(s, slot, name, caller, 0))
+        if (!app_start_slot160(s, slot, name, caller, environment))
             return app_error70(
                 r, "Network PE missing, changed, or could not be loaded. Rebuild ISO.\n");
     }
@@ -327,4 +365,23 @@ static int app_call70(void *ctx, rede_app70 *r)
             return app_error70(r, "No program active in this console.\n");
     }
     return app_run117(s, slot, r);
+}
+
+static int app_call70(void *ctx, rede_app70 *r)
+{
+    shell_state54 *s = ctx;
+    ul32 caller = s->service.app_caller141;
+    return console_call232(s, app_owner_slot141(s, caller), caller, NET_DBASE232, r);
+}
+static void ftp_tick232(shell_state54 *s)
+{
+    if (s->ftp117.pid && s->ftp117.background)
+    {
+        rede_app70 q = {.version = REDE_APP70_ABI, .op = APP70_STEP};
+        app_run117(s, &s->ftp117, &q);
+    }
+}
+static int ftp_owner232(shell_state54 *s, ul32 caller)
+{
+    return s->ftp117.pid && !s->ftp117.background && s->ftp117.owner141 == caller;
 }

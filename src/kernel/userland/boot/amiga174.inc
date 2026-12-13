@@ -126,7 +126,11 @@ static int boot_amiga174(boot_env50 *e)
         iso = iso_mount_capacity55(&s->iso, &s->sata, ahci_read56, s->sata.blocks);
     if (!iso)
         goto fail;
-    kmods_iso_select189(e,&s->iso,1);
+    network_bindings231(s);
+    kmods_iso91(e, &s->iso);
+    s->service.net_tracking117 = 1;
+    if (ul_network_restore231(&s->service))
+        message("NET232 AMIGA REGISTRY RESTORED\n");
     s->service.cd = &s->iso;
     ul_process *p = ul_spawn_source50(&s->loader, &s->processes, &s->shared.platform, &s->shared,
                                       &s->service.fs, AMIGA_DIR174 "/AMISHELLEXE", 0, AMIGA_DIR174,
@@ -163,8 +167,40 @@ static int amiga_output174(shell_state54 *s, amiga174 *r, rede_app70 *q)
     r->op = A174_RESULT;
     return amiga_exchange174(s, r);
 }
+/* One foreground network job per AmigaShell. STEP runs from idle, never
+ * inside a blocking command loop. FTPSRV may stay alive after the shell closes. */
+static int amiga_network232(shell_state54 *s, amiga174 *r, unsigned op)
+{
+    rede_app70 q = {.version = REDE_APP70_ABI, .op = op};
+    if (op == APP70_START)
+        for (unsigned i = 0; i < sizeof q.program; i++)
+            q.program[i] = r->program[i];
+    if (op == APP70_START || op == APP70_INPUT)
+    {
+        for (unsigned i = 0; i < sizeof q.input; i++)
+            q.input[i] = r->argument[i];
+        zero(r->argument, sizeof r->argument);
+    }
+    unsigned previous = r->net_status232;
+    r->program[0] = 0;
+    console_call232(s, &s->app70, s->service.shell_space70, NET_AMIGA232, &q);
+    zero(q.input, sizeof q.input);
+    r->net_background232 = s->ftp117.pid && s->ftp117.background;
+    r->net_status232 = q.status <= APP70_SECRET ? q.status : 0;
+    if (op == APP70_STEP && !q.length && previous == r->net_status232)
+        return 1;
+    for (unsigned i = 0; i < sizeof r->net_prompt232; i++)
+        r->net_prompt232[i] = q.prompt[i];
+    r->net_prompt232[31] = 0;
+    r->net_result232 = 1;
+    return amiga_output174(s, r, &q);
+}
 static int amiga_command174(shell_state54 *s, amiga174 *r)
 {
+    if (network_app232(r->program, 0))
+        return amiga_network232(s, r, APP70_START);
+    if (app_equal70(r->program, "NETINPUT") || app_equal70(r->program, "NETSTOP"))
+        return amiga_network232(s, r, app_equal70(r->program, "NETINPUT") ? APP70_INPUT : APP70_STOP);
     const char *name = app_equal70(r->program, "FORMAT.EXE")   ? "FORMAT  EXE"
                        : app_equal70(r->program, "MKDIR.EXE")  ? "MKDIR   EXE"
                        : app_equal70(r->program, "DIR.EXE")    ? "DIR     EXE"
@@ -325,6 +361,9 @@ static void utility_update181(shell_state54 *s, amiga174 *r, int tick)
 }
 static int amiga_snapshot174(amiga174 *r)
 {
+    if (r->ftp_open233 > 1 || r->ftp_action233 > 2) return 0;
+    for (unsigned i = 0; i < 12; i++) r->ftp_lines233[i][47] = 0;
+    r->ftp_status233[79] = 0;
     amiga_wm174 *m = &r->wm;
     unsigned seen = 0;
     if (m->front < -1 || m->front >= A174_WINDOWS || m->shell_slot < -1 ||
@@ -432,6 +471,17 @@ static int boot_amiga_event174(amiga174 *r)
     if (!s || !r)
         return 0;
     unsigned op = r->op;
+    if (op == A232_NET_STEP)
+    {
+        r->wm.dirty = 0;
+        r->wm.dirty_slot = -1;
+        ftp_tick232(s);
+        r->net_background232 = s->ftp117.pid && s->ftp117.background;
+        if ((s->app70.pid || ftp_owner232(s, s->service.shell_space70)) &&
+            !amiga_network232(s, r, APP70_STEP))
+            return 0;
+        return amiga_snapshot174(r);
+    }
     if (op == A181_TICK)
     {
         if (format_slot179.pid || !amiga_snapshot174(r))
@@ -468,6 +518,13 @@ static int boot_amiga_event174(amiga174 *r)
             return 0;
         if (format_slot179.pid || !amiga_exchange174(s, r) || r->op != op || !amiga_snapshot174(r))
             return 0;
+    }
+    if (r->wm.shell_slot < 0 && (s->app70.pid || ftp_owner232(s, s->service.shell_space70)))
+    {
+        app_stop_slot141(s, &s->app70);
+        if (ftp_owner232(s, s->service.shell_space70))
+            app_stop_slot141(s, &s->ftp117);
+        r->net_status232 = 0;
     }
     for (unsigned i = 0; r->program[0] && i < 64; i++)
     {

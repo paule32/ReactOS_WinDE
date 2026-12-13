@@ -49,7 +49,7 @@ class DesktopPolicy(unittest.TestCase):
         q=self.request(5,w=400,h=300,a=200,b=200,flags=5,id=1);self.assertEqual((q.rx,q.ry,q.rw,q.rh),(200,100,300,260))
         self.assertEqual(q.rx+q.rw,500);self.assertEqual(q.ry+q.rh,360)
         q=self.request(5,a=800,b=600,flags=10,id=3);self.assertEqual((q.rw,q.rh),(700,506))
-        self.request(5,id=4,flags=1);self.request(5,False,id=13,flags=1);self.request(5,False,id=1,flags=3)
+        self.request(5,id=4,flags=1);self.request(5,id=128,flags=1);self.request(5,False,id=129,flags=1);self.request(5,False,id=1,flags=3)
     def test_cycle(self):
         for a,id,expect in [(14,1,2),(10,1,3),(10,3,1),(4,2,2),(0,0,0),(1<<12,3,12),((1<<12)|2,12,1)]:self.assertEqual(self.request(6,a=a,id=id).result,expect)
 

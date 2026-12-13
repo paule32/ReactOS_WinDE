@@ -163,12 +163,12 @@ WDM_API int WdmDispatch(wdm_request153 *r)
         return 1;
     }
     case WDM153_CYCLE: /* a = visible handle bit mask; id=current focus */
-        if (r->id > WDM155_MAX_WINDOWS || r->a < 0 || ((unsigned)r->a & ~WDM155_LIVE_MASK))
+        if (r->id > WDM155_MAX_WINDOWS || ((unsigned)r->a & 1u) || (r->flags & ~1u))
             return 0;
         for (unsigned i = 1; i <= WDM155_MAX_WINDOWS; i++)
         {
             unsigned id = (r->id + i - 1) % WDM155_MAX_WINDOWS + 1;
-            if (r->a & (1u << id))
+            if (wdm_cycle_visible238(r,id))
             {
                 r->result = (int32_t)id;
                 break;

@@ -2,7 +2,7 @@
 import hashlib
 from pathlib import Path
 from tools.shell_bundle54 import packed_name
-from tools.build_shell54 import NET_APPS,NET_NAMES,GRAPH_APPS
+from tools.build_shell54 import NET_APPS,NET_NAMES,GRAPH_APPS,NET_IMAGES232
 
 def files(directory):
     out={}
@@ -24,7 +24,12 @@ def header(directory):
         source=packed_name(internal)[:-1].decode('ascii')
         catalog.append('{'+str(kind)+',"'+title+'","WIN32      /APPS       /'+packed+'","'+source+'","'+name+'"}')
     graph='static const struct graph_desc160 {unsigned kind;char title[40],path[36],internal[12],name[16];} graph_apps160[]={'+','.join(catalog)+'};\n'
-    return graph+'static const struct {char name[16],packed[12];unsigned size;unsigned char hash[32];int executable;} net_images70[]={'+','.join(rows)+'};\n'
+    def packed232(n):
+        return '"'+packed_name(n)[:-1].decode('ascii')+'"'
+    sets=['{"'+name+'",{'+','.join(map(packed232,variants))+'}}'
+          for name,variants in NET_IMAGES232.items()]
+    net='static const struct net_desc232 {char name[13], packed[3][12];} net_apps232[]={'+','.join(sets)+'};\n'
+    return graph+net+'static const struct {char name[16],packed[12];unsigned size;unsigned char hash[32];int executable;} net_images70[]={'+','.join(rows)+'};\n'
 
 def verify_kernel(directory,kernel):
     result=files(directory)

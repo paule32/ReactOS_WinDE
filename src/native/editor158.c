@@ -210,7 +210,7 @@ static int save(editor158 *e, fat32 *fs, const char *path)
     fatfile file;
     u32 got = 0;
     if (!fs || !fs->write || !shortpath(path, raw) || !raw[0] || same(raw, "HIVEA   DAT") ||
-        same(raw, "HIVEB   DAT") || same(raw, "PAGEFILESYS") || !writable(fs, raw))
+        same(raw, "HIVEB   DAT") || same(raw, "PAGEFILESYS") || same(raw, "WIN32      /HIVESA  R32") || same(raw, "WIN32      /HIVESB  R32") || !writable(fs, raw))
         goto fail;
     if (fat_open(fs, raw, &file) && fat_create(fs, raw, &file))
         goto fail;

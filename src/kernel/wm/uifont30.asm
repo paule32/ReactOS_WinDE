@@ -5,6 +5,7 @@ UI_STYLE equ 95*UI_STRIDE
 ui_font_init:
  mov byte [ui_font_ready],0
  mov byte [COMP_UI_ATLAS+3*UI_STYLE],0
+ mov byte [COMP_ARIAL221+3*UI_STYLE],0
  mov byte [COMP_ICONS_READY157],0
  mov byte [COMP_BRAND_READY157],0
  mov byte [ED_MONO_READY158],0
@@ -46,6 +47,13 @@ ui_menu_bold:
 ui_menu_normal:
  pushad
  mov ebp,COMP_UI_ATLAS+2*UI_STYLE
+ jmp ui_draw
+
+ui_arial_normal221:
+ cmp byte [COMP_ARIAL221+3*UI_STYLE],1
+ jne ui_menu_normal
+ pushad
+ mov ebp,COMP_ARIAL221+2*UI_STYLE
 
 ui_draw:
  push dword [gfx_width]
@@ -55,8 +63,11 @@ ui_draw:
 .bounded:
  mov [gfx_width],ecx
  mov edi,ecx
+ cmp ebp,COMP_ARIAL221+2*UI_STYLE
+ je .font221
  cmp byte [ui_font_ready],1
  jne .fallback
+.font221:
  cmp eax,edi
  jae .done
 .next:
@@ -123,6 +134,13 @@ ui_title_width164:
 ui_menu_width153:
  pushad
  mov ebp,COMP_UI_ATLAS+2*UI_STYLE
+ jmp ui_width164
+
+ui_arial_width221:
+ cmp byte [COMP_ARIAL221+3*UI_STYLE],1
+ jne ui_menu_width153
+ pushad
+ mov ebp,COMP_ARIAL221+2*UI_STYLE
 
 ui_width164:
  xor eax,eax
@@ -131,8 +149,11 @@ ui_width164:
  inc esi
  test ecx,ecx
  jz .done
+ cmp ebp,COMP_ARIAL221+2*UI_STYLE
+ je .font221
  cmp byte [ui_font_ready],1
  jne .bitmap
+.font221:
  sub ecx,32
  cmp ecx,95
  jae .bitmap

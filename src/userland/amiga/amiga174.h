@@ -1,6 +1,9 @@
 #ifndef AMIGA174_H
 #define AMIGA174_H
 #include "util181.h"
+#define A233_FTP_ICON 15
+#define A233_FTP_X 200
+#define A233_FTP_Y 155
 #define A174_ROWS 32
 #define A174_COLS 248
 #define A174_INPUT 240
@@ -11,6 +14,7 @@
 #define A174_WM_INIT 5
 #define A174_MOUSE 6
 #define A179_FORMAT_STEP 7
+#define A232_NET_STEP 10
 #define A174_WINDOWS 16
 /* Snapshot damage modes. */
 #define A182_DIRTY_CONTENT 3
@@ -100,7 +104,7 @@ typedef struct
     int count, len, close, clear;
     int caret; /* byte offset into logical input, independent of len */
     char lines[A174_ROWS][A174_COLS + 1], input[A174_INPUT + 1];
-    char program[16], argument[256], output[512];
+    char program[16], argument[256], output[513];
     unsigned success;
     int x, y, w, h, dx, dy, edges;
     amiga_wm174 wm;
@@ -121,6 +125,10 @@ typedef struct
     int utility_slot, utility_key; /* -1 = no request */
     amiga_rect183 icon_damage[2];  /* old/new visible bounds, incl. label */
     unsigned icon_tracks;          /* bit 0 horizontal, bit 1 vertical */
+    unsigned net_status232, net_background232, net_result232;
+    char net_prompt232[32];
+    unsigned ftp_open233, ftp_action233; /* WDM: 1 open, 2 click */
+    char ftp_lines233[12][48], ftp_status233[80];
 } amiga174;
 #ifdef _WIN32
 #ifdef AMIGA_WDM_BUILD

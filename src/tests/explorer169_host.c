@@ -19,6 +19,8 @@ int main(void)
     assert(!v.panel.available);
     assert(ex_width_dirty169 == 0 && ex_widest169[1] == widest && calls == old);
     req(2, 204, 100);
+    assert(ex_width_dirty169 == 0 && v.total[1] == 40 && calls == old);
+    req(2, 204, 110);
     assert(ex_width_dirty169 == 0 && v.total[1] == 1 && ex_widest169[1] != 0);
     free(ex_tree168);
     free(ex_files168);

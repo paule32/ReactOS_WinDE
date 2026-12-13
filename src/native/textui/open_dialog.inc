@@ -470,9 +470,9 @@ static void of_save_accept(int confirmed)
         return;
     }
     int n = length(path);
-    if (!dos_eq(path + n - 3, "TXT") && !dos_eq(path + n - 3, "PRG"))
+    if (!dos_eq(path + n - 3, "TXT") && !dos_eq(path + n - 3, "PRG") && !dos_eq(path + n - 3, "RPT"))
     {
-        of.msg = "Use TXT or PRG extension.";
+        of.msg = "Use TXT, PRG or RPT extension.";
         return;
     }
     if (of_check_mount69() || !of_fs69()->write)
@@ -665,7 +665,7 @@ static void of_accept(void)
         int n = length(path);
         if (n < 4 || path[n - 4] != '.')
         {
-            of.msg = "Unsupported extension (TXT / PRG / DBF).";
+            of.msg = "Unsupported extension (TXT / PRG / RPT / DBF).";
             return;
         }
         if (dos_eq(path + n - 3, "DBF"))
@@ -694,7 +694,7 @@ static void of_accept(void)
             }
 #endif
         }
-        else if ((dos_eq(path + n - 3, "TXT") || dos_eq(path + n - 3, "PRG")))
+        else if ((dos_eq(path + n - 3, "TXT") || dos_eq(path + n - 3, "PRG") || dos_eq(path + n - 3, "RPT")))
         {
 #ifdef REDE_EDIT_EXTERNAL
             if (!gui_launch(GUI_EDIT, 'D', 0, path))
@@ -731,7 +731,7 @@ static void of_accept(void)
         }
         else
         {
-            of.msg = "Unsupported extension (TXT / PRG / DBF).";
+            of.msg = "Unsupported extension (TXT / PRG / RPT / DBF).";
             return;
         }
         of.open = 0;
@@ -765,7 +765,7 @@ static void of_accept(void)
     }
     if (length(path) < 3)
     {
-        of.msg = "Unsupported extension (TXT / PRG / DBF).";
+        of.msg = "Unsupported extension (TXT / PRG / RPT / DBF).";
         return;
     }
     const char *ext = path + length(path) - 3;
@@ -794,7 +794,7 @@ static void of_accept(void)
         }
 #endif
     }
-    else if ((dos_eq(ext, "TXT") || dos_eq(ext, "PRG")))
+    else if ((dos_eq(ext, "TXT") || dos_eq(ext, "PRG") || dos_eq(ext, "RPT")))
     {
 #ifdef REDE_EDIT_EXTERNAL
         if (!gui_launch(GUI_EDIT, of_usb69 ? 'E' : 'C', of_usb69 ? of_usbfs69.fat : 0, path))
@@ -824,7 +824,7 @@ static void of_accept(void)
     }
     else
     {
-        of.msg = "Unsupported extension (TXT / PRG / DBF).";
+        of.msg = "Unsupported extension (TXT / PRG / RPT / DBF).";
         return;
     }
     of.open = 0;
@@ -1356,7 +1356,7 @@ static void of_draw(void)
     int dx = of.x - 5, dy = of.y - 2;
     u16 status[W];
     for (int i = 0; i < W; i++)
-        status[i] = s.frame[24 * W + i];
+        status[i] = s.frame[(H - 1) * W + i];
     rectangle_shadow(5 + dx, 2 + dy, 70, 21);
     box_frame(5 + dx, 2 + dy, 70, 21, 0x70);
     text(7 + dx, 2 + dy, "[x]", 0x70, 10 + dx);
@@ -1446,9 +1446,9 @@ static void of_draw(void)
     of_button(35 + dx, 20 + dy, "[ Cancel ]", of.focus == 4, 2);
     of_button(53 + dx, 20 + dy, "[ Help ]", of.focus == 5, 3);
     int cx = 17 + n - start + dx, cy = 4 + dy + (of.save == 1);
-    s.caret = of.focus == 0 && cx < W && cy < 24 ? cy * W + cx : NONE;
+    s.caret = of.focus == 0 && cx >= 0 && cx < W && cy >= 1 && cy < H - 1 ? cy * W + cx : NONE;
     for (int i = 0; i < W; i++)
-        s.frame[24 * W + i] = status[i];
+        s.frame[(H - 1) * W + i] = status[i];
     if (of_ctx130)
     {
         int x = of_ctxx130, y = of_ctxy130;

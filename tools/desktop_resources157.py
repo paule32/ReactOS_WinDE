@@ -3,7 +3,7 @@ Original ICO and TTF files remain in /data; no proprietary assets distributed.
 """
 from pathlib import Path
 import struct
-from tools.build_start_icons155 import NAMES, pixels
+from tools.build_start_icons155 import NAMES, pixels, role_ico
 from tools.desktop_assets156 import ico_pixels
 
 BRAND_W, BRAND_H = 24, 240
@@ -35,7 +35,7 @@ def build_resources(root, font_dest, icon_dest, fonts, icons, mapping):
         for size in (16,32):
             data=[]
             for name in NAMES:
-                ico=mapping.get(name,icons.get(name+'.ico'))
+                ico=role_ico(name,icons,mapping)
                 if ico:
                     data.extend(ico_pixels(ico,size))
                 else:

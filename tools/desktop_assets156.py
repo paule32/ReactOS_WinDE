@@ -3,6 +3,7 @@ from pathlib import Path
 import json
 import os
 import shutil
+import struct
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -38,6 +39,40 @@ def icon_sources(root=ROOT):
         raise ValueError('icons.json refers to a missing ICO file')
     return icons, {k:icons[v.casefold()] for k,v in mapping.items()}
 
+def strip_icon_background(pixels, width, height):
+    """Remove opaque legacy white/black matte, not interior details.
+
+    An existing authored alpha mask takes precedence. For fully opaque
+    images require a corner-supported, substantial border color, then flood
+    only pixels connected to the outside (4-neighbor). Work before resize.
+    """
+    pixels = list(pixels)
+    if len(pixels) != width * height or not width or not height:
+        raise ValueError('Invalid icon dimensions')
+    if any(a < 128 for _,_,_,a in pixels):
+        return pixels
+    edge = set(range(width)) | set(range((height-1)*width,height*width))
+    edge |= {y*width+x for y in range(height) for x in (0,width-1)}
+    corners = {0,width-1,(height-1)*width,height*width-1}
+    colors = {(0,0,0), (255,255,255)}
+    for color in colors:
+        matches = {i for i in edge if pixels[i][:3] == color}
+        if not (matches & corners) or len(matches)*4 < len(edge):
+            continue
+        queue = list(matches)
+        seen = set(matches)
+        while queue:
+            i = queue.pop()
+            r,g,b,_ = pixels[i]
+            pixels[i] = (r,g,b,0)
+            x,y = i%width,i//width
+            for j in (i-1 if x else -1, i+1 if x+1<width else -1,
+                      i-width if y else -1, i+width if y+1<height else -1):
+                if j >= 0 and j not in seen and pixels[j][:3] == color:
+                    seen.add(j);queue.append(j)
+    return pixels
+
+
 def ico_pixels(path, extent=16):
     try:
         from PIL import Image
@@ -49,6 +84,7 @@ def ico_pixels(path, extent=16):
         sizes = im.ico.sizes()
         size = (extent,extent) if (extent,extent) in sizes else min(sizes, key=lambda s: (abs(s[0]-extent)+abs(s[1]-extent), -s[0]))
         rgba = im.ico.getimage(size).convert('RGBA')
+        rgba.putdata(strip_icon_background(rgba.get_flattened_data() if hasattr(rgba, "get_flattened_data") else rgba.getdata(), *rgba.size))
         if rgba.size != (extent,extent):
             rgba = rgba.resize((extent,extent), Image.Resampling.LANCZOS)
         for r,g,b,a in (rgba.get_flattened_data() if hasattr(rgba, "get_flattened_data") else rgba.getdata()):
@@ -57,6 +93,34 @@ def ico_pixels(path, extent=16):
             else:
                 color = (r>>3)<<11 | (g>>2)<<5 | (b>>3)
                 yield 0xf81e if color == 0xf81f else color
+
+def fallback_ico(role, root):
+    """Build original-project BMP fallback as a standard 16/32px ICO.
+
+    No Pillow or Windows assets are required for these four aliases.
+    ICO DIB pixels and AND masks are stored bottom-up.
+    """
+    from tools.build_start_icons155 import pixels
+    source = list(pixels(Path(root)/'assets/start155'/f'{role}.bmp'))
+    entries, images = [], []
+    offset = 6 + 2 * 16
+    for n in (16, 32):
+        rgba, mask = bytearray(), bytearray()
+        for y in range(n-1, -1, -1):
+            bits = 0
+            for x in range(n):
+                c = source[(y*16//n)*16+x*16//n]
+                transparent = c == 0xf81f
+                r, g, b = (c>>11)&31, (c>>5)&63, c&31
+                rgba.extend((b*255//31, g*255//63, r*255//31, 0 if transparent else 255))
+                if transparent: bits |= 1 << (31-x)
+            mask.extend(bits.to_bytes(4, 'big'))
+        dib = struct.pack('<IiiHHIIiiII',40,n,2*n,1,32,0,len(rgba),0,0,0,0) + rgba + mask
+        entries.append(struct.pack('<BBBBHHII',n,n,0,0,1,32,len(dib),offset))
+        images.append(dib)
+        offset += len(dib)
+    return struct.pack('<HHH',0,1,2)+b''.join(entries)+b''.join(images)
+
 
 def stage_iso_assets(tree, root=ROOT):
     tree = Path(tree)
@@ -75,8 +139,20 @@ def stage_iso_assets(tree, root=ROOT):
         shutil.copyfile(regular, font_dest/"CONSOLAS.TTF")
     else:
         print("EDITOR FONT: /WIN32/FONTS/CONSOLAS.TTF missing; guest uses fallback")
+    if "arial.ttf" not in fonts:
+        print("UI221: Arial.ttf missing; modal dialogs use UI font fallback")
     for key,p in icons.items():
         shutil.copyfile(p, icon_dest/key)
+    from tools.build_start_icons155 import CANONICAL_ICO, role_ico
+    for role, name in CANONICAL_ICO.items():
+        if name in icons:
+            continue
+        source = role_ico(role, icons, mapping)
+        if source:
+            shutil.copyfile(source, icon_dest/name)
+        else:
+            (icon_dest/name).write_bytes(fallback_ico(role, root))
+            print(f'UI237: /WIN32/ICONS/{name.upper()} generated from project BMP fallback')
     from tools.desktop_resources157 import build_resources
     build_resources(root, font_dest, icon_dest, fonts, icons, mapping)
     if not any(k in fonts for k in ('microsoft sans serif.ttf','micross.ttf')):

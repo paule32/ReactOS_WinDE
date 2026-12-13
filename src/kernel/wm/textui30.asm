@@ -134,6 +134,16 @@ textui30_event:
  call textui_draw
  jmp .done
 .event_ok:
+ cmp eax,5
+ jne .gui219
+ mov dword [environment_pending221],5
+ jmp .done
+.gui219:
+ cmp eax,4
+ jne .normal219
+ mov byte [textui30_gui_pending219],1
+ jmp .done
+.normal219:
 %else
  NC_ENTER
  sub esp,12

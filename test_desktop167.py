@@ -111,7 +111,7 @@ panel_view167:
         constants=panel[:panel.index('panel_kind159:')]
         code=constants+panel[panel.index('panel_kind159:'):panel.index('panel_call159:')]+panel[panel.index('panel_click159:'):panel.index('panel_key159:')]
         # Only the DOS scroll start is outside this focused panel test.
-        s+='\n.section .host155,"awx",@progbits\n'+gas155(code)+'\ncal_click168: ret\nexp_click168: ret\n'
+        s+='\n.section .host155,"awx",@progbits\n'+gas155(code)+'\ncal_click168: ret\nexp_click168: ret\nfont_click237: ret\n'
         s+='\n.balign 4\nbutton_callbacks167: .long 0\npanel_callbacks167: .long 0\nbutton_action167: .long 0\npanel_snapshot167: .zero 10000\n'
         self.run_asm(s,r'''
  mov DWORD PTR [case_no],169
@@ -233,6 +233,101 @@ panel_view167:
  jnc fail
  check panel_callbacks167,1
  check button_action167,2
+ # Stage 234. Execute the real panel hit test, tracking and release.
+ # Each row gives the top left of an actual control in window 6.
+ mov DWORD PTR [case_no],234
+ mov eax,6
+ call wm_get
+ mov DWORD PTR [edi+WM_W],440
+ mov DWORD PTR [panel_callbacks167],0
+.macro panel234 x,y,action
+ mov eax,6
+ call wm_get
+ mov DWORD PTR [gfx_cursor_x],100+\x
+ mov DWORD PTR [gfx_cursor_y],100+\y
+ call panel_click159
+ jnc fail
+ cmp BYTE PTR [btn_state167],1
+ jne fail
+ check btn_x167,\x
+ check btn_y167,\y
+ check btn_action167,\action
+ check panel_callbacks167,0
+ mov DWORD PTR [btn_paint167],6
+ mov eax,\x
+ mov ebx,\y
+ call btn_pressed167
+ jnc fail
+ # Exit on the exact right boundary. Re-entry and release cannot rearm.
+ mov edi,OFFSET FLAT:event
+ mov DWORD PTR [event+12],1
+ mov eax,[btn_w168]
+ add [gfx_cursor_x],eax
+ call btn_event167
+ jnc fail
+ cmp BYTE PTR [btn_state167],2
+ jne fail
+ mov eax,\x
+ mov ebx,\y
+ call btn_pressed167
+ jc fail
+ mov DWORD PTR [gfx_cursor_x],100+\x
+ mov DWORD PTR [event+12],0
+ call btn_event167
+ check panel_callbacks167,0
+ # The last in-bounds pixel must still belong to this button.
+ mov eax,6
+ call wm_get
+ call panel_click159
+ check panel_callbacks167,0
+ mov edi,OFFSET FLAT:event
+ mov eax,[btn_w168]
+ dec eax
+ add [gfx_cursor_x],eax
+ mov eax,[btn_h168]
+ dec eax
+ add [gfx_cursor_y],eax
+ call btn_event167
+ jnc fail
+ check panel_callbacks167,1
+ check button_action167,\action
+ call btn_event167
+ jc fail
+ check panel_callbacks167,1
+ mov DWORD PTR [panel_callbacks167],0
+.endm
+ panel234 16,228,1
+ panel234 90,228,2
+ panel234 164,228,3
+ panel234 16,201,4
+ mov DWORD PTR [panel_snapshot167+PN_MODE],0
+ panel234 12,148,12
+ mov DWORD PTR [panel_snapshot167+PN_MODE],3
+ panel234 12,50,65537
+ panel234 88,50,65538
+ panel234 164,50,65539
+ panel234 240,50,65540
+ panel234 316,50,65541
+ mov BYTE PTR [panel_snapshot167+PN_FTP_PAGE234],2
+ panel234 12,220,65542
+ panel234 88,220,65543
+ panel234 164,220,65544
+ panel234 240,220,65545
+ mov BYTE PTR [panel_snapshot167+PN_LINES+432],1
+ panel234 132,190,65560
+ mov BYTE PTR [panel_snapshot167+PN_FTP_PAGE234],3
+ panel234 12,130,65537
+ panel234 88,130,65538
+ panel234 164,130,65539
+ # The gap after Save must not capture or dispatch.
+ mov eax,6
+ call wm_get
+ mov DWORD PTR [gfx_cursor_x],178
+ mov DWORD PTR [gfx_cursor_y],231
+ call panel_click159
+ cmp BYTE PTR [btn_state167],0
+ jne fail
+ check panel_callbacks167,0
  # Only the hovered popup row is navy; the collapsed value stays white.
  mov DWORD PTR [case_no],174
  call comp_target

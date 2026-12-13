@@ -1,6 +1,7 @@
 #include <assert.h>
 #include <string.h>
 #include "../userland/win32/regedit160.c"
+uint32_t RedeFsCall(rede_request54 *r){(void)r;return 1;}
 int main(void)
 {
     registry160_wire w = {0};

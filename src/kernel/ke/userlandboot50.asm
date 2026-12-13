@@ -37,6 +37,16 @@ ul_launch160:
  mov edx,edi
  jmp ul_shell_call54
 
+ul_start_gui219:
+ mov eax,56
+ mov edx,ul_boot_env50
+ jmp ul_shell_call54
+
+ul_switch_environment221:
+ mov edx,eax
+ mov eax,60
+ jmp ul_shell_call54
+
 ul_amiga_start174:
  mov eax,48
  mov edx,ul_boot_env50

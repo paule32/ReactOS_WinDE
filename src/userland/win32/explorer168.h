@@ -6,6 +6,7 @@ typedef struct
     unsigned attr, depth, expanded;
 } ex_node168;
 static ex_node168 *ex_tree168, *ex_files168;
+static unsigned ex_dir238; /* right pane directory, separate from tree highlight */
 static unsigned ex_error168, ex_widest169[2], ex_width_dirty169 = 3;
 static unsigned ex_nt168, ex_nf168, ex_ct168, ex_cf168, ex_sel168, ex_file168, ex_top168[2],
     ex_left168[2], ex_split168, ex_width168 = 440, ex_height168 = 300, ex_last168 = ~0u, ex_tick168;
@@ -132,7 +133,7 @@ static int ex_select168(unsigned i)
 {
     if (i >= ex_nt168)
         return 0;
-    ex_sel168 = i;
+    ex_dir238 = ex_sel168 = i;
     ex_file168 = ~0u;
     ex_top168[1] = ex_left168[1] = 0;
     ex_error168 = !ex_list168(ex_tree168[i].path, ex_cd168(i));
@@ -143,7 +144,7 @@ static int ex_expand168(unsigned i)
     if (i >= ex_nt168)
         return 0;
     if (ex_tree168[i].expanded)
-        return 1;
+        return ex_select168(i);
     if (!ex_select168(i))
         return 0;
     unsigned n = 0;
@@ -185,7 +186,7 @@ static void ex_open168(panel159_wire *w, unsigned i)
     ex_node168 f = ex_files168[i];
     if (f.attr & 16)
     {
-        unsigned parent = ex_sel168;
+        unsigned parent = ex_dir238;
         if (!ex_expand168(parent))
             return;
         for (unsigned j = parent + 1;
@@ -202,7 +203,7 @@ static void ex_open168(panel159_wire *w, unsigned i)
         unsigned n = len(f.name);
         if (n > 4 && eq160(f.name + n - 4, ".EXE"))
         {
-            if (ex_cd168(ex_sel168))
+            if (ex_cd168(ex_dir238))
             {
                 if (len(f.path) < sizeof w->status)
                 {
@@ -211,7 +212,7 @@ static void ex_open168(panel159_wire *w, unsigned i)
                 }
             }
             else if (len(f.path) >= 11 &&
-                     fat_command160(w->status, sizeof w->status, ex_tree168[ex_sel168].path,
+                     fat_command160(w->status, sizeof w->status, ex_tree168[ex_dir238].path,
                                     f.path + len(f.path) - 11))
                 w->mode = 2;
         }
@@ -222,8 +223,10 @@ static void explorer_entry168(explorer168_wire *e, unsigned op, unsigned a, unsi
     panel159_wire *w = &e->panel;
     unsigned old_top[2] = {ex_top168[0], ex_top168[1]},
              old_left[2] = {ex_left168[0], ex_left168[1]};
+    unsigned partial238 = 0; /* 1=tree only, 2=file pane only */
     if (op == 0)
     {
+        ex_dir238 = ex_sel168 = 0;
         ex_width_dirty169 = 3;
         ex_nt168 = ex_nf168 = 0;
         ex_split168 = 176;
@@ -256,18 +259,24 @@ static void explorer_entry168(explorer168_wire *e, unsigned op, unsigned a, unsi
             unsigned i = ex_top168[0] + a - 200;
             if (i < ex_nt168)
             {
-                int dbl = ex_last168 == a && b - ex_tick168 <= 50;
-                ex_last168 = a;
+                int dbl = ex_last168 == i && b - ex_tick168 <= 50;
+                ex_last168 = i;
                 ex_tick168 = b;
                 if (dbl)
                 {
+                    ex_last168 = ~0u;
                     if (ex_tree168[i].expanded)
                         ex_collapse168(i);
                     else
                         ex_expand168(i);
+                    w->available = 2; /* directory opened: both panes/status change */
                 }
                 else
-                    ex_select168(i);
+                {
+                    w->available = ex_sel168 != i;
+                    ex_sel168 = i;
+                    partial238 = 1;
+                }
             }
         }
         else if (a >= 240 && a < 240 + EXP168_ROWS)
@@ -275,8 +284,9 @@ static void explorer_entry168(explorer168_wire *e, unsigned op, unsigned a, unsi
             unsigned i = ex_top168[1] + a - 240;
             if (i < ex_nf168)
             {
-                int dbl = ex_last168 == a && b - ex_tick168 <= 50;
-                ex_last168 = a;
+                unsigned target = 0x80000000u | i;
+                int dbl = ex_last168 == target && b - ex_tick168 <= 50;
+                ex_last168 = target;
                 ex_tick168 = b;
                 ex_file168 = i;
                 if (dbl)
@@ -290,6 +300,7 @@ static void explorer_entry168(explorer168_wire *e, unsigned op, unsigned a, unsi
         else if (a >= 301 && a <= 304)
         {
             ex_last168 = ~0u;
+            partial238 = 1u << ((a - 301) & 1u);
             if (a <= 302)
                 ex_top168[a - 301] = b;
             else
@@ -299,13 +310,14 @@ static void explorer_entry168(explorer168_wire *e, unsigned op, unsigned a, unsi
         {
             ex_last168 = ~0u;
             unsigned p = a - 305;
+            partial238 = 1u << p;
             int delta = (int)b;
             int64_t n = (int64_t)ex_top168[p] + delta;
             ex_top168[p] = n > 0 ? (unsigned)n : 0;
         }
         else if (a == 309 && ex_nt168)
         {
-            ex_select168(ex_sel168);
+            ex_select168(ex_dir238);
         }
     }
     if (op == 3 && a == 13 && ex_file168 < ex_nf168)
@@ -318,6 +330,7 @@ static void explorer_entry168(explorer168_wire *e, unsigned op, unsigned a, unsi
     e->selected[1] = ex_file168;
     for (unsigned p = 0; p < 2; p++)
     {
+        if (partial238 && !(partial238 & (1u << p))) continue;
         ex_node168 *list = p ? ex_files168 : ex_tree168;
         unsigned n = e->total[p], max = n > rows ? n - rows : 0;
         if (ex_top168[p] > max)

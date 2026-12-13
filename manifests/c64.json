@@ -1,0 +1,23 @@
+{
+  "format": 1,
+  "groups": {
+    "components": [
+      "src/native/retro/retro.c",
+      "src/kernel/wm/retro30.asm",
+      "src/native/retro/c64_basic185.inc",
+      "src/native/retro/c64_chips186.inc",
+      "src/native/retro/c64_editor185.inc",
+      "src/native/retro/c64_input186.inc",
+      "src/native/retro/c64_mouse191.inc",
+      "src/native/retro/c64_prg186.inc",
+      "src/native/retro/c64_storage186.inc",
+      "src/native/retro/c64_values186.inc",
+      "src/native/retro/sid_engine190.inc",
+      "src/native/retro/sid_filter187.inc",
+      "src/native/retro/sid_filter190_fixed.inc"
+    ]
+  },
+  "assets": [
+    "src/apps/c64/chargen-901225-01.bin"
+  ]
+}

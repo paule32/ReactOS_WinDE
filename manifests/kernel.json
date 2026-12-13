@@ -1,0 +1,54 @@
+{
+  "format": 1,
+  "groups": {
+    "boot_core": [
+      "src/kernel/userland/ahci.c",
+      "src/kernel/userland/apphost.c",
+      "src/kernel/userland/atapi.c",
+      "src/kernel/userland/dll.c",
+      "src/kernel/userland/dma.c",
+      "src/kernel/userland/file_service.c",
+      "src/kernel/userland/invoke.c",
+      "src/kernel/userland/ipc.c",
+      "src/kernel/userland/iso9660.c",
+      "src/kernel/userland/launch.c",
+      "src/kernel/userland/memory_info.c",
+      "src/kernel/userland/module.c",
+      "src/kernel/userland/pack.c",
+      "src/kernel/userland/pe_image.c",
+      "src/kernel/userland/pe_loader.c",
+      "src/kernel/userland/platform.c",
+      "src/kernel/userland/process.c",
+      "src/kernel/userland/process_runtime.c",
+      "src/kernel/userland/service.c",
+      "src/kernel/userland/shared.c",
+      "src/kernel/userland/shell_service.c"
+    ],
+    "context": [
+      "src/kernel/userland/context.S"
+    ],
+    "common": [
+      "src/native/fat32.c",
+      "src/native/ata_pio.c",
+      "src/native/runtime.c"
+    ],
+    "shell": [
+      "src/kernel/userland/boot/boot_shell.c",
+      "src/common/sha25675.c",
+      "src/kernel/userland/boot/pagefile.c",
+      "src/kernel/kmod/broker.c",
+      "src/kernel/kmod/dispatch.c",
+      "src/kernel/kmod/exfat.c",
+      "src/kernel/kmod/module_manager.c",
+      "src/kernel/kmod/module_runtime.c",
+      "src/kernel/kmod/pe32.c",
+      "src/kernel/kmod/wm_geometry.c"
+    ],
+    "probe": [
+      "src/kernel/userland/boot/boot_probe.c"
+    ],
+    "experimental_asm": [
+      "src/kernel/userland/context.S"
+    ]
+  }
+}

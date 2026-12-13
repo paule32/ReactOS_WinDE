@@ -20,6 +20,8 @@ static const char *gui_program(ul32 kind)
         return "EDIT    EXE";
     case GUI_DBASEC:
         return "DBASEC  EXE";
+    case GUI_PRINTSET209:
+        return "PRINTSETEXE";
     default:
         return 0;
     }
@@ -78,12 +80,17 @@ static int gui_failure(rede_gui *r)
     r->capture = r->help = 0;
     return 0;
 }
+static int gui_failure229(rede_gui *r,int why)
+{
+    r->field=why;
+    return gui_failure(r);
+}
 static int gui_call(void *ctx, rede_gui *r)
 {
     shell_state54 *s = ctx;
     gui_slot *g = 0;
     ul_process *p;
-    ul32 result, va = UL_STACK_TOP - UL_STACK_SIZE;
+    ul32 result=0, va = UL_STACK_TOP - UL_STACK_SIZE;
     _Static_assert(sizeof(rede_gui) <= GUI_STACK_REQUEST, "GUI wire fits reserved stack area");
     if (r->op == GUI_OPEN)
     {
@@ -119,7 +126,11 @@ static int gui_call(void *ctx, rede_gui *r)
                     break;
                 }
             if (!g)
-                return gui_failure(r);
+                return gui_failure229(r,GUI_ERR_SLOTS229);
+#if defined(BUNDLE) && !defined(REDE_ISO_ONLY55)
+            if (s->recovery235 && !s->service.cd && mount_atapi235(s))
+                message("SH235 ISO9660 REMOUNT OK\n");
+#endif
             char path[24] = "DBASE      /";
             for (unsigned i = 0; i < 12; i++)
                 path[12 + i] = name[i];
@@ -132,7 +143,7 @@ static int gui_call(void *ctx, rede_gui *r)
             if (!g->app.loader)
             {
                 gui_release(s, g);
-                return gui_failure(r);
+                return gui_failure229(r,GUI_ERR_MEMORY229);
             }
             zero(g->app.loader, sizeof(*g->app.loader));
             g->app.invoke = s->invoke;
@@ -142,11 +153,24 @@ static int gui_call(void *ctx, rede_gui *r)
                                   &g->app.invoke, app_image70, s);
             if (!p)
             {
-                gui_release(s, g);
-                return gui_failure(r);
+                ul32 why=g->app.loader->spawn_error229;
+                gui_release(s,g);
+                return gui_failure229(r,why>=UL_SPAWN_SLOTS229 && why<=UL_SPAWN_MAPPING229
+                    ? GUI_ERR_SLOTS229+(int)why-UL_SPAWN_SLOTS229 : GUI_ERR_PE229);
             }
             g->app.pid = p->pid;
             g->space141 = p->space;
+            if (r->kind == GUI_DBASEC)
+            {
+                ul_backend *b = &s->processes.ops;
+                if (!b->map(b->ctx, p->space, UL_DBASE_STACK_BASE201, 0,
+                            UL_DBASE_STACK_SIZE201, 0xc0000000u))
+                {
+                    gui_release(s, g);
+                    return gui_failure229(r,GUI_ERR_STACK229);
+                }
+                p->stack = UL_DBASE_STACK_TOP201;
+            }
             g->id = s->gui_next++;
             r->id = g->id;
             if (g->kind == GUI_FTP)
@@ -185,7 +209,7 @@ static int gui_call(void *ctx, rede_gui *r)
     if (r->op == GUI_EDIT_ACTION &&
         (g->kind != GUI_EDIT || r->field < GUI_ED_CLOSE || r->field > GUI_ED_REDO))
         return gui_failure(r);
-    if (r->op == GUI_SOURCE && g->kind != GUI_EDIT)
+    if ((r->op == GUI_SOURCE || r->op == GUI_PRINT207) && g->kind != GUI_EDIT)
         return gui_failure(r);
     if ((r->op == GUI_SOURCE_APPEND || r->op == GUI_RUN || r->op == GUI_TASK_SWITCH) &&
         g->kind != GUI_DBASEC)
@@ -205,7 +229,7 @@ static int gui_call(void *ctx, rede_gui *r)
     if (r->op != GUI_OPEN && r->op != GUI_FIND && r->op != GUI_SAVE_AS)
         zero(r->path, sizeof r->path);
     zero(r->cells, sizeof r->cells);
-    ul32 id = g->id, op = r->op;
+    ul32 id = g->id, op = r->op, rows = r->rows, cols=r->cols;
     int called = 0;
     if (ul_copy46(&s->shared.platform, p->space, va, r, sizeof *r, 1))
     {
@@ -216,15 +240,15 @@ static int gui_call(void *ctx, rede_gui *r)
     }
     if (!called || result || !ul_copy46(&s->shared.platform, p->space, va, r, sizeof *r, 0) ||
         r->version != GUI_ABI || r->op != op || r->id != id || r->kind != g->kind ||
-        r->status > GUI_CLOSED || r->caret < -1 || r->caret >= 2000 || r->search_result < -1 ||
+        r->rows != rows || r->cols!=cols || r->status > GUI_CLOSED || r->caret < -1 || r->caret >= (int)(cols*rows) || r->search_result < -1 ||
         r->search_result > (op == GUI_SAVE ? 3 : 2) || r->console_busy > 1 || r->field_count < 0 ||
-        r->field_count > 128 || r->help < 0 || r->help > 5 || r->capture < 0 || r->capture > 1 ||
+        r->field_count > 128 || r->help < 0 || r->help > 7 || r->capture < 0 || r->capture > 1 ||
         r->cliplen > GUI_CLIP_CAP ||
-        (r->editor_flags & ~(GUI_EDIT_SELECTED | GUI_EDIT_MODAL | GUI_EDIT_UNDO | GUI_EDIT_REDO)))
+        (r->editor_flags & ~(GUI_EDIT_SELECTED | GUI_EDIT_MODAL | GUI_EDIT_UNDO | GUI_EDIT_REDO | GUI_EDIT_DIRTY220)))
     {
         gui_release(s, g);
         r->id = id;
-        return gui_failure(r);
+        return gui_failure229(r,(!called || result)?GUI_ERR_CALL229:GUI_ERR_REPLY229);
     }
     if (r->op == GUI_FIND || r->op == GUI_FIND_MORE || r->op == GUI_FIND_CANCEL)
         g->search_pending = r->search_result == 2;

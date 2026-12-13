@@ -1,0 +1,33 @@
+{
+  "format": 1,
+  "groups": {
+    "network": [
+      "src/drivers/network/pci.c",
+      "src/drivers/network/rtl8139.c"
+    ],
+    "usb_native": [
+      "src/drivers/usb/bulk.c",
+      "src/drivers/usb/drives.c",
+      "src/drivers/usb/hid_keyboard.c",
+      "src/drivers/usb/manager.c",
+      "src/drivers/usb/storage.c",
+      "src/drivers/usb/uhci.c",
+      "src/drivers/usb/volume.c"
+    ],
+    "audio": [
+      "src/drivers/audio/pcm187.c"
+    ],
+    "usb_supervisor": [
+      "src/drivers/usb/uhci.c",
+      "src/drivers/usb/hid_keyboard.c",
+      "src/drivers/usb/storage.c",
+      "src/drivers/usb/bulk.c",
+      "src/drivers/usb/volume.c",
+      "src/drivers/usb/drives.c",
+      "src/drivers/usb/media.c",
+      "src/drivers/usb/ehci.c",
+      "src/drivers/usb/xhci.c",
+      "src/drivers/usb/manager.c"
+    ]
+  }
+}

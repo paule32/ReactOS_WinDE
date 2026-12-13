@@ -1,21 +1,29 @@
-"""KCP2: byte-token LZSS with 16-bit distance and FNV-1a checksum."""
+"""Boot payload codecs: KCP2 LZSS, raw DEFLATE, raw LZ4 and raw LZMA1.
+All packets use the legacy 16-byte size/FNV-1a header.
+"""
 from __future__ import annotations
 import struct
+import lzma
+import zlib
 from dataclasses import dataclass
 from collections import defaultdict, deque
 from pathlib import Path
 
 MAGIC = b'KCP2'
+MAGICS = {'lzss': MAGIC, 'deflate': b'KCD3', 'lz4': b'KCL3', 'lzma': b'KCM3'}
+METHODS = (*MAGICS, 'auto')
+LZMA_FILTERS = [{'id': lzma.FILTER_LZMA1, 'dict_size': 1 << 20, 'lc': 3, 'lp': 0, 'pb': 2, 'preset': 6}]
 HEADER_SIZE = 16
 MAX_LITERAL = 128
 MAX_RUN = 130
 MAX_DISTANCE = 65535
-MAX_OUTPUT = 262144
+MAX_OUTPUT = 320 * 1024
 
 @dataclass(frozen=True)
 class PackedKernelInfo:
     unpacked_size: int
     packed_size: int
+    method: str = "lzss"
 
 
 def checksum(data):
@@ -25,7 +33,7 @@ def checksum(data):
     return value
 
 
-def pack_kernel_image(data: bytes) -> bytes:
+def _pack_lzss(data: bytes) -> bytes:
     if not 0 < len(data) <= MAX_OUTPUT:
         raise ValueError('invalid kernel image size')
     positions = defaultdict(lambda: deque(maxlen=64))
@@ -70,18 +78,107 @@ def pack_kernel_image(data: bytes) -> bytes:
     return MAGIC + struct.pack('<III', len(data), HEADER_SIZE+len(out), checksum(data)) + out
 
 
+def _lz4_pack(data):
+    # Standard raw LZ4 block, last five bytes literals and last match starts
+    # at least twelve bytes before the end. No external package required.
+    out = bytearray()
+    seen = {}
+    i = anchor = 0
+    def extra(n):
+        while n >= 255:
+            out.append(255); n -= 255
+        out.append(n)
+    def sequence(lit, distance=None, length=0):
+        m = length - 4 if distance is not None else 0
+        out.append((min(len(lit), 15) << 4) | min(m, 15))
+        if len(lit) >= 15: extra(len(lit)-15)
+        out.extend(lit)
+        if distance is not None:
+            out.extend(struct.pack('<H', distance))
+            if m >= 15: extra(m-15)
+    while i <= len(data)-12:
+        key = data[i:i+4]
+        previous = seen.get(key, -65536)
+        seen[key] = i
+        if i-previous > 65535:
+            i += 1; continue
+        n = 4
+        while i+n < len(data)-5 and data[previous+n] == data[i+n]: n += 1
+        sequence(data[anchor:i], i-previous, n)
+        for j in range(i+1, i+n): seen[data[j:j+4]] = j
+        i += n; anchor = i
+    sequence(data[anchor:])
+    return bytes(out)
+
+
+def _lz4_unpack(payload, size):
+    i = 0; out = bytearray()
+    def length(n):
+        nonlocal i
+        if n == 15:
+            while True:
+                if i >= len(payload): raise ValueError('truncated LZ4 length')
+                b = payload[i]; i += 1; n += b
+                if n > size: raise ValueError('LZ4 length overflow')
+                if b != 255: break
+        return n
+    while i < len(payload):
+        token = payload[i]; i += 1
+        n = length(token >> 4)
+        if n > len(payload)-i or n > size-len(out): raise ValueError('LZ4 literal overflow')
+        out.extend(payload[i:i+n]); i += n
+        if i == len(payload): return bytes(out)
+        if i+2 > len(payload): raise ValueError('truncated LZ4 distance')
+        d = struct.unpack_from('<H',payload,i)[0]; i += 2
+        n = length(token & 15)+4
+        if not 0 < d <= len(out) or n > size-len(out): raise ValueError('invalid LZ4 match')
+        for _ in range(n): out.append(out[-d])
+    raise ValueError('missing final LZ4 sequence')
+
+
+def pack_kernel_image(data: bytes, method: str = 'lzss') -> bytes:
+    if not 0 < len(data) <= MAX_OUTPUT: raise ValueError('invalid kernel image size')
+    method = method.lower()
+    if method == 'auto':
+        return min((pack_kernel_image(data, name) for name in MAGICS), key=len)
+    if method == 'lzss': return _pack_lzss(data)
+    if method == 'deflate':
+        c = zlib.compressobj(9, zlib.DEFLATED, -15)
+        payload = c.compress(data) + c.flush()
+    elif method == 'lzma': payload = lzma.compress(data, format=lzma.FORMAT_RAW, filters=LZMA_FILTERS)
+    elif method == 'lz4': payload = _lz4_pack(data)
+    else: raise ValueError(f'unknown compression method: {method}')
+    return MAGICS[method] + struct.pack('<III', len(data), HEADER_SIZE+len(payload), checksum(data)) + payload
+
+
 def packed_info(blob: bytes) -> PackedKernelInfo:
-    if len(blob) < HEADER_SIZE or blob[:4] != MAGIC:
+    if len(blob) < HEADER_SIZE or blob[:4] not in MAGICS.values():
         raise ValueError('invalid packed-kernel header')
     size, packed, _ = struct.unpack_from('<III', blob, 4)
     if not 0 < size <= MAX_OUTPUT or not HEADER_SIZE < packed <= len(blob):
         raise ValueError('invalid packed-kernel size')
-    return PackedKernelInfo(size, packed)
+    return PackedKernelInfo(size, packed, next(k for k,v in MAGICS.items() if v == blob[:4]))
 
 
 def unpack_kernel_image(blob: bytes) -> bytes:
     info = packed_info(blob)
     end = info.packed_size
+    if info.method != 'lzss':
+        payload = blob[HEADER_SIZE:end]
+        try:
+            if info.method == 'lz4': out = _lz4_unpack(payload, info.unpacked_size)
+            elif info.method == 'deflate':
+                d = zlib.decompressobj(-15)
+                out = d.decompress(payload, info.unpacked_size+1)
+                if not d.eof or d.unused_data or d.unconsumed_tail: raise ValueError('invalid DEFLATE termination')
+            else:
+                d = lzma.LZMADecompressor(format=lzma.FORMAT_RAW, filters=LZMA_FILTERS)
+                out = d.decompress(payload, max_length=info.unpacked_size+1)
+                if not d.eof or d.unused_data: raise ValueError('invalid LZMA termination')
+        except (zlib.error, lzma.LZMAError) as exc: raise ValueError('invalid compressed stream') from exc
+        if len(out) != info.unpacked_size or checksum(out) != struct.unpack_from('<I', blob, 12)[0]:
+            raise ValueError('kernel length or checksum mismatch')
+        return bytes(out)
     i = HEADER_SIZE
     out = bytearray()
     while i < end:
@@ -110,10 +207,11 @@ if __name__ == '__main__':
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('input', type=Path)
     p.add_argument('output', type=Path)
+    p.add_argument('--method', type=str.lower, choices=METHODS, default='lzss')
     a = p.parse_args()
     raw = a.input.read_bytes()
-    packed = pack_kernel_image(raw)
+    packed = pack_kernel_image(raw, a.method)
     if unpack_kernel_image(packed) != raw:
         raise SystemExit('verification failed')
     a.output.write_bytes(packed)
-    print(f'LZSS: {len(raw)} -> {len(packed)} bytes; verified')
+    print(f'{packed_info(packed).method.upper()}: {len(raw)} -> {len(packed)} bytes; verified')

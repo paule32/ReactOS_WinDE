@@ -364,7 +364,7 @@ static int enumerate(u16 p)
         return -1;
     if (report)
         usb_log("USB HID AMIGA WHEEL REPORT READY\n");
-    if (control(0x21, 10, 0, iface.iface, 0) && !io)
+    if (control(0x21, 10, kind ? 0 : 0x7d00, iface.iface, 0) && !io)
         return -1;
     want_mouse = kind;
     toggle = 0;

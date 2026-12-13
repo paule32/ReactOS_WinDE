@@ -25,6 +25,10 @@ typedef struct
     int (*probe)(void *, ul32 *);
     ul16 (*date)(void *);
     void (*present)(void *, const ul16 *, int);
+    int (*present50)(void *, const ul16 *, int);
+    int (*present60)(void *, const ul16 *, int);
+    int (*present213)(void *, const ul16 *, int, unsigned);
+    ul16 frame213[DISPLAY213_MAX_CELLS];
     void (*beep)(void *);
     void *ui;
     ul32 capacity, format_capacity, format_owner141, format_space197;
@@ -60,6 +64,8 @@ typedef struct
     int (*pcm_call187)(rede_pcm187 *, const int16_t *);
 } ul_shell54;
 ul32 ul_shell_service54(void *, ul_platform43 *, ul32, ul32, ul32, ul32);
+unsigned ul_network_restore231(ul_shell54 *);
+int ul_registry_flush228(ul_shell54 *);
 void ul_net_release117(ul_shell54 *, ul32 space);
 void ul_net_reset117(ul_shell54 *);
 /* Immutable boot bundle: exact same PE bytes as ISO /DBASE files. */

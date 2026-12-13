@@ -98,7 +98,7 @@ u32 RedeFsCall(rede_request54 *r)
 }
 int fat_open(fat32 *f, const char *p, fatfile *d)
 {
-    if (!exists || strcmp(p, "NOTE    TXT"))
+    if (!exists || (strcmp(p, "NOTE    TXT") && strcmp(p, "STYLE   RPT")))
         return -1;
     *d = (fatfile){0};
     d->fs = f;
@@ -107,7 +107,7 @@ int fat_open(fat32 *f, const char *p, fatfile *d)
 }
 int fat_create(fat32 *f, const char *p, fatfile *d)
 {
-    if (strcmp(p, "NOTE    TXT"))
+    if ((strcmp(p, "NOTE    TXT") && strcmp(p, "STYLE   RPT")))
         return -1;
     exists = 1;
     disk_len = 0;

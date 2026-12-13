@@ -1,5 +1,5 @@
 ; 32-entry single producer/consumer ring, 4 dwords per event.
-; type 1 key: raw scan, ASCII (0 if none), flags (bit0 release, bit1 extended).
+; type 1 key: raw scan, ASCII (0 if none), flags (bit0 release, bit1 extended, bit3 Shift, bit4 repeat, bit5 Ctrl).
 ; Stage 194: bit4 = typematic repeat (internal queue bookkeeping).
 ; Stage 147: Tab with left Alt has bit2 set, bit3 for Shift+Alt+Tab.
 ; type 2 mouse: signed dx, signed dy (screen direction), buttons in bits 0..2.
@@ -146,6 +146,18 @@ input_key:
  jnz .held_up194
  cmp byte [input_held194+esi],0
  je .held_new194
+ ; Fail-safe: a missing PS/2 break must not cause unbounded typematic
+ ; input. After five seconds suppress repeats until a physical break.
+ cmp byte [input_held194+esi],2
+ je .held_ignore194
+ mov eax,[timer_ticks]
+ sub eax,[input_pressed200+esi*4]
+ cmp eax,500
+ jb .repeat200
+ mov byte [input_held194+esi],2
+ call input_prune_repeat194
+ jmp .held_ignore194
+.repeat200:
  or edx,0x10
  ; Caps Lock must not toggle on a typematic make.
  cmp ebx,0x3a
@@ -153,6 +165,8 @@ input_key:
  jmp .held_done194
 .held_new194:
  mov byte [input_held194+esi],1
+ mov eax,[timer_ticks]
+ mov [input_pressed200+esi*4],eax
  jmp .held_done194
 .held_up194:
  mov byte [input_held194+esi],0
@@ -355,6 +369,10 @@ input_key:
  je .not_shift161
  or edx,8
 .not_shift161:
+ cmp byte [input_ctrl],0
+ je .not_ctrl198
+ or edx,0x20
+.not_ctrl198:
 %endif
  mov eax,1
  call input_push
@@ -454,3 +472,5 @@ input_packet times 3 db 0
 align 4
 input_queue times 32*16 db 0
 input_held194 times 256 db 0
+align 4
+input_pressed200 times 256 dd 0

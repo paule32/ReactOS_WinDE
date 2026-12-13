@@ -2,6 +2,7 @@
 from pathlib import Path
 import struct, subprocess, tempfile, shutil, unittest
 from build_iso import stage_win32_apps
+from tools.build_shell54 import NET_IMAGES232, NET_DIRS232
 from tools.build_shell54 import GRAPH_APPS, GRAPH_FORMAT, GRAPH_IPCONFIG
 from tools.net_manifest70 import header
 ROOT = Path(__file__).resolve().parent
@@ -30,7 +31,8 @@ class Storage197(unittest.TestCase):
         self.assertIn(b'RedeFsCall',data)
         self.assertIn('FORMAT.EXE',header(pe))
         files = {internal:(pe/internal).read_bytes() for internal,_,_,_ in GRAPH_APPS}
-        for name in ('PING.EXE','IPCONFIG.EXE',GRAPH_IPCONFIG,GRAPH_FORMAT,'DISKINFO.EXE','CHKDSK.EXE'):
+        files.update({n:(pe/n).read_bytes() for row in NET_IMAGES232.values() for n in row})
+        for name in (GRAPH_FORMAT,'DISKINFO.EXE','CHKDSK.EXE'):
             files[name]=(pe/name).read_bytes()
         with tempfile.TemporaryDirectory() as d:
             stage_win32_apps(Path(d),files)

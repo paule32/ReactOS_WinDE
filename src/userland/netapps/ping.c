@@ -139,8 +139,8 @@ int app_entry(rede_app70 *r)
     {
         if (next)
         {
-            rede_net70 info;
-            if (RedeNetInfo(&info) || info.state != 3)
+            rede_net70 info = {.state = N231_DEST, .peer = peer};
+            if (call105(&info, N70_INFO) || info.state != 3)
             {
                 out70(r, "Network configuration lost.\n");
                 summary(r);
@@ -168,7 +168,7 @@ int app_entry(rede_app70 *r)
         if (rc)
         {
             out70(r, rc == N70_OFFLINE ? "Network adapter not ready (DHCP required).\n"
-                                       : "ICMP start failed.\n");
+                                       : rc == N127_NO_ROUTE ? "No route to destination.\n" : "ICMP start failed.\n");
             summary(r);
             return 0;
         }
@@ -197,7 +197,7 @@ int app_entry(rede_app70 *r)
             out70(r, "\n");
             if (debug105 && !local_reply)
             {
-                rede_net70 q = {0};
+                rede_net70 q = {.state = N231_DEST, .peer = peer};
                 if (!call105(&q, N105_STATS))
                 {
                     out70(r, "Validated ICMP Echo Reply id=0x5246 seq=");

@@ -4,12 +4,18 @@
 #include "../../../userland/wdm/wdm.h"
 _Static_assert(sizeof(wdm_request153) == 68, "WDM153 wire layout");
 static shell_state54 *desktop153;
+/* Normal GUI boot uses the primary loader. A live text-to-GUI handoff
+ * prepares a separate WDM host before the text shell is retired. */
+static app_slot117 desktop_policy219;
+static int gui_policy_prepare219(shell_state54 *s);
+static void gui_policy_abort219(shell_state54 *s);
 static ul32 desktop_syscall153(void *ctx, ul_platform43 *p, ul32 space, ul32 fn, ul32 a, ul32 b)
 {
     shell_state54 *s = ctx;
-    if (s && fn==REDE_MESSAGEBOX193 && space==s->loader.space)
+    ul_loader50 *loader=s?(desktop_policy219.loader?desktop_policy219.loader:&s->loader):0;
+    if (loader && fn==REDE_MESSAGEBOX193 && space==loader->space)
         return ul_shell_service54(&s->service,p,space,fn,a,b);
-    return s && space == s->loader.space && fn == REDE_WDM153_VERSION && !a && !b ? WDM153_ABI
+    return loader && space == loader->space && fn == REDE_WDM153_VERSION && !a && !b ? WDM153_ABI
                                                                                   : REDE54_ERR;
 }
 static void desktop_stop153(shell_state54 *s)
@@ -37,10 +43,11 @@ static void desktop_stop153(shell_state54 *s)
 }
 static int desktop_exchange153(shell_state54 *s, wdm_request153 *r)
 {
-    ul_process *p = ul_process_find(&s->processes, s->pid);
+    ul_process *p = ul_process_find(&s->processes, desktop_policy219.pid?desktop_policy219.pid:s->pid);
+    ul_invoker50 *invoke=desktop_policy219.pid?&desktop_policy219.invoke:&s->invoke;
     ul32 result, va = UL_STACK_TOP - UL_STACK_SIZE;
     if (!p || !ul_copy46(&s->shared.platform, p->space, va, r, sizeof *r, 1) ||
-        !ul_call_entry50(&s->invoke, p->pid, p->entry, &va, 1, 0, &result) || result)
+        !ul_call_entry50(invoke, p->pid, p->entry, &va, 1, 0, &result) || result)
         return 0;
     wdm_request153 q;
     if (!ul_copy46(&s->shared.platform, p->space, va, &q, sizeof q, 0))
@@ -80,7 +87,7 @@ static int desktop_reply153(const wdm_request153 *r)
     case WDM153_SIZE:
         return n == 1 && desktop_rect153(r) && r->rw >= r->c && r->rh >= r->d;
     case WDM153_CYCLE:
-        return n <= WDM155_MAX_WINDOWS && (n ? ((unsigned)r->a & (1u << n)) != 0 : r->a == 0);
+        return n <= WDM155_MAX_WINDOWS && (n ? wdm_cycle_visible238(r,n) : !(r->a || r->b || r->c || r->d || r->flags));
     default:
         return 0;
     }
@@ -125,8 +132,27 @@ static void desktop_assets157(shell_state54 *s)
         message("UI157 SMOOTH BRAND READY\n");
     }
 }
+static void desktop_arial221(shell_state54 *s)
+{
+    ul8 *atlas=(ul8*)0x54835000u;
+    atlas[UI_BYTES156]=0;
+    const volatile ul32 *n=(const volatile ul32*)NATIVE_LOAD_BASE;
+    iso_node55 f;
+    if(n[0]!=0x344e4452u || n[1]!=1 || n[0x9c/4]!=0x36464e55u ||
+       n[0xa0/4]<NATIVE_LOAD_BASE || n[0xa0/4]>=NATIVE_CODE_END ||
+       !iso_lookup55(&s->iso,"/WIN32/FONTS/arial.ttf",&f) || (f.flags&2) || !f.size || f.size>1024u*1024u){
+        message("UI221 ARIAL.TTF unavailable - dialog font fallback\n");return;
+    }
+    ul8 *bytes=allocate(s->env,f.size);
+    if(!bytes)return;
+    int ok=iso_read55(&s->iso,&f,0,bytes,f.size) &&
+        ((int (*)(ul8 *,const ul8 *,ul32))(uintptr_t)n[0xa0/4])(atlas,bytes,f.size)>0;
+    release(s->env,bytes);
+    atlas[UI_BYTES156]=(ul8)!!ok;
+}
 static void desktop_font156(shell_state54 *s)
 {
+    desktop_arial221(s);
     const volatile ul32 *n = (const volatile ul32 *)NATIVE_LOAD_BASE;
     UI_ATLAS156[UI_BYTES156] = 0;
     if (n[0] != 0x344e4452u || n[1] != 1 || n[0x9c / 4] != 0x36464e55u ||
@@ -283,7 +309,8 @@ static int boot_desktop153(boot_env50 *e)
         message("EDITOR FONT: BITMAP FALLBACK (ISO mount failed)\n");
         goto fail;
     }
-    kmods_iso_select189(e,&s->iso,1);
+    network_bindings231(s);
+    kmods_iso91(e, &s->iso);
     s->service.cd = &s->iso;
     s->service.net_tracking117 = 1;
     s->service.disk = &s->disk;
@@ -295,23 +322,14 @@ static int boot_desktop153(boot_env50 *e)
     s->service.date = date;
     s->service.beep = beep;
     s->service.messagebox193 = e->messagebox193;
-    const volatile ul32 *n = (const volatile ul32 *)NATIVE_LOAD_BASE;
-    if (n[0] == 0x344e4452u && n[1] == 1 && n[0xa4 / 4] == REDE_NET70_MAGIC &&
-        n[0xa8 / 4] >= NATIVE_LOAD_BASE && n[0xa8 / 4] < NATIVE_CODE_END)
-        s->service.net_call70 = (int (*)(rede_net70 *))(uintptr_t)n[0xa8 / 4];
+    if (ul_network_restore231(&s->service))
+        message("NET231 REGISTRY RESTORED\n");
     desktop_font156(s);
     desktop_assets157(s);
     desktop_mono158(s);
-    ul_process *p = ul_spawn_source50(&s->loader, &s->processes, &s->shared.platform, &s->shared,
-                                      &s->service.fs, "DBASE      /WDMHOST EXE", 0, "DBASE      ",
-                                      ul_dll_invoke50, &s->invoke, app_image70, s);
-    if (!p)
+    if (!gui_policy_prepare219(s))
         goto fail;
-    s->pid = p->pid;
-    s->service.shell_space70 = p->space;
-    wdm_request153 r = {.version = WDM153_ABI, .op = WDM153_INIT};
-    if (!desktop_exchange153(s, &r))
-        goto fail;
+    s->service.shell_space70 = desktop_policy219.loader->space;
     desktop153 = s;
     message("WDM153 RING3 READY\n");
     return 1;

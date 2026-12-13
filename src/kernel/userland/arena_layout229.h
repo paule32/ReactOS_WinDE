@@ -1,0 +1,7 @@
+#ifndef REDE_ARENA_LAYOUT229_H
+#define REDE_ARENA_LAYOUT229_H
+/* Four supervisor-only PDEs, away from AHCI/USB/HDA windows at 0x56400000..0x57000000. */
+#define REDE_ARENA_BASE229 0x58000000u
+#define REDE_ARENA_MAX229  (16u*1024u*1024u)
+#define REDE_ARENA_PDE_BYTES229 0x400000u
+#endif

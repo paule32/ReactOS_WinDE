@@ -637,6 +637,10 @@ static inline int load122(share122_config *c, char *b)
 {
     rede_request54 r;
     defaults122(c);
+#ifdef REDE_REGISTRY214
+    if(fs72(R54_FTP_GET214,"",0,b,SHARE122_CAP,&r))return -1;
+    if(r.result){if(r.result>=SHARE122_CAP)return -1;for(unsigned i=0;i<r.result;i++)if(!b[i])return -1;b[r.result]=0;return decode122(c,b)?1:-1;}
+#endif
     int exists = config_exists122();
     if (exists <= 0)
         return exists;
@@ -658,7 +662,13 @@ static inline int load122(share122_config *c, char *b)
         if (!b[i])
             return -1;
     b[size] = 0;
-    return decode122(c, b) ? 1 : -1;
+    if(!decode122(c,b))return -1;
+#ifdef REDE_REGISTRY214
+    /* Import validated legacy settings once; encode again because decode is destructive. */
+    unsigned n=encode122(c,b);
+    if(r.writable&&(n>=SHARE122_CAP||fs72(R54_FTP_SET214,"",0,b,n,&r)||r.result!=n))return -1;
+#endif
+    return 1;
 }
 static inline int mkdir122(const char *p)
 {
@@ -695,12 +705,14 @@ static inline int save122(share122_config *c, char *b)
     if (!canonical122(c) || !valid122(c) || fs72(R54_MOUNT, "", 0, 0, 0, &r) || !r.writable ||
         mkdir122(SHARE122_DIR) || !root72(c->root, p) || mkdir_tree122(p))
         return 0;
+    #ifndef REDE_REGISTRY214
     int exists = config_exists122();
     if (exists < 0)
         return 0;
     unsigned a;
     if (entry122(SHARE122_DIR, "SHARE   TMP", &a) != 0)
         return 0;
+#endif
     for (unsigned i = 0; i <= c->count; i++)
     {
         if (!dir122(c, i ? c->users[i - 1].id : 1, p) || mkdir122(p))
@@ -708,6 +720,9 @@ static inline int save122(share122_config *c, char *b)
     }
     seal122(c);
     unsigned n = encode122(c, b);
+    #ifdef REDE_REGISTRY214
+    return n<SHARE122_CAP&&!fs72(R54_FTP_SET214,"",0,b,n,&r)&&r.result==n;
+#else
     if (n >= SHARE122_CAP || fs72(R54_CREATE, SHARE122_TMP, 0, 0, 0, &r))
         return 0;
     int ok = 0;
@@ -732,5 +747,6 @@ done:
     if (!ok)
         (void)fs72(R54_DELETE, SHARE122_TMP, 0, 0, 0, &r);
     return ok;
+#endif
 }
 #endif

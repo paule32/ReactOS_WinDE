@@ -1,0 +1,33 @@
+{
+  "format": 1,
+  "groups": {
+    "base": [
+      "src/native/ata_pio.c",
+      "src/native/editor158.c",
+      "src/native/fat32.c",
+      "src/native/hive.c",
+      "src/native/kernel_native.c",
+      "src/native/raster.c",
+      "src/native/runtime.c",
+      "src/native/ttf.c"
+    ],
+    "stage30": [
+      "src/native/console.c",
+      "src/native/console_net.c",
+      "src/native/ping_pe.c"
+    ],
+    "network": [
+      "src/native/network/dns.c",
+      "src/native/network/net.c",
+      "src/native/network/net_dispatch.c",
+      "src/native/network/net_kernel.c",
+      "src/native/network/network.c"
+    ],
+    "image": [
+      "src/native/image/png.c"
+    ],
+    "retro": [
+      "src/native/retro/retro.c"
+    ]
+  }
+}

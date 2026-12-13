@@ -101,6 +101,7 @@ int progress179(void){return request174.format_progress;}
 int continuation179(void){return pending174&&request174.op==A179_FORMAT_STEP;}
 void progress_result179(int percent){request174.op=A174_RESULT;request174.success=2;request174.output[0]='P';int i=1;if(percent==100)request174.output[i++]='1';if(percent>=10)request174.output[i++]=(char)('0'+percent/10%10);request174.output[i++]=(char)('0'+percent%10);request174.output[i]=0;amiga_entry(&request174);pending174=1;retro_wb_exchange174(2);}
 int wheel179(int delta){u8 r[4]={0,0,0,(u8)delta},previous=0;hid_event e;if(!hid_mouse_report(r,4,&previous,&e))return 0;retro_wb_mouse(e.scan,e.ascii,e.flags,123);return dispatch();}
+void net_reply232(unsigned status){request174.net_result232=1;request174.net_status232=status;request174.op=A174_RESULT;request174.output[0]=0;request174.argument[0]=0;amiga_entry(&request174);pending174=1;retro_wb_exchange174(2);}
 void result(int success){request174.op=A174_RESULT;request174.success=success;request174.output[0]=0;amiga_entry(&request174);pending174=1;retro_wb_exchange174(2);}
 ''')
         dst=p/'wb.so';subprocess.run(['gcc','-shared','-fPIC','-O2','-Wall','-Wextra','-Werror','-I',str(ROOT),str(p/'wb.c'),str(A/'shell.c'),str(A/'wdm.c'),'-o',str(dst)],check=True)
@@ -124,6 +125,25 @@ void result(int success){request174.op=A174_RESULT;request174.success=success;re
             dirty=C.string_at(self.scene,W*H*2);fb=C.string_at(self.fb,self.stride*H*2);self.lib.repaint()
             self.assertEqual(dirty,C.string_at(self.scene,W*H*2));self.assertEqual(fb,C.string_at(self.fb,self.stride*H*2))
         self.move(self.mx,self.my,0,102);self.guards()
+    def test_net_commands232(self):
+        from tools.build_shell54 import NETWORK232
+        self.start();self.lib.activate();self.click(130,200,10)
+        for prefix in (b'',b'SYS:NET/',b'/AMIGA/NET/'):
+            for name in NETWORK232:
+                self.type(prefix+name.lower().encode()+b' example');self.enter()
+                self.assertEqual(self.lib.program(),name.encode())
+                self.assertEqual(self.lib.argument(),b'example')
+                self.lib.net_reply232(0)
+        self.type(b'ftp');self.enter();self.lib.net_reply232(3)
+        self.type(b'sample');self.assertEqual(self.lib.input(),b'******');self.enter()
+        self.assertEqual(self.lib.program(),b'NETINPUT')
+        self.assertEqual(self.lib.argument(),b'sample')
+        self.lib.net_reply232(1)
+        self.lib.retro_wb_key(1,27,0);self.lib.dispatch()
+        self.assertEqual(self.lib.program(),b'NETSTOP')
+        self.lib.net_reply232(0)
+        self.assertFalse(any(b'sample' in self.lib.line(j) for j in range(self.lib.count())))
+        self.guards()
     def test_external_shell_wrap_and_commands(self):
         self.start();self.lib.activate();self.click(130,200,10);self.assertGreaterEqual(self.lib.slot(),0)
         n=self.lib.slot();cols=self.lib.cols();self.type(b'x'*(cols+5));self.assertGreaterEqual(self.lib.rows(),2);self.assertEqual(len(self.lib.input()),cols+5)
@@ -136,7 +156,7 @@ void result(int success){request174.op=A174_RESULT;request174.success=success;re
 
 
 def amiga_iso(tamper=False):
-    payloads={name:(PE/name).read_bytes() for name in (*AMIGA_APPS,'KERNEL32.DLL')}
+    payloads={name:(PE/name).read_bytes() for name in (*AMIGA_APPS,'KERNEL32.DLL','CABINET.DLL')}
     if tamper:payloads['ADIR.EXE']=payloads['AMKDIR.EXE']
     root,amiga,apps,dbase=21,22,23,24;first=25;ext={}
     for name,data in payloads.items():ext[name]=first;first+=(len(data)+BLOCK-1)//BLOCK
@@ -146,7 +166,7 @@ def amiga_iso(tamper=False):
     p=desc(1);p[80:88]=both(first);p[120:124]=both(1,2);p[124:128]=both(1,2);p[128:132]=both(BLOCK,2);p[156:190]=record(b'\0',root,BLOCK,2);p[881]=1
     put(16,p);put(17,desc(255))
     def dr(lba,parent,*entries):put(lba,directory([record(b'\0',lba,BLOCK,2),record(b'\1',parent,BLOCK,2),*entries]))
-    dr(root,root,record(b'AMIGA',amiga,BLOCK,2),record(b'DBASE',dbase,BLOCK,2));dr(amiga,root,record(b'APPS',apps,BLOCK,2));dr(apps,amiga,*[record((name+';1').encode(),ext[i],len(payloads[i])) for i,name in AMIGA_APPS.items()]);dr(dbase,root,record(b'KERNEL32.DLL;1',ext['KERNEL32.DLL'],len(payloads['KERNEL32.DLL'])))
+    dr(root,root,record(b'AMIGA',amiga,BLOCK,2),record(b'DBASE',dbase,BLOCK,2));dr(amiga,root,record(b'APPS',apps,BLOCK,2));dr(apps,amiga,*[record((name+';1').encode(),ext[i],len(payloads[i])) for i,name in AMIGA_APPS.items()]);dr(dbase,root,*[record((n+';1').encode(),ext[n],len(payloads[n])) for n in ('KERNEL32.DLL','CABINET.DLL')])
     for n,data in payloads.items():put(ext[n],data)
     return image
 

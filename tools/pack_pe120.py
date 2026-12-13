@@ -1,4 +1,4 @@
-"""ReactOS DE PE32 code-section packer. Original RVAs remain stable."""
+"""ReactOS DE PE32 code and initialized data section packer. Original RVAs remain stable."""
 from __future__ import annotations
 import argparse
 import struct
@@ -10,6 +10,8 @@ except ImportError:
 MAGIC=0x30325043
 HEADER=48
 MAX_CODE=196608
+MAX_DATA=320*1024
+DATA_HEADER=16
 MAX_IMAGE=32*1024*1024
 RX=0x60000020
 RO=0x40000040
@@ -110,6 +112,25 @@ def pack(data):
             offsets.append(r-rv)
     if any(b<a+4 for a,b in zip(offsets,offsets[1:])):raise ValueError('overlapping code relocations')
     blob=pack_kernel_image(text['raw']);assert unpack_kernel_image(blob)==text['raw']
+    # Version 2 appends a separately checksummed data packet to .packed.
+    # The kernel restores it before binding imports; code uses the old gate.
+    data_sections=[s for s in p.sections if s['name']==b'.data']
+    if len(data_sections)>1:raise ValueError('duplicate data section')
+    ds=data_sections[0] if data_sections and data_sections[0]['rs'] else None
+    extra=b''
+    if ds:
+        dv,dn=ds['va'],ds['rs'];dspan=max(ds['vs'],dn)
+        if dn>MAX_DATA or ds['flags']&0xe0000000!=0xc0000000:raise ValueError('unsupported initialized data section')
+        for r,z in p.dirs:
+            if r and r<dv+dspan and dv<r+z:raise ValueError('directory inside data section')
+        dr=[]
+        for r in p.relocs():
+            if r<dv+dn and dv<r+4:
+                if not dv<=r<=dv+dn-4:raise ValueError('cross-boundary data relocation')
+                dr.append(r-dv)
+        if any(b<a+4 for a,b in zip(dr,dr[1:])):raise ValueError('overlapping data relocations')
+        db=pack_kernel_image(ds['raw']);assert unpack_kernel_image(db)==ds['raw']
+        extra=struct.pack('<4I',dv,dn,len(db),len(dr))+db
     # Preserve old descriptors and IAT RVAs. Append CABINET descriptor with its
     # own thunk in the read-only loader section (kernel binds before mapping).
     descriptors=b'';r,z=p.dirs[1]
@@ -125,7 +146,7 @@ def pack(data):
     loader_va=p.size;imp_off=64;ilt_off=imp_off+len(descriptors)+40;iat_off=ilt_off+8;hint_off=iat_off+8
     symbol=b'\0\0RedeCabinetUnpackImage\0';name_off=hint_off+len(symbol)
     lsize=name_off+len(b'CABINET.DLL\0');packed_va=align(loader_va+lsize,4096)
-    metadata_size=HEADER+len(blob);scratch_va=align(packed_va+metadata_size,4096);new_size=align(scratch_va+n,4096)
+    metadata_size=HEADER+len(blob)+len(extra);scratch_va=align(packed_va+metadata_size,4096);new_size=align(scratch_va+n,4096)
     if new_size>MAX_IMAGE:raise ValueError('packed image too large')
     code=wrapper(loader_va,packed_va,loader_va+iat_off,p.entry,dll)
     if len(code)>imp_off:raise ValueError('wrapper too large')
@@ -133,10 +154,11 @@ def pack(data):
     loader+=struct.pack('<5I',loader_va+ilt_off,0,0,loader_va+name_off,loader_va+iat_off)+b'\0'*20
     loader+=struct.pack('<4I',loader_va+hint_off,0,loader_va+hint_off,0)+symbol+b'CABINET.DLL\0'
     assert len(loader)==lsize
-    payload=struct.pack('<12I',MAGIC,1,HEADER,rv,n,scratch_va,p.entry,p.base,len(blob),len(offsets),loader_va,int(dll))+blob
+    payload=struct.pack('<12I',MAGIC,2 if ds else 1,HEADER,rv,n,scratch_va,p.entry,p.base,len(blob),len(offsets),loader_va,int(dll))+blob+extra
     sections=[dict(s) for s in p.sections]
     for s in sections:
-        if s['name']==b'.text':s.update(vs=span,rs=0,rp=0,raw=b'')
+        if s['name']==b'.text' or (ds and s['name']==b'.data'):
+            s.update(vs=max(s['vs'],s['rs']),rs=0,rp=0,raw=b'')
     for name,va,vs,raw,flags in [(b'.loader',loader_va,len(loader),bytes(loader),RX),(b'.packed',packed_va,len(payload),payload,RO),(b'.scratch',scratch_va,n,b'',RW_BSS)]:
         sections.append(dict(name=name,va=va,vs=vs,raw=raw,flags=flags,header=b'\0'*40))
     headers=align(p.st+len(sections)*40,p.fa)
@@ -157,6 +179,7 @@ def pack(data):
         if s['flags']&0x80:uninit_size+=s['vs']
     p32(out,p.opt+4,code_size);p32(out,p.opt+8,init_size);p32(out,p.opt+12,uninit_size)
     result=bytes(out);q=PE(result);assert q.entry==loader_va and q.byname(b'.text')['rs']==0
+    if ds:assert q.byname(b'.data')['rs']==0
     return result
 
 def pack_directory(directory,names):
@@ -166,7 +189,7 @@ def pack_directory(directory,names):
         path=directory/name;raw=path.read_bytes();packed=pack(raw);results.append((path,packed,len(raw)))
     # All inputs validated before any file is replaced.
     for path,packed,n in results:
-        path.write_bytes(packed);print(f'PE120 {path.name}: {n} -> {len(packed)} bytes')
+        path.write_bytes(packed);print(f'PE230 {path.name}: {n} -> {len(packed)} bytes (.text/.data)')
     return results
 
 if __name__=='__main__':

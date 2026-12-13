@@ -73,6 +73,7 @@ ul_process *ul_process_create(ul_processes *t, const ul8 *f, ul32 n, ul32 base)
     s->stack = UL_STACK_TOP;
     s->base = base;
     s->size = p.size;
+    s->last_error = 0;
     return s;
 fail:
     t->ops.destroy(t->ops.ctx, space);

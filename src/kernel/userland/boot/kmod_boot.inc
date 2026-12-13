@@ -111,13 +111,13 @@ static int kprotect91(void *c, void *p, size_t n, unsigned flags)
     ul32 a = (ul32)(uintptr_t)p;
     if ((a & 4095) || a < ARENA || a >= ARENA + ARENA_SIZE || !n || n > ARENA + ARENA_SIZE - a)
         return -1;
-    ul32 *pt = phys(e, e->directory[ARENA >> 22] & PTE_ADDR);
-    if (!pt)
-        return -1;
-    for (ul32 i = 0; i < n; i += 4096)
-    {
-        ul32 j = (a + i - ARENA) >> 12;
-        pt[j] = (pt[j] & PTE_ADDR) | (flags ? 1u : 0u) | (flags & 2 ? 2u : 0u);
+    for (ul32 i=0;i<n;i+=4096) {
+        ul32 *entry=arena_pte229(e,(a+i-ARENA)/4096u);
+        if(!entry || !(*entry&PTE_ADDR)) return -1;
+    }
+    for (ul32 i=0;i<n;i+=4096) {
+        ul32 *entry=arena_pte229(e,(a+i-ARENA)/4096u);
+        *entry=(*entry&PTE_ADDR)|(flags?1u:0u)|(flags&2?2u:0u);
     }
     flush();
     return 0;
@@ -187,19 +187,35 @@ static void kmods_iso_select189(boot_env50 *e, iso_fs55 *fs, int audio_only)
 {
     if (!boot_kmods)
         return;
-    message(kmod_marker91);
+    message(fs ? kmod_marker91 : "SH235 NETWORK MODULE FROM BOOT IMAGE");
     message("\n");
     for (unsigned i = 0; i < sizeof kmod_files91 / sizeof kmod_files91[0]; i++)
     {
         if(audio_only && !net_eq92(kmod_files91[i].path,"/MODULES/audio.sys")) continue;
+        /* Without ISO only the BIOS-staged network module is eligible.
+         * Verify it against the same kernel-bound manifest before registering. */
         iso_node55 n;
-        if (!iso_lookup55(fs, kmod_files91[i].path, &n) || n.size != kmod_files91[i].size ||
-            (n.flags & 2))
+        n.size = kmod_files91[i].size;
+        if (fs)
+        {
+            if (!iso_lookup55(fs, kmod_files91[i].path, &n) ||
+                n.size != kmod_files91[i].size || (n.flags & 2))
+                continue;
+        }
+        else if (!net_eq92(kmod_files91[i].path,"/MODULES/network.kmod") ||
+                 n.size > 28u*1024u || ul_get32(BUNDLE) != 0x3250434bu ||
+                 BUNDLE[UL_SHELL_BUNDLE_MAX-1] != 1)
             continue;
         ul8 *p = allocate(e, n.size);
         if (!p)
             continue;
-        if (!iso_read55(fs, &n, 0, p, n.size))
+        if (!fs)
+        {
+            const ul8 *staged = BUNDLE + UL_SHELL_BUNDLE_MAX;
+            for (ul32 j = 0; j < n.size; j++)
+                p[j] = staged[j];
+        }
+        else if (!iso_read55(fs, &n, 0, p, n.size))
         {
             release(e, p);
             continue;

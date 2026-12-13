@@ -19,9 +19,49 @@ static int overlap(ul32 a, ul32 n, ul32 b, ul32 z)
 {
     return a < b + z && b < a + n;
 }
-int ul_pack_info120(const ul_pe *p, const ul8 *m, ul32 base, ul_pack120 *out)
+/* ul_pe_map has already applied the base delta to the zero-filled data
+ * pages. Replace the initialized bytes and apply their relocations exactly
+ * once to the restored values, before any imports or DLL entry calls. */
+static int restore_data230(const ul_pe *p, ul8 *m, ul32 base,
+                           const ul_section *data, const ul_section *packed, ul32 off)
 {
-    const ul_section *text = 0, *loader = 0, *packed = 0, *scratch = 0;
+    const ul8 *q=m+packed->va;
+    if (!data || data->size || (data->flags & 0xe0000000u)!=0xc0000000u ||
+        !range(off,CAB230_DATA_HEADER,packed->size)) return 0;
+    ul32 va=ul_get32(q+off), n=ul_get32(q+off+4), bn=ul_get32(q+off+8),
+         expected=ul_get32(q+off+12);
+    off+=CAB230_DATA_HEADER;
+    if (va!=data->va || !n || n>CAB230_MAX_DATA || n>data->span ||
+        expected>n/4 || !range(off,bn,packed->size)) return 0;
+    for (ul32 i=0;i<16;i++)
+        if (p->dir[i][0] && overlap(p->dir[i][0],p->dir[i][1],va,data->span)) return 0;
+    if (!cab_decode(q+off,bn,m+va,n,CAB230_MAX_DATA)) return 0;
+    ul32 r=p->dir[5][0], z=p->dir[5][1], i=0, total=0, prev=0;
+    if ((!r)!=(!z) || !range(r,z,p->size)) return 0;
+    while (i<z) {
+        if(z-i<8) return 0;
+        ul32 page=ul_get32(m+r+i), block=ul_get32(m+r+i+4);
+        if ((page&4095) || block<8 || (block&3) || block>z-i) return 0;
+        for (ul32 j=8;j<block;j+=2) {
+            ul32 e=(ul32)m[r+i+j]|((ul32)m[r+i+j+1]<<8), target;
+            if (!(e>>12)) continue;
+            if ((e>>12)!=3 || page>0xffffffffu-(e&4095)) return 0;
+            target=page+(e&4095);
+            if (!range(target,4,p->size)) return 0;
+            if (overlap(target,4,va,n)) {
+                if (target<va || !range(target-va,4,n) || total>=expected ||
+                    (total && target<prev+4)) return 0;
+                ul_put32(m+target,ul_get32(m+target)+base-p->base);
+                prev=target; total++;
+            }
+        }
+        i+=block;
+    }
+    return total==expected;
+}
+int ul_pack_info120(const ul_pe *p, ul8 *m, ul32 base, ul_pack120 *out)
+{
+    const ul_section *text = 0, *loader = 0, *packed = 0, *scratch = 0, *data = 0;
     ul32 h, o, table, n, bn, count, entry;
     const ul8 *q;
     if (!p || !m || !out)
@@ -40,6 +80,8 @@ int ul_pack_info120(const ul_pe *p, const ul8 *m, ul32 base, ul_pack120 *out)
         const ul_section **v = 0;
         if (eq(s, ".text"))
             v = &text;
+        else if (eq(s, ".data"))
+            v = &data;
         else if (eq(s, ".loader"))
             v = &loader;
         else if (eq(s, ".packed"))
@@ -68,7 +110,7 @@ int ul_pack_info120(const ul_pe *p, const ul8 *m, ul32 base, ul_pack120 *out)
     bn = ul_get32(q + 32);
     count = ul_get32(q + 36);
     entry = ul_get32(q + 24);
-    if (ul_get32(q) != CAB120_MAGIC || ul_get32(q + 4) != CAB120_VERSION ||
+    if (ul_get32(q) != CAB120_MAGIC || (ul_get32(q + 4) != CAB120_VERSION && ul_get32(q + 4) != CAB230_VERSION) ||
         ul_get32(q + 8) != CAB120_HEADER || ul_get32(q + 12) != text->va ||
         ul_get32(q + 20) != scratch->va || ul_get32(q + 28) != p->base ||
         ul_get32(q + 40) != loader->va || ul_get32(q + 44) != ((p->flags & UL_DLL) ? 1u : 0u))
@@ -88,6 +130,8 @@ int ul_pack_info120(const ul_pe *p, const ul8 *m, ul32 base, ul_pack120 *out)
     if (!p->dir[1][0] || p->dir[1][0] < loader->va ||
         !range(p->dir[1][0] - loader->va, p->dir[1][1], loader->size))
         return 0;
+    if (ul_get32(q+4)==CAB230_VERSION &&
+        !restore_data230(p,m,base,data,packed,CAB120_HEADER+bn)) return 0;
     *out = (ul_pack120){base, packed->va, text->va, n, scratch->va, CAB120_PENDING};
     return 1;
 }

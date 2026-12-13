@@ -1,5 +1,10 @@
 """Compile an actual i386 program, link to the private application base and
 wrap its code/constant section in a deterministic PE32 console image."""
+try:
+    from .build_report227 import install as _install_report227
+except ImportError:
+    from build_report227 import install as _install_report227
+_install_report227()
 import argparse
 import os
 from pathlib import Path
