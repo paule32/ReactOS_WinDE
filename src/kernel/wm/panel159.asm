@@ -37,7 +37,7 @@ panel_kind159:
  jb .no
  cmp byte [sm_window_kind155+eax-1],14
  je .no
- cmp byte [sm_window_kind155+eax-1],16
+ cmp byte [sm_window_kind155+eax-1],18
  ja .no
  clc
  ret
@@ -83,6 +83,8 @@ panel_release159:
  call panel_kind159
  jc .done
  mov ebp,eax
+ mov byte [mdi_work242+ebp-1],0
+ mov byte [mdi_limit242+ebp-1],0
  mov eax,7
  xor ecx,ecx
  xor edx,edx
@@ -99,6 +101,8 @@ panel_draw159:
  mov eax,1
  xor ecx,ecx
  xor edx,edx
+ cmp byte [sm_window_kind155+ebp-1],17
+ jae .view237
  cmp byte [sm_window_kind155+ebp-1],8
  je .view237
  cmp byte [sm_window_kind155+ebp-1],6
@@ -306,6 +310,13 @@ panel_draw159:
  call ed_button158
  jmp .status
 .app160:
+ cmp byte [sm_window_kind155+ebp-1],17
+ jb .classic240
+ mov al,[edi+PN_HELP]
+ mov [mdi_work242+ebp-1],al
+ call mdi_draw240
+ jmp .used
+.classic240:
  cmp byte [sm_window_kind155+ebp-1],15
  jne .not_mixer190
  call mixer_draw190
@@ -557,6 +568,12 @@ panel_click159:
  call panel_kind159
  jc .pass
  mov ebp,eax
+ cmp byte [sm_window_kind155+ebp-1],17
+ jb .classic240
+ mov eax,2
+ call mdi_pointer240
+ jmp .used
+.classic240:
  mov esi,[gfx_cursor_x]
  sub esi,[edi+WM_X]
  mov ebx,[gfx_cursor_y]
@@ -891,8 +908,41 @@ panel_key159:
  mov eax,3
  mov ecx,[edi+8]
  mov edx,[edi+4]
+ cmp byte [sm_window_kind155+ebp-1],17
+ jb .send_key242
+ ; Swallow typematic keeps at the same end before crossing Ring 3.
+ test dword [edi+12],16
+ jz .send_allowed242
+ cmp dl,[mdi_limit242+ebp-1]
+ jne .send_allowed242
+ test dl,dl
+ jnz .consumed242
+.send_allowed242:
+ movzx ebx,byte [edi+12]
+ shl ebx,8
+ or edx,ebx
+.send_key242:
  call panel_call159
+ test eax,eax
+ jz .changed242
+ cmp byte [sm_window_kind155+ebp-1],17
+ jb .changed242
+ mov ebx,[edi+4]
+ cmp ebx,[eax+PN_ADAPTER]
+ jne .changed242
+ cmp ebx,0x48
+ je .prune242
+ cmp ebx,0x50
+ jne .changed242
+.prune242:
+ mov edx,[edi+12]
+ pushfd
+ cli
+ call input_prune_repeat194
+ popfd
+.changed242:
  call panel_changed159
+.consumed242:
  popad
  stc
  ret
@@ -903,6 +953,20 @@ panel_key159:
 panel_changed159:
  test eax,eax
  jz .dirty
+ cmp byte [sm_window_kind155+ebp-1],17
+ jb .standard240
+ cmp dword [eax+PN_MODE],1
+ jne mdi_changed242
+ mov eax,ebp
+ call wm_destroy
+ mov byte [comp_dirty],1
+ ret
+.standard240:
+ cmp byte [sm_window_kind155+ebp-1],9
+ jne .other239
+ mov edx,0x40000000
+ jmp cal_mark239
+.other239:
  cmp byte [sm_window_kind155+ebp-1],6
  jne .not_scroll169
  cmp dword [panel_req159],2

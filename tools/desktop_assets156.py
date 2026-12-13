@@ -129,9 +129,16 @@ def stage_iso_assets(tree, root=ROOT):
     font_dest = tree/'WIN32/FONTS'; icon_dest = tree/'WIN32/ICONS'
     font_dest.mkdir(parents=True, exist_ok=True); icon_dest.mkdir(parents=True, exist_ok=True)
     for key,p in fonts.items():
+        if key == "liberationmono-regular.ttf":
+            shutil.copyfile(p, font_dest/"LIBMONO.TTF")
+            continue
         if key == "consolas.ttf":
             continue  # copied below under the canonical ISO name
         shutil.copyfile(p, font_dest/("Microsoft Sans Serif.ttf" if key=="microsoft sans serif.ttf" else key))
+    if "liberationmono-regular.ttf" in fonts:
+        notice = fonts["liberationmono-regular.ttf"].with_name("OFL-Liberation.txt")
+        if notice.is_file():
+            shutil.copyfile(notice, font_dest/"OFL-Liberation.txt")
     # Windows commonly installs the regular face as consola.ttf. Stage
     # the canonical requested ISO name without replacing a supplied exact face.
     regular = fonts.get("consolas.ttf") or fonts.get("consola.ttf")
@@ -158,10 +165,12 @@ def stage_iso_assets(tree, root=ROOT):
     if not any(k in fonts for k in ('microsoft sans serif.ttf','micross.ttf')):
         print('UI157: Microsoft Sans Serif.ttf missing; guest uses bitmap fallback')
     for name in sorted(fonts):
+        if name == "liberationmono-regular.ttf":
+            name = "LIBMONO.TTF"
         print(f'ISO FONT: /WIN32/FONTS/{name}')
     if not any(k in fonts for k in ('consolas-bold.ttf','consolas bold.ttf','consolab.ttf',
                                     'courier new bold.ttf','courier-new-bold.ttf','courbd.ttf',
-                                    'consolas.ttf','consola.ttf','courier new.ttf','cour.ttf')):
+                                    'consolas.ttf','consola.ttf','courier new.ttf','cour.ttf','liberationmono-regular.ttf')):
         print('EDITOR FONT: no supported editor TTF staged; guest uses bitmap fallback')
     print(f'UI157 ISO resources: {len(fonts)} TTF, {len(icons)} ICO')
     return len(fonts),len(icons)

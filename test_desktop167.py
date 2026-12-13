@@ -111,7 +111,7 @@ panel_view167:
         constants=panel[:panel.index('panel_kind159:')]
         code=constants+panel[panel.index('panel_kind159:'):panel.index('panel_call159:')]+panel[panel.index('panel_click159:'):panel.index('panel_key159:')]
         # Only the DOS scroll start is outside this focused panel test.
-        s+='\n.section .host155,"awx",@progbits\n'+gas155(code)+'\ncal_click168: ret\nexp_click168: ret\nfont_click237: ret\n'
+        s+='\n.section .host155,"awx",@progbits\n'+gas155(code)+'\ncal_click168: ret\nexp_click168: ret\nfont_click237: ret\nmdi_pointer240: ret\n'
         s+='\n.balign 4\nbutton_callbacks167: .long 0\npanel_callbacks167: .long 0\nbutton_action167: .long 0\npanel_snapshot167: .zero 10000\n'
         self.run_asm(s,r'''
  mov DWORD PTR [case_no],169

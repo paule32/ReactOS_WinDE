@@ -1,4 +1,4 @@
-"""ReactOS DE PE32 code and initialized data section packer. Original RVAs remain stable."""
+"""ReactOS DE PE32 section compression. Original RVAs and normal import binding stay intact."""
 from __future__ import annotations
 import argparse
 import struct
@@ -12,6 +12,7 @@ HEADER=48
 MAX_CODE=196608
 MAX_DATA=320*1024
 DATA_HEADER=16
+DATA_NAMES=(b".data", b".rdata", b".idata")
 MAX_IMAGE=32*1024*1024
 RX=0x60000020
 RO=0x40000040
@@ -56,10 +57,58 @@ class PE:
         base=self.base if base is None else base
         image=bytearray(self.size);image[:self.headers]=self.data[:self.headers]
         for s in self.sections:image[s['va']:s['va']+s['rs']]=s['raw']
+        # Decode the stored data just as the ReactOS DE loader does before
+        # binding. This keeps PE.mapped() usable by offline import inspectors.
+        for name, raw in self.stored_data().items():
+            va = self.byname(name)['va']
+            image[va:va + len(raw)] = raw
         if base!=self.base:
             if not self.dirs[5][0]:raise ValueError('image is not relocatable')
             for r in self.relocs():p32(image,r,(u32(image,r)+base-self.base)&0xffffffff)
         return image
+    def stored_data(self):
+        """Return verified original data sections without running the image."""
+        if not any(s['name'] == b'.packed' for s in self.sections):
+            return {}
+        section = self.byname(b'.packed')
+        raw = section['raw'][:section['vs']]
+        if len(raw) < HEADER or u32(raw, 0) != MAGIC or u32(raw, 8) != HEADER:
+            raise ValueError('invalid section archive')
+        version = u32(raw, 4)
+        pos = HEADER + u32(raw, 32)
+        if version not in (1, 2, 3) or pos > len(raw):
+            raise ValueError('invalid section archive version or length')
+        mask = int(version == 2)
+        if version == 3:
+            if pos + 4 > len(raw):
+                raise ValueError('truncated section mask')
+            mask = u32(raw, pos)
+            pos += 4
+            if mask & ~7 or not mask & 6:
+                raise ValueError('invalid section mask')
+        result = {}
+        for bit, name in enumerate(DATA_NAMES):
+            if not mask & (1 << bit):
+                continue
+            dst = self.byname(name)
+            if pos + DATA_HEADER > len(raw):
+                raise ValueError('truncated data descriptor')
+            va, size, stored, count = struct.unpack_from('<4I', raw, pos)
+            pos += DATA_HEADER
+            if (va != dst['va'] or dst['rs'] or dst['rp'] or
+                    not 0 < size <= min(MAX_DATA, dst['vs']) or count > size // 4 or
+                    stored < 17 or pos + stored > len(raw)):
+                raise ValueError('invalid data descriptor')
+            packet = raw[pos:pos + stored]
+            if (packet[:4] != (b'KCD3' if version == 3 else b'KCP2') or
+                    u32(packet, 4) != size or u32(packet, 8) != stored):
+                raise ValueError('invalid packet header')
+            result[name] = unpack_kernel_image(packet)
+            pos += stored
+        if pos != len(raw):
+            raise ValueError('unexpected trailing data')
+        return result
+
     def relocs(self):
         r,n=self.dirs[5];result=[]
         if not r and not n:return result
@@ -94,7 +143,50 @@ def wrapper(va,meta,iat,entry,dll):
     b+=b'\x61\x9d'+(b'\x31\xc0\xc2\x0c\x00' if dll else b'\xb8\xff\xff\xff\xff\xc3')
     return bytes(b)
 
-def pack(data):
+def _data_packets(p, extended):
+    """Version 3 reuses the bounded boot DEFLATE codec for initialized data."""
+    inputs = {}
+    mask = 0
+    for bit, name in enumerate(DATA_NAMES if extended else DATA_NAMES[:1]):
+        candidates = [s for s in p.sections if s['name'] == name]
+        if len(candidates) > 1:
+            raise ValueError(f'duplicate section {name!r}')
+        if not candidates:
+            continue
+        if not candidates[0]['rs']:
+            if bit:
+                raise ValueError(f'empty read-only or import section {name!r}')
+            continue
+        section = candidates[0]
+        va, size = section['va'], section['rs']
+        end = va + max(section['vs'], size)
+        flags = section['flags'] & 0xe0000000
+        allowed = ((0xc0000000,), (0x40000000,), (0x40000000, 0xc0000000))[bit]
+        if flags not in allowed or size > MAX_DATA:
+            raise ValueError(f'unsupported data section {name!r}')
+        for i, (addr, length) in enumerate(p.dirs):
+            if addr and addr < end and va < addr + length:
+                if not bit or i not in (0, 1, 12) or addr < va or addr + length > va + size:
+                    raise ValueError(f'unsupported directory in {name!r}')
+        inputs[name] = section
+        mask |= 1 << bit
+    version = 3 if mask & 6 else 2 if mask else 1
+    extra = bytearray(struct.pack('<I', mask) if version == 3 else b'')
+    relocations = p.relocs()
+    for name, section in inputs.items():
+        va, size = section['va'], section['rs']
+        refs = [r for r in relocations if r < va + size and va < r + 4]
+        if any(not va <= r <= va + size - 4 for r in refs):
+            raise ValueError('cross-boundary data relocation')
+        if any(b < a + 4 for a, b in zip(refs, refs[1:])):
+            raise ValueError('overlapping data relocations')
+        blob = pack_kernel_image(section['raw'], 'deflate' if version == 3 else 'lzss')
+        extra.extend(struct.pack('<4I', va, size, len(blob), len(refs)))
+        extra.extend(blob)
+    return version, bytes(extra), inputs
+
+
+def pack(data, *, extended=True):
     p=PE(data)
     if any(s['name'] in (b'.loader',b'.packed',b'.scratch') for s in p.sections):raise ValueError('already packed or reserved section')
     if any((r or n) for i,(r,n) in enumerate(p.dirs) if i not in (0,1,5,12)):raise ValueError('unsupported directory (e.g. TLS/signature)')
@@ -112,25 +204,7 @@ def pack(data):
             offsets.append(r-rv)
     if any(b<a+4 for a,b in zip(offsets,offsets[1:])):raise ValueError('overlapping code relocations')
     blob=pack_kernel_image(text['raw']);assert unpack_kernel_image(blob)==text['raw']
-    # Version 2 appends a separately checksummed data packet to .packed.
-    # The kernel restores it before binding imports; code uses the old gate.
-    data_sections=[s for s in p.sections if s['name']==b'.data']
-    if len(data_sections)>1:raise ValueError('duplicate data section')
-    ds=data_sections[0] if data_sections and data_sections[0]['rs'] else None
-    extra=b''
-    if ds:
-        dv,dn=ds['va'],ds['rs'];dspan=max(ds['vs'],dn)
-        if dn>MAX_DATA or ds['flags']&0xe0000000!=0xc0000000:raise ValueError('unsupported initialized data section')
-        for r,z in p.dirs:
-            if r and r<dv+dspan and dv<r+z:raise ValueError('directory inside data section')
-        dr=[]
-        for r in p.relocs():
-            if r<dv+dn and dv<r+4:
-                if not dv<=r<=dv+dn-4:raise ValueError('cross-boundary data relocation')
-                dr.append(r-dv)
-        if any(b<a+4 for a,b in zip(dr,dr[1:])):raise ValueError('overlapping data relocations')
-        db=pack_kernel_image(ds['raw']);assert unpack_kernel_image(db)==ds['raw']
-        extra=struct.pack('<4I',dv,dn,len(db),len(dr))+db
+    version, extra, stored = _data_packets(p, extended)
     # Preserve old descriptors and IAT RVAs. Append CABINET descriptor with its
     # own thunk in the read-only loader section (kernel binds before mapping).
     descriptors=b'';r,z=p.dirs[1]
@@ -154,10 +228,10 @@ def pack(data):
     loader+=struct.pack('<5I',loader_va+ilt_off,0,0,loader_va+name_off,loader_va+iat_off)+b'\0'*20
     loader+=struct.pack('<4I',loader_va+hint_off,0,loader_va+hint_off,0)+symbol+b'CABINET.DLL\0'
     assert len(loader)==lsize
-    payload=struct.pack('<12I',MAGIC,2 if ds else 1,HEADER,rv,n,scratch_va,p.entry,p.base,len(blob),len(offsets),loader_va,int(dll))+blob+extra
+    payload=struct.pack('<12I',MAGIC,version,HEADER,rv,n,scratch_va,p.entry,p.base,len(blob),len(offsets),loader_va,int(dll))+blob+extra
     sections=[dict(s) for s in p.sections]
     for s in sections:
-        if s['name']==b'.text' or (ds and s['name']==b'.data'):
+        if s['name']==b'.text' or s['name'] in stored:
             s.update(vs=max(s['vs'],s['rs']),rs=0,rp=0,raw=b'')
     for name,va,vs,raw,flags in [(b'.loader',loader_va,len(loader),bytes(loader),RX),(b'.packed',packed_va,len(payload),payload,RO),(b'.scratch',scratch_va,n,b'',RW_BSS)]:
         sections.append(dict(name=name,va=va,vs=vs,raw=raw,flags=flags,header=b'\0'*40))
@@ -179,17 +253,46 @@ def pack(data):
         if s['flags']&0x80:uninit_size+=s['vs']
     p32(out,p.opt+4,code_size);p32(out,p.opt+8,init_size);p32(out,p.opt+12,uninit_size)
     result=bytes(out);q=PE(result);assert q.entry==loader_va and q.byname(b'.text')['rs']==0
-    if ds:assert q.byname(b'.data')['rs']==0
+    if q.stored_data() != {name: sec['raw'] for name, sec in stored.items()}:
+        raise ValueError('data round trip failed')
     return result
 
-def pack_directory(directory,names):
-    directory=Path(directory);results=[]
+def section_report(p):
+    """Report the original linker's layout, including merged imports."""
+    labels = []
+    for name in (b'.text', *DATA_NAMES):
+        for sec in p.sections:
+            if sec['name'] != name or not sec['rs']:
+                continue
+            label = name.decode('ascii')
+            roles = []
+            for index, role in ((1, 'imports'), (12, 'IAT')):
+                r, n = p.dirs[index]
+                if n and sec['va'] <= r and r+n <= sec['va'] + sec['rs']:
+                    roles.append(role)
+            if roles:
+                label += ' [' + ', '.join(roles) + ']'
+            labels.append(label)
+    return ' / '.join(labels)
+
+
+def pack_directory(directory, names):
+    directory = Path(directory)
+    results, reports = [], []
     for name in names:
-        if name.upper()=='CABINET.DLL':continue
-        path=directory/name;raw=path.read_bytes();packed=pack(raw);results.append((path,packed,len(raw)))
+        if name.upper() == 'CABINET.DLL':
+            continue
+        path = directory / name
+        raw = path.read_bytes()
+        reports.append(section_report(PE(raw)))
+        results.append((path, pack(raw), len(raw)))
     # All inputs validated before any file is replaced.
-    for path,packed,n in results:
-        path.write_bytes(packed);print(f'PE230 {path.name}: {n} -> {len(packed)} bytes (.text/.data)')
+    for (path, packed, n), report in zip(results, reports):
+        path.write_bytes(packed)
+        print(f'PE244 {path.name}: {n} -> {len(packed)} bytes ({report})')
+    before = sum(n for _, _, n in results)
+    after = sum(len(packed) for _, packed, _ in results)
+    print(f'PE244 total: {len(results)} images, {before} -> {after} bytes')
     return results
 
 if __name__=='__main__':

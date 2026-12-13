@@ -4,6 +4,11 @@
 #define CAB120_MAGIC 0x30325043u /* CP20 */
 #define CAB120_VERSION 1u
 #define CAB230_VERSION 2u
+/* Version 3: KCP2 code, LE section mask, then one checked KCD3 (raw
+ * DEFLATE) packet per bit in .data, .rdata, .idata order. The normal PE
+ * import and export directories are consumed only after restoration. */
+#define CAB244_VERSION 3u
+#define CAB244_DEFLATE 0x3344434bu
 #define CAB230_DATA_HEADER 16u
 #define CAB230_MAX_DATA (320u*1024u)
 #define CAB120_HEADER 48u

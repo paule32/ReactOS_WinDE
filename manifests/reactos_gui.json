@@ -8,6 +8,7 @@
       "src/userland/win32/apps160.c",
       "src/userland/win32/editor159.c",
       "src/userland/win32/help159.c",
+      "src/userland/win32/mdi240.c",
       "src/userland/win32/printmgr207.c",
       "src/userland/win32/regedit160.c",
       "src/userland/win32/settings159.c",

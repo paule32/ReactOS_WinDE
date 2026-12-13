@@ -223,8 +223,12 @@ ed_close158:
  jb .alias234
  cmp eax,WM_MAX155
  ja .alias234
+ ; The MDI app also owns its pending schema dialog.
+ cmp byte [sm_window_kind155+eax-1],17
+ jae .close_panel240
  cmp byte [sm_window_kind155+eax-1],3
  jne .alias234
+.close_panel240:
  pushad
  mov ebp,eax
  call btn_cancel167
@@ -3333,6 +3337,18 @@ btn_dirty167:
  ja .done
  call wm_get
  jc .done
+ cmp dword [btn_type167],3
+ jne .ordinary239
+ mov ebp,eax
+ mov ecx,[btn_action167]
+ sub ecx,100
+ cmp ecx,30
+ jae .ordinary239
+ xor edx,edx
+ bts edx,ecx
+ call cal_mark239
+ jmp .done
+.ordinary239:
  call ed_mark161
 .done: popad
  ret

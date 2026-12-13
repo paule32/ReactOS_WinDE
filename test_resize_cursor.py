@@ -68,6 +68,7 @@ def gas(text):
 
 
 def instructions():
+    from test_desktop155 import stage30
     frame = (WM/'frame30.asm').read_text()
     window = (WM/'window.asm').read_text()
     shell = (WM/'shell28.asm').read_text()
@@ -77,7 +78,7 @@ def instructions():
     desktop = (WM/'desktop.asm').read_text()
     client = (WM/'consolepaint152.asm').read_text()
     gfx = (ROOT/'src/drivers/video/gfx.asm').read_text()
-    return gas('\n'.join([
+    return gas(stage30('\n'.join([
         frame.split('wm_frame_press:')[0],
         frame[frame.index('wm_caption_hit:'):frame.index('wm_toggle_max:')],
         stage30(window.split('wm_create:')[0]),
@@ -92,7 +93,7 @@ def instructions():
         move.split('comp_move_id dd')[0],
         # Put writable cursor state in data; instructions stay in text.
         SOURCE.split('wm_cursor_shapes db')[0],
-    ])) + '\n.data\n' + gas('\n'.join([
+    ]))) + '\n.data\n' + gas('\n'.join([
         '\n'.join(line for line in cursor.splitlines() if re.match(r'^gfx_cursor_(outline|mask) dw ',line)),
         'wm_cursor_shapes db'+SOURCE.split('wm_cursor_shapes db',1)[1],
         'wm_drag_moved152 db 0',

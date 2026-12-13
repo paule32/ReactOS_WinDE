@@ -20,6 +20,16 @@ wm_cursor_update:
  cmp byte [wm_switch_active154],0
  jne .apply
 %ifdef SHELL54
+ ; Keep a captured MDI edge cursor even outside the original frame.
+ mov eax,[mdi_capture_id240]
+ test eax,eax
+ jz .no_mdi245
+ cmp eax,WM_MAX155
+ ja .apply
+ movzx edx,byte [mdi_work242+eax-1]
+ shr edx,4
+ jmp .edge
+.no_mdi245:
  cmp dword [exp_capture_handle168],0
  je .normal168
  cmp dword [exp_capture_axis168],0
@@ -72,6 +82,17 @@ wm_cursor_update:
  call sh_visible
  jc .apply
 %ifdef SHELL54
+ ; Reuse the desktop's four directional cursor bitmaps.
+ cmp eax,[wm_focus]
+ jne .explorer245
+ cmp eax,4
+ jb .explorer245
+ cmp byte [sm_window_kind155+eax-1],17
+ jb .explorer245
+ movzx edx,byte [mdi_work242+eax-1]
+ shr edx,4
+ jnz .edge
+.explorer245:
  call exp_target168
  jc .normal_hover168
  mov ecx,[gfx_cursor_x]

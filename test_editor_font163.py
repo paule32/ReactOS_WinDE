@@ -58,6 +58,7 @@ int main(void){
     def test_regular_consolas_canonical_iso_name(self):
         with tempfile.TemporaryDirectory() as d, patch.dict(os.environ,{'REDE_FONT_DIR':'','REDE_START_ICON_DIR':''}):
             root=Path(d)/'source'; tree=Path(d)/'iso'; (root/'data/fonts').mkdir(parents=True)
+            shutil.copytree(ROOT/'assets/start155',root/'assets/start155')
             fonts=root/'data/fonts'
             (fonts/'consola.ttf').write_bytes(b'alias regular')
             with contextlib.redirect_stdout(io.StringIO()): stage_iso_assets(tree,root)
@@ -97,6 +98,7 @@ int main(void){
     def test_iso_stages_bold_and_warns_when_missing(self):
         with tempfile.TemporaryDirectory() as d, patch.dict(os.environ,{'REDE_FONT_DIR':'','REDE_START_ICON_DIR':''}):
             root=Path(d)/'source'; tree=Path(d)/'iso'; (root/'data/fonts').mkdir(parents=True)
+            shutil.copytree(ROOT/'assets/start155',root/'assets/start155')
             # Staging copies bytes; validation is the guest rasterizer's responsibility.
             (root/'data/fonts/Consolas-Bold.ttf').write_bytes(b'test face')
             (root/'data/fonts/courbd.ttf').write_bytes(b'other face')

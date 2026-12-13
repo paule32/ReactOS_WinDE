@@ -31,6 +31,11 @@ cal_geo168:
 
 cal_draw168:
  pushad
+ cmp dword [cal_mask239],0
+ je .display239
+ test dword [cal_mask239],0x40000000
+ jz .buttons239
+.display239:
  mov eax,8
  mov ebx,49
  mov ecx,[gfx_width]
@@ -53,12 +58,25 @@ cal_draw168:
  sub ecx,10
  xor edx,edx
  call ui_menu_normal
+ ; The memory indicator occupies the otherwise empty first button cell.
+ mov eax,8
+ mov ebx,94
+ mov ecx,36
+ mov esi,24
+ mov dx,WIN95_FACE
+ call gfx_fillrect
  mov eax,8
  mov ebx,99
  lea esi,[edi+PN_LINES+48]
  call ed_label158
+.buttons239:
  xor ecx,ecx
 .loop:
+ cmp dword [cal_mask239],0
+ je .button239
+ bt dword [cal_mask239],ecx
+ jnc .next
+.button239:
  mov esi,[cal_labels168+ecx*4]
  test esi,esi
  jz .next
@@ -159,6 +177,7 @@ cal_click168:
 .done: popad
  ret
 align 4
+cal_mask239 dd 0
 cal_labels168 dd 0,0,0,cal_back168,cal_ce168,cal_c168
  dd cal_mc168,cal_7_168,cal_8_168,cal_9_168,cal_div168,cal_sqrt168
  dd cal_mr168,cal_4_168,cal_5_168,cal_6_168,cal_mul168,cal_percent168

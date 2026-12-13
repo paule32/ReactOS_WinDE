@@ -38,7 +38,7 @@ parser.add_argument('--legacy-textui', action='store_true', help='Stage 30: reco
 parser.add_argument('--userland-test', action='store_true', help='Stage 30: opt-in real Ring-3 boot selftest using a dedicated fixture disk')
 parser.add_argument('--usb-storage', action='store_true', help='Experimental exclusive USB mass storage (PS/2 input)')
 parser.add_argument('--usb-boot', action='store_true', help='Stage 30 BIOS EDD boot payload for USB HDD image')
-parser.add_argument('--pack-pe', action='store_true', help='Stage 230: compress PE32 userland .text and initialized .data; add CABINET loader wrappers')
+parser.add_argument('--pack-pe', action='store_true', help='Stage 244: compress PE32 .text, initialized .data, .rdata and .idata with the ReactOS DE loader')
 parser.add_argument('--pack-kernel', type=str.lower, choices=METHODS, default='lzss', help='Stage 30 kernel compression (default: lzss)')
 parser.add_argument('--pack-native', type=str.lower, choices=('none', *METHODS), default='none', help='Stage 30 native kernel module compression (default: none)')
 # Source audit operations run without NASM and never invalidate a boot image.

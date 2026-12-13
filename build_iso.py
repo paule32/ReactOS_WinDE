@@ -33,6 +33,10 @@ def stage_win32_apps(tree, shell_files):
     from tools.build_shell54 import GRAPH_APPS, NET_IMAGES232, NET_DIRS232
     for internal,name,_,_ in GRAPH_APPS:
         (apps/name).write_bytes(shell_files.pop(internal))
+    project=tree/'WIN32/PROJECT'
+    project.mkdir(parents=True,exist_ok=True)
+    for item in (ROOT/'data/project').iterdir():
+        if item.is_file(): shutil.copyfile(item,project/item.name)
     for index,area in enumerate(NET_DIRS232):
         net=tree/area/'NET'
         net.mkdir(parents=True,exist_ok=True)

@@ -41,11 +41,24 @@ class Stage235(unittest.TestCase):
         size = packed_info(self.bundle).packed_size
         with self.assertRaises(ValueError):
             parse_bundle(self.bundle[:size-1])
-        for offset in (0, 4, 8, 12, size-1):
+        # KCP2 checksums the output. The first token must be a literal,
+        # so changing the first literal actually changes the decoded bytes.
+        self.assertLess(self.bundle[16], 128)
+        for offset in (0, 4, 8, 12, 17):
             data = bytearray(self.bundle)
             data[offset] ^= 128
             with self.assertRaises(ValueError):
                 parse_bundle(data)
+        # A final match can point to another identical run of zeros.
+        # Either reject the mutation or recover every file byte-for-byte.
+        data = bytearray(self.bundle)
+        data[size-1] ^= 128
+        try:
+            restored = parse_bundle(data)
+        except ValueError:
+            pass
+        else:
+            self.assertEqual(restored, parse_bundle(self.bundle))
         for offset in (4, 8):
             data = bytearray(self.bundle)
             struct.pack_into('<I', data, offset, 0xffffffff)

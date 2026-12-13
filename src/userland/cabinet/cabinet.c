@@ -92,7 +92,10 @@ API int RedeCabinetExpandImage(unsigned char *image, unsigned size, unsigned mr,
         !range(mr, CAB120_HEADER, size))
         return 0;
     m = image + mr;
-    if (get32(m) != CAB120_MAGIC || (get32(m + 4) != CAB120_VERSION && get32(m + 4) != CAB230_VERSION) || get32(m + 8) != CAB120_HEADER)
+    if (get32(m) != CAB120_MAGIC ||
+        (get32(m + 4) != CAB120_VERSION && get32(m + 4) != CAB230_VERSION &&
+         get32(m + 4) != CAB244_VERSION) ||
+        get32(m + 8) != CAB120_HEADER)
         return 0;
     code = get32(m + 12);
     n = get32(m + 16);

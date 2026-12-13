@@ -256,6 +256,23 @@ input_idle:
  jne .finish
 %if STAGE >= 30
  call wm_cursor_update
+%ifdef SHELL54
+ ; Publish latency-sensitive controls before the cooperative background
+ ; process slice (e.g. FTP/disk activity). Do not defer the slice itself.
+ cmp byte [comp_dirty],12
+ jne .urgent_task239
+ mov byte [comp_dirty],0
+ call cal_fast239
+ mov byte [comp_cursor_dirty],0
+ jmp .urgent_done239
+.urgent_task239:
+ cmp byte [comp_dirty],13
+ jne .urgent_done239
+ mov byte [comp_dirty],0
+ call task_fast239
+ mov byte [comp_cursor_dirty],0
+.urgent_done239:
+%endif
  call sh_clock_tick155
 %ifdef SHELL54
  ; Run a single cooperative process slice, including minimized windows.
@@ -267,6 +284,7 @@ input_idle:
  cmp dword [wm_resize_id],0
  jne .no_graph_tick160
  pushad
+ call mdi_service242
  call ul_graph_tick160
  cmp eax,4
  jb .graph_done160
@@ -296,6 +314,24 @@ input_idle:
  je .cursor
 %if STAGE >= 30
 %ifdef SHELL54
+ cmp byte [comp_dirty],14
+ jne .not_mdi242
+ mov byte [comp_dirty],0
+ call mdi_fast242
+ jmp .painted
+.not_mdi242:
+ cmp byte [comp_dirty],12
+ jne .task_next239
+ mov byte [comp_dirty],0
+ call cal_fast239
+ jmp .painted
+.task_next239:
+ cmp byte [comp_dirty],13
+ jne .desk_next239
+ mov byte [comp_dirty],0
+ call task_fast239
+ jmp .painted
+.desk_next239:
  cmp byte [comp_dirty],10
  jne .font_next237
  mov byte [comp_dirty],0

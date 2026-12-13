@@ -26,7 +26,7 @@ def source158(shell=False):
     extra=extra.replace('ed_key158__handle','ed_key158__handle')
     base+='\n.section .host155,"awx",@progbits\n'+extra+'\n.equ NATIVE_BASE,0x50000000\n'
     # Stub external boundaries only, as in baseline host harness.
-    for name in ['debug_string','wm_click_reset','console_copy','console_paste','console_scroll','dlg_post','dlg_dispatch','dlg_button_dirty154','dlg_button_cancel167','wm_geometry_dirty','console_copy_selection','console_paste_clipboard','console_scroll_up','console_scroll_down','console_copy_selection30','console_paste30','console_scroll_page','wm_cursor_update','wm_hit','wm_raise','wm_geometry_dirty','ul_editor159','panel_call159','panel_changed159','frame_cancel221','frame_destroy221','frame_bevel221']:
+    for name in ['debug_string','wm_click_reset','console_copy','console_paste','console_scroll','dlg_post','dlg_dispatch','dlg_button_dirty154','dlg_button_cancel167','wm_geometry_dirty','console_copy_selection','console_paste_clipboard','console_scroll_up','console_scroll_down','console_copy_selection30','console_paste30','console_scroll_page','wm_cursor_update','wm_hit','wm_raise','wm_geometry_dirty','ul_editor159','panel_call159','panel_changed159','frame_cancel221','frame_destroy221','frame_bevel221','cal_mark239']:
      if not re.search(r'^'+name+r':',base,re.M):base+='\n'+name+': ret\n'
     base+='\nconsole_rows: .long 10\n'
     if shell:base+='\ncomp_first: .byte 1\nlaunch_modal160: .byte 0\ninput_ctrl: .byte 0\n'

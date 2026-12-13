@@ -724,7 +724,7 @@ amiga_title db 'AMIGA 500 SIMULATOR PREVIEW',0
 video_text db 'VIDEO=TEXT ',0
 video_graphics db 'VIDEO=GRAPHICS ',0
 %if STAGE >= 30
-release160fix1 db 'REACTOS DE STAGE 238',10,0
+release160fix1 db 'REACTOS DE STAGE 245',10,0
 %endif
 %if STAGE >= 30
 ready db 'ReactOS DE Stage 30: PMM SELFTEST OK',0
@@ -976,9 +976,11 @@ page_b dd 0
 %ifdef SHELL54
 %include "messagebox193.asm"
 %include "panel159.asm"
+%include "mdi240.asm"
 %include "apps168.asm"
 %include "explorer169.asm"
 %include "fontlist237.asm"
+%include "dirty239.asm"
 %endif
 %include "textui30.asm"
 %ifdef SHELL54

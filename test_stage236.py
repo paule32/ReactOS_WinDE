@@ -63,6 +63,9 @@ release236:
 release_done236:
  xor eax,eax
  ret
+mdi_changed242: ret
+mdi_work242: .zero 128
+mdi_limit242: .zero 128
 net_mark222: ret
 exp_mark169: ret
 font_changed237: ret

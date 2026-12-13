@@ -151,7 +151,7 @@ sm_window_icon155:
  jb .help159
  cmp ecx,14
  je .help159
- cmp ecx,16
+ cmp ecx,18
  ja .help159
  mov edx,[sm_app_icons160+ecx*4-12]
  pop ecx
@@ -564,11 +564,24 @@ sh_click155:
  call sm_request157
  jmp .handled157
 .task:
+%ifdef SHELL54
+ ; Closing overlays still requires a full composition. Plain taskbar
+ ; clicks and page changes must not invalidate the desktop.
+ cmp byte [sh_menu],0
+ je .task_open239
  call sm_close155
+.task_open239:
+ cmp dword [wm_system_menu],0
+ je .task_menu239
+ mov byte [comp_dirty],1
+.task_menu239:
+%else
+ call sm_close155
+%endif
  cmp eax,SM155_TASK_X
- jb .used
+ jb .task_noop239
  cmp eax,SM155_TASK_END
- jae .used
+ jae .task_noop239
  call sm_tasks155
  cmp dword [sm_task_total238],12
  jbe .task_button238
@@ -577,16 +590,16 @@ sh_click155:
  cmp eax,670
  jae .next_page238
  cmp dword [sm_task_first238],0
- je .used
+ je .task_noop239
  sub dword [sm_task_first238],12
- jmp .used
+ jmp .task_page239
 .next_page238:
  mov eax,[sm_task_first238]
  add eax,12
  cmp eax,[sm_task_total238]
- jae .used
+ jae .task_noop239
  mov [sm_task_first238],eax
- jmp .used
+ jmp .task_page239
 .task_button238:
  sub eax,SM155_TASK_X
  xor edx,edx
@@ -594,9 +607,9 @@ sh_click155:
  mov ecx,[sm_task_stride155]
  sub ecx,6
  cmp edx,ecx
- jae .used
+ jae .task_noop239
  cmp eax,[sm_task_count155]
- jae .used
+ jae .task_noop239
  add eax,[sm_task_first238]
  movzx eax,byte [sm_task_ids155+eax]
  cmp eax,[wm_focus]
@@ -606,6 +619,20 @@ sh_click155:
 .activate:
  call sh_activate
  jmp .used
+.task_page239:
+%ifdef SHELL54
+ mov edx,1
+ call task_mark239
+ jmp .handled157
+%else
+ jmp .used
+%endif
+.task_noop239:
+%ifdef SHELL54
+ jmp .handled157
+%else
+ jmp .used
+%endif
 .menu:
  cmp byte [sh_menu],1
  jne .pass
@@ -794,6 +821,11 @@ sm_action155:
  jb .legacy160
  cmp eax,12
  jbe .direct190
+ cmp eax,17
+ jne .not_ide240
+ mov eax,15
+ jmp .direct190
+.not_ide240:
  cmp eax,15
  jne .not_print207
  mov eax,14
@@ -949,9 +981,17 @@ sm_action155:
  cmp ebp,9
  jne .not_cal168
  mov ecx,254
- mov edx,252
+ mov edx,260
  jmp .create159
 .not_cal168:
+ cmp ebp,17
+ jb .not_ide_size240
+ mov eax,26
+ mov ebx,20
+ mov ecx,748
+ mov edx,522
+ jmp .create159
+.not_ide_size240:
  cmp ebp,6
  jne .not_exp168
  mov eax,64
@@ -1686,6 +1726,20 @@ sh_paint155:
  mov dx,WIN95_HIGHLIGHT
  call gfx_fillrect
  call sh_start_button157
+ call sh_tasks_paint239
+ call sh_clock_paint239
+ call sh_menu_paint157
+ popad
+ ret
+
+sh_tasks_paint239:
+ pushad
+ mov eax,SM155_TASK_X
+ mov ebx,571
+ mov ecx,SM155_TASK_END-SM155_TASK_X
+ mov esi,24
+ mov dx,WIN95_FACE
+ call gfx_fillrect
  call sm_tasks155
  xor ebp,ebp
 .tasks:
@@ -1750,10 +1804,17 @@ sh_paint155:
  add ebx,7
  call sm_right_arrow155
 .clock:
+ popad
+ ret
+
+sh_clock_paint239:
+ pushad
  mov eax,698
  mov ebx,571
  mov ecx,98
  mov esi,24
+ mov dx,WIN95_FACE
+ call gfx_fillrect
  call wm_sunken
  add eax,12
  add ebx,4
@@ -1761,7 +1822,6 @@ sh_paint155:
  mov esi,sm_clock155
  xor edx,edx
  call ui_menu_normal
- call sh_menu_paint157
  popad
  ret
 
@@ -1875,7 +1935,12 @@ sh_clock_tick155:
  mov [sm_clock155],eax
  mov al,[sm_clock_new155+4]
  mov [sm_clock155+4],al
+%ifdef SHELL54
+ mov edx,2
+ call task_mark239
+%else
  mov byte [comp_dirty],1
+%endif
 .done: popad
  ret
 
@@ -2297,13 +2362,21 @@ sm_main155 dd 7
 %else
  dd sm_shutdown_name155,SM_ICON_SHUTDOWN,0
 %endif
+%ifdef SHELL54
+sm_programs155 dd 7
+%else
 sm_programs155 dd 6
+%endif
  dd sm_accessories_name155,SM_ICON_PROGRAMS,134
  dd sm_startup_name155,SM_ICON_PROGRAMS,135
  dd sm_console_name155,SM_ICON_CONSOLE,1
  dd sm_explorer_name155,SM_ICON_EXPLORER,2
  dd sm_text_name155,SM_ICON_TEXT,10
  dd sm_paint_name155,SM_ICON_PAINT,0
+%ifdef SHELL54
+ dd sm_ide_name240,SM_ICON_PROGRAMS,17
+sm_ide_name240 db 'dBASE Project Manager',0
+%endif
 sm_documents155 dd 1,sm_browse_name155,SM_ICON_DOCUMENTS,2
 %ifdef SHELL54
 sm_settings155 dd 3,sm_control_name155,SM_ICON_SETTINGS,3,sm_font_name155,SM_ICON_FONT,4,sm_reg_name160,SM_ICON_SETTINGS,12
@@ -2412,8 +2485,9 @@ sm_clock_tick155 dd 0
 
 %ifdef SHELL54
 align 4
-sm_app_names160 dd sm_cmd160,sm_exp160,sm_set160,sm_font160,sm_help160,sm_sys160,sm_win160,sm_net160,sm_rec160,sm_edit160,sm_calc160,sm_reg160,sm_vol160,sm_print160
-sm_app_icons160 dd SM_ICON_SETTINGS,SM_ICON_HELP,SM_ICON_SETTINGS,SM_ICON_EXPLORER,SM_ICON_CONSOLE,SM_ICON_FONT,SM_ICON_CALCULATOR,SM_ICON_INFO,SM_ICON_WINDOW,SM_ICON_NETWORK,SM_ICON_RECYCLE,SM_ICON_SETTINGS,SM_ICON_SETTINGS,SM_ICON_SETTINGS
+sm_app_names160 dd sm_cmd160,sm_exp160,sm_set160,sm_font160,sm_help160,sm_sys160,sm_win160,sm_net160,sm_rec160,sm_edit160,sm_calc160,sm_reg160,sm_vol160,sm_print160,sm_ide240
+sm_ide240 db 'DBIDE.EXE',0
+sm_app_icons160 dd SM_ICON_SETTINGS,SM_ICON_HELP,SM_ICON_SETTINGS,SM_ICON_EXPLORER,SM_ICON_CONSOLE,SM_ICON_FONT,SM_ICON_CALCULATOR,SM_ICON_INFO,SM_ICON_WINDOW,SM_ICON_NETWORK,SM_ICON_RECYCLE,SM_ICON_SETTINGS,SM_ICON_SETTINGS,SM_ICON_SETTINGS,SM_ICON_PROGRAMS,SM_ICON_WINDOW
 sm_cmd160 db 'CMD.EXE',0
 sm_exp160 db 'EXPLORER.EXE',0
 sm_set160 db 'SETTINGS.EXE',0

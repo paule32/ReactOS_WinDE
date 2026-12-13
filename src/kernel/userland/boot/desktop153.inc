@@ -212,7 +212,8 @@ static void desktop_mono_load163(shell_state54 *s, ul8 *atlas, desktop_mono_rast
                  {"/WIN32/FONTS/courier-new-bold.ttf", "COURIER NEW BOLD", 0},
                  {"/WIN32/FONTS/courbd.ttf", "COURIER NEW BOLD", 0},
                  {"/WIN32/FONTS/courier new.ttf", "COURIER NEW", 1},
-                 {"/WIN32/FONTS/cour.ttf", "COURIER NEW", 1}};
+                 {"/WIN32/FONTS/cour.ttf", "COURIER NEW", 1},
+                 {"/WIN32/FONTS/LIBMONO.TTF", "LIBERATION MONO", 0}};
     for (unsigned i = 0; i < sizeof names / sizeof names[0]; i++)
     {
         iso_node55 f;
@@ -236,12 +237,12 @@ static void desktop_mono_load163(shell_state54 *s, ul8 *atlas, desktop_mono_rast
         release(s->env, bytes);
         if (ok)
         {
-            if (names[i].synthetic)
+            if (names[i].synthetic && atlas != (ul8 *)0x54619000u)
                 desktop_mono_weight163(atlas);
             atlas[95u * 257u] = 1;
             message("UI158 MONOSPACE READY\nEDITOR FONT: ");
             message(names[i].label);
-            if (names[i].synthetic)
+            if (names[i].synthetic && atlas != (ul8 *)0x54619000u)
                 message(" (SYNTHETIC BOLD)");
             message("\n");
             return;
@@ -253,6 +254,8 @@ static void desktop_mono_load163(shell_state54 *s, ul8 *atlas, desktop_mono_rast
 static void desktop_mono158(shell_state54 *s)
 {
     ul8 *atlas = (ul8 *)0x54379000u;
+    ul8 *code243 = (ul8 *)0x54619000u; /* after COMP_CON_CELLS, before COMP_PING_IMAGE */
+    code243[95u * 257u] = 0;
     atlas[95u * 257u] = 0;
     const volatile ul32 *n = (const volatile ul32 *)NATIVE_LOAD_BASE;
     if (n[0xd0 / 4] != 0x38354445u || n[0xd8 / 4] < NATIVE_LOAD_BASE ||
@@ -262,6 +265,8 @@ static void desktop_mono158(shell_state54 *s)
         return;
     }
     desktop_mono_load163(s, atlas, (desktop_mono_raster163)(uintptr_t)n[0xd8 / 4]);
+    if (atlas[95u * 257u])
+        desktop_mono_load163(s, code243, (desktop_mono_raster163)(uintptr_t)n[0xd8 / 4]);
 }
 static int boot_desktop153(boot_env50 *e)
 {

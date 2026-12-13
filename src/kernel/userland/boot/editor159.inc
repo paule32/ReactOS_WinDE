@@ -6,8 +6,10 @@
 #include "../../../userland/win32/apps160.h"
 _Static_assert(sizeof(editor158) == 4644, "legacy view offsets");
 _Static_assert(offsetof(editor159_wire,styles215)-offsetof(editor159_wire,view)==7236,"rich wire raster offset");
-typedef struct
+#include "../../../userland/win32/mdi240.h"
+typedef struct graph_slot159
 {
+    struct graph_slot159 *runtime[2];
     app_slot117 app, network160;
     unsigned kind, view_w168, view_h168, net_status169;
     union
@@ -17,6 +19,7 @@ typedef struct
         font160_wire font;
         dos164_wire dos;
         explorer168_wire explorer;
+        mdi240 mdi;
     };
 } graph_slot159;
 #define GRAPH_LIMIT238 (WDM155_MAX_WINDOWS-3u)
@@ -106,6 +109,11 @@ static void graph_release159(shell_state54 *s, graph_slot159 *g)
 {
     if (!g)
         return;
+    for(unsigned i=0;i<2;i++)if(g->runtime[i]){
+        graph_release159(s,g->runtime[i]);
+        release(s->env,g->runtime[i]);
+        g->runtime[i]=0;
+    }
     if (g->app.loader && ftp_owner232(s, g->app.loader->space))
         app_stop_slot141(s, &s->ftp117);
     app_stop_slot141(s, &g->network160);
@@ -122,7 +130,7 @@ static void graph_release159(shell_state54 *s, graph_slot159 *g)
     }
     release(s->env, g->app.loader);
     zero(&g->app, sizeof g->app);
-    if (g->kind == 1 && s->service.gui_documents)
+    if ((g->kind == 1 || g->kind == IDE240) && s->service.gui_documents)
         s->service.gui_documents--;
 }
 static int graph_start159(shell_state54 *s, graph_slot159 *g, unsigned kind)
@@ -164,7 +172,15 @@ static int graph_start159(shell_state54 *s, graph_slot159 *g, unsigned kind)
         return 0;
     }
     g->app.pid = p->pid;
-    if (kind == 1)
+    if(kind==RUN240){
+        ul_backend *b=&s->processes.ops;
+        if(!b->map(b->ctx,p->space,UL_DBASE_STACK_BASE201,0,UL_DBASE_STACK_SIZE201,0xc0000000u)){
+            graph_release159(s,g);
+            return 0;
+        }
+        p->stack=UL_DBASE_STACK_TOP201;
+    }
+    if (kind == 1 || kind == IDE240)
         s->service.gui_documents++;
     message(kind == 1 ? "EDIT159 RING3 APP LOADED\n" : "PANEL159 RING3 APP LOADED\n");
     return 1;
@@ -313,6 +329,7 @@ static editor158 *boot_editor159(const ul32 *q)
     return v;
 }
 
+#include "mdi240.inc"
 static panel159_wire *boot_panel159(const ul32 *q)
 {
     shell_state54 *s = desktop153;
@@ -346,7 +363,7 @@ static panel159_wire *boot_panel159(const ul32 *q)
         if (!graph_start159(s, g, kind))
             return 0;
     }
-    if (!g || !g->app.loader || g->kind != kind || op > (kind == APP160_DOS ? 5u : 3u))
+    if (!g || !g->app.loader || g->kind != kind || op > (kind >= IDE240 ? 6u : kind == APP160_DOS ? 5u : 3u))
         return 0;
     if (op == 1 && (kind == 3 || kind == APP160_CALC))
         return &g->panel;
@@ -375,6 +392,7 @@ static panel159_wire *boot_panel159(const ul32 *q)
     w->slot = slot;
     w->a = q[2];
     w->b = q[3];
+    if(kind>=IDE240)return mdi_panel240(s,g,p,va);
     /* REGEDIT receives a read-only snapshot of the live kernel CM records.
   * The process never gets a kernel pointer or the ability to write them. */
     if (p && kind == REG160_KIND &&
@@ -578,7 +596,7 @@ static int boot_graph_tick160(const ul32 *unused)
         unsigned before, after;
         if(g->kind==1&&g->network160.pid){graph_print215(s,g,0,0);return g->network160.pid?0:(int)(slot+4);}
         if (g->kind == 1 || g->kind == 3 || g->kind == APP160_EXPLORER || g->kind == APP160_FONT ||
-            g->kind == APP160_CALC)
+            g->kind == APP160_CALC || g->kind >= IDE240)
             continue; /* editor has no autonomous work; input drives its snapshots */
         if (g->kind == APP160_DOS)
         {

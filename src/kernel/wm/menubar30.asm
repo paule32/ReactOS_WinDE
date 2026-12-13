@@ -10,6 +10,12 @@ APP_MENU_CONTEXT168 equ 5
 
 ; Draw the inactive bar into the window's own packed surface (local coords).
 wm_menu_bar:
+%ifdef SHELL54
+ cmp byte [sm_window_kind155+ebp-1],17
+ jb .normal240
+ ret
+.normal240:
+%endif
  pushad
  mov eax,4
  mov ebx,APP_MENU_Y
@@ -359,6 +365,10 @@ wm_menu_open:
 ; EAX window handle, EDI window record; CF if click lies in the menu bar.
 wm_menu_bar_press:
  pushad
+%ifdef SHELL54
+ cmp byte [sm_window_kind155+eax-1],17
+ jae .pass
+%endif
  cmp dword [edi+WM_H],44
  jb .pass
  mov ebx,[gfx_cursor_y]
@@ -510,6 +520,10 @@ wm_menu_key:
  mov eax,[wm_focus]
  call sh_visible
  jc .pass
+%ifdef SHELL54
+ cmp byte [sm_window_kind155+eax-1],17
+ jae .pass
+%endif
  xor ecx,ecx
  call wm_menu_open
  jmp .used

@@ -271,6 +271,11 @@ wm_input:
  jc .done
  call ed_hover166
  call dlg_combo_hover168
+ call mdi_right241
+ jc .done
+ call mdi_capture240
+ jc .done
+ call mdi_hover242
  call exp_capture168
  jc .done
  call ed_folder_mouse193
@@ -319,6 +324,10 @@ wm_input:
  mov dword [wm_system_menu],0
  cmp byte [comp_dirty],4
  je .done
+%ifdef SHELL54
+ cmp byte [comp_dirty],13
+ je .done
+%endif
  cmp byte [comp_dirty],0
  je .done
  jmp .redraw
@@ -390,6 +399,10 @@ wm_input:
 %ifdef SHELL54
  call panel_click159
  jnc .panel_pass166
+ cmp byte [comp_dirty],14
+ je .done
+ cmp byte [comp_dirty],12
+ je .done
  cmp byte [comp_dirty],11
  je .done
  cmp byte [comp_dirty],6

@@ -33,6 +33,66 @@ def checksum(data):
     return value
 
 
+def _compact_lzss(data: bytes) -> bytearray:
+    """Choose the least expensive token sequence for the existing decoder.
+
+    Any prefix of a match is legal. A literal costs its length plus one,
+    while each reference costs three bytes. Keep the same bounded dictionary
+    as the fast path. Only near-full boot slots need this extra pass.
+    """
+    size = len(data)
+    positions = defaultdict(lambda: deque(maxlen=64))
+    runs = bytearray(size)
+    distances = [0] * size
+    for i in range(size - 2):
+        group = positions[data[i:i+3]]
+        limit = min(MAX_RUN, size-i)
+        for p in reversed(group):
+            if i-p > MAX_DISTANCE:
+                break
+            if data[i:i+limit] == data[p:p+limit]:
+                runs[i], distances[i] = limit, i-p
+                break
+            n = 3
+            while n < limit and data[i+n] == data[p+n]:
+                n += 1
+            if n > runs[i]:
+                runs[i], distances[i] = n, i-p
+        group.append(i)
+
+    cost = [0] * (size+1)
+    token = [0] * size
+    # Monotone queue: min(j + cost[j]) for i < j <= i + MAX_LITERAL.
+    window = deque()
+    for i in range(size-1, -1, -1):
+        while window and window[0] > i + MAX_LITERAL:
+            window.popleft()
+        j = i + 1
+        while window and window[-1] + cost[window[-1]] > j + cost[j]:
+            window.pop()
+        window.append(j)
+        j = window[0]
+        cost[i], token[i] = 1 + j-i + cost[j], j-i
+        if runs[i]:
+            end = i + runs[i] + 1
+            best = min(cost[i+3:end])
+            if best + 3 < cost[i]:
+                cost[i] = best + 3
+                token[i] = i - cost.index(best, i+3, end)
+
+    out = bytearray()
+    i = 0
+    while i < size:
+        n = token[i]
+        if n < 0:
+            out.extend(struct.pack('<BH', 0x80 | (-n-3), distances[i]))
+        else:
+            out.append(n-1)
+            out.extend(data[i:i+n])
+        i += abs(n)
+    return out
+
+
 def _pack_lzss(data: bytes) -> bytes:
     if not 0 < len(data) <= MAX_OUTPUT:
         raise ValueError('invalid kernel image size')
@@ -75,6 +135,8 @@ def _pack_lzss(data: bytes) -> bytes:
                 positions[data[p:p+3]].append(p)
         i += count
     flush()
+    if len(out) > 190 * 1024:
+        out = _compact_lzss(data)
     return MAGIC + struct.pack('<III', len(data), HEADER_SIZE+len(out), checksum(data)) + out
 
 

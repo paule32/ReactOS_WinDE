@@ -522,7 +522,8 @@ int native_mono_prepare163(u8 *atlas, const u8 *data, u32 size)
     if (!atlas || !data || size < 12 || size > 1024u * 1024u ||
         ttf_open(&face, &blob, ui_memory156, size))
         return -1;
-    ui_atlas(&face, atlas, 12, 0);
+    /* Dedicated dBASE code atlas, 10 pt at the desktop's 96 dpi. */
+    ui_atlas(&face, atlas, atlas == (u8 *)0x54619000u ? (10 * 96 + 36) / 72 : 12, 0);
     for (u32 c = 32; c < 127; c++)
         if (!atlas[(c - 32) * UI_STRIDE])
             return -1;

@@ -1,4 +1,5 @@
 #include "wdm.h"
+#include "geometry245.h"
 #include "../shell32/abi.h"
 /* All desktop policy runs in the PE32 WDM DLL. The kernel applies the
  * returned decisions to the real windows, and owns framebuffer/I/O. */
@@ -47,32 +48,7 @@ static int frame(int32_t x, int32_t y, int32_t w, int32_t h, int zoom)
     }
     if (zoom)
         return 0;
-    unsigned e = 0;
-    if (x < 5)
-        e |= WDM153_LEFT;
-    else if (x >= w - 5)
-        e |= WDM153_RIGHT;
-    if (y < 5)
-        e |= WDM153_TOP;
-    else if (y >= h - 5)
-        e |= WDM153_BOTTOM;
-    if (e & (WDM153_LEFT | WDM153_RIGHT))
-    {
-        if (!(e & (WDM153_TOP | WDM153_BOTTOM)))
-        {
-            if (y < 12)
-                e |= WDM153_TOP;
-            else if (y >= h - 12)
-                e |= WDM153_BOTTOM;
-        }
-    }
-    else if (e & (WDM153_TOP | WDM153_BOTTOM))
-    {
-        if (x < 12)
-            e |= WDM153_LEFT;
-        else if (x >= w - 12)
-            e |= WDM153_RIGHT;
-    }
+    unsigned e = WdmMdiEdge245(x, y, w, h);
     return e ? (int)(WDM153_RESIZE | e) : 0;
 }
 WDM_API int WdmDispatch(wdm_request153 *r)
@@ -168,7 +144,7 @@ WDM_API int WdmDispatch(wdm_request153 *r)
         for (unsigned i = 1; i <= WDM155_MAX_WINDOWS; i++)
         {
             unsigned id = (r->id + i - 1) % WDM155_MAX_WINDOWS + 1;
-            if (wdm_cycle_visible238(r,id))
+            if (wdm_cycle_visible238(r, id))
             {
                 r->result = (int32_t)id;
                 break;
@@ -179,3 +155,5 @@ WDM_API int WdmDispatch(wdm_request153 *r)
         return 0;
     }
 }
+#include "mdi242.h"
+#include "menu243.h"

@@ -1,0 +1,22 @@
+f = NEW Form1()
+f.ReadModal()
+f.Free()
+? "Form closed"
+CLASS Form1 OF FORM
+  WITH (THIS)
+    Width = 48
+    Height = 10
+    Text = "Welcome to dBASE"
+  ENDWITH
+  THIS.Hello = NEW PUSHBUTTON(THIS, "Say hello")
+  WITH (THIS.Hello)
+    Left = 4
+    Top = 3
+    Width = 14
+    Height = 1
+    OnClick = class::HelloClick
+  ENDWITH
+  PRIVATE PROCEDURE HelloClick(Sender)
+    ? "Hello from " + THIS.Text
+    RETURN
+ENDCLASS

@@ -49,13 +49,13 @@ int map230(const ul8 *f, ul32 n, ul8 *m, ul32 cap, ul32 base) {
     self.assertEqual(p.entry,p.byname(b'.loader')['va']);self.assertEqual(p.byname(b'.text')['rs'],0);self.assertEqual(p.byname(b'.scratch')['rs'],0)
     for s in o.sections:
      q=p.byname(s['name'])
-     if s['name'] in (b'.text',b'.data'):
+     if s['name'] in (b'.text',b'.data',b'.rdata',b'.idata'):
       self.assertEqual(q['rs'],0);self.assertEqual(q['flags'],s['flags']);self.assertEqual(q['va'],s['va']);self.assertEqual(q['vs'],max(s['vs'],s['rs']))
      else:self.assertEqual(q['raw'],s['raw'])
     for base in [p.base]+([p.base+0x1000000] if p.dirs[5][0] else []):
      ok,image=self.kernel_map(p,base);self.assertEqual(ok,1);meta=p.byname(b'.packed')['va'];scratch=p.byname(b'.scratch')['va']
      for s in o.sections:
-      if s['name']==b'.data':
+      if s['name'] in (b'.data',b'.rdata',b'.idata'):
        a=s['va'];z=a+max(s['vs'],s['rs']);self.assertEqual(image[a:z],o.mapped(base)[a:z])
      self.assertEqual(self.run_expand(image,meta,base),1)
      self.assertEqual(image[scratch:scratch+text['rs']],o.mapped(base)[text['va']:text['va']+text['rs']])
@@ -84,7 +84,7 @@ int map230(const ul8 *f, ul32 n, ul8 *m, ul32 cap, ul32 base) {
   self.assertEqual(self.decode(blob,len(blob),out,len(data)-1),0)
  def test_invalid_pe_metadata(self):
   p=PE((self.p/'PING.EXE').read_bytes());meta=p.byname(b'.packed')['va'];image=p.mapped()
-  for off,val in ((0,0),(4,3),(8,0),(16,0xffffffff),(20,u32(image,meta+12)),(32,0xffffffff),(36,0xffffffff)):
+  for off,val in ((0,0),(4,4),(8,0),(16,0xffffffff),(20,u32(image,meta+12)),(32,0xffffffff),(36,0xffffffff)):
    b=image.copy();p32(b,meta+off,val);self.assertEqual(self.run_expand(b,meta,p.base),0)
   b=image.copy();p32(b,meta+HEADER+12,0);self.assertEqual(self.run_expand(b,meta,p.base),0)
   b=image.copy();r,_=p.dirs[5];p32(b,r+4,0);self.assertEqual(self.run_expand(b,meta,p.base),0)
@@ -122,8 +122,60 @@ int entry(void) { return *pointer+zeroes[2]; }
    self.assertEqual(image[a+d['rs']:z],bytes(z-a-d['rs']))
   # Corrupt each descriptor field and the packet checksum. Kernel must reject.
   q=p.byname(b'.packed');r=q['rp']+HEADER+u32(q['raw'],32)
+  if u32(q['raw'],4)==3:r+=4
   for off,val in ((0,0),(4,0xffffffff),(8,0xffffffff),(12,0xffffffff),(16+12,0)):
    bad=bytearray(p.data);p32(bad,r+off,val);self.assertEqual(self.kernel_map(p,p.base,bad)[0],0)
+ def test_legacy_code_and_data_versions(self):
+  for name,version in [('FORMAT.EXE',1),('EDIT.EXE',2)]:
+   raw=(self.plain/name).read_bytes()
+   old=PE(pack(raw,extended=False));meta=old.byname(b'.packed')
+   self.assertEqual(u32(meta['raw'],4),version)
+   ok,m=self.kernel_map(old,old.base)
+   self.assertEqual(ok,1)
+   self.assertEqual(self.run_expand(m,meta['va'],old.base),1)
+   for section in PE(raw).sections:
+    if section['name'] in (b'.data',b'.rdata'):
+     v,n=section['va'],section['rs']
+     self.assertEqual(m[v:v+n],section['raw'])
+
+ def test_stage244_data_and_imports(self):
+  for name in ('EDIT.EXE','FORMAT.EXE','GEDIT.EXE','AFORMAT.EXE','WDM.DLL','DBIDE.EXE'):
+   with self.subTest(name=name):
+    raw=(self.plain/name).read_bytes()
+    plain=PE(raw);packed=PE((self.p/name).read_bytes())
+    original=plain.byname(b'.rdata')
+    self.assertEqual(packed.stored_data()[b'.rdata'],original['raw'])
+    self.assertEqual(packed.byname(b'.rdata')['rs'],0)
+    self.assertEqual(u32(packed.byname(b'.packed')['raw'],4),3)
+    r,n=plain.dirs[1]
+    self.assertTrue(original['va']<=r and r+n<=original['va']+original['rs'])
+    if name in ('EDIT.EXE','FORMAT.EXE'):
+     self.assertLess(len(packed.data),len(pack(raw,extended=False)))
+    # Simulate the alternate section name used by linkers with explicit
+    # .idata, once read-only and once writable. Keep the import RVAs.
+    for flags in (0x40000040,0xc0000040):
+     data=bytearray(raw);pos=plain.st+40*plain.sections.index(original)
+     data[pos:pos+8]=b'.idata'+bytes(2);p32(data,pos+36,flags)
+     alt=PE(pack(bytes(data)))
+     self.assertEqual(alt.byname(b'.idata')['rs'],0)
+     ok,m=self.kernel_map(alt,alt.base)
+     self.assertEqual(ok,1)
+     self.assertEqual(m[r:r+n],plain.at(r,n))
+
+ def test_corrupt_readonly_packet(self):
+  p=PE((self.p/'FORMAT.EXE').read_bytes());sec=p.byname(b'.packed')
+  mask=sec['rp']+HEADER+u32(sec['raw'],32)
+  self.assertEqual(u32(p.data,mask),2)
+  record=mask+4
+  self.assertEqual(p.data[record+16:record+20],b'KCD3')
+  for pos,val in [(mask,0),(mask,8),(mask,6),(record,0),(record+4,0xffffffff),
+                  (record+8,15),(record+12,0xffffffff),(record+16,0),(record+20,0),
+                  (record+24,0),(record+28,0),(record+32,0xffffffff)]:
+   with self.subTest(pos=pos,value=val):
+    bad=bytearray(p.data);p32(bad,pos,val)
+    self.assertEqual(self.kernel_map(p,p.base,bad)[0],0)
+    with self.assertRaises(ValueError): PE(bytes(bad)).stored_data()
+
  def test_actual_kernel_loader(self):
   (self.t/'bundle.bin').write_bytes(build_bundle(self.p))
   exe=self.t/'host';subprocess.run(['cc','-O2','-Wall','-Wextra','-Werror','-I',str(K),str(ROOT/'src/tests/cabinet120_host.c'),str(CAB),*(str(p) for p in sorted(K.glob('*.c'))),str(ROOT/'src/native/fat32.c'),'-o',str(exe)],check=True)

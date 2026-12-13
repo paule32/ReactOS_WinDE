@@ -47,6 +47,16 @@ console_wheel153:
  jnc .editor160
  call panel_kind159
  jc .pass
+ cmp byte [sm_window_kind155+eax-1],17
+ jb .other240
+ mov ecx,ebp
+ mov ebp,eax
+ mov eax,6
+ xor edx,edx
+ call panel_call159
+ call panel_changed159
+ jmp .done166
+.other240:
  call font_wheel237
  jc .done166
  call exp_wheel168
