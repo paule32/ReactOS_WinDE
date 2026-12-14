@@ -23,6 +23,19 @@ static void context_at243(int x, int y, int index)
     tap242(MENUITEM, index, 0);
     assert(!context243);
 }
+/* Last opaque fill below the caret/selection and text at this cell. */
+static int cell_paper249(int col, int row)
+{
+    int x = edit241.ox + col * CODE_ADVANCE243 + 4;
+    int y = edit241.oy + row * CODE_HEIGHT243 + 8;
+    for (int i = (int)packet.count - 1; i >= 0; i--)
+    {
+        draw240 d = packet.items[i];
+        if (!d.style && x >= d.x && x < d.x + d.w && y >= d.y && y < d.y + d.h)
+            return d.color;
+    }
+    return -1;
+}
 static void editor243(void)
 {
     tap242(HEADER, 0, 0);
@@ -65,28 +78,48 @@ static void editor243(void)
     assert(children[PROJECT].state == 1);
     assert(!memcmp(&before, &children[PROJECT].normal, sizeof before));
     static const char keywords[] =
-        "Class OF FORM ENDCLASS PUSHBUTTON WITH ENDWITH THIS PROCEDURE FUNCTION RETURN EXIT BREAK IF ELSE ENDIF TRY CATCH FINALLY ENDTRY WHILE ENDWHILE FOR TO STEP ENDFOR .AND. .XOR. .OR.";
+        "Do WiTh Class OF FORM ENDCLASS PUSHBUTTON WITH ENDWITH THIS PROCEDURE FUNCTION RETURN EXIT BREAK IF ELSE ENDIF TRY CATCH FINALLY ENDTRY WHILE ENDWHILE FOR TO STEP ENDFOR DO LOCAL .T. .F. .NOT. .AND. .XOR. .OR.";
     static const char rest[] =
         "\r\n// IF\r\n** CLASS\r\n&& THIS\r\n/* IF\r\nENDCLASS */\r\n'// IF' CLASSIC";
+    new_doc246(0);
+    assert(document246(active) && !dialog241);
     strcpy((char *)edit241.data, keywords);
     strcat((char *)edit241.data, rest);
     for (int i = 0; i < 103; i++)
         strcat((char *)edit241.data, "\r\nfor i=1 to 5");
     edit241.n = strlen((char *)edit241.data);
     index243(1);
-    dialog241 = EDIT241;
+
     send(1, 748, 522);
     assert(code243.lineCount == 110 && code243.gutter == 36);
     for (int i = 0; i < (int)strlen(keywords); i++)
-        assert(code243.attrs[i] == (keywords[i] != ' '));
+        assert((attrs246[i] == CODE_BOLD243 || attrs246[i] == CODE_CALL249) == (keywords[i] != ' '));
     for (int i = 1; i <= 5; i++)
-        assert(code243.attrs[code243.starts[i]] == CODE_COMMENT243);
-    for (int i = code243.starts[6]; i < end243(6); i++)
-        assert(code243.attrs[i] == CODE_PLAIN243);
+        assert(attrs246[starts246[i]] == CODE_COMMENT243);
+    int green248=0;
+    for(unsigned i=0;i<packet.count;i++)
+        if((packet.items[i].style & 0x4000) && packet.items[i].color==0x0440)
+            ++green248;
+    assert(green248==5);
+    int emphasized=0;
+    for(unsigned i=0;i<packet.count;i++){
+        draw240 d=packet.items[i];
+        if((d.style & 0xc000)!=0xc000 || d.color!=0)continue;
+        const char *word=packet.text+(d.style & 0x3fff)-4;
+        if(!strcmp(word,"Do") || !strcmp(word,"WiTh"))emphasized++;
+    }
+    assert(emphasized==2);
+    assert(cell_paper249(0,0)==WHITE && cell_paper249(1,0)==WHITE);
+    assert(cell_paper249(2,0)==0xdedc && cell_paper249(3,0)==WHITE);
+    assert(cell_paper249(6,0)==WHITE && cell_paper249(8,0)==0xdedc);
+    for (int i = starts246[6]; i < end243(6); i++)
+        assert(attrs246[i] == CODE_PLAIN243);
     send(MDI_KEY, 0, 0x84d);
     assert(edit241.pos == 1 && !code243.anchor);
+    assert(cell_paper249(0,0)==0x961f && cell_paper249(1,0)==WHITE);
     send(MDI_KEY, 0, 0x850);
-    assert(edit241.pos == code243.starts[1] + 1 && !code243.anchor);
+    assert(edit241.pos == starts246[1] + 1 && !code243.anchor);
+    assert(cell_paper249(0,1)==0x961f && cell_paper249(4,1)==WHITE && cell_paper249(5,1)==0xdedc);
     int x = edit241.ox + 4, y = edit241.oy + 4, n = edit241.n;
     context_at243(x, y, 3);
     assert(edit241.pos == n && !code243.anchor);
@@ -103,7 +136,7 @@ static void editor243(void)
     tap242(TEXT_BAR243, 3, 0);
     assert(edit241.left == 1);
     at242(MDI_DOWN, x - 15, y + 16);
-    assert(edit241.pos == code243.starts[5]);
+    assert(edit241.pos == starts246[5]);
     move243(TEXT_THUMB243, 0, 155, 140);
     assert(edit241.top > 5);
     context_at243(x, y, 5);
@@ -111,8 +144,8 @@ static void editor243(void)
     move243(FLOAT243, 3, 14, 30);
     tap242(TEXT_CLOSE243, 0, 0);
     assert(!editorHelp243);
-    dialog241 = 0;
     edit241.dirty = 0;
+    close_child(active);
 }
 int main(void)
 {

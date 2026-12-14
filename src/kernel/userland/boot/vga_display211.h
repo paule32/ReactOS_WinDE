@@ -1,7 +1,9 @@
 #include "../../../userland/shell32/display213.h"
+#include "vga_bold248.h"
 /* Standard VGA 80x25/80x50 on the existing 400-scanline colour text mode.
  * No BIOS calls in protected mode. Preserve both selected VGA font banks. */
 typedef struct {
+    bold248 bold;
     ul8 font[2][256][16];
     ul32 base[2];
     ul8 maxscan,underline;
@@ -167,6 +169,7 @@ static int vga_crop213(vga_display211 *s,int on){
 static inline int vga_mode213(vga_display211 *s,unsigned mode){
     if(mode>=DISPLAY213_COUNT)return 0;
     if(s->mode213==mode)return 1;
+    restore248(&s->bold);
     if(!vga_wide213(s,0)||!vga_crop213(s,0)||!vga_rows212(s,25))return 0;
     s->mode213=0;
     unsigned rows=display213_rows(mode);

@@ -72,7 +72,7 @@ enum
 {
     PATH241 = 96
 };
-static const char *const extension241[] = {"WFM", "PRG", "DBF", "QRY", "REP", "BMP", "TXT"};
+static const char *const extension241[] = {"WFM", "PRG", "DBF", "QRY", "REP", "BMP", "TXT", "PRJ"};
 static int legal241(unsigned c)
 {
     return (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '-';
@@ -118,7 +118,7 @@ static void path_text241(char *s, unsigned size, const char *path)
 static int valid241(unsigned cat, const char *path)
 {
     unsigned n = length(path);
-    if (cat >= 7 || n >= PATH241 || n % 12 != 11)
+    if (cat >= 8 || n >= PATH241 || n % 12 != 11)
         return 0;
     for (unsigned i = 0; i < n; i += 12)
     {
@@ -133,7 +133,11 @@ static int valid241(unsigned cat, const char *path)
         if (i + 11 < n && path[i + 11] != '/')
             return 0;
     }
-    return equal(path + n - 3, extension241[cat]);
+    const char *ext = path + n - 3;
+    if (cat == 5 &&
+        (equal(ext, "ICO") || equal(ext, "JPG") || equal(ext, "GIF") || equal(ext, "PNG")))
+        return 1;
+    return equal(ext, extension241[cat]);
 }
 static int read_data241(unsigned id, const char *path, unsigned char *data, unsigned cap,
                         int *local, int prefix)

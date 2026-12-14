@@ -80,7 +80,19 @@ enum
     R54_REMOVE_DIR130,
     R54_DATE193, /* length=0 query; length=1 set offset as FAT modification date */
     R54_PRINT_GET209, R54_PRINT_SET209, R54_DISPLAY_GET213, R54_DISPLAY_SET213,
-    R54_FTP_GET214, R54_FTP_SET214 /* large registry value, buffer/length */
+    R54_FTP_GET214, R54_FTP_SET214, /* large registry value, buffer/length */
+    R54_FETCH250, R54_STORE250 /* bounded whole-file transfers */
+};
+/* STORE: buffer points to this descriptor. length is the new file size.
+ * expectedPlusOne = 0 requires absence, otherwise compare the old bytes.
+ * FETCH: buffer is the destination and length is its capacity. */
+typedef struct
+{
+    uint32_t data, expected, expectedPlusOne;
+} rede_store250;
+enum
+{
+    STORE250_CHANGED = 1, STORE250_CREATE, STORE250_WRITE, STORE250_VERIFY, STORE250_RENAME
 };
 /* RENAME/REPLACE: path = source file, buffer/length = NUL-terminated
  * packed destination path. Same directory; REPLACE requires both files. */

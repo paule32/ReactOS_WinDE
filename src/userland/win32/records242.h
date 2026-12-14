@@ -216,6 +216,9 @@ enum
     WRITE_ADD242,
     WRITE_DELETE242
 };
+static char dbTarget246[PATH241];
+static int newTable246;
+static int link246(int, const char *);
 static struct
 {
     int phase, kind, size, offset, own, after;
@@ -231,6 +234,8 @@ static int schedule242(int kind, int n)
     save242.kind = kind;
     save242.path = kind == WRITE_SCHEMA242 ? opened241[2].path : viewer.path;
     save242.original = kind == WRITE_SCHEMA242 ? &schema242 : &db242;
+    if (*dbTarget246)
+        save242.path = dbTarget246;
     copy(save242.tmp, PATH241, save242.path);
     copy(save242.tmp + (leaf241(save242.path) - save242.path), 12, "DB242   TMP");
     save242.size = n;
@@ -280,6 +285,7 @@ static int stage_record242(int del)
 static int service_save242(void)
 {
     DbFile242 *d = save242.original;
+    int local = d->local && !*dbTarget246;
     int off = save242.offset, n = save242.size;
     const char *tmp = save242.tmp, *path = save242.path;
     switch (save242.phase)
@@ -321,7 +327,7 @@ static int service_save242(void)
     case 8:
     {
         int old = save242.phase == 8;
-        if (old && !d->local)
+        if (old && !local)
             break;
         int size = old ? d->size : n, len = limit(size - off, 1, REDE54_IO);
         if (fat_call(R54_READ, old ? path : tmp, off, save242.check, len))
@@ -337,12 +343,12 @@ static int service_save242(void)
     case 7:
     {
         int sz = fat_call(R54_OPEN, path, 0, 0, 0);
-        if (d->local ? sz != d->size : sz >= 0)
+        if (local ? sz != d->size : sz >= 0)
             goto failed;
         break;
     }
     case 9:
-        if (fat_call(d->local ? R54_REPLACE117 : R54_RENAME117, tmp, 0, (void *)path,
+        if (fat_call(local ? R54_REPLACE117 : R54_RENAME117, tmp, 0, (void *)path,
                      length(path) + 1))
             goto failed;
         save242.own = 0;

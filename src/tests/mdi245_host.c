@@ -12,7 +12,7 @@ static void same245(Rect a, Rect b)
 }
 static Rect current245(int editor)
 {
-    return editor ? editorFrame245 : projectFrame245;
+    return editor ? frames246[active] : projectFrame245;
 }
 static void edges245(int editor)
 {
@@ -94,7 +94,10 @@ int main(void)
     axis[0].pos = axis[1].pos = 0;
     send(1, 748, 522);
     /* Text editing with both scroll axes occupied and a live selection. */
-    dialog241 = EDIT241;
+    new_doc246(0);
+    assert(document246(active) && !dialog241);
+    edit241.data[0] = 0;
+    edit241.dirty = 0;
     edit241.pixel = 0;
     for (int i = 0; i < 40; i++)
         strcat(
@@ -108,34 +111,32 @@ int main(void)
     int caret = edit241.pos, anchor = code243.anchor, n = edit241.n;
     edges245(1);
     resize_cancel245(1);
-    a = editorFrame245;
+    a = frames246[active];
     pointer245(MDI_DOWN, a.x + 57, a.y + 12);
     pointer245(MDI_MOVE, a.x + 20, a.y + 36);
     pointer245(MDI_UP, a.x + 20, a.y + 36);
-    assert(editorFrame245.x == a.x - 37 && editorFrame245.y == a.y + 24);
-    a = editorFrame245;
+    assert(frames246[active].x == a.x - 37 && frames246[active].y == a.y + 24);
+    a = frames246[active];
     pointer245(MDI_DOWN, a.x + a.w - 2, a.y + a.h - 2);
     pointer245(MDI_UP, a.x + 320, a.y + 218);
     assert(edit241.rows < 10 && edit241.cols < 40);
     assert(edit241.n == n && edit241.pos == caret && code243.anchor == anchor && !edit241.dirty);
     assert(line243(caret) >= edit241.top && line243(caret) < edit241.top + edit241.rows);
-    a = editorFrame245;
+    a = frames246[active];
     send(1, 280, 212);
-    assert(editorFrame245.x >= 4 && editorFrame245.x + editorFrame245.w <= 276);
-    assert(editorFrame245.y >= 23 && editorFrame245.y + editorFrame245.h <= 208);
-    assert(find242(EDIT_EXEC, 0).area.x + find242(EDIT_EXEC, 0).area.w <
-           find242(DLG_CANCEL, 0).area.x);
+    assert(axis[0].max && axis[1].max);
+    same245(a, frames246[active]);
     send(1, 748, 522);
-    same245(a, editorFrame245);
+    same245(a, frames246[active]);
     edit241.dirty = 1;
     send(MDI_KEY, 27, 1);
     assert(dialog241 == ASK241);
     send(MDI_KEY, 27, 1);
-    assert(dialog241 == EDIT241);
-    same245(a, editorFrame245);
+    assert(document246(active) && !dialog241);
+    same245(a, frames246[active]);
     pointer245(MDI_DOWN, a.x + 40, a.y + 10);
     pointer245(MDI_UP, -70, -60);
-    assert(editorFrame245.x == 6 && editorFrame245.y == 24);
+    assert(frames246[active].x == view.x && frames246[active].y == view.y);
     puts(
         "Stage 245: 16 edge/corner gestures, hover, capture, limits, scroll, restore, cancel and selection OK");
     return 0;

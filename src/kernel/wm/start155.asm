@@ -151,7 +151,7 @@ sm_window_icon155:
  jb .help159
  cmp ecx,14
  je .help159
- cmp ecx,18
+ cmp ecx,20
  ja .help159
  mov edx,[sm_app_icons160+ecx*4-12]
  pop ecx
@@ -821,6 +821,11 @@ sm_action155:
  jb .legacy160
  cmp eax,12
  jbe .direct190
+ cmp eax,19
+ jne .not_paint247
+ mov eax,16
+ jmp .direct190
+.not_paint247:
  cmp eax,17
  jne .not_ide240
  mov eax,15
@@ -919,7 +924,7 @@ sm_action155:
  cmp byte [comp_ready],1
  jne .help_legacy159
  xor edi,edi
- mov ebp,4
+ mov ebp,20
  jmp .new
 .help_legacy159:
 %endif
@@ -2372,7 +2377,11 @@ sm_programs155 dd 6
  dd sm_console_name155,SM_ICON_CONSOLE,1
  dd sm_explorer_name155,SM_ICON_EXPLORER,2
  dd sm_text_name155,SM_ICON_TEXT,10
+%ifdef SHELL54
+ dd sm_paint_name155,SM_ICON_PAINT,19
+%else
  dd sm_paint_name155,SM_ICON_PAINT,0
+%endif
 %ifdef SHELL54
  dd sm_ide_name240,SM_ICON_PROGRAMS,17
 sm_ide_name240 db 'dBASE Project Manager',0
@@ -2485,9 +2494,10 @@ sm_clock_tick155 dd 0
 
 %ifdef SHELL54
 align 4
-sm_app_names160 dd sm_cmd160,sm_exp160,sm_set160,sm_font160,sm_help160,sm_sys160,sm_win160,sm_net160,sm_rec160,sm_edit160,sm_calc160,sm_reg160,sm_vol160,sm_print160,sm_ide240
+sm_app_names160 dd sm_cmd160,sm_exp160,sm_set160,sm_font160,sm_help160,sm_sys160,sm_win160,sm_net160,sm_rec160,sm_edit160,sm_calc160,sm_reg160,sm_vol160,sm_print160,sm_ide240,sm_paint247
+sm_paint247 db 'PAINT.EXE',0
 sm_ide240 db 'DBIDE.EXE',0
-sm_app_icons160 dd SM_ICON_SETTINGS,SM_ICON_HELP,SM_ICON_SETTINGS,SM_ICON_EXPLORER,SM_ICON_CONSOLE,SM_ICON_FONT,SM_ICON_CALCULATOR,SM_ICON_INFO,SM_ICON_WINDOW,SM_ICON_NETWORK,SM_ICON_RECYCLE,SM_ICON_SETTINGS,SM_ICON_SETTINGS,SM_ICON_SETTINGS,SM_ICON_PROGRAMS,SM_ICON_WINDOW
+sm_app_icons160 dd SM_ICON_SETTINGS,SM_ICON_HELP,SM_ICON_SETTINGS,SM_ICON_EXPLORER,SM_ICON_CONSOLE,SM_ICON_FONT,SM_ICON_CALCULATOR,SM_ICON_INFO,SM_ICON_WINDOW,SM_ICON_NETWORK,SM_ICON_RECYCLE,SM_ICON_SETTINGS,SM_ICON_SETTINGS,SM_ICON_SETTINGS,SM_ICON_PROGRAMS,SM_ICON_WINDOW,SM_ICON_PAINT,SM_ICON_HELP
 sm_cmd160 db 'CMD.EXE',0
 sm_exp160 db 'EXPLORER.EXE',0
 sm_set160 db 'SETTINGS.EXE',0

@@ -10,6 +10,9 @@ _Static_assert(offsetof(editor159_wire,styles215)-offsetof(editor159_wire,view)=
 typedef struct graph_slot159
 {
     struct graph_slot159 *runtime[2];
+    void *pixels247;
+    unsigned origin247,pid247;
+    char catalog247[96];
     app_slot117 app, network160;
     unsigned kind, view_w168, view_h168, net_status169;
     union
@@ -109,6 +112,7 @@ static void graph_release159(shell_state54 *s, graph_slot159 *g)
 {
     if (!g)
         return;
+    if(g->pixels247){release(s->env,g->pixels247);g->pixels247=0;}
     for(unsigned i=0;i<2;i++)if(g->runtime[i]){
         graph_release159(s,g->runtime[i]);
         release(s->env,g->runtime[i]);
@@ -130,7 +134,7 @@ static void graph_release159(shell_state54 *s, graph_slot159 *g)
     }
     release(s->env, g->app.loader);
     zero(&g->app, sizeof g->app);
-    if ((g->kind == 1 || g->kind == IDE240) && s->service.gui_documents)
+    if ((g->kind == 1 || g->kind == IDE240 || g->kind == PAINT247) && s->service.gui_documents)
         s->service.gui_documents--;
 }
 static int graph_start159(shell_state54 *s, graph_slot159 *g, unsigned kind)
@@ -172,7 +176,7 @@ static int graph_start159(shell_state54 *s, graph_slot159 *g, unsigned kind)
         return 0;
     }
     g->app.pid = p->pid;
-    if(kind==RUN240){
+    if(kind==RUN240 || kind==PAINT247 || kind==HELP254){
         ul_backend *b=&s->processes.ops;
         if(!b->map(b->ctx,p->space,UL_DBASE_STACK_BASE201,0,UL_DBASE_STACK_SIZE201,0xc0000000u)){
             graph_release159(s,g);
@@ -180,8 +184,10 @@ static int graph_start159(shell_state54 *s, graph_slot159 *g, unsigned kind)
         }
         p->stack=UL_DBASE_STACK_TOP201;
     }
-    if (kind == 1 || kind == IDE240)
+    if (kind == 1 || kind == IDE240 || kind == PAINT247)
         s->service.gui_documents++;
+    if(kind==HELP254)message("HELP254 RING3 LOADED\n");
+    if(kind==PAINT247)message("PAINT247 RING3 LOADED\n");
     message(kind == 1 ? "EDIT159 RING3 APP LOADED\n" : "PANEL159 RING3 APP LOADED\n");
     return 1;
 }

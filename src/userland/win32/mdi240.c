@@ -36,7 +36,7 @@ static int width, height, owner, menu = -1, menurow, active = -1;
 static int drag = -1, dx, dy, last = -1, pending_close;
 static unsigned last_tick;
 static Axis axis[2];
-static Rect clip, view;
+static Rect clip, view, moveOrigin246;
 static Hit hits[512];
 static int nhits;
 static mdi240 *out;
@@ -50,7 +50,6 @@ static const char *const titles[] = {
     "query1.qry", "report1.rep", "graphic1.bmp", "readme.txt",
     "About dBASE"};
 static const int tabs[] = {0, 60, 137, 196, 262, 328, 400, 453};
-static const int columns[] = {0, 185, 305, 410, 522};
 static int min(int a, int b)
 {
     return a < b ? a : b;
@@ -74,10 +73,14 @@ static void hit(int x, int y, int w, int h, int action, int arg)
     if (a.w > 0 && a.h > 0 && nhits < 512)
         hits[nhits++] = (Hit){a, owner, action, arg, 0};
 }
+/* The presentation packet is bounded. Drop commands that another opaque
+   child will completely cover, preserving mouse targets in Z order. */
+static int coverStart246 = -1, compact246;
+static int covered246(Rect a);
 static void box(int x, int y, int w, int h, int color, int style)
 {
     Rect a = intersect((Rect){x, y, w, h}, clip);
-    if (a.w < 1 || a.h < 1 || out->count >= MDI_COMMANDS)
+    if (a.w < 1 || a.h < 1 || out->count >= MDI_COMMANDS || covered246(a))
         return;
     if (a.w < 4 || a.h < 4 || a.w < w || a.h < h)
         style = 0;
@@ -100,7 +103,7 @@ static void label(int x, int y, int w, const char *s, int color)
     }
     w = min(w, clip.x + clip.w - x);
     unsigned n = length(s) + 1;
-    if (!*s || w <= 0 || out->used + n > MDI_TEXT)
+    if (!*s || w <= 0 || out->used + n > MDI_TEXT || covered246((Rect){x, y, w, 16}))
         return;
     out->items[out->count++] = (draw240){x, y, w, 16, color, 4 + out->used};
     copy(out->text + out->used, n, s);
@@ -145,6 +148,18 @@ static void file_icon(int x, int y, int id)
 }
 static int motion243, treeWidth243 = 147, treeMax243, splitOrigin243;
 #include "geometry245.h"
+static int covered246(Rect a)
+{
+    if (coverStart246 < 0)
+        return 0;
+    for (int k = coverStart246; k < count; k++)
+    {
+        Rect r = frames246[order[k]];
+        if (a.x >= r.x && a.y >= r.y && a.x + a.w <= r.x + r.w && a.y + a.h <= r.y + r.h)
+            return 1;
+    }
+    return 0;
+}
 static int ICON_PAGE = 8;
 static void TTreeList(int x, int y, int h, int w)
 {
@@ -155,7 +170,7 @@ static void TTreeList(int x, int y, int h, int w)
     if (collapsed)
         fill(x + 14, y + 12, 1, 7, INK);
     folder(x + 26, y + 9);
-    label(x + 48, y + 7, w - 52, "Project 1", INK);
+    label(x + 48, y + 7, w - 52, projectTitle247, INK);
     hit(x, y, w, 29, TREE, 0);
     if (collapsed)
         return;
@@ -258,12 +273,14 @@ static void designer(int x, int y, int w, int h)
     static const char *const names[] = {"Field name", "Type", "Width", "Decimals"};
     static const char *const type_names[] = {"Character", "Numeric", "Float", "Date", "Logical"};
     int a = x + 12, b = y + 12;
-    int rows = designRows242 = limit((h - 132) / 21, 9, 18);
+    int rows = designRows242 = limit((h - 132) / 21, 4, 21);
+    int span = w - 70;
+    int columns[] = {0, span * 185 / 522, span * 305 / 522, span * 410 / 522, span};
     table.top = limit(table.top, 0, max(0, table.count - rows));
     if (table.row >= table.top + rows)
         table.top = table.row - rows + 1;
     int extra = (rows - 9) * 21;
-    box(a - 2, b - 2, 526, 218 + extra, WHITE, 2);
+    box(a - 2, b - 2, span + 4, 218 + extra, WHITE, 2);
     for (int j = 0; j < 4; j++)
     {
         box(a + columns[j], b, columns[j + 1] - columns[j], 24, FACE, 1);
@@ -293,15 +310,15 @@ static void designer(int x, int y, int w, int h)
             hit(left, t, cw, 21, FIELD, row * 4 + j);
         }
     }
-    table_bar242(a + 529, b, 214 + extra, 0, table.top, table.count, rows);
+    table_bar242(a + span + 7, b, 214 + extra, 0, table.top, table.count, rows);
     b += extra;
     button(a, b + 228, 100, 26, "Add field", ADD, 0);
     button(a + 106, b + 228, 100, 26, "Delete field", REMOVE, 0);
-    button(a + 450, b + 228, 122, 26, "Save DBF", SAVE, 0);
+    button(a + w - 142, b + 228, 122, 26, "Save DBF", SAVE, 0);
     char n[32];
     digits(n, table.count);
     append(n, 32, table.dirty ? " fields  *" : " fields");
-    label(a + 230, b + 234, 160, n, INK);
+    label(a + 218, b + 234, w - 360, n, INK);
     label(a, b + 264, w - 24,
           "F2 or double-click: rename    Ctrl+S: Save DBF    Type: C, N, F, D, L", INK);
     char detail[128];
@@ -394,6 +411,14 @@ static void preview(int x, int y, int w, int h, int id)
         label(x + 18, y + 15 + i * 18, w - 36, line, INK);
     }
 }
+#include "edit241.h"
+static int doc_height246(int id)
+{
+    return docs247[id - DOC246]->editor.pixel ? 268 : SOURCE_H245;
+}
+static int quit246;
+static int ask246(int);
+static const char *name246(int);
 static void bring(int id)
 {
     int i = 0;
@@ -405,6 +430,7 @@ static void bring(int id)
     else
         count++;
     order[count - 1] = active = id;
+    bind246(id);
 }
 static void reveal(int id)
 {
@@ -457,8 +483,26 @@ static void request(unsigned file, unsigned action, unsigned target)
 #endif
 }
 static void close_child(int id);
+static void paint247(const char *path, int fresh)
+{
+    if (!valid241(5, path))
+    {
+        status("Select an image.");
+        return;
+    }
+    out->run.action = RUN_PAINT247;
+    out->run.file = fresh;
+    copy(out->run.path, PATH241, path);
+    copy((char *)out->run.output, sizeof out->run.output, projectName241);
+    status("Opening Paint ...");
+}
 static void open_path241(int id, const char *path)
 {
+    if (id == 5)
+    {
+        paint247(path, 0);
+        return;
+    }
     if (!*path)
     {
         status("No file selected. Right-click the list for New or Add.");
@@ -526,6 +570,8 @@ static void close_child(int id)
 {
     if (id < 0 || !children[id].state)
         return;
+    if (document246(id) && ask246(id))
+        return;
     if (id == VIEWER && viewer.dirty)
     {
         viewerAsk = 1;
@@ -539,6 +585,13 @@ static void close_child(int id)
     }
     if (id == FORM || id == PROGRAM)
         request(id - FORM, RUN_STOP, 0);
+    if (id == DESIGN)
+        newTable246 = 0;
+    if (document246(id))
+    {
+        release247(id - DOC246);
+        indexed246 = -1;
+    }
     children[id].state = 0;
     int j = 0;
     for (int i = 0; i < count; i++)
@@ -546,10 +599,21 @@ static void close_child(int id)
             order[j++] = order[i];
     count = j;
     active = count ? order[count - 1] : -1;
+    for (int k = count - 1; k >= 0; k--)
+        if (children[order[k]].state != 2)
+        {
+            active = order[k];
+            break;
+        }
+    bind246(active);
     status("Ready");
 }
 static const char *caption(int id)
 {
+    if (id == PROJECT)
+        return projectTitle247;
+    if (document246(id))
+        return name246(id);
     if ((id == FORM || id == PROGRAM) && runs[id - FORM].form >= 0 && !runs[id - FORM].failed &&
         runs[id - FORM].title[0])
         return runs[id - FORM].title;
@@ -565,6 +629,8 @@ static void draw_child(int id, Rect a)
     fill(x + 3, y + 3, w, h, 0x4208);
     box(x, y, w, h, FACE, 1);
     hit(x, y, w, h, ACTIVATE, 0);
+    if (id != PROJECT && resizable246(id) && children[id].state == 1)
+        grip245(a);
     if (id == PROJECT && children[id].state == 1)
     {
         projectFrame245 = a;
@@ -583,7 +649,17 @@ static void draw_child(int id, Rect a)
     clip = intersect(view, (Rect){x, y, w, h});
     if (clip.w <= 0 || clip.h <= 0)
         return;
-    if (id == PROJECT)
+    if (compact246 && active != id && (compact246 == 2 || document246(id)))
+    {
+        label(x + 12, y + 10, w - 24, "Click to activate", SHADOW);
+        return;
+    }
+    if (document246(id))
+    {
+        bind246(id);
+        draw_edit241(a.x, a.y, a.w, a.h);
+    }
+    else if (id == PROJECT)
         project(x, y, w, h);
     else if (id == VIEWER)
         draw_viewer242(x, y, w, h);
@@ -593,7 +669,7 @@ static void draw_child(int id, Rect a)
         runtime_view(x, y, w, h, id - FORM);
     else if (id == HELP)
     {
-        label(x + 18, y + 20, w - 36, "dBASE Project Manager   |   ReactOS DE 245", NAVY);
+        label(x + 18, y + 20, w - 36, "dBASE Project Manager   |   ReactOS DE 254", NAVY);
         label(x + 18, y + 56, w - 36,
               "Tables: Run to view, Edit to design. F2 renames. Ctrl+S saves.", INK);
         label(x + 18, y + 82, w - 36, "Drag a title to move a child. Double-click to maximize.",
@@ -631,6 +707,7 @@ static void scrollbar(int v)
 #include "menus243.h"
 #include "viewer242.h"
 #include "manage241.h"
+#include "documents246.h"
 #include "input243.h"
 static void paint(void)
 {
@@ -648,13 +725,13 @@ static void paint(void)
         Child c = children[order[i]];
         if (c.state == 3)
         {
-            right = max(right, order[i] == PROJECT ? PROJECT_W245 : c.normal.w);
-            bottom = max(bottom, order[i] == PROJECT ? PROJECT_H245 : c.normal.h);
+            right = max(right, min_width246(order[i]));
+            bottom = max(bottom, min_height246(order[i]));
         }
         if (c.state == 1)
         {
-            right = max(right, c.normal.x + c.normal.w + 16);
-            bottom = max(bottom, c.normal.y + c.normal.h + 16);
+            right = max(right, c.normal.x + c.normal.w + 3);
+            bottom = max(bottom, c.normal.y + c.normal.h + 3);
         }
     }
     axis[0].max = max(0, right - view.w);
@@ -673,8 +750,8 @@ static void paint(void)
         if (c.state == 3)
         {
             a = view;
-            a.w = max(view.w, id == PROJECT ? PROJECT_W245 : c.normal.w);
-            a.h = max(view.h, id == PROJECT ? PROJECT_H245 : c.normal.h);
+            a.w = max(view.w, min_width246(id));
+            a.h = max(view.h, min_height246(id));
             a.x -= min(axis[0].pos, a.w - view.w);
             a.y -= min(axis[1].pos, a.h - view.h);
         }
@@ -685,8 +762,43 @@ static void paint(void)
                        27};
             mini++;
         }
-        draw_child(id, a);
+        frames246[id] = a;
     }
+    /* A pathological set of dense source files or noisy bitmaps must
+       never displace the active window, its menus or an unsaved prompt. */
+    unsigned baseCount = out->count, baseUsed = out->used;
+    for (compact246 = 0; compact246 <= 2; compact246++)
+    {
+        out->count = baseCount;
+        out->used = baseUsed;
+        nhits = 0;
+        for (int i = 0; i < count; i++)
+        {
+            int id = order[i];
+            coverStart246 = i + 1;
+            Rect a = intersect(view, frames246[id]);
+            if (a.w <= 0 || a.h <= 0 || covered246(a))
+                continue;
+            /* Reserve capacity for the foreground and menus even with
+               dozens of thin slivers of background windows. */
+            if (compact246 == 2 && i < count - 18 && id != active)
+            {
+                clip = view;
+                owner = id;
+                box(a.x, a.y, a.w, a.h, FACE, 0);
+                hit(a.x, a.y, a.w, a.h, ACTIVATE, 0);
+                continue;
+            }
+            draw_child(id, frames246[id]);
+        }
+        coverStart246 = -1;
+        /* Leave room for the file picker, its tree, file icons and popup. */
+        int picker = dialog241 == EDITOR_SAVE252;
+        if (out->count < MDI_COMMANDS - (picker ? 680u : 175u) &&
+            out->used < MDI_TEXT - (picker ? 2500u : 1300u) && nhits < 440)
+            break;
+    }
+    bind246(active);
     clip = full;
     owner = -1;
     scrollbar(0);
@@ -694,8 +806,16 @@ static void paint(void)
     box(5, height - 23, width - 10, 19, FACE, 2);
     label(11, height - 22, width - 22, message, INK);
     draw_menu243(WM_HEAD243, 0, 0, menu, 1);
+    if (menu != WM_WINDOW243)
+        first247 = 0;
     if (menu >= 0)
+    {
         draw_menu243(menu, 0, 0, menurow, 1);
+        if (menu == 0 && newMenu246)
+            draw_menu243(WM_NEW246, popup243.x + popup243.w - 4, popup243.y, newRow246, 1);
+    }
+    if (menu != 0)
+        newMenu246 = 0;
     if (pending_close)
     {
         nhits = 0;
@@ -713,6 +833,19 @@ static void paint(void)
         button(a + 122, b + 63, 94, 27, "Discard", CONFIRM, 2);
         button(a + 229, b + 63, 94, 27, "Cancel", CONFIRM, 0);
     }
+#if APP160_ROLE == 17
+    if (dialog241 == EDITOR_SAVE252)
+    {
+        /* Even a dense syntax view must leave space for the modal controls. */
+        if (out->count > MDI_COMMANDS - 590 || out->used > MDI_TEXT - 1600)
+        {
+            out->count = out->used = 0;
+            fill(4, 23, full.w, full.h, DESK);
+        }
+        editorDialog252();
+        return;
+    }
+#endif
     if (!pending_close)
         draw_manage241(full);
     if (sysId >= 0)
@@ -730,6 +863,50 @@ static void dispatch(int action, int arg, int x, int y, unsigned tick)
 
     switch (action)
     {
+    case NEW_MENU246:
+        menu = 0;
+        menurow = 0;
+        newMenu246 = 1;
+        newRow246 = 0;
+        break;
+    case NEW_DOC246:
+        new_doc246(arg);
+        break;
+    case OPEN_DOC246:
+        open_dialog246();
+        break;
+    case SAVE_DOC246:
+        save_active246();
+        break;
+    case SAVE_AS246:
+        save_as246();
+        break;
+    case ABOUT246:
+        dialog241 = INFO246;
+        break;
+    case TEXT_ITEM243:
+        edit_command246(arg);
+        break;
+    case EDIT_POS:
+        editor_pointer241(x, y, arg);
+        break;
+    case EDIT_PALETTE:
+        edit241.ink = arg;
+        break;
+    case EDIT_WRITE:
+        write_edit241();
+        break;
+    case EDIT_EXEC:
+        run_edit241();
+        break;
+    case TEXT_BAR243:
+    case TEXT_TRACK243:
+    case TEXT_THUMB243:
+        code_scroll_event243(action, arg, x, y);
+        break;
+    case DLG_CANCEL:
+        close_child(id);
+        break;
     case SPLIT243:
         motion243 = SPLIT243;
         splitOrigin243 = x - limit(treeWidth243, 109, treeMax243);
@@ -756,6 +933,7 @@ static void dispatch(int action, int arg, int x, int y, unsigned tick)
         if (children[id].state == 1)
         {
             drag = id;
+            moveOrigin246 = children[id].normal;
             dx = x - children[id].normal.x;
             dy = y - children[id].normal.y;
         }
@@ -771,6 +949,7 @@ static void dispatch(int action, int arg, int x, int y, unsigned tick)
             if (children[order[i]].state != 2)
             {
                 active = order[i];
+                bind246(active);
                 break;
             }
         break;
@@ -944,14 +1123,20 @@ static void dispatch(int action, int arg, int x, int y, unsigned tick)
     case FOCUS:
         create(arg);
         break;
+    case WINDOWS_PAGE247:
+        windows247(arg);
+        break;
+    case TILE246:
+        arrange246(1);
+        break;
     case CASCADE:
+        arrange246(0);
+        break;
     case RESTORE:
         for (int i = 0; i < count; i++)
         {
             Child *c = children + order[i];
             c->state = 1;
-            if (action == CASCADE)
-                c->normal.x = c->normal.y = 14 + i * 42;
         }
         axis[0].pos = axis[1].pos = 0;
         break;
@@ -988,6 +1173,18 @@ static void dispatch(int action, int arg, int x, int y, unsigned tick)
         break;
     }
     case EXIT:
+        for (int i = count - 1; i >= 0; i--)
+        {
+            int d = order[i];
+            if (document246(d) && docs247[d - DOC246]->editor.dirty)
+            {
+                quit246 = 1;
+                reveal(d);
+                ask246(d);
+                return;
+            }
+        }
+        quit246 = 0;
         if (children[VIEWER].state && viewer.dirty)
         {
             reveal(VIEWER);
@@ -1018,12 +1215,15 @@ static void down(int x, int y, unsigned ticks)
         Hit t = hits[i];
         if (!contains(t.area, x, y))
             continue;
-        if (t.action == MENUITEM)
+        if (t.action == MENUITEM || t.action == SUBITEM246)
         {
-            menu = -1;
             if (t.arg < 0)
                 return;
-            WdmRow243 a = popup243.rows[t.arg];
+            WdmRow243 a = (t.action == MENUITEM ? &popup243 : &submenu246)->rows[t.arg];
+            if (!a.enabled)
+                return;
+            menu = -1;
+            newMenu246 = 0;
             dispatch(a.action, a.arg, x, y, ticks);
             return;
         }
@@ -1115,47 +1315,77 @@ static void key(unsigned c, unsigned sc)
             dispatch(SYSTEM_ITEM242, hot + 1, 0, 0, 0);
         return;
     }
-    if (sc == 0x3b && active == VIEWER && menu < 0)
+    if (sc == 0x44)
+    {
+        menu = menu < 0 ? 0 : -1;
+        newMenu246 = menurow = 0;
+        return;
+    }
+    if (menu >= 0)
+    {
+        if (menu == WM_WINDOW243 && (sc == 0x49 || sc == 0x51))
+        {
+            windows247(sc == 0x49 ? -1 : 1);
+            return;
+        }
+        int sub = menu == 0 && newMenu246;
+        WdmMenu243 *m = sub ? &submenu246 : &popup243;
+        int *row = sub ? &newRow246 : &menurow;
+        if (c == 27 || (sub && sc == 0x4b))
+        {
+            if (sub)
+                newMenu246 = 0;
+            else
+                menu = -1;
+        }
+        else if (!sub && sc == 0x4d && menu == 0 && menurow == 0 && APP160_ROLE == 17)
+        {
+            newMenu246 = 1;
+            newRow246 = 0;
+        }
+        else if (sc == 0x4b || sc == 0x4d)
+        {
+            menu = (menu + (sc == 0x4b ? 3 : 1)) % 4;
+            newMenu246 = 0;
+            build_menu243(&popup243, menu, 0, 0, -1, 1);
+            menurow = WdmMenuNext243(&popup243, -1, 1);
+        }
+        else if (sc == 0x48 || sc == 0x50)
+            *row = WdmMenuNext243(m, *row, sc == 0x48 ? -1 : 1);
+        else if (c == 13 && *row >= 0 && *row < m->count && m->rows[*row].enabled)
+        {
+            WdmRow243 a = m->rows[*row];
+            menu = -1;
+            newMenu246 = 0;
+            if (a.action == TEXT_ITEM243 || finish_cell242())
+                dispatch(a.action, a.arg, 0, 0, 0);
+        }
+        return;
+    }
+    if (APP160_ROLE == 17 && (c == 15 || ((cursorFlags & 32) && sc == 0x18)))
+    {
+        if (finish_cell242())
+            open_dialog246();
+        return;
+    }
+    if (active == VIEWER && sc == 0x3b)
     {
         viewerHelp = 1;
         return;
     }
-    if (cell.mode && sc != 0x44 && sc != 0x3b)
+    if (cell.mode && sc != 0x3b)
     {
         table_key242(c, sc);
         return;
     }
     if (!finish_cell242())
         return;
-    if (sc == 0x44)
-    {
-        menu = menu < 0 ? 0 : -1;
-        menurow = 0;
-        return;
-    }
-    if (menu >= 0)
-    {
-        if (c == 27)
-            menu = -1;
-        else if (sc == 0x4b || sc == 0x4d)
-        {
-            menu = (menu + (sc == 0x4b ? 3 : 1)) % 4;
-            menurow = 0;
-        }
-        else if (sc == 0x48 || sc == 0x50)
-            menurow = WdmMenuNext243(&popup243, menurow, sc == 0x48 ? -1 : 1);
-        else if (c == 13)
-        {
-            WdmRow243 a = popup243.rows[max(0, menurow)];
-            menu = -1;
-            dispatch(a.action, a.arg, 0, 0, 0);
-        }
-        return;
-    }
     if (sc == 0x3b)
     {
-        if (active == VIEWER)
-            viewerHelp = 1;
+        if (document246(active))
+            editorHelp243 = 1;
+        else if (APP160_ROLE == 17)
+            dialog241 = INFO246;
         else
             create(HELP);
         return;
@@ -1165,6 +1395,20 @@ static void key(unsigned c, unsigned sc)
         close_child(active);
         return;
     }
+    if (document246(active))
+    {
+        if (children[active].state == 2)
+            return;
+        if (sc == 0x3c || c == 19 || ((cursorFlags & 32) && sc == 0x1f))
+            write_edit241();
+        else if (sc == 0x3f)
+            run_edit241();
+        else if (c == 26 || c == 25)
+            edit_command246(c);
+        else if (!edit241.pixel)
+            text_input241(c, sc);
+        return;
+    }
     if (active == DESIGN || active == VIEWER)
     {
         table_key242(c, sc);
@@ -1172,6 +1416,11 @@ static void key(unsigned c, unsigned sc)
     }
     if (active == PROJECT)
     {
+        if (c == 19)
+        {
+            save_active246();
+            return;
+        }
         if (sc == 0x53 && icon_selected && catalog[selected].count)
             manage241(3);
         else if (sc == 0x52)
@@ -1227,11 +1476,19 @@ uint32_t panel_entry159(panel159_wire *p)
     if (p->op != MDI_REPLY)
         out->run.action = 0;
     int x = (int16_t)p->a, y = (int16_t)(p->a >> 16);
+#if APP160_ROLE == 17
+    if (dialog241 == EDITOR_SAVE252 && p->op >= MDI_DOWN && p->op <= MDI_WHEEL)
+    {
+        wire=out;
+        dialogInput252(p);
+        goto publish;
+    }
+#endif
     switch (p->op)
     {
     case 0:
         code243.dragAxis = -1;
-        editorPref245 = (Rect){0};
+        indexed246 = -1;
         status("Ready   |   Right-click the icon list to manage files");
         load_catalog241();
         width = 748;
@@ -1299,6 +1556,13 @@ uint32_t panel_entry159(panel159_wire *p)
             adjust245(MDI_UP, -32768, -32768);
             break;
         }
+        if (drag >= 0 && drag < CHILDREN && p->a == 27)
+        {
+            children[drag].normal = moveOrigin246;
+            drag = -1;
+            last = -1;
+            break;
+        }
         if (!motion243 && code243.dragAxis < 0 && barGrab < 0 && drag < 0)
             key(p->a, p->b & 255);
         break;
@@ -1346,7 +1610,13 @@ uint32_t panel_entry159(panel159_wire *p)
         else if (drag >= 0)
         {
             Rect *a = &children[drag].normal;
-            int u = limit(x - dx, 0, 4096), v = limit(y - dy, 0, 4096);
+            if (p->op == MDI_UP && x == -32768 && y == -32768)
+            {
+                *a = moveOrigin246;
+                drag = last = -1;
+                break;
+            }
+            int u = limit(x - dx, 0, 16384), v = limit(y - dy, 0, 16384);
             if (a->x != u || a->y != v)
                 last = -1;
             a->x = u;
@@ -1356,6 +1626,11 @@ uint32_t panel_entry159(panel159_wire *p)
             drag = -1;
         break;
     case MDI_WHEEL:
+        if (menu == WM_WINDOW243)
+        {
+            windows247((int)p->a < 0 ? 1 : -1);
+            break;
+        }
         if (motion243 || editorHelp243 || context243 || menu >= 0 || p->b == 0x53415645u ||
             viewerAsk || viewerHelp || sysId >= 0)
             break;
@@ -1372,8 +1647,23 @@ uint32_t panel_entry159(panel159_wire *p)
             dialog_wheel241((int)p->a);
             break;
         }
+        if (document246(active) && children[active].state != 2 && !edit241.pixel && !pending_close)
+        {
+            scroll_code243(0, -3 * limit((int)p->a, -20, 20));
+            break;
+        }
         if (!pending_close)
             axis[1].pos -= limit((int)p->a, -127, 127) * 36;
+        break;
+    case MDI_LINK247:
+        if (!dialog241 && !pending_close && equal(projectName241, (char *)out->run.output) &&
+            valid241(5, out->run.path) && fat_call(R54_OPEN, out->run.path, 0, 0, 0) >= 0)
+        {
+            if (link246(5, out->run.path))
+                status("Picture saved and linked to this project.");
+        }
+        else
+            status("Picture saved. Use Add to include it in this project.");
         break;
     case MDI_REPLY:
         received(&out->run);
@@ -1388,6 +1678,13 @@ publish:
     paint();
     p->help = cursor245(p->op == MDI_DOWN || p->op == MDI_MOVE || p->op == MDI_UP ? x : -1,
                         p->op == MDI_DOWN || p->op == MDI_MOVE || p->op == MDI_UP ? y : -1);
+#if APP160_ROLE == 17
+    if (dialog241 == EDITOR_SAVE252)
+    {
+        p->focus = sf.grab != 0;
+        p->help = (sf.menuOpen ? 5 : 8) | ((sf.hover || sf.grab == GRIP250) ? 16 : 0);
+    }
+#endif
     if (!out->run.action || out->run.action == RUN_STOP)
         damage242();
     return 0;

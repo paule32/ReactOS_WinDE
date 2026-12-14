@@ -1,4 +1,3 @@
-#include "edit241.h"
 static void manage241(int action);
 
 enum
@@ -7,10 +6,19 @@ enum
     NEW241,
     ADD241,
     DELETE241,
-    EDIT241,
-    ASK241
+    INFO246,
+    ASK241,
+    EDITOR_SAVE252
 };
 static int dialog241, menuX241, menuY241, menuChoice241, allowItem241, erase241, canErase241;
+static int opening246, saving246, targetCat246;
+static int cat246(const char *);
+static void open_doc246(int, const char *, int);
+static void save_to246(const char *);
+static void project247(const char *, int);
+static int projectMode247;
+static void answer246(int);
+static void about246(void);
 static char typed241[13], folder241[PATH241];
 static int typedAll241, typedClick243;
 static unsigned typedTick243;
@@ -92,7 +100,7 @@ static int add_path241(const char *path, int createFile)
     Group241 *g = catalog + selected;
     if (locked241)
     {
-        status("Project is read-only. Check DBIDE.PRJ.");
+        status("Project is read-only. Check the project file.");
         return 0;
     }
     if (!valid241(selected, path))
@@ -107,7 +115,7 @@ static int add_path241(const char *path, int createFile)
     }
     if (g->count >= PER_GROUP241)
     {
-        status("This category already has 64 entries.");
+        status("This category already has 128 entries.");
         return 0;
     }
     if (fat_call(R54_MOUNT, "", 0, 0, 0) <= 0)
@@ -154,6 +162,13 @@ static void remove241(void)
         return;
     int i = g->index;
     Path241 saved = g->entries[i];
+    if (erase241)
+        for (int j = DOC246; j < CHILDREN; j++)
+            if (children[j].state && equal(saved.path, docs247[j - DOC246]->editor.path))
+            {
+                status("Close all editors of this file before deleting it from disk.");
+                return;
+            }
     int isOpen = children[selected + 1].state && equal(saved.path, opened241[selected].path);
     int inViewer = selected == 2 && children[VIEWER].state && equal(saved.path, viewer.path);
     if (inViewer && viewer.dirty)
@@ -197,24 +212,52 @@ static void remove241(void)
 }
 static void new241(void)
 {
-    char path[PATH241];
+    static char path[PATH241];
+    int cat = saving246 ? targetCat246 : selected;
     int n = length(typed241), i = 0;
     while (i < n && typed241[i] != '.')
         i++;
-    if (i < 1 || i > 8 || (i < n && !equal(typed241 + i + 1, extension241[selected])))
+    if (i < 1 || i > 8 || (i < n && n - i != 4))
     {
         status("Use a base name of 1-8 characters and the indicated extension.");
         return;
     }
     for (int j = 0; j < 8; j++)
         path[j] = j < i ? typed241[j] : ' ';
-    copy(path + 8, 4, extension241[selected]);
+    copy(path + 8, 4, i < n ? typed241 + i + 1 : extension241[cat]);
+    if (!valid241(cat, path))
+    {
+        status("Wrong file type or invalid name.");
+        return;
+    }
+    if (cat == 7)
+    {
+        project247(path, projectMode247);
+        return;
+    }
+    if (cat == 5 && !saving246)
+    {
+        if (position241(5, path) >= 0 || fat_call(R54_OPEN, path, 0, 0, 0) >= 0)
+        {
+            status("File name in use.");
+            return;
+        }
+        dialog241 = 0;
+        paint247(path, 1);
+        return;
+    }
+    if (saving246)
+    {
+        save_to246(path);
+        return;
+    }
     if (add_path241(path, 1))
         manage241(2);
 }
 static int choose_candidate241(const char *path, int dir, int *skip)
 {
-    if (!dir && (!valid241(selected, path) || position241(selected, path) >= 0))
+    if (!dir && (opening246 ? cat246(path) < 0
+                            : (!valid241(selected, path) || position241(selected, path) >= 0)))
         return 1;
     if (*skip > 0)
     {
@@ -237,12 +280,22 @@ static void browse241(void)
     prior241 = -1;
     int skip = pickPage241 * PICK_ROWS241;
     unsigned off = 0;
-    if (fat_call(R54_MOUNT, "", 0, 0, 0) < 0)
+    int mounted = fat_call(R54_MOUNT, "", 0, 0, 0) >= 0;
+    if (!folder241[0] && opening246)
     {
-        status("Cannot read drive C:.");
+        if (!children[PROJECT].state)
+            choose_candidate241(projectName241, 2, &skip);
+        for (int i = 0; i < 7; i++)
+            if (!mounted || fat_call(R54_OPEN, fatnames[i], 0, 0, 0) < 0)
+                choose_candidate241(fatnames[i], 0, &skip);
+    }
+    if (!mounted)
+    {
+        if (!opening246)
+            status("Cannot read drive C:.");
         return;
     }
-    if (!folder241[0] && fat_call(R54_OPEN, fatnames[selected], 0, 0, 0) < 0)
+    if (!opening246 && !folder241[0] && fat_call(R54_OPEN, fatnames[selected], 0, 0, 0) < 0)
         choose_candidate241(fatnames[selected], 0, &skip);
     for (;;)
     {
@@ -297,11 +350,41 @@ static void choose241(void)
     if (!picks241)
         return;
     Pick241 *p = pick241 + choice241;
+    if (p->dir == 2)
+    {
+        opening246 = dialog241 = 0;
+        create(PROJECT);
+        return;
+    }
     if (p->dir)
     {
         copy(folder241, sizeof folder241, p->file.path);
         pickPage241 = 0;
         browse241();
+    }
+    else if (opening246)
+    {
+        int cat = cat246(p->file.path);
+        if (cat < 0)
+            return;
+        if (cat == 7)
+        {
+            project247(p->file.path, 0);
+            return;
+        }
+        dialog241 = opening246 = 0;
+        int idx = position241(cat, p->file.path);
+        if (idx >= 0)
+        {
+            selected = cat;
+            catalog[cat].index = idx;
+            catalog[cat].page = idx / ICON_PAGE;
+            icon_selected = 1;
+        }
+        if (cat == 2)
+            open_path241(2, p->file.path);
+        else
+            open_doc246(cat, p->file.path, 0);
     }
     else
         add_path241(p->file.path, 0);
@@ -344,13 +427,13 @@ static void manage241(int action)
     {
         if (selected == 2)
             open_file(2);
-        else if (start_edit241())
-            dialog241 = EDIT241;
+        else
+            open_doc246(selected, chosen241(selected), 0);
         return;
     }
     if (locked241)
     {
-        status("Check DBIDE.PRJ before changing this project.");
+        status("Check the project file before changing this project.");
         return;
     }
     if (action == 0)
@@ -373,7 +456,8 @@ static void manage241(int action)
         typedAll241 = 1;
         typedClick243 = 0;
         dialog241 = NEW241;
-        status("Enter a new 8.3 file name on C:. The extension is optional.");
+        status(selected == 5 ? "Image on C:   BMP, ICO, PNG, JPG or GIF"
+                             : "Enter a new 8.3 file name on C:. The extension is optional.");
     }
     else if (action == 1)
     {
@@ -394,16 +478,10 @@ static void manage241(int action)
 }
 static void cancel241(void)
 {
-    if (dialog241 == EDIT241 && edit241.dirty)
-    {
-        dialog241 = ASK241;
-        return;
-    }
     if (dialog241 == ASK241)
-    {
-        dialog241 = EDIT241;
-        return;
-    }
+        quit246 = 0;
+    projectMode247 = 0;
+    opening246 = saving246 = 0;
     dialog241 = 0;
     status("Ready");
 }
@@ -451,51 +529,42 @@ static void draw_manage241(Rect full)
         return;
     }
     nhits = 0;
-    int w = dialog241 == EDIT241 ? 630 : dialog241 == ADD241 ? 444 : 394;
-    int h = dialog241 == EDIT241 ? 414 : dialog241 == ADD241 ? 320 : 148;
+    if (dialog241 == INFO246)
+    {
+        about246();
+        return;
+    }
+    int w = dialog241 == ADD241 ? 444 : 394, h = dialog241 == ADD241 ? 320 : 148;
     w = min(w, width - 12);
     h = min(h, height - 55);
     int x = (width - w) / 2, y = max(24, (height - h) / 2);
-    int source245 = dialog241 == EDIT241 && !edit241.pixel;
-    if (source245)
-    {
-        editor_layout245((Rect){x, y, w, h});
-        x = editorFrame245.x;
-        y = editorFrame245.y;
-        w = editorFrame245.w;
-        h = editorFrame245.h;
-        hit(x, y, w, h, EDITOR_FRAME245, 0);
-    }
     char title[128], path[120];
-    if (dialog241 == EDIT241 || dialog241 == ASK241)
+    if (dialog241 == ASK241)
     {
-        display_path241(path, sizeof path, selected, edit241.path, edit241.original >= 0);
-        copy(title, sizeof title, edit241.dirty ? "Edit *   " : "Edit   ");
-        append(title, sizeof title, path);
+        copy(title, sizeof title, "Close   |   ");
+        append(title, sizeof title, name246(active));
     }
+    else if (opening246)
+        copy(title, sizeof title, "Open   |   Project files");
     else
     {
         copy(title, sizeof title,
-             dialog241 == NEW241   ? "New"
+             projectMode247 == 1   ? "New"
+             : saving246           ? "Save As ..."
+             : dialog241 == NEW241 ? "New"
              : dialog241 == ADD241 ? "Add"
                                    : "Delete");
         append(title, sizeof title, "    |    ");
-        append(title, sizeof title, groups[selected]);
+        int cat = saving246 ? targetCat246 : selected;
+        append(title, sizeof title, cat == 7 ? "Project" : groups[cat]);
         append(title, sizeof title, "    *.");
-        append(title, sizeof title, extension241[selected]);
+        append(title, sizeof title, extension241[cat]);
     }
     fill(x + 4, y + 4, w, h, 0x4208);
     box(x, y, w, h, FACE, 1);
     fill(x + 3, y + 3, w - 6, 21, NAVY);
     label(x + 9, y + 5, w - 43, title, WHITE);
     button(x + w - 24, y + 5, 18, 17, "X", DLG_CANCEL, 0);
-    if (dialog241 == EDIT241)
-    {
-        draw_edit241(x, y, w, h);
-        if (source245)
-            grip245(editorFrame245);
-        return;
-    }
     if (dialog241 == ASK241)
     {
         label(x + 14, y + 50, w - 28, "Save the changes before closing?", INK);
@@ -530,6 +599,8 @@ static void draw_manage241(Rect full)
             short241(path, pick241[i].file.path);
             if (i == choice241)
                 fill(x + 15, b, w - 30, 22, NAVY);
+            if (pick241[i].dir == 2)
+                copy(path, sizeof path, projectTitle247);
             if (pick241[i].dir)
                 folder(x + 21, b + 5);
             label(x + 45, b + 3, w - 74, path, i == choice241 ? WHITE : INK);
@@ -566,7 +637,9 @@ static void draw_manage241(Rect full)
         else
             label(x + 14, y + 74, w - 28, "Only the project entry will be removed.", SHADOW);
     }
-    const char *ok = dialog241 == NEW241                    ? "Create"
+    const char *ok = saving246                              ? "Save"
+                     : opening246                           ? "Open"
+                     : dialog241 == NEW241                  ? "Create"
                      : dialog241 == DELETE241               ? (erase241 ? "Delete" : "Remove")
                      : (picks241 && pick241[choice241].dir) ? "Open"
                                                             : "Add";
@@ -582,20 +655,17 @@ static void accept241(void)
     else if (dialog241 == DELETE241)
         remove241();
     else if (dialog241 == ASK241)
-    {
-        dialog241 = EDIT241;
-        if (write_edit241())
-            dialog241 = 0;
-    }
+        answer246(1);
+    else if (dialog241 == INFO246)
+        cancel241();
 }
 static void run_edit241(void)
 {
-    if (selected >= 2)
+    if (edit241.cat >= 2)
         return;
     if (edit241.dirty && !write_edit241())
         return;
-    dialog241 = 0;
-    open_path241(selected, edit241.path);
+    open_path241(edit241.cat, edit241.path);
 }
 static void dialog_click241(int x, int y, unsigned tick)
 {
@@ -647,26 +717,8 @@ static void dialog_click241(int x, int y, unsigned tick)
             typedClick243 = !typedAll241;
             typedTick243 = tick;
             break;
-        case EDIT_WRITE:
-            write_edit241();
-            break;
-        case EDIT_EXEC:
-            run_edit241();
-            break;
-        case TEXT_BAR243:
-        case TEXT_TRACK243:
-        case TEXT_THUMB243:
-            code_scroll_event243(t.action, t.arg, x, y);
-            break;
-        case EDIT_POS:
-            editor_pointer241(x, y, t.arg);
-            break;
-        case EDIT_PALETTE:
-            edit241.ink = t.arg;
-            break;
         case EDIT_DROP:
-            dialog241 = 0;
-            status("Changes discarded");
+            answer246(0);
             break;
         }
         return;
@@ -678,8 +730,6 @@ static void dialog_wheel241(int delta)
 {
     if (dialog241 == ADD241)
         page241(delta < 0 ? 1 : -1);
-    else if (dialog241 == EDIT241 && !edit241.pixel)
-        scroll_code243(0, -3 * limit(delta, -20, 20));
 }
 static void dialog_key241(unsigned c, unsigned sc)
 {
@@ -694,18 +744,6 @@ static void dialog_key241(unsigned c, unsigned sc)
             menuChoice241 = WdmMenuNext243(&popup243, menuChoice241, sc == 0x48 ? -1 : 1);
         if (c == 13 && menuChoice241 >= 0)
             manage241(popup243.rows[menuChoice241].arg);
-        return;
-    }
-    if (dialog241 == EDIT241)
-    {
-        if (sc == 0x3b && !edit241.pixel)
-            editorHelp243 = 1;
-        else if (sc == 0x3c || c == 19)
-            write_edit241();
-        else if (sc == 0x3f)
-            run_edit241();
-        else if (!edit241.pixel)
-            text_input241(c, sc);
         return;
     }
     if (c == 13)

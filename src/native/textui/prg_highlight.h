@@ -89,8 +89,10 @@ static void prg_highlight141(const unsigned char *d, int n, unsigned char *out)
                 prg_eq141(d + i, k, "ENDCLASS"))
                 a = 0x1f;
             else if (prg_eq141(d + i, k, "PROCEDURE") || prg_eq141(d + i, k, "FUNCTION") ||
-                     prg_eq141(d + i, k, "RETURN"))
+                     prg_eq141(d + i, k, "RETURN") || prg_eq141(d + i, k, "LOCAL"))
                 a = 0x16;
+            else if (prg_eq141(d + i, k, "DO") || prg_eq141(d + i, k, "WITH"))
+                a = 0; /* bold marker, rendered white on blue by display_cell248 */
             while (i < j)
                 out[i++] = a;
             continue;

@@ -86,6 +86,41 @@ static int next(fat32 *f, u32 c, u32 *out)
     *out = le(b + (c % 128) * 4) & 0xfffffff;
     return 0;
 }
+/* Private to one read-only walk. Never reused after a FAT update. */
+typedef struct { u32 lba; u8 bytes[512]; } chain253;
+static int link253(fat32 *v, chain253 *cache, u32 c, u32 *out)
+{
+    u32 lba = v->fat + c / 128;
+    if (cache->lba != lba)
+    {
+        if (v->read(v->ctx, lba, cache->bytes))
+            return -1;
+        cache->lba = lba;
+    }
+    *out = le(cache->bytes + (c % 128) * 4) & 0xfffffff;
+    return 0;
+}
+/* Expose only sectors covered by the file, never assume adjacent clusters.
+   The visitor consumes only the logical bytes in the last sector. */
+int fat_visit253(fatfile *f, fat_init250 visit, void *ctx)
+{
+    fat32 *v = f->fs;
+    chain253 cache;
+    cache.lba = ~0u;
+    u32 c = f->first, left = f->size / 512 + !!(f->size % 512);
+    for (u32 hops = 0; left; hops++)
+    {
+        if (!valid(v, c) || c == v->root || hops >= v->clusters || !v->spc)
+            return -1;
+        u32 n = left < v->spc ? left : v->spc;
+        if (visit(ctx, v->data + (c - 2) * v->spc, n))
+            return -1;
+        left -= n;
+        if (left && link253(v, &cache, c, &c))
+            return -1;
+    }
+    return 0;
+}
 static int lookup(fat32 *f, u32 c, const char *name, u8 *entry, u32 *lba, u32 *off)
 {
     u8 b[512];
@@ -259,23 +294,34 @@ static void put32(u8 *p, u32 v)
    transaction has ambiguous durability: disable ALL writes until remount.
    Never guess which sector reached the disk, and never retry allocation
    from one potentially stale copy. Offline repair is intentionally separate. */
+static int mirror_read253(fat32 *f, u32 l, u8 *a)
+{
+    u8 b[512];
+    if (!f->write || f->read(f->ctx, l, a) ||
+        (f->nf == 2 && (f->read(f->ctx, l + f->spf, b) || !same_sector(a, b))))
+    {
+        f->write = 0;
+        return -1;
+    }
+    return 0;
+}
+static int mirror_write253(fat32 *f, u32 l, u8 *a)
+{
+    if (!f->write || f->write(f->ctx, l, a) || (f->nf == 2 && f->write(f->ctx, l + f->spf, a)))
+    {
+        f->write = 0;
+        return -1;
+    }
+    return 0;
+}
 static int setnext(fat32 *f, u32 c, u32 v)
 {
-    u8 a[512], b[512];
+    u8 a[512];
     u32 l = f->fat + c / 128, o = c % 128 * 4;
-    if (!valid(f, c) || !f->write)
+    if (!valid(f, c) || mirror_read253(f, l, a))
         return -1;
-    if (f->read(f->ctx, l, a))
-        goto fail;
-    if (f->nf == 2 && (f->read(f->ctx, l + f->spf, b) || !same_sector(a, b)))
-        goto fail;
     put32(a + o, (le(a + o) & 0xf0000000) | (v & 0xfffffff));
-    if (f->write(f->ctx, l, a) || (f->nf == 2 && f->write(f->ctx, l + f->spf, a)))
-        goto fail;
-    return 0;
-fail:
-    f->write = 0;
-    return -1;
+    return mirror_write253(f, l, a);
 }
 /* Scan from a hint; allocation reserves FAT before exposing the cluster. */
 static int alloc_from(fat32 *f, u32 hint, u32 *out)
@@ -308,7 +354,8 @@ static int alloc_from(fat32 *f, u32 hint, u32 *out)
 }
 /* Allocate a contiguous run in a single FAT sector. Keep mirror verification
  * and zero every sector before linking the run to a visible file. */
-static int alloc_run179(fat32 *f, u32 hint, u32 limit, u32 *first, u32 *last, u32 *count)
+static int alloc_run179(fat32 *f, u32 hint, u32 limit, u32 *first, u32 *last, u32 *count,
+                        fat_init250 init, void *ctx)
 {
     u8 a[512], b[512], z[512] = {0};
     u32 c = valid(f, hint) ? hint : 2, scanned = 0;
@@ -340,9 +387,17 @@ static int alloc_run179(fat32 *f, u32 hint, u32 limit, u32 *first, u32 *last, u3
         while (i + run < n && run < limit && !(le(a + (idx + i + run) * 4) & 0xfffffff))
             run++;
         u32 begin = c + i;
-        for (u32 j = 0; j < run; j++)
-            for (u32 k = 0; k < f->spc; k++)
-                if (f->write(f->ctx, f->data + (begin + j - 2) * f->spc + k, z))
+        /* Only the allocator chooses the extent. It stays unreachable
+           until the complete contents, including slack, are durable. */
+        u32 lba = f->data + (begin - 2) * f->spc;
+        if (init)
+        {
+            if (init(ctx, lba, run * f->spc))
+                return -1;
+        }
+        else
+            for (u32 k = 0; k < run * f->spc; k++)
+                if (f->write(f->ctx, lba + k, z))
                     return -1;
         for (u32 j = 0; j < run; j++)
         {
@@ -365,20 +420,35 @@ int fat_alloc_cluster(fat32 *f, u32 *out)
 {
     return alloc_from(f, 2, out);
 }
+/* Retired chains are already detached. Clear the visited links in one
+   verified sector pair before moving to the next sector. No write-back
+   cache survives this call. Unrelated entries and reserved bits are kept. */
 static int free_chain(fat32 *f, u32 c)
 {
-    if (!c)
-        return 0;
-    for (u32 hops = 0; hops < f->clusters; hops++)
+    u8 a[512];
+    u32 hops = 0;
+    while (c)
     {
-        u32 n;
-        if (!valid(f, c) || next(f, c, &n) || (!valid(f, n) && n < 0xffffff8) || setnext(f, c, 0))
+        u32 l = f->fat + c / 128;
+        if (!valid(f, c) || mirror_read253(f, l, a))
             return -1;
-        if (n >= 0xffffff8)
+        do
+        {
+            if (c == f->root || hops++ >= f->clusters)
+                return -1;
+            u8 *p = a + c % 128 * 4;
+            u32 entry = le(p);
+            c = entry & 0xfffffff;
+            if (c < 0xffffff8 && !valid(f, c))
+                return -1;
+            put32(p, entry & 0xf0000000);
+        } while (c < 0xffffff8 && f->fat + c / 128 == l);
+        if (mirror_write253(f, l, a))
+            return -1;
+        if (c >= 0xffffff8)
             return 0;
-        c = n;
     }
-    return -1;
+    return 0;
 }
 static int name_ok(const char *p)
 {
@@ -635,7 +705,7 @@ static int commit_size(fatfile *f, u32 first, u32 size)
 }
 /* Append a separately allocated chain. Commit the directory size last.
    After an ambiguous media failure, prefer leaked allocation to cross-links. */
-int fat_grow(fatfile *f, u32 size)
+static int grow250(fatfile *f, u32 size, fat_init250 init, void *ctx)
 {
     fat32 *v = f->fs;
     u32 cb = v->spc * 512, need = size / cb + (size % cb != 0), c = f->first, last = 0, count = 0,
@@ -677,7 +747,7 @@ int fat_grow(fatfile *f, u32 size)
     while (count < need)
     {
         u32 end, run;
-        if (alloc_run179(v, tail ? tail + 1 : last + 1, need - count, &n, &end, &run))
+        if (alloc_run179(v, tail ? tail + 1 : last + 1, need - count, &n, &end, &run, init, ctx))
         {
             free_chain(v, head);
             return -1;
@@ -698,6 +768,16 @@ int fat_grow(fatfile *f, u32 size)
         return -1;
     f->pos = pos;
     return 0;
+}
+int fat_grow(fatfile *f, u32 size)
+{
+    return grow250(f, size, 0, 0);
+}
+int fat_seed250(fatfile *f, u32 size, fat_init250 init, void *ctx)
+{
+    if (!init || f->first || f->size || !size)
+        return -1;
+    return grow250(f, size, init, ctx);
 }
 int fat_truncate(fatfile *f, u32 size)
 {
@@ -826,13 +906,15 @@ static int find117(fat32 *f, u32 c, const char *name, u8 *entry, u32 *lba, u32 *
 }
 static int tail117(fat32 *f, u32 c, u32 *last)
 {
+    chain253 cache;
+    cache.lba = ~0u;
     *last = 0;
     if (!c)
         return 0;
     for (u32 i = 0; i < f->clusters && valid(f, c); i++)
     {
         u32 n;
-        if (next(f, c, &n))
+        if (c == f->root || link253(f, &cache, c, &n))
             return -1;
         if (n >= 0xffffff8)
         {

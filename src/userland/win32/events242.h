@@ -36,7 +36,8 @@ static void press242(int x, int y, unsigned ticks)
         framePress.lastSystem = 0;
     int same = p && ((cell.mode == DESIGN && p->action == FIELD && p->arg == cell.index * 4) ||
                      (cell.mode == VIEWER && p->action == VALUE242 && p->arg == cell.index));
-    if (!same && !editorHelp243 && !viewerHelp && !finish_cell242())
+    int inMenu = p && (p->action == HEADER || (p->action == MENUITEM && menu == WM_EDIT243));
+    if (!same && !inMenu && !editorHelp243 && !viewerHelp && !finish_cell242())
         return;
     if (begin_geometry245(p, x, y))
         return;

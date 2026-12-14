@@ -62,6 +62,7 @@ def main():
     parser.add_argument('--test-fault', action='store_true')
     parser.add_argument('--test-pagefault', action='store_true')
     parser.add_argument('--userland-test', action='store_true')
+    parser.add_argument('--compress-help', action='store_true', help='Compress HTML in WIN32/HELP/HELP.MO')
     parser.add_argument('--iso-only', action='store_true')
     parser.add_argument('--legacy-textui', action='store_true')
     parser.add_argument('--output', type=Path)
@@ -205,6 +206,10 @@ def main():
             for internal,name in AMIGA_APPS.items():
                 (amiga_apps/name).write_bytes(shell_files.pop(internal))
             shutil.copytree(ROOT/'data/help',tree/'WIN32/HELP',dirs_exist_ok=True)
+            from tools.help_editor import compile_po
+            compile_po(ROOT/'data/help/help258.po', tree/'WIN32/HELP/HELP.MO', compress=args.compress_help)
+            (tree/'WIN32/HELP/help254.po').unlink()
+            (tree/'WIN32/HELP/help258.po').unlink()
             (tree/'DBASE').mkdir(exist_ok=True)
             for name,payload in shell_files.items():
                 (tree/'DBASE'/name).write_bytes(payload)

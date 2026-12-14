@@ -1,7 +1,21 @@
-static WdmMenu243 bar243, popup243;
+static int first247;
+static int page247(void)
+{
+    return limit((height - 164) / 22, 1, 18);
+}
+static void windows247(int delta)
+{
+    int n = page247();
+    first247 = limit(first247 + delta * n, 0, max(0, count - 1) / n * n);
+    menu = WM_WINDOW243;
+    menurow = -1;
+}
+static WdmMenu243 bar243, popup243, submenu246;
+static int newMenu246, newRow246;
+static int permissions246(void);
 static int context243, contextX243, contextY243, contextRow243 = -1, editorHelp243;
 static int grabX243, grabY243;
-static int floatX243[4] = {-1, -1, -1, -1}, floatY243[4], floatW243, floatH243, floatId243;
+static int floatX243[5] = {-1, -1, -1, -1, -1}, floatY243[5], floatW243, floatH243, floatId243;
 static void build_menu243(WdmMenu243 *m, int kind, int x, int y, int lit, int enabled)
 {
     WdmContext243 ctx;
@@ -9,11 +23,13 @@ static void build_menu243(WdmMenu243 *m, int kind, int x, int y, int lit, int en
     ctx.active = active;
     ctx.state = active < 0 ? 0 : children[active].state;
     ctx.selected = selected;
-    ctx.allow = enabled;
+    ctx.allow = kind == WM_EDIT243 ? permissions246() : enabled;
     ctx.count = count;
+    ctx.page = page247();
+    ctx.first = kind == WM_WINDOW243 ? min(first247, max(0, count - 1) / ctx.page * ctx.page) : 0;
     for (int i = 0; i < 7; i++)
         ctx.group[i] = groups[i];
-    for (int i = 0; i < count; i++)
+    for (int i = ctx.first; kind == WM_WINDOW243 && i < count && i < ctx.first + ctx.page; i++)
     {
         ctx.id[i] = order[i];
         ctx.name[i] = caption(order[i]);
@@ -23,13 +39,14 @@ static void build_menu243(WdmMenu243 *m, int kind, int x, int y, int lit, int en
 static void draw_menu243(int kind, int x, int y, int lit, int enabled)
 {
     int bar = kind == WM_HEAD243;
-    WdmMenu243 *m = bar ? &bar243 : &popup243;
+    int sub = kind == WM_NEW246;
+    WdmMenu243 *m = sub ? &submenu246 : bar ? &bar243 : &popup243;
     build_menu243(m, kind, x, y, lit, enabled);
     if (!bar)
     {
         fill(m->x + 3, m->y + 3, m->w, m->h, m->shadow);
         box(m->x, m->y, m->w, m->h, m->face, 1);
-        hit(m->x, m->y, m->w, m->h, MENUITEM, -1);
+        hit(m->x, m->y, m->w, m->h, sub ? SUBITEM246 : MENUITEM, -1);
     }
     for (int i = 0; i < m->count; i++)
     {
@@ -45,7 +62,16 @@ static void draw_menu243(int kind, int x, int y, int lit, int enabled)
         label(r->x + (bar ? 6 : 9), r->y + (r->h - 16) / 2, r->w - key - 10, r->name, r->fg);
         if (key)
             label(r->x + r->w - key, r->y + 3, key - 3, r->key, r->fg);
-        hit(r->x, r->y, r->w, r->h, bar ? HEADER : MENUITEM, r->enabled ? i : -1);
+        if (r->action == NEW_MENU246)
+            for (int j = 0; j < 5; j++)
+                fill(r->x + r->w - 14 + j, r->y + 7 + j, 1, 9 - 2 * j, r->fg);
+        if (kind == WM_WINDOW243 && r->action == FOCUS && r->arg == active)
+            fill(r->x + r->w - 16, r->y + 8, 6, 6, r->fg);
+        hit(r->x, r->y, r->w, r->h,
+            bar   ? HEADER
+            : sub ? SUBITEM246
+                  : MENUITEM,
+            r->enabled ? i : -1);
     }
 }
 static void float_origin243(int id, int w, int h, int *x, int *y)

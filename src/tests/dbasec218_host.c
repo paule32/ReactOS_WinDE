@@ -30,5 +30,12 @@ int main(void){
     assert(token(slot,"INFO218",0x2f));assert(token(slot,"WARN218",0x4f));assert(token(slot,"child output",0x2f));assert(token(slot,"Exit code: 9",0x2f));assert(!token(slot,"never",-1));
     run218(ed,"#break\n? 'never218'\n");assert(gui_modal149()==slot);key(0,27,0);assert(gui_modal149()==NONE);assert(!token(slot,"never218",-1));
     run218(ed,"#include \"broken.inc\"\n? 'never218'\n");assert(token(slot,"Runtime error at line 2",0x4f));assert(token(slot,"BROKEN",-1)||token(slot,"broken.inc",-1));
+    assert(mock_file122("WITH248 PRG","LOCAL a,b\n? a+b\nPROCEDURE wrong()\n? 'never248'\nRETURN\n"));
+    replace218(ed,"Do foo WiTh 42 // DO WITH\n** DO\n&& WITH\n/* multi\nDO */\n? 'DO WITH'\n");
+    assert(token(ed,"Do",0) && token(ed,"WiTh",0) && token(ed,"// DO WITH",0x17));
+    assert(token(ed,"** DO",0x17) && token(ed,"&& WITH",0x17) && token(ed,"DO */",0x17));
+    assert(token(ed,"'DO WITH'",0x1e));
+    run218(ed,"DO with248 WITH 'green', get()\nFUNCTION get()\nRETURN '248'\n");
+    assert(token(slot,"green248",0x2f) && !token(slot,"never248",-1));
     puts("Stage218 GUI integration OK");return 0;
 }

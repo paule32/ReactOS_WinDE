@@ -20,7 +20,7 @@ static u8 in8(u16 p)
     __asm__ volatile("inb %1,%0" : "=a"(v) : "Nd"(p));
     return v;
 }
-static void out16(u16 p, u16 v)
+static __attribute__((unused)) void out16(u16 p, u16 v)
 {
     __asm__ volatile("outw %0,%1" ::"a"(v), "Nd"(p));
 }
@@ -122,9 +122,13 @@ static int select_disk(ata_disk *d, u32 l)
     delay(d);
     return wait(d, WAIT_SELECT);
 }
+/* Serialized driver. Use only a block size already enabled by the device.
+   A probe of another disk invalidates this hint, including on failure. */
+static struct { u16 io, ctrl; u8 slave, block; } multi253;
 int ata_pio_identify(ata_disk *d)
 {
     u16 w[256];
+    multi253.block = 0;
     ata_begin(0xec, 0);
     d->sectors = 0;
     out8(d->ctrl, 2);
@@ -146,6 +150,15 @@ int ata_pio_identify(ata_disk *d)
     d->sectors = (u32)w[60] | (u32)w[61] << 16;
     if (d->sectors > 0x10000000)
         d->sectors = 0x10000000;
+    unsigned active = w[59] & 255;
+    if (d->sectors && (w[59] & 256) && active >= 2 && active <= (w[47] & 255) &&
+        !(active & (active - 1)))
+    {
+        multi253.io = d->io;
+        multi253.ctrl = d->ctrl;
+        multi253.slave = d->slave;
+        multi253.block = active;
+    }
     return d->sectors ? 0 : ata_fail(d, 0, 5);
 }
 static int flush_at(ata_disk *d, u32 lba)
@@ -163,23 +176,31 @@ int ata_pio_flush(ata_disk *d)
 {
     return flush_at(d, 0);
 }
-static int io_sector(ata_disk *d, u32 l, void *buf, int wr)
+static int io_block253(ata_disk *d, u32 l, void *buf, int wr, u32 sectors)
 {
     u8 *p = buf;
-    ata_begin(wr ? 0x30 : 0x20, l);
-    if (l >= d->sectors || (wr && !d->writable))
+    u8 cmd = sectors == 1 ? (wr ? 0x30 : 0x20) : (wr ? 0xc5 : 0xc4);
+    ata_begin(cmd, l);
+    if (l >= d->sectors || sectors > d->sectors - l || (wr && !d->writable))
         return ata_fail(d, 0, 5);
     if (select_disk(d, l))
         return -1;
-    out8(d->io + 2, 1);
+    out8(d->io + 2, (u8)sectors);
     out8(d->io + 3, (u8)l);
     out8(d->io + 4, (u8)(l >> 8));
     out8(d->io + 5, (u8)(l >> 16));
-    out8(d->io + 7, wr ? 0x30 : 0x20);
+    out8(d->io + 7, cmd);
     delay(d);
     if (wait(d, WAIT_DATA))
         return -1;
-    for (u32 i = 0; i < 512; i += 2)
+#if defined(REDE_KMOD91) && defined(__i386__) && !defined(REDE_ATA_HOST_TEST)
+    unsigned words = sectors * 256;
+    if (wr)
+        __asm__ volatile("cld; rep outsw" : "+S"(p), "+c"(words) : "d"(d->io) : "memory");
+    else
+        __asm__ volatile("cld; rep insw" : "+D"(p), "+c"(words) : "d"(d->io) : "memory");
+#else
+    for (u32 i = 0; i < sectors * 512; i += 2)
     {
         if (wr)
             out16(d->io, (u16)(p[i] | (u16)p[i + 1] << 8));
@@ -190,10 +211,21 @@ static int io_sector(ata_disk *d, u32 l, void *buf, int wr)
             p[i + 1] = (u8)(w >> 8);
         }
     }
+#endif
     delay(d);
     if (wait(d, WAIT_DONE))
         return -1;
-    return wr ? flush_at(d, l) : 0;
+    return wr == 1 ? flush_at(d, l) : 0;
+}
+static int io_sector(ata_disk *d, u32 l, void *buf, int wr)
+{
+    return io_block253(d, l, buf, wr, 1);
+}
+/* Only for unlinked sectors. The final sector always uses ata_pio_write,
+   which flushes the entire run before either FAT is updated. */
+int ata_stage250(void *d, u32 l, void *b)
+{
+    return io_sector(d, l, b, 2);
 }
 int ata_pio_read(void *d, u32 l, void *b)
 {
@@ -211,6 +243,30 @@ int ata_pio_read(void *d, u32 l, void *b)
 int ata_pio_write(void *d, u32 l, void *b)
 {
     return io_sector(d, l, b, 1);
+}
+
+/* One DRQ block per MULTIPLE command, including a short final block.
+   Preserve the single-sector path on disks with multiple mode disabled.
+   A failed write or cache flush is never retried. */
+int ata_batch253(ata_disk *d, u32 l, void *buf, u32 n, unsigned mode)
+{
+    if (!n || n > 8 || mode > ATA_STAGE253 || l >= d->sectors || n > d->sectors - l)
+        return -1;
+    u32 block = multi253.block && d->io == multi253.io && d->ctrl == multi253.ctrl &&
+                        d->slave == multi253.slave ? multi253.block : 1;
+    u8 *p = buf;
+    while (n)
+    {
+        u32 take = n < block ? n : block;
+        unsigned wr = mode == ATA_COMMIT253 && take < n ? ATA_STAGE253 : mode;
+        int rc = !wr && take == 1 ? ata_pio_read(d, l, p) : io_block253(d, l, p, wr, take);
+        if (rc)
+            return -1;
+        p += take * 512;
+        l += take;
+        n -= take;
+    }
+    return 0;
 }
 
 #else

@@ -33,6 +33,7 @@ static void mdi_run240(shell_state54 *s, graph_slot159 *host)
     g->panel.op = MDI_SERVICE;
     g->panel.kind = RUN240;
     g->mdi.run = *r;
+    if (r->action == RUN_OPEN) g->mdi.run.target = clock_read152();
     g->mdi.run.path[sizeof g->mdi.run.path - 1] = 0;
     if (!p || !ul_copy46(&s->shared.platform, p->space, va, &g->mdi, offsetof(mdi240, count), 1) ||
         !ul_call_entry50(&g->app.invoke, p->pid, p->entry, &va, 1, 0, &result) || result ||
@@ -60,6 +61,20 @@ fail:
     message("DBASEW LOAD OR CALL FAILED\n");
 }
 
+/* The launch slot carries values only. A Paint save can notify the
+   originating live project, never a reused window handle. */
+static struct
+{
+    unsigned slot, pid, fresh;
+    char path[96], catalog[96];
+} pendingPaint247;
+static void path247(char *dst, const char *src)
+{
+    unsigned i = 0;
+    for (; i < 95 && src[i]; i++)
+        dst[i] = src[i];
+    dst[i] = 0;
+}
 static panel159_wire *mdi_panel240(shell_state54 *s, graph_slot159 *g, ul_process *p, ul32 va)
 {
     mdi240 *m = &g->mdi;
@@ -89,6 +104,25 @@ static panel159_wire *mdi_panel240(shell_state54 *s, graph_slot159 *g, ul_proces
             to[i] = clipText242[i];
         to[n] = 0;
     }
+    if (g->kind == PAINT247 || g->kind == HELP254)
+    {
+        if (!op)
+        {
+            g->pixels247 = allocate(s->env, 800 * 600 * 2);
+            if (!g->pixels247)
+                goto bad;
+            if (g->kind == PAINT247)
+            {
+                g->origin247 = pendingPaint247.slot;
+                g->pid247 = pendingPaint247.pid;
+                path247(g->catalog247, pendingPaint247.catalog);
+                m->run.file = pendingPaint247.fresh;
+                path247(m->run.path, pendingPaint247.path);
+                zero(&pendingPaint247, sizeof pendingPaint247);
+            }
+        }
+        m->panel.adapter = 0;
+    }
     for (unsigned pass = 0; pass < 2; pass++)
     {
         ul32 result;
@@ -98,7 +132,7 @@ static panel159_wire *mdi_panel240(shell_state54 *s, graph_slot159 *g, ul_proces
             m->panel.version != PANEL159_ABI || m->panel.kind != g->kind || m->panel.op != op ||
             m->count > MDI_COMMANDS || m->used > MDI_TEXT)
             goto bad;
-        if (!pass && m->panel.mode == 2 && !m->panel.selected &&
+        if (g->kind == IDE240 && !pass && m->panel.mode == 2 && !m->panel.selected &&
             (m->panel.help == 2 || op == MDI_MOVE) && oldCount242 == m->count &&
             oldUsed242 == m->used && !m->run.action)
             return &m->panel;
@@ -111,7 +145,53 @@ static panel159_wire *mdi_panel240(shell_state54 *s, graph_slot159 *g, ul_proces
             clipText242[n] = 0;
             *clip242 = n;
         }
-        if (!pass && g->kind == IDE240 && m->run.action)
+        if (g->kind == PAINT247 || g->kind == HELP254)
+        {
+            unsigned w = g->view_w168, h = g->view_h168;
+            if (!w || !h)
+            {
+                w = 748;
+                h = 522;
+            }
+            if (w > 800 || h > 600 || !g->pixels247 ||
+                /* Paint menus and file dialogs use overlay commands on the previous validated snapshot. */
+                ((op <= 1 || !m->panel.fields[0][0]) &&
+                 !ul_copy46(&s->shared.platform, p->space, m->panel.adapter, g->pixels247,
+                            w * h * 2, 0)))
+                goto bad;
+            m->panel.adapter = (ul32)(uintptr_t)g->pixels247;
+            m->panel.automatic = w;
+            m->panel.status[64] = 0;
+            if (g->kind == PAINT247 && m->run.action == RUN_HELP254)
+                m->panel.mode = 5;
+            if (g->kind == PAINT247 && m->run.action == RUN_LINK247 && g->origin247 >= 4 &&
+                g->origin247 <= WDM155_MAX_WINDOWS)
+            {
+                graph_slot159 *host = graph159[g->origin247 - 4];
+                if (host && host->kind == IDE240 && host->app.loader &&
+                    host->app.pid == g->pid247 && !(host->panel.help & 2))
+                {
+                    path247(host->mdi.run.path, m->run.path);
+                    path247((char *)host->mdi.run.output, g->catalog247);
+                    host->panel.op = MDI_LINK247;
+                    host->panel.a = host->panel.b = 0;
+                    mdi_panel240(s, host, ul_process_find(&s->processes, host->app.pid), va);
+                    if (m->panel.mode != 1)
+                        m->panel.mode = 4;
+                }
+            }
+        }
+        if (!pass && g->kind == IDE240 && m->run.action == RUN_PAINT247 && op != MDI_LINK247)
+        {
+            pendingPaint247.slot = m->panel.slot;
+            pendingPaint247.pid = g->app.pid;
+            pendingPaint247.fresh = m->run.file;
+            path247(pendingPaint247.path, m->run.path);
+            path247(pendingPaint247.catalog, (char *)m->run.output);
+            m->panel.mode = 3;
+            m->run.action = 0;
+        }
+        if (!pass && g->kind == IDE240 && m->run.action && op != MDI_LINK247)
         {
             mdi_run240(s, g);
             if (m->run.action != RUN_STOP)
@@ -132,6 +212,10 @@ static panel159_wire *mdi_panel240(shell_state54 *s, graph_slot159 *g, ul_proces
         for (unsigned i = 0; i < m->count; i++)
         {
             draw240 *d = m->items + i;
+            if (d->style == 3 &&
+                ((g->kind != PAINT247 && g->kind != HELP254) || d->x + d->w > (g->view_w168 ? g->view_w168 : 748) ||
+                 d->y + d->h > (g->view_h168 ? g->view_h168 : 522)))
+                goto bad;
             if (d->x < 4 || d->y < 23 || d->x + d->w > 800 || d->y + d->h > 600 ||
                 (d->style & 0x3fff) > m->used + 3 ||
                 (d->style >= 4 && (d->h != 16 || (d->style & 0x3fff) < 4)))

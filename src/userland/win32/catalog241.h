@@ -2,7 +2,7 @@
  * current list. Open documents retain their own paths across list mutations. */
 enum
 {
-    PER_GROUP241 = 64,
+    PER_GROUP241 = 128,
     PROJECT_CAP241 = 16 + 7 * PER_GROUP241 * (PATH241 + 1)
 };
 typedef struct
@@ -17,7 +17,7 @@ typedef struct
 static Group241 catalog[7];
 static Path241 opened241[7];
 static char fileTitles241[7][48];
-static const char projectName241[] = "DBIDE   PRJ";
+static char projectName241[PATH241] = "DBIDE   PRJ";
 static unsigned char oldProject241[PROJECT_CAP241], newProject241[PROJECT_CAP241];
 static int projectSize241;
 static int locked241;
@@ -71,6 +71,7 @@ static int insert241(int cat, const char *path)
     copy(g->entries[g->count++].path, PATH241, path);
     return 1;
 }
+static char projectTitle247[16] = "DBIDE.PRJ";
 static void defaults241(void)
 {
     for (int c = 0; c < 7; c++)
@@ -144,6 +145,7 @@ static unsigned digest241(const unsigned char *b, int n)
 static void load_catalog241(void)
 {
     defaults241();
+    short241(projectTitle247, projectName241);
     projectSize241 = -1;
     locked241 = 0;
 #if APP160_ROLE == 17
@@ -181,14 +183,14 @@ static void load_catalog241(void)
 corrupt:
     defaults241();
     locked241 = 1;
-    status("Invalid DBIDE.PRJ. Showing examples. Project changes disabled.");
+    status("Invalid project. Showing examples. Project changes disabled.");
 #endif
 }
 static int save_catalog241(void)
 {
     if (locked241)
     {
-        status("Cannot overwrite an invalid DBIDE.PRJ.");
+        status("Cannot overwrite an invalid project.");
         return 0;
     }
     unsigned char *b = newProject241;

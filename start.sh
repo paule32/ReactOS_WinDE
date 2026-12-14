@@ -13,7 +13,7 @@ done
     -cdrom dist/reactos-de-stage30.iso \
     -boot d \
     \
-    -drive file=dbase-dos.img,format=raw,if=ide,index=1 \
+    -drive file=dbase-dos-repariert.img,format=raw,if=ide,index=1 \
     \
     -usb \
     -device usb-kbd,bus=usb-bus.0,port=1 \

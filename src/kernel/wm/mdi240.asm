@@ -27,9 +27,12 @@ mdi_draw240:
  lea edx,[ebx+esi]
  cmp edx,[mdi_t242]
  jbe .advance
- ; Clip plain fills (including the workspace) to the changed part.
+ ; Clip the Paint raster and plain fills to the damaged rectangle.
+ cmp word [edi+10],3
+ je .clip250
  cmp word [edi+10],0
  jne .whole242
+.clip250:
  add ecx,eax
  add esi,ebx
  cmp eax,[mdi_l242]
@@ -47,6 +50,8 @@ mdi_draw240:
 .wh242: sub ecx,eax
  sub esi,ebx
 .whole242:
+ cmp word [edi+10],3
+ je .pixels247
  movzx edx,word [edi+8]
  cmp word [edi+10],4
  jae .text
@@ -56,6 +61,54 @@ mdi_draw240:
  cmp word [edi+10],2
  jne .advance
  call wm_sunken
+ jmp .advance
+.pixels247:
+ ; The supervisor has copied the validated RGB565 surface into its own buffer.
+ pushad
+ mov ebp,esi
+ mov esi,[mdi_base240]
+ mov edx,[esi-MDI_ITEMS240+PN_AUTO]
+ mov [mdi_stride247],edx
+ mov esi,[esi-MDI_ITEMS240+PN_ADAPTER]
+ test esi,esi
+ jz .end247
+ add ecx,eax
+ cmp ecx,[gfx_width]
+ jbe .width247
+ mov ecx,[gfx_width]
+.width247:
+ sub ecx,eax
+ jbe .end247
+ imul eax,2
+ mov edx,[gfx_pitch]
+ mov edi,ebx
+ imul edi,edx
+ add edi,[gfx_base]
+ add edi,eax
+ mov edx,ebx
+ imul edx,[mdi_stride247]
+ lea esi,[esi+edx*2]
+ add esi,eax
+.row247:
+ cmp ebx,[gfx_height]
+ jae .end247
+ test ebp,ebp
+ jz .end247
+ push ecx
+ push esi
+ push edi
+ rep movsw
+ pop edi
+ pop esi
+ pop ecx
+ add edi,[gfx_pitch]
+ add esi,[mdi_stride247]
+ add esi,[mdi_stride247]
+ inc ebx
+ dec ebp
+ jmp .row247
+.end247:
+ popad
  jmp .advance
 .raised: call wm_bevel
  jmp .advance
@@ -147,6 +200,7 @@ mdi_capture240:
  clc
  ret
 mdi_base240 dd 0
+mdi_stride247 dd 0
 mdi_capture_id240 dd 0
 
 ; Forward the first right-button edge only to the visible DBIDE client.
@@ -179,8 +233,11 @@ mdi_right241:
  call wm_hit
  cmp eax,4
  jb .pass
+ cmp byte [sm_window_kind155+eax-1],19
+ je .paint247
  cmp byte [sm_window_kind155+eax-1],17
  jne .pass
+.paint247:
  call sh_visible
  jc .pass
  mov ebp,eax

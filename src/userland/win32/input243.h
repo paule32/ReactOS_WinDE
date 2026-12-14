@@ -12,16 +12,16 @@ static void draw_text_overlays243(Rect full)
         box(x, y, w, h, FACE, 1);
         fill(x + 3, y + 3, w - 6, 21, NAVY);
         label(x + 12, y + 5, w - 24,
-              dialog241 == EDIT241  ? "Source editor  |  Help"
-              : dialog241 == NEW241 ? "File name  |  Help"
-                                    : "Field name  |  Help",
+              (!dialog241 && document246(active)) ? "Source editor  |  Help"
+              : dialog241 == NEW241               ? "File name  |  Help"
+                                                  : "Field name  |  Help",
               WHITE);
         label(x + 12, y + 34, w - 24,
               dialog241 == NEW241 ? "Double-click or press Ctrl+A to select the file name."
                                   : "Shift + arrows selects text. Ctrl+A selects all.",
               INK);
         label(x + 12, y + 56, w - 24, "Ctrl+X cuts, Ctrl+C copies, Ctrl+V pastes.", INK);
-        if (dialog241 == EDIT241)
+        if ((!dialog241 && document246(active)))
         {
             label(x + 12, y + 78, w - 24, "Click a line number to go to the start of that line.",
                   INK);
@@ -46,8 +46,12 @@ static int right_text243(int x, int y)
         code243.dragAxis >= 0)
         return 1;
     Hit *h = target242(x, y);
-    if (dialog241 == EDIT241 && !edit241.pixel && contains(code243.frame, x, y))
+    if (!dialog241 && h && document246(h->owner) && h->action == EDIT_POS &&
+        !docs247[h->owner - DOC246]->editor.pixel)
     {
+        if (!finish_cell242())
+            return 1;
+        bring(h->owner);
         context243 = WM_SOURCE243;
     }
     else if (dialog241 == NEW241 && h && h->action == EDIT_BACK)
@@ -137,9 +141,25 @@ static void hover_menu243(int x, int y)
         menuChoice241 = row;
     else if (menu >= 0)
     {
+        if (h && h->action == SUBITEM246)
+        {
+            newRow246 = h->arg;
+            return;
+        }
         if (h && h->action == HEADER)
+        {
             menu = h->arg;
-        menurow = row;
+            newMenu246 = 0;
+        }
+        if (menu == 0 && row == 0 && APP160_ROLE == 17)
+        {
+            if (!newMenu246)
+                newRow246 = -1;
+            newMenu246 = 1;
+        }
+        else if (row >= 0)
+            newMenu246 = 0;
+        menurow = newMenu246 ? 0 : row;
     }
 }
 
@@ -150,18 +170,17 @@ static int frame_hit245(Hit *p, int x, int y)
     if (!p || menu >= 0 || sysId >= 0 || context243 || pending_close || editorHelp243 ||
         viewerHelp || viewerAsk)
         return -1;
-    int editor = p->action == EDITOR_FRAME245;
-    if (!editor && (dialog241 || p->owner != PROJECT || children[PROJECT].state != 1 ||
-                    (p->action != ACTIVATE && p->action != TITLE)))
+    if (dialog241 || !resizable246(p->owner) || children[p->owner].state != 1 ||
+        (p->action != ACTIVATE && p->action != TITLE))
         return -1;
-    Rect r = editor ? editorFrame245 : projectFrame245;
+    Rect r = frames246[p->owner];
     int u = x - r.x, v = y - r.y;
     unsigned edges = WdmMdiEdge245(u, v, r.w, r.h);
     if (edges)
         return (int)edges;
     if (u >= r.w - 12 && v >= r.h - 12)
         return WDM153_RIGHT | WDM153_BOTTOM;
-    return editor && v >= 5 && v < 24 ? 0 : -1;
+    return -1;
 }
 
 static int begin_geometry245(Hit *p, int x, int y)
@@ -171,26 +190,17 @@ static int begin_geometry245(Hit *p, int x, int y)
         return 0;
     motion243 = GEOMETRY245;
     drag = last = -1;
-    sizing245.editor = p->action == EDITOR_FRAME245;
+    sizing245.id = p->owner;
     sizing245.edges = edges;
     sizing245.x = x;
     sizing245.y = y;
-    if (sizing245.editor)
-    {
-        sizing245.original = editorFrame245;
-        sizing245.previous = editorPref245;
-        sizing245.bounds = editor_bounds245();
-    }
-    else
-    {
-        bring(PROJECT);
-        Rect a = children[PROJECT].normal;
-        sizing245.original = sizing245.previous = a;
-        /* Permit growth beyond the viewport. The existing MDI scrollbars
+    bring(p->owner);
+    Rect a = children[p->owner].normal;
+    sizing245.original = a;
+    /* Permit growth beyond the viewport. The existing MDI scrollbars
            expose the overflow without changing the saved normal size. */
-        int l = max(0, a.x + a.w - 800), t = max(0, a.y + a.h - 600);
-        sizing245.bounds = (Rect){l, t, a.x + 800 - l, a.y + 600 - t};
-    }
+    int l = max(0, a.x + a.w - 800), t = max(0, a.y + a.h - 600);
+    sizing245.bounds = (Rect){l, t, a.x + 800 - l, a.y + 600 - t};
     return 1;
 }
 
@@ -200,13 +210,12 @@ static unsigned cursor245(int x, int y)
 {
     unsigned flags = save242.phase ? 2u : 0u;
     if (sysId >= 0 || menu >= 0 || context243 || dialog241 == POP241)
-        return flags | 1u | (context243 ? 4u : 0u);
+        return flags | 1u | ((context243 || menu == 1) ? 4u : 0u);
     if (motion243 == GEOMETRY245)
         return flags | 8u | (sizing245.edges << 4);
     if (motion243 == SPLIT243)
         return flags | 8u | (WDM153_LEFT << 4);
-    if (editorHelp243 || viewerHelp || viewerAsk || pending_close || save242.phase ||
-        (dialog241 ? (dialog241 != EDIT241 || edit241.pixel) : children[PROJECT].state != 1))
+    if (editorHelp243 || viewerHelp || viewerAsk || pending_close || save242.phase || dialog241)
         return flags;
     if (tvPress.held || framePress.held || drag >= 0 || barGrab >= 0 || code243.dragAxis >= 0)
         return flags | 8u;

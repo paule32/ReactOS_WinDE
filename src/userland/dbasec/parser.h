@@ -14,6 +14,8 @@
 #define DB_SCOPE_LIMIT 4096
 #define DB_CALL_LIMIT 256
 #define DB_PARAM_LIMIT 128
+#define DB_MODULE_LIMIT 64
+#define DB_DO_LIMIT 32
 #define DB_STEP_LIMIT 500000u
 #define DB_BASE_FORM (-2)
 #define DB_BASE_OBJECT (-3)
@@ -108,8 +110,23 @@ typedef struct
     /* Per-call expression stacks avoid exhausting the 64 KiB guest stack. */
     db_value eval_stack[DB_EVAL_LIMIT];
 } db_runtime;
+/* Each PRG owns a range in the same VM. Object IDs are valid across calls.
+   DO frames survive a modal event without retaining the interpreter's C stack. */
+typedef struct {
+    char path[DB_TEXT_CAP];
+    unsigned start, end, lex, argc, params[DB_PARAM_LIMIT];
+} db_module248;
+typedef struct {
+    unsigned pc, stop, base, lex, param, depth, line, module;
+    int self, scope, sender;
+} db_do_frame248;
 typedef struct db_program
 {
+    db_module248 modules[DB_MODULE_LIMIT];
+    db_do_frame248 do_frames[DB_DO_LIMIT];
+    unsigned module_count, do_depth;
+    void *do_context;
+    int (*do_loader)(struct db_program *, unsigned, const char *, unsigned, db_exception *);
     db_class classes[DB_CLASS_LIMIT];
     unsigned count, line, error_line;
     const char *error;
@@ -138,6 +155,10 @@ typedef struct db_program
 } db_program;
 int db_parse(db_program *, const unsigned char *, unsigned);
 int db_execute(db_program *);
+int db_compile_do248(db_program *, const char *, const unsigned char *, unsigned, db_exception *);
+void db_do_error248(db_exception *, const char *, unsigned, const char *);
+int db_find_do248(const db_program *, const char *);
+unsigned db_module_at248(const db_program *, unsigned);
 int db_resume_modal(db_program *, int object);
 void db_cancel(db_program *);
 int db_click(db_program *, int button);

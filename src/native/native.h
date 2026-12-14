@@ -55,6 +55,9 @@ int fat_mkdir(fat32 *, const char *);
 int fat_delete(fat32 *, const char *);
 int fat_rmdir(fat32 *, const char *);
 int fat_truncate(fatfile *, u32);
+typedef int (*fat_init250)(void *, u32, u32);
+int fat_visit253(fatfile *, fat_init250, void *);
+int fat_seed250(fatfile *, u32, fat_init250, void *);
 int fat_write_extend(fatfile *, const void *, u32, u32 *);
 typedef int (*read_at)(void *, u32, void *, u32);
 typedef struct
@@ -117,6 +120,9 @@ const ata_diagnostic *ata_pio_diagnostic(void);
 int ata_pio_identify(ata_disk *);
 int ata_pio_flush(ata_disk *);
 int ata_pio_read(void *, u32, void *);
+enum { ATA_READ253, ATA_COMMIT253, ATA_STAGE253 };
+int ata_batch253(ata_disk *, u32, void *, u32, unsigned);
+int ata_stage250(void *, u32, void *);
 int ata_pio_write(void *, u32, void *);
 #define RASTER_POINTS 512
 #define RASTER_CONTOURS 64

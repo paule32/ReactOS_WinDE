@@ -13,7 +13,8 @@ enum
     WM_ICONS243,
     WM_FIELD243,
     WM_SOURCE243,
-    WM_HEAD243
+    WM_HEAD243,
+    WM_NEW246, WM_FILENAME250
 };
 enum
 {
@@ -26,7 +27,7 @@ enum
 };
 typedef struct
 {
-    int role, active, state, selected, count, allow;
+    int role, active, state, selected, count, allow, first, page;
     int id[CHILDREN];
     const char *name[CHILDREN];
     const char *group[7];
@@ -38,7 +39,7 @@ typedef struct
 } WdmRow243;
 typedef struct
 {
-    WdmRow243 rows[18];
+    WdmRow243 rows[3 + CHILDREN];
     int count, x, y, w, h, face, shadow;
 } WdmMenu243;
 WDM242 void WdmMenuBuild243(WdmMenu243 *, const WdmContext243 *, int, int, int, int, int, int);
@@ -46,7 +47,7 @@ WDM242 int WdmMenuNext243(const WdmMenu243 *, int, int);
 #if defined(REDE_WDM_BUILD) || !defined(_WIN32)
 static void wdmAdd243(WdmMenu243 *m, const char *s, const char *key, int cmd, int arg, int enabled)
 {
-    if (m->count >= 18)
+    if (m->count >= 3 + CHILDREN)
         return;
     WdmRow243 *r = &m->rows[m->count++];
     r->name = s;
@@ -88,11 +89,14 @@ WDM242 void WdmMenuBuild243(WdmMenu243 *m, const WdmContext243 *c, int kind, int
     case WM_FILE243:
         if (c->role == 17)
         {
-            wdmAdd243(m, "Project Manager", "", FOCUS, PROJECT, 1);
-            wdmAdd243(m, "Open selected file", "", RUN_FILE242, c->selected, 1);
-            wdmAdd243(m, "New...", "", CTX_ITEM, 0, 1);
-            wdmAdd243(m, "Add...", "", CTX_ITEM, 1, 1);
-            wdmAdd243(m, "Table Designer", "", OPEN, 2, 1);
+            int canSave = id == PROJECT || id >= DOC246 || id == DESIGN || id == VIEWER;
+            wdmAdd243(m, "New", "", NEW_MENU246, 0, 1);
+            wdmAdd243(m, "Open", "Ctrl+O", OPEN_DOC246, 0, 1);
+            wdmAdd243(m, "Save", "Ctrl+S", SAVE_DOC246, 0, canSave);
+            wdmAdd243(m, "Save As ...", "", SAVE_AS246, 0, canSave);
+            wdmAdd243(m, 0, 0, 0, 0, 0);
+            wdmAdd243(m, "Close", "Ctrl+F4", CLOSE, 0, id >= 0);
+            break;
         }
         else
         {
@@ -107,7 +111,26 @@ WDM242 void WdmMenuBuild243(WdmMenu243 *m, const WdmContext243 *c, int kind, int
             wdmAdd243(m, "Close child", "Ctrl+F4", CLOSE, 0, 1);
         wdmAdd243(m, "Exit", "", EXIT, 0, 1);
         break;
+    case WM_NEW246:
+    {
+        static const char *const types[] = {"Form",  "Program", "Table",
+                                            "Query", "Report",  "Graphic","Project"};
+        for (int i = 0; i < 7; i++)
+            wdmAdd243(m, types[i], "", NEW_DOC246, i, 1);
+        break;
+    }
     case WM_EDIT243:
+        if (c->role == 17)
+        {
+            wdmAdd243(m, "Undo", "Ctrl+Z", TEXT_ITEM243, 26, c->allow & 2);
+            wdmAdd243(m, "Redo", "Ctrl+Y", TEXT_ITEM243, 25, c->allow & 4);
+            wdmAdd243(m, 0, 0, 0, 0, 0);
+            wdmAdd243(m, "Cut", "Ctrl+X", TEXT_ITEM243, 24, c->allow & 1);
+            wdmAdd243(m, "Copy", "Ctrl+C", TEXT_ITEM243, 3, c->allow & 1);
+            wdmAdd243(m, "Paste", "Ctrl+V", TEXT_ITEM243, 22, c->allow & 1);
+            wdmAdd243(m, "Select All", "Ctrl+A", TEXT_ITEM243, 1, c->allow & 1);
+            break;
+        }
         if (id == DESIGN)
         {
             wdmAdd243(m, "Add field", "Ins", ADD, 0, 1);
@@ -120,26 +143,36 @@ WDM242 void WdmMenuBuild243(WdmMenu243 *m, const WdmContext243 *c, int kind, int
             wdmAdd243(m, "Add record", "Ins", RECORD242, 1, 1);
             wdmAdd243(m, "Delete record", "", RECORD242, 2, 1);
         }
-        else if (c->role == 17)
-        {
-            for (int i = 0; i < 7; i++)
-                wdmAdd243(m, c->group[i], "", CATEGORY, i, 1);
-        }
         else
             wdmAdd243(m, "Run form", "", OPEN, 0, 1);
         break;
     case WM_WINDOW243:
         wdmAdd243(m, "Cascade", "", CASCADE, 0, 1);
-        wdmAdd243(m, "Restore all", "", RESTORE, 0, 1);
-        if (id >= 0)
+        if (c->role == 17)
         {
-            wdmAdd243(m, "Minimize", "", MINIMIZE, 0, 1);
-            wdmAdd243(m, c->state == 1 ? "Maximize" : "Restore", "", ZOOM, 0, 1);
+            wdmAdd243(m, "Tile", "", TILE246, 0, 1);
+            wdmAdd243(m, 0, 0, 0, 0, 0);
         }
-        for (int i = 0; i < c->count && i < CHILDREN; i++)
-            wdmAdd243(m, c->name[i], "", FOCUS, c->id[i], 1);
+        else
+        {
+            wdmAdd243(m, "Restore all", "", RESTORE, 0, 1);
+            if (id >= 0)
+            {
+                wdmAdd243(m, "Minimize", "", MINIMIZE, 0, 1);
+                wdmAdd243(m, c->state == 1 ? "Maximize" : "Restore", "", ZOOM, 0, 1);
+            }
+        }
+        if(c->first)wdmAdd243(m,"Previous windows","PgUp",WINDOWS_PAGE247,-1,1);
+        for(int i=c->first;i<c->count && i<CHILDREN && i<c->first+c->page;i++)
+            wdmAdd243(m,c->name[i],"",FOCUS,c->id[i],1);
+        if(c->first+c->page<c->count)wdmAdd243(m,"More windows","PgDn",WINDOWS_PAGE247,1,1);
         break;
     case WM_HELP243:
+        if (c->role == 17)
+        {
+            wdmAdd243(m, "About ...", "", ABOUT246, 0, 1);
+            break;
+        }
         if (id == VIEWER)
             wdmAdd243(m, "Table Viewer", "F1", RECORD242, 8, 1);
         wdmAdd243(m, "About / Shortcuts", id == VIEWER ? "" : "F1", FOCUS, HELP, 1);
@@ -148,21 +181,23 @@ WDM242 void WdmMenuBuild243(WdmMenu243 *m, const WdmContext243 *c, int kind, int
         for (int i = 0; i < 5; i++)
             wdmAdd243(m, actions[i], keys[i], CTX_ITEM, i, i < 2 || c->allow);
         break;
+    case WM_FILENAME250:
     case WM_FIELD243:
     case WM_SOURCE243:
         wdmAdd243(m, "Cut", "Ctrl+X", TEXT_ITEM243, WM_CUT243, c->allow);
         wdmAdd243(m, "Copy", "Ctrl+C", TEXT_ITEM243, WM_COPY243, c->allow);
         wdmAdd243(m, "Paste", "Ctrl+V", TEXT_ITEM243, WM_PASTE243, c->allow);
-        if (kind == WM_FIELD243)
+        if (kind != WM_SOURCE243)
             wdmAdd243(m, "Delete", "Del", TEXT_ITEM243, WM_DELETE243, c->allow);
-        else
+        if (kind != WM_FIELD243)
             wdmAdd243(m, "Select All ...", "Ctrl+A", TEXT_ITEM243, WM_ALL243, 1);
         wdmAdd243(m, 0, 0, 0, 0, 0);
         wdmAdd243(m, "Help", "F1", TEXT_ITEM243, WM_TIPS243, 1);
         break;
     }
-    m->w = kind == WM_ICONS243                           ? 142
-           : kind == WM_FIELD243 || kind == WM_SOURCE243 ? 191
+    m->w = kind == WM_NEW246                             ? 138
+           : kind == WM_ICONS243                         ? 142
+           : kind == WM_FIELD243 || kind == WM_SOURCE243 || kind == WM_FILENAME250 ? 191
            : kind == WM_WINDOW243                        ? 242
                                                          : 207;
     m->h = 6;
@@ -173,6 +208,8 @@ WDM242 void WdmMenuBuild243(WdmMenu243 *m, const WdmContext243 *c, int kind, int
         x = hx[kind];
         y = 44;
     }
+    if (kind == WM_NEW246 && x + m->w + 7 > width && x >= 204 + m->w)
+        x -= 203 + m->w;
     if (x + m->w + 7 > width)
         x = width - m->w - 7;
     if (y + m->h + 8 > height)

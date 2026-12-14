@@ -185,9 +185,27 @@ static void finish_save242(void)
     int intent = save242.after, kind = save242.kind;
     save242.phase = 0;
     if (rc < 0)
+    {
+        dbTarget246[0] = 0;
         return;
+    }
+    int add = *dbTarget246 || (newTable246 && kind == WRITE_SCHEMA242);
+    if (*dbTarget246)
+    {
+        char name[13];
+        short241(name, dbTarget246);
+        int designer = kind == WRITE_SCHEMA242;
+        copy(designer ? opened241[2].path : viewer.path, PATH241, dbTarget246);
+        char *title = designer ? fileTitles241[2] : viewer.title;
+        copy(title, 48, designer ? "Table Designer  -  " : "Table Viewer  -  ");
+        append(title, 48, name);
+        dbTarget246[0] = 0;
+    }
+    if (add)
+        link246(2, kind == WRITE_SCHEMA242 ? opened241[2].path : viewer.path);
     if (kind == WRITE_SCHEMA242)
     {
+        newTable246 = 0;
         table.original = schema242.size;
         table.dirty = 0;
         status("Saved DBF schema.");

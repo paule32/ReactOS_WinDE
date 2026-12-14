@@ -230,8 +230,10 @@ static int text_style143(const text143 *t, text_lexer143 *l, int p, int end)
                 text_kw143(t, a, b, "ENDCLASS"))
                 color = 0x1f;
             else if (text_kw143(t, a, b, "PROCEDURE") || text_kw143(t, a, b, "FUNCTION") ||
-                     text_kw143(t, a, b, "RETURN"))
+                     text_kw143(t, a, b, "RETURN") || text_kw143(t, a, b, "LOCAL"))
                 color = 0x16;
+            else if (text_kw143(t, a, b, "DO") || text_kw143(t, a, b, "WITH"))
+                color = 0; /* bold marker, rendered white on blue by display_cell248 */
         }
         l->at = l->end = b;
         l->color = color;

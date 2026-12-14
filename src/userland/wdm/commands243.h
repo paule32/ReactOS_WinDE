@@ -12,7 +12,8 @@ enum
     MISC,
     HELP,
     VIEWER,
-    CHILDREN
+    DOC246,
+    CHILDREN = DOC246 + 128
 };
 enum
 {
@@ -86,6 +87,15 @@ enum
     TEXT_TRACK243,
     TEXT_THUMB243,
     TEXT_HELP243,
-    TEXT_CLOSE243
+    TEXT_CLOSE243,
+    NEW_MENU246,
+    NEW_DOC246,
+    OPEN_DOC246,
+    SAVE_DOC246,
+    SAVE_AS246,
+    TILE246,
+    ABOUT246,
+    SUBITEM246,
+    WINDOWS_PAGE247
 };
 #endif

@@ -37,7 +37,7 @@ panel_kind159:
  jb .no
  cmp byte [sm_window_kind155+eax-1],14
  je .no
- cmp byte [sm_window_kind155+eax-1],18
+ cmp byte [sm_window_kind155+eax-1],20
  ja .no
  clc
  ret
@@ -57,6 +57,21 @@ panel_call159:
  mov edi,panel_req159
  call ul_panel159
  pop edi
+ cmp byte [sm_window_kind155+ebp-1],19
+ jne .normal247
+ cmp eax,1
+ jb .normal247
+ cmp eax,-1
+ je .normal247
+ pushad
+ lea esi,[eax+PN_STATUS]
+ mov eax,ebp
+ call wm_get
+ jc .title247
+ mov [edi+WM_TITLE],esi
+.title247:
+ popad
+.normal247:
  cmp eax,-1
  jne .done
 .bad: xor eax,eax
@@ -955,6 +970,28 @@ panel_changed159:
  jz .dirty
  cmp byte [sm_window_kind155+ebp-1],17
  jb .standard240
+ cmp byte [sm_window_kind155+ebp-1],17
+ jne .notify247
+ cmp dword [eax+PN_MODE],3
+ jne .notify247
+ pushad
+ mov eax,19
+ call sm_action155
+ popad
+ jmp .dirty
+.notify247:
+ cmp byte [sm_window_kind155+ebp-1],19
+ jne .normal254
+ cmp dword [eax+PN_MODE],5
+ jne .normal254
+ pushad
+ mov eax,5
+ call sm_action155
+ popad
+ jmp .dirty
+.normal254:
+ cmp dword [eax+PN_MODE],4
+ je .dirty
  cmp dword [eax+PN_MODE],1
  jne mdi_changed242
  mov eax,ebp

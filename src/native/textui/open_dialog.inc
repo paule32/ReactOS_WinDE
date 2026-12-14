@@ -470,7 +470,7 @@ static void of_save_accept(int confirmed)
         return;
     }
     int n = length(path);
-    if (!dos_eq(path + n - 3, "TXT") && !dos_eq(path + n - 3, "PRG") && !dos_eq(path + n - 3, "RPT"))
+    if (!dos_eq(path + n - 3, "TXT") && !dos_eq(path + n - 3, "PRG") && !dos_eq(path + n - 3, "WFM") && !dos_eq(path + n - 3, "RPT"))
     {
         of.msg = "Use TXT, PRG or RPT extension.";
         return;
@@ -694,7 +694,7 @@ static void of_accept(void)
             }
 #endif
         }
-        else if ((dos_eq(path + n - 3, "TXT") || dos_eq(path + n - 3, "PRG") || dos_eq(path + n - 3, "RPT")))
+        else if ((dos_eq(path + n - 3, "TXT") || dos_eq(path + n - 3, "PRG") || dos_eq(path + n - 3, "WFM") || dos_eq(path + n - 3, "RPT")))
         {
 #ifdef REDE_EDIT_EXTERNAL
             if (!gui_launch(GUI_EDIT, 'D', 0, path))
@@ -724,7 +724,7 @@ static void of_accept(void)
                 at += r.result;
             }
             new_doc();
-            ed->prg = dos_eq(path + n - 3, "PRG");
+            ed->prg = dos_eq(path + n - 3, "PRG") || dos_eq(path + n - 3, "WFM");
             for (u32 i = 0; i < size; i++)
                 ed->doc[ed->len++] = buf[i];
 #endif
@@ -794,7 +794,7 @@ static void of_accept(void)
         }
 #endif
     }
-    else if ((dos_eq(ext, "TXT") || dos_eq(ext, "PRG") || dos_eq(ext, "RPT")))
+    else if ((dos_eq(ext, "TXT") || dos_eq(ext, "PRG") || dos_eq(ext, "WFM") || dos_eq(ext, "RPT")))
     {
 #ifdef REDE_EDIT_EXTERNAL
         if (!gui_launch(GUI_EDIT, of_usb69 ? 'E' : 'C', of_usb69 ? of_usbfs69.fat : 0, path))
@@ -817,7 +817,7 @@ static void of_accept(void)
             return;
         }
         new_doc();
-        ed->prg = dos_eq(ext, "PRG");
+        ed->prg = dos_eq(ext, "PRG") || dos_eq(ext, "WFM");
         for (u32 i = 0; i < n; i++)
             ed->doc[ed->len++] = buf[i];
 #endif

@@ -6,7 +6,8 @@
 static u8 status = 0x40, cmd, fail_cmd;
 static unsigned count, commands, flushes, selects, busy_polls, next_flush_busy, next_read_busy;
 static u8 busy_end = 0x40, next_read_end = 0x48;
-static u8 sector[512];
+static u8 sector[4096], sectors, multiple;
+static unsigned words;
 void out8(u16 port, u8 value)
 {
     if (port == 0x1f6)
@@ -16,6 +17,8 @@ void out8(u16 port, u8 value)
         selects++;
         return;
     }
+    if (port == 0x1f2)
+        sectors = value;
     if (port != 0x1f7)
         return;
     assert(!(status & 0x88));
@@ -37,7 +40,14 @@ void out8(u16 port, u8 value)
         flushes++;
         return;
     }
-    assert(cmd == 0x20 || cmd == 0x30 || cmd == 0xec);
+    words = 256;
+    if (cmd == 0xc4 || cmd == 0xc5)
+    {
+        assert(sectors > 1 && sectors <= multiple && sectors <= 8);
+        words *= sectors;
+    }
+    else
+        assert(cmd == 0x20 || cmd == 0x30 || cmd == 0xec);
     status = 0x48;
     if (cmd == 0x20 && next_read_busy)
     {
@@ -59,18 +69,22 @@ u8 in8(u16 port)
 }
 void out16(u16 port, u16 value)
 {
-    assert(port == 0x1f0 && cmd == 0x30 && status == 0x48 && count < 256);
+    assert(port == 0x1f0 && (cmd == 0x30 || cmd == 0xc5) && status == 0x48 && count < words);
     sector[2 * count] = (u8)value;
     sector[2 * count + 1] = (u8)(value >> 8);
-    if (++count == 256)
+    if (++count == words)
         status = 0x40;
 }
 u16 in16(u16 port)
 {
-    assert(port == 0x1f0 && status == 0x48 && count < 256);
+    assert(port == 0x1f0 && status == 0x48 && count < words);
     u16 v = 0;
     if (cmd == 0xec)
     {
+        if (count == 47)
+            v = 16;
+        if (count == 59)
+            v = 256 | multiple;
         if (count == 49)
             v = 512;
         if (count == 60)
@@ -78,10 +92,10 @@ u16 in16(u16 port)
     }
     else
     {
-        assert(cmd == 0x20);
+        assert(cmd == 0x20 || cmd == 0xc4);
         v = (u16)(sector[count * 2] | (u16)sector[count * 2 + 1] << 8);
     }
-    if (++count == 256)
+    if (++count == words)
         status = 0x40;
     return v;
 }
@@ -121,6 +135,10 @@ int main(void)
     status = 0x40; /* reset simulated hardware between tests */
     next_flush_busy = 1100000;
     assert(ata_pio_write(&d, 10, data) == 0 && flushes == 3);
+    /* An unlinked data run has one barrier at its final sector. */
+    assert(ata_stage250(&d, 10, data) == 0 && flushes == 3);
+    assert(ata_stage250(&d, 11, data) == 0 && flushes == 3);
+    assert(ata_pio_write(&d, 12, data) == 0 && flushes == 4);
     unsigned before = commands, before_select = selects;
     status = 0x80;
     assert(ata_pio_write(&d, 10, data) < 0 && commands == before && selects == before_select);
@@ -133,5 +151,34 @@ int main(void)
     assert(ata_pio_write(&d, 10, data) < 0 && commands == before);
     d.writable = 1;
     assert(ata_pio_write(&d, 4096, data) < 0 && commands == before);
+    u8 page[4096], result[4096];
+    for (unsigned i = 0; i < sizeof page; i++)
+        page[i] = (u8)(i ^ (i >> 9));
+    /* Without an active MULTIPLE mode, eight PIO writes and one flush. */
+    assert(!ata_batch253(&d, 12, page, 8, ATA_COMMIT253));
+    assert(commands == before + 9 && flushes == 5);
+    multiple = 16;
+    assert(!ata_pio_identify(&d));
+    before = commands;
+    assert(!ata_batch253(&d, 11, page, 8, ATA_STAGE253));
+    assert(cmd == 0xc5 && commands == before + 1 && flushes == 5);
+    assert(!ata_batch253(&d, 11, result, 8, ATA_READ253));
+    assert(cmd == 0xc4 && commands == before + 2 && !memcmp(page, result, 4096));
+    assert(!ata_batch253(&d, 4093, page, 3, ATA_COMMIT253));
+    assert(commands == before + 4 && flushes == 6);
+    before = commands;
+    assert(ata_batch253(&d, 4093, page, 4, ATA_COMMIT253));
+    assert(ata_batch253(&d, 12, page, 9, ATA_READ253));
+    assert(ata_batch253(&d, 12, page, 0, ATA_READ253));
+    d.writable = 0;
+    assert(ata_batch253(&d, 12, page, 8, ATA_COMMIT253));
+    d.writable = 1;
+    assert(commands == before);
+    fail_cmd = 0xc5;
+    assert(ata_batch253(&d, 12, page, 8, ATA_COMMIT253) && commands == before + 1);
+    fail_cmd = 0xe7;
+    assert(ata_batch253(&d, 12, page, 8, ATA_COMMIT253) && commands == before + 3);
+    fail_cmd = 0xc4;
+    assert(ata_batch253(&d, 12, page, 8, ATA_READ253) && commands == before + 4);
     return 0;
 }

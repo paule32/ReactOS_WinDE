@@ -248,12 +248,15 @@ static ul16 date(void *c)
     }
     return 0;
 }
-static void present_cells211(const ul16 *f, int caret, unsigned cells)
+static void present_cells211(bold248 *bold, const ul16 *f, int caret, unsigned cells)
 {
     volatile ul16 *v = (volatile ul16 *)0xb8000;
+    prepare248(bold,f,cells);
     for (ul32 i = 0; i < cells; i++)
-        if (v[i] != f[i])
-            v[i] = f[i];
+    {
+        ul16 next=display_cell248(bold,f[i]);
+        if (v[i] != next) v[i] = next;
+    }
     out8(0x3d4, 9);
     ul8 end = in8(0x3d5) & 31, start = end >= 2 ? end - 2 : end;
     out8(0x3d4, 0x0b);
@@ -272,19 +275,19 @@ static void present(void *c, const ul16 *f, int caret)
 {
     shell_state54 *s=c;
     (void)vga_mode213(&s->display211,0);
-    present_cells211(f,caret,2000);
+    present_cells211(&s->display211.bold,f,caret,2000);
 }
 static int present50(void *c, const ul16 *f, int caret)
 {
     shell_state54 *s=c;
     if(!vga_mode213(&s->display211,1))return 0;
-    present_cells211(f,caret,4000);return 1;
+    present_cells211(&s->display211.bold,f,caret,4000);return 1;
 }
 static int present60(void *c, const ul16 *f, int caret)
 {
     shell_state54 *s=c;
     if(!vga_mode213(&s->display211,2))return 0;
-    present_cells211(f,caret,4800);return 1;
+    present_cells211(&s->display211.bold,f,caret,4800);return 1;
 }
 static int present213(void *c,const ul16 *f,int caret,unsigned mode)
 {
@@ -298,7 +301,7 @@ static int present213(void *c,const ul16 *f,int caret,unsigned mode)
         if(!found)return 0;
     }
     if(!vga_mode213(&s->display211,mode))return 0;
-    present_cells211(f,caret,display213_cols(mode)*display213_rows(mode));return 1;
+    present_cells211(&s->display211.bold,f,caret,display213_cols(mode)*display213_rows(mode));return 1;
 }
 static void beep(void *c)
 {
@@ -465,6 +468,7 @@ static void cleanup(shell_state54 *s)
         s->service.swap_active144 = 0;
     }
     (void)vga_mode213(&s->display211,0);
+    restore248(&s->display211.bold);
     font59_restore(&s->font);
     e->idt[0x80 * 2] = s->gate_lo;
     e->idt[0x80 * 2 + 1] = s->gate_hi;

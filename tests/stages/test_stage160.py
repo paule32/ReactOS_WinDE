@@ -70,7 +70,7 @@ int main(void){
         from tools.net_manifest70 import header
         d=ROOT/'dist/shell54'
         if not (d/'FONTVIEW.EXE').is_file():self.skipTest('build_shell54.py required')
-        self.assertEqual({row[2] for row in GRAPH_APPS}, {1, *range(3,14), 15, 16, 17, 18})
+        self.assertEqual({row[2] for row in GRAPH_APPS}, {1, *range(3,14), 15, 16, 17, 18, 19})
         for internal,name,kind,title in GRAPH_APPS:
             b=(d/internal).read_bytes();p=struct.unpack_from('<I',b,60)[0]
             self.assertEqual(b[p:p+4],b'PE\0\0');self.assertEqual(struct.unpack_from('<H',b,p+92)[0],2,name)

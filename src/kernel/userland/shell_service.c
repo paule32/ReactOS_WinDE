@@ -287,6 +287,7 @@ static int writable(ul_shell54 *s, const char *p)
 
 #include "registry214.inc"
 #include "network231.inc"
+#include "store250.inc"
 static int fileop(ul_shell54 *s, ul_platform43 *p, ul32 space, rede_request54 *r)
 {
     fatfile f;
@@ -331,6 +332,10 @@ static int fileop(ul_shell54 *s, ul_platform43 *p, ul32 space, rede_request54 *r
         return -1;
     switch (r->op)
     {
+    case R54_FETCH250:
+    case R54_STORE250:
+        rc = stream250(s, p, space, r, b);
+        break;
     case R54_OPEN:
         if (!fat_open(&s->fs, r->path, &f))
         {
@@ -539,7 +544,8 @@ static int usb_request69(ul_shell54 *s, ul_platform43 *p, ul32 space, rede_reque
     r->capacity = r->spc = r->writable = 0;
     if (drive < 'E' || drive > 'Z' || !s->usb_fs || !r->op ||
         (r->op > R54_USB_EJECT69 && r->op != R54_LIST130 && r->op != R54_RENAME_DIR130 &&
-         r->op != R54_REMOVE_DIR130 && r->op != R54_RENAME117 && r->op != R54_REPLACE117 && r->op != R54_DATE193) ||
+         r->op != R54_REMOVE_DIR130 && r->op != R54_RENAME117 && r->op != R54_REPLACE117 && r->op != R54_DATE193 &&
+         r->op != R54_FETCH250 && r->op != R54_STORE250) ||
         (r->op >= R54_FORMAT_PREPARE && r->op <= R54_FORMAT_CANCEL))
         return -1;
     rede_request54 inner = *r;

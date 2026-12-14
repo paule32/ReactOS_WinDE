@@ -29,10 +29,10 @@ u32 RedeFsCall(rede_request54 *r)
         return REDE54_ERR;
     if (r->op == R54_MOUNT)
         return 0;
-    if (r->op == R54_LIST)
+    if (r->op == R54_LIST || r->op == R54_LIST130)
     {
         rede_dirent54 *e = ptr32(r->buffer, r);
-        memset(e, 0, sizeof *e);
+        memset(e, 0, r->op == R54_LIST130 ? sizeof(rede_dirent130) : sizeof *e);
         memcpy(e->name, "LOCAL   TXT", 11);
         e->attr = 32;
         r->result = 1;

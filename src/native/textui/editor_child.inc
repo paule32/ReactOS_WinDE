@@ -84,12 +84,12 @@ static int edit_open141(rede_gui *r)
     int n = length(r->path);
     if (n && n < 3)
         return 0;
-    if (n && !dos_eq(r->path + n - 3, "PRG") && !dos_eq(r->path + n - 3, "TXT") && !dos_eq(r->path + n - 3, "RPT"))
+    if (n && !dos_eq(r->path + n - 3, "PRG") && !dos_eq(r->path + n - 3, "WFM") && !dos_eq(r->path + n - 3, "TXT") && !dos_eq(r->path + n - 3, "RPT"))
         return 0;
     new_doc();
     if (!ed->open)
         return 0;
-    ed->prg = !n || dos_eq(r->path + n - 3, "PRG");
+    ed->prg = !n || dos_eq(r->path + n - 3, "PRG") || dos_eq(r->path + n - 3, "WFM");
     ed->x = 6 + (int)((r->id - 1) % 5) * 3;
     ed->y = 2 + (int)((r->id - 1) % 5);
     ed->w = 65;
@@ -185,7 +185,7 @@ static int edit_save142(rede_gui *r)
     int n = length(path);
     if (n < 11 || n >= DOS_LINE || (drive != 'C' && drive != 'E'))
         return -1;
-    if (!dos_eq(path + n - 3, "PRG") && !dos_eq(path + n - 3, "TXT") && !dos_eq(path + n - 3, "RPT"))
+    if (!dos_eq(path + n - 3, "PRG") && !dos_eq(path + n - 3, "WFM") && !dos_eq(path + n - 3, "TXT") && !dos_eq(path + n - 3, "RPT"))
         return -1;
     fat32 *fs = &dos_fs;
     if (drive == 'E')
@@ -250,7 +250,7 @@ static int edit_save142(rede_gui *r)
         document142.drive = drive;
         document142.media = media;
         document142.has_name = 1;
-        ed->prg = dos_eq(path + n - 3, "PRG");
+        ed->prg = dos_eq(path + n - 3, "PRG") || dos_eq(path + n - 3, "WFM");
     }
     document142.needs_create = 0;
     edit_snapshot142();

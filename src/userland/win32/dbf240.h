@@ -144,7 +144,7 @@ static int encode_table(unsigned date)
 }
 static void save_table(void)
 {
-    if (!table.dirty && schema242.local)
+    if (!*dbTarget246 && !table.dirty && schema242.local)
     {
         status("No schema changes.");
         return;

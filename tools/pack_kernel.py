@@ -37,27 +37,40 @@ def _compact_lzss(data: bytes) -> bytearray:
     """Choose the least expensive token sequence for the existing decoder.
 
     Any prefix of a match is legal. A literal costs its length plus one,
-    while each reference costs three bytes. Keep the same bounded dictionary
-    as the fast path. Only near-full boot slots need this extra pass.
+    while each reference costs three bytes. Search up to 256 recent matches
+    for each prefix. Only near-full boot slots need this extra pass.
     """
     size = len(data)
-    positions = defaultdict(lambda: deque(maxlen=64))
+    # A three-byte reference has only one possible length, so its
+    # most recent occurrence suffices. Index longer matches separately
+    # to avoid losing rare four-byte prefixes in common opcode triples.
+    triples = {}
+    positions = defaultdict(list)
     runs = bytearray(size)
     distances = [0] * size
     for i in range(size - 2):
-        group = positions[data[i:i+3]]
+        key = data[i:i+3]
+        near = triples.get(key)
+        triples[key] = i
+        if near is not None and i-near <= MAX_DISTANCE:
+            runs[i], distances[i] = 3, i-near
+        group = positions[data[i:i+4]]
         limit = min(MAX_RUN, size-i)
-        for p in reversed(group):
+        for p in reversed(group[-256:]):
             if i-p > MAX_DISTANCE:
                 break
+            # Only a longer match improves the set of available tokens.
+            n = runs[i] + 1
+            if data[p+n-1] != data[i+n-1] or data[p:p+n] != data[i:i+n]:
+                continue
             if data[i:i+limit] == data[p:p+limit]:
                 runs[i], distances[i] = limit, i-p
                 break
-            n = 3
             while n < limit and data[i+n] == data[p+n]:
                 n += 1
-            if n > runs[i]:
-                runs[i], distances[i] = n, i-p
+            runs[i], distances[i] = n, i-p
+            if n == limit:
+                break
         group.append(i)
 
     cost = [0] * (size+1)

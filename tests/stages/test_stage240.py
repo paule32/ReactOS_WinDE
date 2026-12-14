@@ -19,7 +19,7 @@ class Project240(unittest.TestCase):
                     exe = Path(work) / f"mdi{role}"
                     sources = ["src/tests/mdi240_host.c"]
                     if role == 18:
-                        sources.append("src/userland/dbasec/parser.c")
+                        sources.extend(["src/userland/dbasec/parser.c", "src/userland/dbasec/preproc218.c"])
                     subprocess.run(["gcc", "-no-pie", "-std=c11", "-Wall", "-Wextra", "-Werror",
                                     "-Wno-unused-function", "-Wno-misleading-indentation",
                                     f"-DAPP160_ROLE={role}", *sources, "-o", exe], cwd=ROOT, check=True)

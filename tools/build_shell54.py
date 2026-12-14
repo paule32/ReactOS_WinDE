@@ -19,9 +19,10 @@ NET_APPS={'PING.EXE':'ping.c','IPCONFIG.EXE':'ipconfig.c','NETSTAT.EXE':'netstat
 GUI_APPS={'DNSSET.EXE':1,'NICSET.EXE':2,'FTPSET.EXE':4,'TBLDSG.EXE':5,'TBLEDIT.EXE':6,'CONSOLE.EXE':7,'EDIT.EXE':8,'DBASEC.EXE':9,'PRINTSET.EXE':10}
 GUI_NAMES=tuple(GUI_APPS)
 DESKTOP_NAMES=('WDM.DLL','USER32.DLL','WDMHOST.EXE')
-GRAPH_APPS=(('GEDIT.EXE','EDIT.EXE',1,'Text Editor'),('GSET.EXE','SETTINGS.EXE',3,'Network Settings'),('GHELP.EXE','HELP.EXE',4,'ReactOS DE Help'),('REGEDIT.EXE','REGEDIT.EXE',5,'Registry Editor'),('EXPLORER.EXE','EXPLORER.EXE',6,'Explorer'),('CMD.EXE','CMD.EXE',7,'DOS Prompt'),('FONTVIEW.EXE','FONTVIEW.EXE',8,'Font Viewer'),('CALC.EXE','CALC.EXE',9,'Calculator'),('SYSINFO.EXE','SYSINFO.EXE',10,'System Information'),('WINDOW.EXE','WINDOW.EXE',11,'New Window'),('NETWORK.EXE','NETWORK.EXE',12,'Network Neighborhood'),('RECYCLE.EXE','RECYCLE.EXE',13,'Recycle Bin'),('SNDVOL32.EXE','SNDVOL32.EXE',15,'Volume Control'),('GPRINT.EXE','PRINTMGR.EXE',16,'Print Manager'),
+GRAPH_APPS=(('GEDIT.EXE','EDIT.EXE',1,'Text Editor'),('GSET.EXE','SETTINGS.EXE',3,'Network Settings'),('GHELP.EXE','HELP.EXE',20,'ReactOS DE Help'),('REGEDIT.EXE','REGEDIT.EXE',5,'Registry Editor'),('EXPLORER.EXE','EXPLORER.EXE',6,'Explorer'),('CMD.EXE','CMD.EXE',7,'DOS Prompt'),('FONTVIEW.EXE','FONTVIEW.EXE',8,'Font Viewer'),('CALC.EXE','CALC.EXE',9,'Calculator'),('SYSINFO.EXE','SYSINFO.EXE',10,'System Information'),('WINDOW.EXE','WINDOW.EXE',11,'New Window'),('NETWORK.EXE','NETWORK.EXE',12,'Network Neighborhood'),('RECYCLE.EXE','RECYCLE.EXE',13,'Recycle Bin'),('SNDVOL32.EXE','SNDVOL32.EXE',15,'Volume Control'),('GPRINT.EXE','PRINTMGR.EXE',16,'Print Manager'),
             ('DBIDE.EXE','DBIDE.EXE',17,'dBASE Project Manager'),
-            ('DBASEW.EXE','DBASEW.EXE',18,'dBASE Windows'))
+            ('DBASEW.EXE','DBASEW.EXE',18,'dBASE Windows'),
+            ('PAINT.EXE','PAINT.EXE',19,'untitled - Paint'))
 GRAPH_FORMAT='FORMAT.EXE'
 GRAPH_IPCONFIG='GIPCFG.EXE'  # Internal build/USB name, published as IPCONFIG.EXE.
 AMIGA_APPS={'AMISHELL.EXE':'AMISHELL.EXE','AWDM.DLL':'WDM.DLL','AFORMAT.EXE':'FORMAT.EXE','AMKDIR.EXE':'MKDIR.EXE','ADIR.EXE':'DIR.EXE','ADF.DLL':'ADF.DLL','AMOUNT.EXE':'MOUNT.EXE','AFILEOP.EXE':'FILEOP.EXE','ACLOCK.EXE':'CLOCK.EXE','ACALC.EXE':'CALC.EXE'}
@@ -108,18 +109,18 @@ def build(cc=None,link=None,out=None,pack=False):
         subprocess.run([*link,'/entry:gui_entry','/subsystem:console','/machine:x86','/nodefaultlib','/safeseh:no','/dynamicbase:no','/opt:ref','/base:'+hex(0x65000000+i*0x100000),'/stack:65536,65536','/out:'+str(out/name),app,*objs[1:],str(out/'KERNEL32.lib'),str(out/'TVISION.lib'),*([str(out/'WINSPOOL.lib')] if role==8 else [])],check=True)
     app=compile(src/'userland/win32/editor159.c','graph_editor159',*defs,'-DREDE_RICH215=1')
     subprocess.run([*link,'/entry:graph_editor_entry','/subsystem:windows','/machine:x86','/nodefaultlib','/safeseh:no','/dynamicbase:no','/base:0x66000000','/stack:65536,65536','/out:'+str(out/'GEDIT.EXE'),app,*objs[1:],str(out/'KERNEL32.lib'),str(out/'USER32.lib'),str(out/'WINSPOOL.lib')],check=True)
-    for name,source in (('GSET.EXE','settings159.c'),('GHELP.EXE','help159.c'),('REGEDIT.EXE','regedit160.c')):
+    for name,source in (('GSET.EXE','settings159.c'),('REGEDIT.EXE','regedit160.c')):
         obj=compile(src/'userland/win32'/source,source[:-2],*defs,*(['-DREDE_FTP233=1'] if name=='GSET.EXE' else []))
         subprocess.run([*link,'/entry:panel_entry159','/subsystem:windows','/machine:x86','/nodefaultlib','/safeseh:no','/dynamicbase:no','/base:0x66000000','/stack:65536,65536','/out:'+str(out/name),obj,rt,*([share_hash] if name=='GSET.EXE' else []),str(out/'KERNEL32.lib')],check=True)
     for internal,name,role,title in GRAPH_APPS:
         if role<6: continue
-        obj=compile(src/'userland/win32'/('mdi240.c' if role in (17,18) else 'printmgr207.c' if role==16 else 'sndvol190.c' if role==15 else 'apps160.c'),'graph_app160_'+str(role),*defs,'-DAPP160_ROLE='+str(role),'-Wno-unused-function','-Wno-unused-variable','-ffunction-sections','-fdata-sections')
+        obj=compile(src/'userland/win32'/('help254.c' if role==20 else 'paint247.c' if role==19 else 'mdi240.c' if role in (17,18) else 'printmgr207.c' if role==16 else 'sndvol190.c' if role==15 else 'apps160.c'),'graph_app160_'+str(role),*defs,'-DAPP160_ROLE='+str(role),'-Wno-unused-function','-Wno-unused-variable','-ffunction-sections','-fdata-sections')
         extra=[]
         if role==18:
-            extra=[compile(src/'userland/dbasec/parser.c','dbasew_parser','-DREDE_SCRIPT_WIN32218')]
+            extra=[compile(src/'userland/dbasec/preproc218.c','dbasew_pp248'),compile(src/'userland/dbasec/parser.c','dbasew_parser','-DREDE_SCRIPT_WIN32218')]
         if role==8:
             extra=[compile(src/'native'/file, 'graph_font160_'+Path(file).stem,*defs) for file in ('ttf.c','raster.c')]
-        subprocess.run([*link,'/entry:panel_entry159','/subsystem:windows','/machine:x86','/nodefaultlib','/safeseh:no','/dynamicbase:no','/opt:ref','/base:0x66000000',('/stack:2097152,2097152' if role==18 else '/stack:65536,65536'),'/out:'+str(out/internal),obj,rt,*extra,*([str(out/'TVISION.lib'),str(out/'WDM.lib')] if role in (17,18) else []),*([objs[1]] if role==7 else []),*([str(out/'USER32.lib')] if role==16 else []),str(out/'KERNEL32.lib')],check=True)
+        subprocess.run([*link,'/entry:panel_entry159','/subsystem:windows','/machine:x86','/nodefaultlib','/safeseh:no','/dynamicbase:no','/opt:ref','/base:0x66000000',('/stack:2097152,2097152' if role in (18,19,20) else '/stack:65536,65536'),'/out:'+str(out/internal),obj,rt,*extra,*([str(out/'TVISION.lib'),str(out/'WDM.lib')] if role in (17,18,19,20) else []),*([objs[1]] if role==7 else []),*([str(out/'USER32.lib')] if role==16 else []),str(out/'KERNEL32.lib')],check=True)
     amiga=src/'userland/amiga'
     compile(amiga/'wdm.c','amiga_wdm174','-DAMIGA_WDM_BUILD')
     # The import name must match the published DLL, not the build filename.

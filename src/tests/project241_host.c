@@ -10,7 +10,7 @@ typedef struct
 {
     char name[PATH241];
     unsigned char data[65536];
-    unsigned size;
+    unsigned size, dir;
 } TestFile;
 static TestFile disk[20];
 static int diskFull, readOnly;
@@ -85,17 +85,38 @@ uint32_t RedeFsCall(rede_request54 *r)
         memcpy(buf, f->data + r->offset, r->length);
         r->result = r->length;
         return 0;
+    case R54_DIR:
+        return !*r->path || (f && f->dir) ? 0 : REDE54_ERR;
     case R54_LIST:
-        assert(!r->offset && !r->path[0]);
-        for (unsigned i = 0; i < sizeof disk / sizeof *disk; i++)
-            if (disk[i].name[0] && !strchr(disk[i].name, '/'))
+    {
+        unsigned skip = r->offset;
+        size_t prefix = strlen(r->path);
+        if (prefix && (!f || !f->dir))
+            return REDE54_ERR;
+        for (unsigned i = 0; i < sizeof disk / sizeof *disk && r->result < r->length; i++)
+        {
+            const char *entry = disk[i].name;
+            if (prefix)
             {
-                assert(r->result < r->length);
-                rede_dirent54 *e = (rede_dirent54 *)buf + r->result++;
-                memset(e, 0, sizeof *e);
-                strcpy(e->name, disk[i].name);
+                if (strncmp(entry, r->path, prefix) || entry[prefix] != '/')
+                    continue;
+                entry += prefix + 1;
             }
+            if (!*entry || strchr(entry, '/'))
+                continue;
+            if (skip)
+            {
+                skip--;
+                continue;
+            }
+            rede_dirent54 *e = (rede_dirent54 *)buf + r->result++;
+            memset(e, 0, sizeof *e);
+            assert(strlen(entry) == 11);
+            strcpy(e->name, entry);
+            e->attr = disk[i].dir ? 16 : 0;
+        }
         return 0;
+    }
     default:
         assert(0);
         return REDE54_ERR;
@@ -154,7 +175,7 @@ int main(void)
     assert(!add_path241("DEMO    DBF", 0));
     popup(360, 160);
     pick_action(2);
-    assert(dialog241 == EDIT241 && edit241.n == 6);
+    assert(!dialog241 && document246(active) && edit241.n == 6);
     send(MDI_KEY, 0, 0x4f);
     send(MDI_KEY, 8, 0);
     send(MDI_KEY, '8', 0);
@@ -162,7 +183,7 @@ int main(void)
     send(MDI_KEY, 27, 0);
     assert(dialog241 == ASK241);
     send(MDI_KEY, 27, 0);
-    assert(dialog241 == EDIT241);
+    assert(!dialog241 && document246(active));
     diskFull = 1;
     send(MDI_KEY, 0, 0x3c);
     assert(edit241.dirty && lookup(file)->data[3] == '2' && !lookup("DB241   TMP"));
@@ -210,7 +231,7 @@ int main(void)
     for (int cat = 0; cat < 7; cat++)
     {
         char name[16];
-        for (int i = 1; i < 64; i++)
+        for (int i = 1; i < PER_GROUP241; i++)
         {
             snprintf(name, sizeof name, "ITEM%04d%s", i, extension241[cat]);
             assert(insert241(cat, name));
@@ -219,7 +240,7 @@ int main(void)
     }
     assert(save_catalog241() && projectSize241 > 4096);
     load_catalog241();
-    assert(catalog[1].count == 64);
+    assert(catalog[1].count == PER_GROUP241);
     dispatch(LIST_PAGE, 1, 0, 0, 0);
     assert(catalog[1].page == 1 && catalog[1].index == 8);
     lookup(projectName241)->data[10] ^= 1;

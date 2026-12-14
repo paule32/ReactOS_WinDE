@@ -33,7 +33,8 @@ enum
 {
     IDENT = 256,
     STRING,
-    NUMBER, TK_EQ, TK_INC, TK_DEC, TK_PLUS_EQ, TK_MINUS_EQ, TK_PRINT_MORE
+    NUMBER, TK_EQ, TK_INC, TK_DEC, TK_PLUS_EQ, TK_MINUS_EQ, TK_PRINT_MORE,
+    TK_TRUE, TK_FALSE, TK_NOT, TK_AND, TK_XOR, TK_OR
 };
 enum
 {
@@ -61,7 +62,8 @@ enum
     OP_BIND,
     OP_DECLARE,
     OP_PROPERTY, OP_LOCAL, OP_IF, OP_JUMP, OP_EQ, OP_NE, OP_LT, OP_LE, OP_GT, OP_GE,
-    OP_PROC_CALL, OP_PROC, OP_INVOKE, OP_RETURN, OP_BREAK, OP_PRINT_MORE, OP_PRINTER
+    OP_PROC_CALL, OP_PROC, OP_INVOKE, OP_RETURN, OP_BREAK, OP_PRINT_MORE, OP_PRINTER,
+    OP_DO, OP_NOT, OP_AND, OP_XOR, OP_OR
 };
 typedef struct
 {
@@ -69,7 +71,7 @@ typedef struct
     lexer l;
     token t;
     int scope;
-    unsigned with_depth, lex, routine, loop_depth, breaks[DB_TRY_LIMIT];
+    unsigned root, first, with_depth, lex, routine, loop_depth, breaks[DB_TRY_LIMIT];
     token targets[8];
 } parser;
 static int alpha(unsigned c)
@@ -162,6 +164,21 @@ static token next(lexer *l)
     if (l->i == l->n)
         return t;
     unsigned c = peek(l, 0), n = 0;
+    if (c == '.')
+    {
+        static const char *const logical[] = {".T.", ".F.", ".NOT.", ".AND.", ".XOR.", ".OR."};
+        for (unsigned k = 0; k < sizeof logical / sizeof *logical; ++k)
+        {
+            unsigned j = 0;
+            while (logical[k][j] && upper(peek(l, j)) == (unsigned)logical[k][j]) ++j;
+            if (!logical[k][j])
+            {
+                while (j--) advance(l);
+                t.kind = TK_TRUE + (int)k;
+                return t;
+            }
+        }
+    }
     if (alpha(c))
     {
         while (alnum(peek(l, 0)))
@@ -275,7 +292,7 @@ static int word(parser *q, const char *s, const char *e)
 }
 static int reserved(token t)
 {
-    return keyword(t, "CLASS") || keyword(t, "OF") || keyword(t, "ENDCLASS") || keyword(t, "TRY") ||
+    return keyword(t, "DO") || keyword(t, "CLASS") || keyword(t, "OF") || keyword(t, "ENDCLASS") || keyword(t, "TRY") ||
            keyword(t, "CATCH") || keyword(t, "FINALLY") || keyword(t, "ENDTRY") ||
            keyword(t, "END") || keyword(t, "NEW") || keyword(t, "THROW") || keyword(t, "RAISE") ||
            keyword(t, "WITH") || keyword(t, "ENDWITH") || keyword(t, "PROCEDURE") ||
@@ -447,6 +464,14 @@ static int expr_atom(parser *q, unsigned depth)
             return 0;
         return t.kind == '+' || emit(q, OP_NEG, t.line) != 0;
     }
+    if (t.kind == TK_TRUE || t.kind == TK_FALSE)
+    {
+        step(q);
+        j = emit(q, OP_NUMBER, t.line);
+        if (!j) return 0;
+        j->a = t.kind == TK_TRUE;
+        return 1;
+    }
     if (t.kind == NUMBER)
     {
         unsigned n = 0;
@@ -512,7 +537,7 @@ static int expr_add(parser *q, unsigned depth)
     }
     return 1;
 }
-static int expr_compare(parser *q, unsigned depth)
+static int expr_relation(parser *q, unsigned depth)
 {
     if (!expr_add(q, depth)) return 0;
     int op = q->t.kind;
@@ -523,6 +548,7 @@ static int expr_compare(parser *q, unsigned depth)
     else if ((op == '<' || op == '>') && q->t.kind == '=') { code = op == '<' ? OP_LE : OP_GE; step(q); }
     return expr_add(q, depth) && emit(q, code, line) != 0;
 }
+#include "syntax248.inc"
 static int expression(parser *q, db_instruction *i)
 {
     if (!expr_compare(q, 0))
@@ -663,6 +689,7 @@ static int statement(parser *q, unsigned depth)
 {
     token t = q->t, other;
     db_instruction *i;
+    if (keyword(t,"DO")) return do_statement248(q);
     if (keyword(t,"SET")) {
         step(q); if(!word(q,"PRINTER","Expected PRINTER after SET")) return 0;
         i=emit(q,OP_PRINTER,t.line); if(!i)return 0;
@@ -699,7 +726,7 @@ static int statement(parser *q, unsigned depth)
     }
     if (keyword(t, "RETURN"))
     {
-        if (!q->routine) return fail(q, t.line, "RETURN outside procedure or function");
+        if (!q->routine && !q->root) return fail(q, t.line, "RETURN outside procedure or function");
         return return_statement(q);
     }
     if (keyword(t, "WHILE") || keyword(t, "FOR")) return loop_statement(q, depth);
@@ -836,7 +863,7 @@ static int block(parser *q, unsigned depth)
         }
         else if ((keyword(q->t, "PROCEDURE") || keyword(q->t, "FUNCTION")))
         {
-            if (depth || q->scope >= 0 || q->lex != 0)
+            if (depth || q->scope >= 0 || q->lex != q->root)
                 return fail(q, q->t.line, "PROCEDURE must be declared at program level");
             if (!procedure_body(q, -1, DB_PUBLIC)) return 0;
         }
@@ -885,7 +912,7 @@ static int procedure_body(parser *q, int cid, int vis)
         if (!need(q, ')', "Expected )")) return 0;
     }
     for(unsigned k=0;k+1<p->method_count;k++)
-        if(p->methods[k].declaring==cid && p->methods[k].argc==m->argc && equal(p->pool+p->methods[k].name,method.name))
+        if(p->methods[k].start >= q->first && p->methods[k].declaring==cid && p->methods[k].argc==m->argc && equal(p->pool+p->methods[k].name,method.name))
             return fail(q,method.line,"Duplicate overload signature");
     if (m->argc) m->param = m->params[0];
     while (q->t.kind && !keyword(q->t, "RETURN") && !keyword(q->t, "ENDCLASS"))
@@ -1063,7 +1090,7 @@ static int resolve(parser *q)
             }
         }
     }
-    for (unsigned i = 0; i < p->code_count; i++)
+    for (unsigned i = q->first; i < p->code_count; i++)
     {
         db_instruction *j = &p->code[i];
         if (j->op == OP_NEW)
@@ -1096,6 +1123,10 @@ int db_parse(db_program *p, const unsigned char *src, unsigned n)
     q.scope = -1;
     p->method_count = p->member_count = 0;
     p->exited=0; p->exit_code=p->last_error=0; p->last_child_exit=0xffffffffu;
+    p->do_loader = 0;
+    p->do_context = 0;
+    p->module_count = 1;
+    p->modules[0] = (db_module248){0};
     p->script_context=0; p->script_runner=0;
     #ifdef REDE_PRINT207
     db_cancel(p);
@@ -1118,6 +1149,7 @@ int db_parse(db_program *p, const unsigned char *src, unsigned n)
     step(&q);
     if (!block(&q, 0) || !resolve(&q))
         return 0;
+    p->modules[0].end = p->code_count;
     p->line = q.l.line;
     return 1;
 }
@@ -1642,6 +1674,17 @@ static int eval_many(db_program *p, unsigned start, unsigned end, db_value *out,
             n -= i->b; stack[n++] = result;
             continue;
         }
+        if (i->op >= OP_NOT && i->op <= OP_OR)
+        {
+            unsigned need = i->op == OP_NOT ? 1 : 2;
+            if (n < need || stack[n-1].kind != VAL_INT || stack[n-need].kind != VAL_INT)
+                return raise_type(e, i->line, DB_TYPE_ERROR, "Logical operand required");
+            int a = !!stack[n-need].number, b = !!stack[n-1].number;
+            n -= need - 1;
+            stack[n-1].number = i->op == OP_NOT ? !a : i->op == OP_AND ? a && b :
+                                i->op == OP_XOR ? a != b : a || b;
+            continue;
+        }
         if (i->op == OP_NEG)
         {
             if (!n || stack[n - 1].kind != VAL_INT)
@@ -1655,6 +1698,14 @@ static int eval_many(db_program *p, unsigned start, unsigned end, db_value *out,
         {
             if (n < 2) return raise_at(e, i->line, "Invalid comparison");
             db_value *b = &stack[--n], *a = &stack[n-1];
+            if (a->kind == VAL_STRING && b->kind == VAL_STRING)
+            {
+                unsigned k = 0;
+                while (a->text[k] && a->text[k] == b->text[k]) ++k;
+                a->kind = b->kind = VAL_INT;
+                a->number = (unsigned char)a->text[k];
+                b->number = (unsigned char)b->text[k];
+            }
             if (a->kind != VAL_INT || b->kind != VAL_INT)
                 return raise_type(e, i->line, DB_TYPE_ERROR, "Numeric comparison required");
             int x = a->number, y = b->number;
@@ -1784,10 +1835,12 @@ static int eval(db_program *p, unsigned start, unsigned end, db_value *out, db_e
 {
     return eval_many(p,start,end,out,1,e);
 }
+#include "modules248.inc"
 /* Unwind to the nearest handler or FINALLY, without discarding outer catches. */
-static int propagate(db_program *p, const db_exception *e)
+static int propagate(db_program *p, db_exception *e)
 {
     db_runtime *r = &p->exec;
+retry248:
     while (r->depth > r->base_depth)
     {
         db_try_frame *f = &r->frames[r->depth - 1];
@@ -1817,6 +1870,7 @@ static int propagate(db_program *p, const db_exception *e)
         r->pc = t->b;
         return 1;
     }
+    if (leave_do248(p,e)) goto retry248;
     p->runtime_line = e->line;
     p->runtime_type = e->type;
     copy(p->runtime_message, e->message);
@@ -1860,11 +1914,7 @@ static int run_range(db_program *p, int self, int scope, int sender, const db_me
                 p->runtime_type = DB_BASE_EXCEPTION; copy(p->runtime_message,"Local variable limit reached");
                 break;
             }
-            const db_value *arg = &args[k];
-            v->kind = arg->kind;
-            if (arg->kind == VAL_OBJECT) { v->object = arg->number; v->kind = VAL_NONE; }
-            else if (arg->kind == VAL_INT) v->number = arg->number;
-            else if (arg->kind == VAL_STRING) copy(v->text,arg->text);
+            bind_value248(v, &args[k]);
         }
     }
     if (result != DB_FAILED) result = execute(p);
@@ -1980,6 +2030,7 @@ static int invoke(db_program *p, unsigned name, int want_value, unsigned argc,
         return 1;
     }
 
+    unsigned module = db_module_at248(p, p->exec.pc ? p->exec.pc-1 : 0);
     int object=-1, index=-1;
     unsigned cut=0;
     for (unsigned k=0;path[k];k++) if(path[k]=='.') cut=k;
@@ -2003,14 +2054,14 @@ static int invoke(db_program *p, unsigned name, int want_value, unsigned argc,
         {
             object=-1;
             for(unsigned k=0;k<p->method_count;k++)
-                if(p->methods[k].declaring==-1 && equal(p->pool+p->methods[k].name,method_name) && p->methods[k].argc==argc) { index=(int)k; break; }
+                if(p->methods[k].declaring==-1 && db_module_at248(p,p->methods[k].start)==module && equal(p->pool+p->methods[k].name,method_name) && p->methods[k].argc==argc) { index=(int)k; break; }
         }
     }
     if(index==-1 && object>=0) { int b=printer_call(p,object,method_name,argc,args,want_value?out:0,e,line); if(b>=0)return b; }
     if(index==-1 && object>=0) { int b=string_call(p,object,method_name,argc,args,want_value?out:0,e,line); if(b>=0) return b; }
     if(index==-1) {
         if(object>=0 && method_find(p,p->objects[object].class_id,method_name,p->exec.scope,-1)>=0) return raise_at(e,line,"Procedure or function parameter mismatch");
-        if(object<0) for(unsigned k=0;k<p->method_count;k++) if(p->methods[k].declaring==-1 && equal(p->pool+p->methods[k].name,method_name)) return raise_at(e,line,"Procedure or function parameter mismatch");
+        if(object<0) for(unsigned k=0;k<p->method_count;k++) if(p->methods[k].declaring==-1 && db_module_at248(p,p->methods[k].start)==module && equal(p->pool+p->methods[k].name,method_name)) return raise_at(e,line,"Procedure or function parameter mismatch");
     }
     if(index<0) return raise_at(e,line,index==-2?"Method is not accessible":"Unknown procedure or function");
     db_method *m=&p->methods[index];
@@ -2079,6 +2130,7 @@ static int execute(db_program *p)
     for (;;)
     {
         if(p->exited) {
+            while (leave_do248(p,0)) {}
             for(unsigned k=0;k<p->object_count;k++) p->objects[k].open=0;
             if(!r->call_depth) {db_cancel(p); r->status=DB_DONE;}
             return DB_DONE;
@@ -2114,6 +2166,7 @@ static int execute(db_program *p)
         }
         if (r->pc == r->stop)
         {
+            if (leave_do248(p,0)) continue;
             prune_locals(p, DB_SCOPE_LIMIT);
             r->status = DB_DONE;
             return DB_DONE;
@@ -2123,6 +2176,7 @@ static int execute(db_program *p)
         {
             raise_at(&e, p->code[r->pc].line, "Execution step limit reached");
             r->depth = r->base_depth;
+            while (leave_do248(p,&e)) r->depth=r->base_depth;
             propagate(p,&e); return DB_FAILED;
         }
         unsigned at = r->pc++;
@@ -2156,6 +2210,14 @@ static int execute(db_program *p)
         case OP_BREAK:
             if(r->depth==r->base_depth || (i->a>r->frames[r->depth-1].instruction && i->a<p->code[r->frames[r->depth-1].instruction].c)) { r->pc=i->a; continue; }
             finish_transfer(p,i->a); continue;
+        case OP_DO:
+        {
+            db_value *args=r->eval_stack+r->eval_base;
+            if (!eval_many(p,r->pc,i->c,args,i->d,&e)) break;
+            r->pc=i->c;
+            if (enter_do248(p,at,args,&e)) continue;
+            break;
+        }
         case OP_PROC_CALL:
         {
             db_value *args=r->eval_stack+r->eval_base;
@@ -2316,7 +2378,7 @@ static int execute(db_program *p)
                                    : "Open requires a FORM object");
                     break;
                 }
-                if (modal && r->call_depth)
+                if (modal && r->call_depth != p->do_depth)
                 {
                     raise_at(&e, i->line, "ReadModal inside a method is not supported");
                     break;
@@ -2481,7 +2543,8 @@ void db_cancel(db_program *p)
     r->pc = r->depth = r->var_count = r->generation = r->param = r->call_depth = r->base_depth = 0;
     r->local_count = r->lex = r->steps = r->eval_base = 0;
     r->result = (db_value){0};
-    r->stop = p->code_count;
+    p->do_depth = 0;
+    r->stop = p->modules[0].end;
 }
 int db_execute(db_program *p)
 {
@@ -2494,9 +2557,9 @@ int db_execute(db_program *p)
     if (p->error)
         return DB_FAILED;
     unsigned at = 0;
-    while (at < p->code_count && p->code[at].op == OP_CLASS)
+    while (at < p->exec.stop && p->code[at].op == OP_CLASS)
         at = p->code[at].a;
-    if (at == p->code_count)
+    if (at == p->exec.stop)
     { /* Legacy declaration-only preview. */
         db_exception e;
         p->object_count = p->count;

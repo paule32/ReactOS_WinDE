@@ -90,6 +90,7 @@ static int boot_start_gui219(boot_env50 *e)
     if(!gui_available220())return REDE219_GUI_UNSUPPORTED;
     if(!gui_policy_prepare219(s))return REDE219_GUI_RESOURCES;
     /* No shell state is changed unless the hardware accepts the new mode. */
+    restore248(&s->display211.bold);
     if(!vga_graph_start219((volatile ul16*)(uintptr_t)fb)){
         gui_policy_abort219(s);return REDE219_GUI_UNSUPPORTED;
     }

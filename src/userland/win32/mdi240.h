@@ -5,6 +5,9 @@ enum
 {
     IDE240 = 17,
     RUN240 = 18,
+    PAINT247 = 19,
+    HELP254 = 20,
+    MDI_LINK247 = 10,
     MDI_COMMANDS = 1792,
     MDI_TEXT = 8192,
     MDI_DOWN = 2,
@@ -17,7 +20,10 @@ enum
     RUN_OPEN = 1,
     RUN_CLICK,
     RUN_RESUME,
-    RUN_STOP
+    RUN_STOP,
+    RUN_PAINT247,
+    RUN_LINK247,
+    RUN_HELP254
 };
 /* Value-only messages. No shared pointers between the two processes. */
 typedef struct
