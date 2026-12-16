@@ -362,6 +362,7 @@ static char gui_network_prompt169[32];
 static unsigned gui_drive164(void);
 static char *gui_prompt164(con_state *, char *);
 static int gui_command164(con_state *, fat32 *, const char *, const char *);
+static int gui_dbrun268(con_state *, const char *);
 #include "../../native/console.c"
 #include "dos164.inc"
 static unsigned gui_drive164(void)
@@ -370,9 +371,10 @@ static unsigned gui_drive164(void)
 }
 static con_state state;
 static fat32 fs;
+#include "fileargs261.h"
 static unsigned net_status169, net_program169, net_used169, net_partial_used169;
 static char net_input169[96], net_partial169[CON_LINE];
-static const char *const net_names169[] = {"PING", "IPCONFIG", "FTP", "AUDIOTST", "MODPLAY", "SIDPLAY", "FORMAT", "DISKINFO", "CHKDSK", "PRINT", "SPOOLSV", "PRINTMGR", "ROUTE", "ARP", "TRACERT", "NSLOOKUP", "NETSTAT", "TELNET", "FTPSRV", "NETDUMP"};
+static const char *const net_names169[] = {"PING", "IPCONFIG", "FTP", "AUDIOTST", "MODPLAY", "SIDPLAY", "FORMAT", "DISKINFO", "CHKDSK", "PRINT", "SPOOLSV", "PRINTMGR", "ROUTE", "ARP", "TRACERT", "NSLOOKUP", "NETSTAT", "TELNET", "FTPSRV", "NETDUMP", COMMANDS261(SHORT261)};
 static void net_wipe169(void *p, unsigned n)
 {
     volatile unsigned char *d = p;
@@ -733,7 +735,17 @@ uint32_t panel_entry159(panel159_wire *w)
             }
             else if (rc >= 6 && (unsigned)(rc - 6) < sizeof net_names169 / sizeof net_names169[0])
             {
-                if (len(state.draft) >= sizeof w->status)
+                if ((unsigned)(rc - 6) >= FIRST_FILE261)
+                {
+                    if (!fileArguments261(w, (unsigned)(rc - 6), state.draft))
+                        con_output(&state, "Invalid arguments. Use single 8.3 paths on C:, no wildcards.");
+                    else
+                    {
+                        w->selected = net_program169 = (unsigned)(rc - 6);
+                        w->mode = 3;
+                    }
+                }
+                else if (len(state.draft) >= sizeof w->status)
                     con_output(&state, "Network arguments too long");
                 else
                 {

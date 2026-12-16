@@ -10,8 +10,11 @@ class Shell54(unittest.TestCase):
    self.assertEqual(data[off:off+6],b'PE\0\0L\1')
    self.assertEqual(struct.unpack_from('<H',data,off+24)[0],0x10b)
    self.assertEqual(data,(ROOT/'dist/shell54'/name).read_bytes())
-  for name in (b'KERNEL32.DLL',b'TVISION.DLL',b'RedeReadFile',b'TEditorInsert',b'TButton'):
+  for name in (b'KERNEL32.DLL',b'TVISION.DLL',b'RedeReadFile',b'TButton'):
    self.assertIn(name,files['SHELL32.EXE'])
+  # Since the editor was moved into EDIT.EXE, the import belongs there.
+  self.assertIn(b'TEditorInsert',(ROOT/'dist/shell54/EDIT.EXE').read_bytes())
+  self.assertIn(b'TEditorInsert',files['TVISION.DLL'])
   damaged=bytearray(bundle);damaged[-1]^=1
   with self.assertRaises(ValueError):parse_bundle(damaged)
   with self.assertRaises(ValueError):parse_bundle(bundle[:-1])

@@ -5,12 +5,12 @@
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
-static u8 disk[8192][512], memory[4200000];
+static u8 disk[32768][512], memory[9000000];
 static int failWrite, corrupt, reads, writes, fatWrites, failMirror;
 static int rd(void *ctx, u32 sector, void *buf)
 {
     (void)ctx;
-    assert(sector < 8192);
+    assert(sector < 32768);
     reads++;
     memcpy(buf, disk[sector], 512);
     if (corrupt && sector > 64)
@@ -23,7 +23,7 @@ static int rd(void *ctx, u32 sector, void *buf)
 static int wr(void *ctx, u32 sector, void *buf)
 {
     (void)ctx;
-    assert(sector < 8192);
+    assert(sector < 32768);
     writes++;
     if (sector >= 1 && sector < 17)
         fatWrites++;
@@ -67,7 +67,7 @@ static rede_request54 r;
 enum
 {
     DATA = 4096,
-    PREVIOUS = 2102000
+    PREVIOUS = 4400000
 };
 static int put(const char *file, unsigned size, int old)
 {
@@ -79,10 +79,11 @@ static int put(const char *file, unsigned size, int old)
 }
 static void get(const char *file, int size)
 {
-    r = (rede_request54){.op = R54_FETCH250, .length = 2097152, .buffer = PREVIOUS};
+    r = (rede_request54){.op = R54_FETCH250, .length = 4300000, .buffer = PREVIOUS};
     strcpy(r.path, file);
     assert(!stream250(&host, 0, 1, &r, block) && r.result == (unsigned)size);
 }
+static int stop_read263(void) { return 1; }
 int main(void)
 {
     host.fs = (fat32){0, rd, wr, 8192, 1, 17, 1022, 2, 8, 8, 2};
@@ -99,6 +100,14 @@ int main(void)
     assert(reads < 4000 && writes < 2000);
     assert(!fat_open(&host.fs, "PNT00000TMP", &other));
     assert(fat_open(&host.fs, "PNT00001TMP", &other));
+    get(target, size);
+    assert(!memcmp(memory + DATA, memory + PREVIOUS, size));
+    int previousWrites = writes;
+    host.poll_read263 = stop_read263;
+    assert(stream250(&host, 0, 1, &r, block) < 0 && host.read_break263);
+    assert(writes == previousWrites);
+    host.poll_read263 = 0;
+    host.read_break263 = 0;
     get(target, size);
     assert(!memcmp(memory + DATA, memory + PREVIOUS, size));
     /* Updating a full canvas must not perform two FAT writes per cluster. */
@@ -128,7 +137,32 @@ int main(void)
     get(target, 18045);
     assert(!memcmp(memory + DATA, memory + PREVIOUS, 18045));
     assert(!memcmp(disk[1], disk[9], 4096));
-    assert(put("LARGE   BMP", 2097153, -1));
+    assert(!put("LARGE   BMP", 2097153, -1));
+    assert(put("HUGE    BMP", UL_VM_HIGH - UL_VM_LOW + 1u, -1));
+    assert(!put("EMPTY   PRG", 0, -1));
+    get("EMPTY   PRG", 0);
+    /* A 4 MiB source plus one byte must round-trip on both FATs even
+       when the old DBIDE temporary name is already in use. */
+    memset(disk, 0, sizeof disk);
+    host.fs = (fat32){0, rd, wr, 32768, 1, 65, 4087, 2, 32, 8, 2};
+    memset(disk[1]+8,255,4);
+    memcpy(disk[33],disk[1],512);
+    assert(!fat_create(&host.fs,"DB241   TMP",&other));
+    assert(!fat_create(&host.fs,"PNT00000TMP",&other));
+    const unsigned large = 4194304;
+    for (unsigned j = 0; j <= large; j++) memory[DATA+j] = (u8)(j * 17 + 3);
+    assert(!put("BIG     WFM",large,-1));
+    get("BIG     WFM",large);
+    assert(!memcmp(memory+DATA,memory+PREVIOUS,large));
+    memory[DATA+100] ^= 3;
+    assert(!put("BIG     WFM",large+1,large));
+    get("BIG     WFM",large+1);
+    assert(!memcmp(memory+DATA,memory+PREVIOUS,large+1));
+    assert(!memcmp(disk[1],disk[33],32*512));
+    assert(!fat_open(&host.fs,"DB241   TMP",&other));
+    assert(!fat_open(&host.fs,"PNT00000TMP",&other));
+    assert(fat_open(&host.fs,"PNT00001TMP",&other));
+    host.fs = (fat32){0, rd, wr, 8192, 1, 17, 1022, 2, 8, 8, 2};
     /* One-sector clusters, fragmented free space and a short final sector. */
     memset(disk, 0, sizeof disk);
     host.fs.spc = 1;

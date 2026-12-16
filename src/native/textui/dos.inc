@@ -837,14 +837,15 @@ static int dos_usb_ready69(void)
 #include "netconsole.inc"
 #endif
 #if defined(REDE_GUI_CHILD) && GUI_ROLE==7
+#include "../../common/dbarg268.h"
 static int console_edit142;
 static u32 console_edit_drive142, console_edit_media142;
 static char console_edit_path142[DOS_LINE];
-static void console_edit_command142(const char *arg)
+static void console_launch142(const char *arg, int run)
 {
     if (pipe_in >= 0 || pipe_out >= 0)
     {
-        dos_line("EDIT cannot be used in a pipe.");
+        dos_line(run ? "DBRUN cannot be used in a pipe." : "EDIT cannot be used in a pipe.");
         return;
     }
     u32 drive = cd_prefix56(arg) || (!c_prefix56(arg) && !usb_prefix69(arg) && cd_active56) ? 'D'
@@ -858,13 +859,13 @@ static void console_edit_command142(const char *arg)
                                  : dos_path(arg, console_edit_path142, 0);
         if (bad)
         {
-            dos_line("Invalid editor filename.");
+            dos_line(run ? "DBRUN: invalid path." : "Invalid editor filename.");
             return;
         }
     }
     console_edit_drive142 = drive;
     console_edit_media142 = drive == 'E' ? dos_usb69.fat : 0;
-    console_edit142 = 1;
+    console_edit142 = run ? 2 : 1;
 }
 #endif
 static void dos_command(char *line)
@@ -898,7 +899,15 @@ static void dos_command(char *line)
 #if defined(REDE_GUI_CHILD) && GUI_ROLE==7
     if (dos_eq(cmd, "EDIT") || dos_eq(cmd, "EDIT.EXE"))
     {
-        console_edit_command142(arg);
+        console_launch142(arg, 0);
+        return;
+    }
+    if (dos_eq(cmd, "DBRUN") || dos_eq(cmd, "DBRUN.EXE"))
+    {
+        if (!db_argument268(arg, path, sizeof path))
+            dos_line("Usage: DBRUN file.pro | DBRUN file.wfo");
+        else
+            console_launch142(path, 1);
         return;
     }
 #endif
@@ -943,6 +952,9 @@ static void dos_command(char *line)
 #ifdef REDE_NETWORK70
         dos_line("PING IPCONFIG NETSTAT TRACERT ARP ROUTE NSLOOKUP NETDUMP");
         dos_line("EDIT [file]  MEM [/P|/D|/F|/?]");
+#if defined(REDE_GUI_CHILD) && GUI_ROLE==7
+        dos_line("DBRUN file.pro | DBRUN file.wfo");
+#endif
         dos_line("MODLIST MODINFO MODDEPS MODLOAD MODUNLOAD MODSTART MODSTOP PEINFO DRVLIST");
 #endif
 #endif

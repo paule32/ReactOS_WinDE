@@ -145,9 +145,48 @@ align 4
 ul_boot_env50:
  dd 0,U_TSS+4,idt_table,ul_boot_pa50,ul_boot_pf50,pmm_free,pmm_total,timer_ticks,PMM_BITMAP_BASE
 %ifdef SHELL54
- dd wm_messagebox193
+ dd wm_messagebox193,ul_poll_break263
 %else
- dd 0
+ dd 0,0
+%endif
+%ifdef SHELL54
+; Called only on the supervisor stack, after switching back to kernel CR3.
+; Allow pending device/timer IRQs with scheduling still suspended. Do not
+; re-enter the desktop or switch to the already active native stack.
+ul_poll_break263:
+ pushfd
+ pushad
+ mov ebp,esp
+ and esp,-16
+ sub esp,16
+ sti
+ nop
+ cli
+ call ps2_poll200
+ cmp byte [usb30_enabled],1
+ jne .take
+ mov esi,8
+.usb:
+ mov eax,[timer_ticks]
+ mov [esp],eax
+ mov dword [esp+4],usb30_event
+ call [NATIVE_BASE+0x64]
+ cmp eax,1
+ jne .take
+ mov eax,[usb30_event]
+ mov ebx,[usb30_event+4]
+ mov ecx,[usb30_event+8]
+ mov edx,[usb30_event+12]
+ call input_push
+ dec esi
+ jnz .usb
+.take:
+ call input_take_break263
+ mov esp,ebp
+ mov [esp+28],eax
+ popad
+ popfd
+ ret
 %endif
 ul_boot_active50 db 0
 ul_boot_saved_scheduler50 db 0

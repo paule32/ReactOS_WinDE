@@ -23,5 +23,20 @@ int main(void)
     assert(view.panel.available);
     req(5,0,0); req(5,0,0); req(5,0,0);
     assert(contains("ALPHA.TXT"));
+    const char *tools[] = {"md", "MKDIR.EXE", "copy", "move", "del", "DELETE.EXE", "rm"};
+    for (unsigned i = 0; i < 7; i++)
+    {
+        command(tools[i]);
+        assert(view.panel.mode == 3 && view.panel.selected == FIRST_FILE261 + i);
+    }
+    assert(!net_command169("D:/WIN32/NET/COPY.EXE"));
+    strcpy(state.path, "TEST       ");
+    command("D:/WIN32/APPS/COPY.EXE a.prg ../b.prg");
+    const char *a = (const char *)view.panel.lines;
+    assert(view.panel.mode == 3 && view.panel.selected == 22);
+    assert(!strcmp(a, "C:TEST       /A       PRG"));
+    assert(!strcmp(a + strlen(a) + 1, "C:B       PRG"));
+    command("DEL *.prg");
+    assert(view.panel.mode != 3);
     return 0;
 }

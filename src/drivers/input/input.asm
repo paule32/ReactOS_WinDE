@@ -24,7 +24,15 @@ input_push:
  cmp eax,1
  jne .full
  test edx,1
- jz .full
+ jnz .priority263
+ ; Preserve Ctrl+Break even during a flood of mouse moves.
+ cmp ebx,0x46
+ jne .full
+ mov ebp,edx
+ and ebp,0x32
+ cmp ebp,0x22
+ jne .full
+.priority263:
  inc dword [input_tail]
  and dword [input_tail],31
  inc dword [input_dropped]
@@ -120,7 +128,92 @@ input_pop:
  stc
  ret
 
+; Called with interrupts disabled. Consume only a Ctrl+Break make, even
+; if it is behind unrelated events in the wrapped input ring.
+input_take_break263: ; caller saves EBX, ESI and EDI
+ mov esi,[input_tail]
+.scan:
+ cmp esi,[input_head]
+ je .none
+ mov edi,esi
+ shl edi,4
+ cmp dword [input_queue+edi],1
+ jne .next
+ cmp dword [input_queue+edi+4],0x46
+ jne .next
+ mov eax,[input_queue+edi+12]
+ and eax,0x33
+ cmp eax,0x22
+ je .remove
+.next:
+ inc esi
+ and esi,31
+ jmp .scan
+.remove:
+ cmp esi,[input_tail]
+ je .take
+ dec esi
+ and esi,31
+ mov ebx,esi
+ shl ebx,4
+ mov eax,[input_queue+ebx]
+ mov [input_queue+edi],eax
+ mov eax,[input_queue+ebx+4]
+ mov [input_queue+edi+4],eax
+ mov eax,[input_queue+ebx+8]
+ mov [input_queue+edi+8],eax
+ mov eax,[input_queue+ebx+12]
+ mov [input_queue+edi+12],eax
+ mov edi,ebx
+ jmp .remove
+.take:
+ inc dword [input_tail]
+ and dword [input_tail],31
+ mov eax,1
+ jmp .done
+.none:
+ xor eax,eax
+.done:
+ ret
+
 input_key:
+%if STAGE >= 30
+ ; Set 1 Pause uses E1 1D 45 E1 9D C5. The embedded Ctrl transitions
+ ; are synthetic and must not change the actual left/right modifier.
+ cmp al,0xe1
+ jne .check_pause263
+ mov byte [input_extended],0
+ mov byte [input_pause263],1
+ ret
+.check_pause263:
+ cmp byte [input_pause263],0
+ je .regular263
+ cmp byte [input_pause263],1
+ jne .pause_tail263
+ mov byte [input_pause263],2
+ cmp al,0x1d
+ je .pause_wait263
+ cmp al,0x9d
+ je .pause_wait263
+ mov byte [input_pause263],0
+ jmp .regular263
+.pause_tail263:
+ mov byte [input_pause263],0
+ cmp al,0xc5
+ je .pause_wait263
+ cmp al,0x45
+ jne .regular263
+ cmp byte [input_ctrl],0
+ je .pause_wait263
+ mov eax,1
+ mov ebx,0x46
+ xor ecx,ecx
+ mov edx,0x22
+ call input_push
+.pause_wait263:
+ ret
+.regular263:
+%endif
  movzx ebx,al
  cmp al,0xe0
  jne .normal
@@ -193,6 +286,12 @@ input_key:
 .not_ctrl:
  test edx,2
  jz .nonextended
+ cmp ebx,0x46
+ jne .altgr263
+ ; Native E0 46 / E0 C6 Break packet.
+ or edx,0x20
+ jmp .emit
+.altgr263:
  cmp ebx,0x38
  jne .emit
  mov al,1
@@ -460,6 +559,7 @@ input_caps db 0
 input_altgr db 0
 input_left_alt db 0
 input_ctrl db 0
+input_pause263 db 0
 input_altchars db 123,91,93,125
 %endif
 input_mouse_count db 0

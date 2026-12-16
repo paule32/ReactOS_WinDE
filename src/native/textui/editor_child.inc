@@ -90,6 +90,19 @@ static int edit_open141(rede_gui *r)
     if (!ed->open)
         return 0;
     ed->prg = !n || dos_eq(r->path + n - 3, "PRG") || dos_eq(r->path + n - 3, "WFM");
+#ifdef REDE_DYNAMIC_EDITOR
+    if (ed->prg)
+    {
+        root266(&ed->large.sources,r->drive,r->media,r->path);
+        if (!n && r->cwd_c[0])
+        {
+            unsigned pos=3;
+            char *root=ed->large.sources.root;
+            if (pp_fat_display218(root,&pos,r->cwd_c))
+                pp_cat218(root,&pos,"/<editor>",9);
+        }
+    }
+#endif
     ed->x = 6 + (int)((r->id - 1) % 5) * 3;
     ed->y = 2 + (int)((r->id - 1) % 5);
     ed->w = 65;
@@ -251,6 +264,11 @@ static int edit_save142(rede_gui *r)
         document142.media = media;
         document142.has_name = 1;
         ed->prg = dos_eq(path + n - 3, "PRG") || dos_eq(path + n - 3, "WFM");
+#ifdef REDE_DYNAMIC_EDITOR
+        root266(&ed->large.sources,drive,media,ed->prg ? path : "");
+        if (!ed->prg) ed->large.sources.root[0]=0;
+        text_index143(&ed->large,0,0,0,UTF59_CUSTOM);
+#endif
     }
     document142.needs_create = 0;
     edit_snapshot142();
@@ -487,6 +505,14 @@ static void edit_key141(u32 scan, u32 ch, u32 flags)
         }
         return;
     }
+#ifdef REDE_DYNAMIC_EDITOR
+    if (ed->prg && (ch==18 || ((flags&32u) && scan==0x13)))
+    {
+        clear_includes266(&ed->large.sources);
+        text_index143(&ed->large,0,0,0,UTF59_CUSTOM);
+        return;
+    }
+#endif
     if (scan == 0x3b)
     {
         gui_child_topic = 5;

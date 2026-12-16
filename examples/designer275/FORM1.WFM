@@ -1,0 +1,111 @@
+f = NEW DemoForm()
+f.ReadModal()
+f.Free()
+
+CLASS DemoForm OF FORM
+  WITH (THIS)
+    Text = "Form Designer"
+#ifdef WIN32
+    Left = 42
+    Top = 60
+    Width = 422
+    Height = 276
+#else
+    Width = 54
+    Height = 14
+#endif
+  ENDWITH
+
+#ifdef WIN32
+  THIS.PushButton1 = NEW PUSHBUTTON(THIS, "Show selection")
+  WITH (THIS.PushButton1)
+    Left = 16
+    Top = 14
+    Width = 136
+    Height = 28
+    OnClick = class::PushButton1_onClick
+  ENDWITH
+
+  THIS.CheckBox1 = NEW CHECKBOX(THIS, "Show details")
+  WITH (THIS.CheckBox1)
+    Left = 16
+    Top = 48
+    Width = 136
+    Height = 24
+    Checked = 1
+    OnClick = class::CheckBox1_onClick
+  ENDWITH
+
+  THIS.RadioButton1 = NEW RADIOBUTTON(THIS, "Local tables")
+  WITH (THIS.RadioButton1)
+    Left = 16
+    Top = 78
+    Width = 136
+    Height = 24
+    Checked = 1
+  ENDWITH
+
+  THIS.ListBox1 = NEW LISTBOX(THIS, "Berlin|Dresden|Hamburg|Leipzig")
+  WITH (THIS.ListBox1)
+    Left = 16
+    Top = 112
+    Width = 136
+    Height = 80
+    ItemIndex = 1
+    OnClick = class::ListBox1_onClick
+  ENDWITH
+
+  THIS.Table1 = NEW TABLEGRID(THIS, "ID|Name|City")
+  WITH (THIS.Table1)
+    Left = 166
+    Top = 14
+    Width = 236
+    Height = 102
+  ENDWITH
+
+  THIS.Session1 = NEW SESSION(THIS)
+  WITH (THIS.Session1)
+    Text = "Session1"
+    Left = 166
+    Top = 130
+    Width = 105
+    Height = 28
+  ENDWITH
+  THIS.DataSource1 = NEW DATASOURCE(THIS)
+  WITH (THIS.DataSource1)
+    Text = "DataSource1"
+    Left = 278
+    Top = 130
+    Width = 124
+    Height = 28
+  ENDWITH
+  THIS.Table2 = NEW TABLE(THIS)
+  WITH (THIS.Table2)
+    Text = "Table2"
+    Left = 166
+    Top = 164
+    Width = 105
+    Height = 28
+  ENDWITH
+  THIS.Query1 = NEW QUERY(THIS)
+  WITH (THIS.Query1)
+    Text = "Query1"
+    Left = 278
+    Top = 164
+    Width = 124
+    Height = 28
+  ENDWITH
+
+  PROCEDURE PushButton1_onClick
+    ? THIS.ListBox1.ItemIndex
+    RETURN
+
+  PROCEDURE CheckBox1_onClick
+    ? THIS.CheckBox1.Checked
+    RETURN
+
+  PROCEDURE ListBox1_onClick
+    ? THIS.ListBox1.ItemIndex
+    RETURN
+#endif
+ENDCLASS

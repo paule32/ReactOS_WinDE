@@ -34,7 +34,7 @@ int main(void)
     assert(publish241(other, code, sizeof code - 1, NULL, -1));
     send(0, 0, 0);
     selected = 1;
-    send(MDI_KEY, 0, 0x3c);
+    send(MDI_KEY, 0, 0x3f);
     assert(document246(active) && equal(edit241.path, fatnames[1]));
     int editor = active;
     typeName252("return 123");
@@ -101,5 +101,5 @@ int main(void)
     load_catalog241();
     assert(position241(1, target) >= 0 && position241(1, "WORK       /NEW     PRG") >= 0);
     puts(
-        "Stage 252: F2/Save As, folder tree, typed paths, conflict, failed write, cancel, Ctrl+S and project reload OK");
+        "Stage 252: F5/Save As, folder tree, typed paths, conflict, failed write, cancel, Ctrl+S and project reload OK");
 }

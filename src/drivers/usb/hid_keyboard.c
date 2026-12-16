@@ -356,6 +356,13 @@ static hid_event translate_raw198(u8 k, u8 mod, u8 caps)
         e.scan = 86;
         e.ascii = (mod & 0x40) ? '|' : shift ? '>' : '<';
         break;
+    case 72: /* HID Pause/Break, either Ctrl key */
+        if (mod & 0x11)
+        {
+            e.scan = 0x46;
+            e.flags = 2;
+        }
+        break;
     case 73:
         e.scan = 0x52;
         goto ext;
@@ -499,7 +506,7 @@ void hid_report(hid_keyboard *s, const u8 *r, u32 now)
             s->caps ^= 1;
         hid_event e = translate(k, r[0], s->caps);
         enqueue(s, e);
-        if (k == 43 && (r[0] & 4))
+        if (k == 72 || (k == 43 && (r[0] & 4)))
             s->repeat = 0;
         else if (e.scan && k != 57 && !(k >= 58 && k <= 69))
         {

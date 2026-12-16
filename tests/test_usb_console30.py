@@ -22,7 +22,7 @@ U8=C.c_uint8
 class Event(C.Structure):
     _fields_=[('type',U32),('scan',U32),('ascii',U32),('flags',U32)]
 class HID(C.Structure):
-    _fields_=[('previous',U8*8),('caps',U8),('repeat',U8),('deadline',U32),('queue',Event*16),('head',U8),('tail',U8)]
+    _fields_=[('previous',U8*8),('caps',U8),('repeat',U8),('deadline',U32),('queue',Event*16),('head',U8),('tail',U8),('expired',U8),('last_report',U32)]
 class Interface(C.Structure):
     _fields_=[(x,U8) for x in ('config','iface','endpoint','maxpacket','interval')]
 class NetJob(C.Structure):
@@ -86,14 +86,64 @@ class USBConsole(unittest.TestCase):
         self.report(s,0,[28],101);self.assertEqual(self.events(s,149),[])
         self.assertEqual(self.events(s,150)[0][2],ord('z'))
         self.report(s,2,[28],151);self.assertEqual(self.events(s,155)[0][2],ord('Z'))
-        self.report(s,0,[],156);self.assertEqual(self.events(s,1000),[])
+        self.report(s,0,[],156);self.assertEqual(self.events(s,1000),[(1,0x15,0,1)])
         for mod,usage,ascii in [(2,55,':'),(0x40,45,'\\'),(0,48,'+'),(2,48,'*'),(0x40,20,'@'),(0,29,'y'),(2,36,'/'),(0,40,'\r'),(0,42,'\b'),(1,6,'\x03'),(0x10,25,'\x16')]:
-            self.report(s,mod,[usage],2000);self.assertEqual(self.events(s,2000)[0][2],ord(ascii));self.report(s,0,[],2001)
-        self.report(s,0,[57],2100);self.events(s,2100);self.report(s,0,[],2101)
+            self.report(s,mod,[usage],2000);self.assertIn(ord(ascii),[e[2] for e in self.events(s,2000) if not e[3]&1]);self.report(s,0,[],2001);self.events(s,2001)
+        self.report(s,0,[57],2100);self.events(s,2100);self.report(s,0,[],2101);self.events(s,2101)
         self.report(s,0,[4],2102);self.assertEqual(self.events(s,2102)[0][2],ord('A'))
         self.report(s,0,[1]*6,2103);self.assertEqual(self.events(s,3000),[])
-        self.report(s,0,[],3001);self.report(s,0,[75,78,40],3002)
+        self.report(s,0,[],3001);self.events(s,3001);self.report(s,0,[75,78,40],3002)
         self.assertEqual(self.events(s,3002),[(1,0x49,0,2),(1,0x51,0,2),(1,0x1c,13,0)])
+    def test_release_after_long_hold194(self):
+        # Every ordinary symbol and extended cursor key emits a single break.
+        for usage,scan,flags in [(4,0x1e,0),(79,0x4d,2),(80,0x4b,2),(81,0x50,2),(82,0x48,2)]:
+            with self.subTest(usage=usage):
+                s=HID(); self.report(s,0,[usage],0)
+                self.assertEqual(self.events(s,0)[0][1],scan)
+                count=0
+                for tick in range(1,401):
+                    for event in self.events(s,tick):
+                        self.assertEqual((event[1],event[3]),(scan,flags|16))
+                        count+=1
+                self.assertGreater(count,50)
+                self.report(s,0,[],401)
+                self.assertEqual(self.events(s,401),[(1,scan,0,flags|1)])
+                for tick in range(402,1001): self.assertEqual(self.events(s,tick),[])
+                self.report(s,0,[usage],1001)
+                self.assertEqual(self.events(s,1001)[0][3],flags)
+
+    def test_stale_report_watchdog200(self):
+        s=HID(); self.report(s,0,[79],0xfffffff0)
+        self.assertEqual(self.events(s,0xfffffff0),[(1,0x4d,0,2)])
+        # Periodic reports keep genuine long holds alive, including tick wrap.
+        for age in range(50,801,50):
+            now=(0xfffffff0+age)&0xffffffff
+            self.report(s,0,[79],now)
+            self.assertEqual(self.events(s,now),[(1,0x4d,0,18)])
+        last=(0xfffffff0+800)&0xffffffff
+        self.assertEqual(self.events(s,last+499),[(1,0x4d,0,18)])
+        self.assertEqual(self.events(s,last+500),[(1,0x4d,0,3)])
+        self.assertEqual(self.events(s,last+1500),[])
+        self.report(s,0,[79],last+1501); self.assertEqual(self.events(s,last+1501),[])
+        self.report(s,0,[],last+1502); self.assertEqual(self.events(s,last+1502),[])
+        self.report(s,0,[79],last+1503); self.assertEqual(self.events(s,last+1503),[(1,0x4d,0,2)])
+
+    def test_hid_editor_modifiers198(self):
+        for mod in (2, 0x20):
+            for usage, scan in ((79, 0x4d), (80, 0x4b), (81, 0x50), (82, 0x48), (73, 0x52)):
+                s=HID(); self.report(s,mod,[usage],100)
+                self.assertEqual(self.events(s,100),[(1,scan,0,10)])
+                self.assertEqual(self.events(s,150),[(1,scan,0,26)])
+                self.report(s,0,[usage],151)
+                self.assertEqual(self.events(s,155),[(1,scan,0,18)])
+                self.report(s,0,[],156)
+                self.assertEqual(self.events(s,156),[(1,scan,0,3)])
+        for mod in (1, 0x10):
+            s=HID(); self.report(s,mod,[73],100)
+            self.assertIn((1,0x52,0,0x22),self.events(s,100))
+            self.report(s,0,[],101); self.events(s,101)
+            self.report(s,0,[73],102)
+            self.assertEqual(self.events(s,102),[(1,0x52,0,2)])
     def test_hid_alt_tab147(self):
         s=HID()
         for mod,ascii,flags in [(0,9,0),(4,0,4),(6,0,12),(0x24,0,12),(0x40,9,0)]:
@@ -101,15 +151,21 @@ class USBConsole(unittest.TestCase):
             self.assertEqual(self.events(s,100),[(1,15,ascii,flags)])
             if flags:self.assertEqual(self.events(s,200),[])
             self.report(s,0,[],201)
+            self.assertEqual(self.events(s,201),[(1,15,0,5),(1,56,0,1)] if flags else [(1,15,0,1)])
         self.report(s,4,[43],300);self.assertEqual(self.events(s,300),[(1,15,0,4)])
-        self.report(s,0,[43],301);self.assertEqual(self.events(s,400),[])
+        self.report(s,0,[43],301);self.assertEqual(self.events(s,400),[(1,56,0,1)])
+        self.report(s,0,[],401);self.assertEqual(self.events(s,401),[(1,15,0,1)])
+        self.report(s,4,[43],500);self.assertEqual(self.events(s,500),[(1,15,0,4)])
+        self.report(s,4,[],501);self.assertEqual(self.events(s,501),[(1,15,0,5)])
+        self.report(s,4,[43],502);self.assertEqual(self.events(s,502),[(1,15,0,4)])
+        self.report(s,0,[],503);self.assertEqual(self.events(s,503),[(1,15,0,5),(1,56,0,1)])
     def test_hid_function_keys_for_menu(self):
         s=HID()
         for usage,scan in zip(range(58,70),[*range(0x3b,0x45),0x57,0x58]):
             self.report(s,0,[usage],100)
             self.assertEqual(self.events(s,100),[(1,scan,0,0)])
             self.assertEqual(self.events(s,200),[])
-            self.report(s,0,[],201)
+            self.report(s,0,[],201);self.assertEqual(self.events(s,201),[(1,scan,0,1)])
     def command(self,s,cmd,fs=None,rtc=None):
         for k in cmd.encode():self.assertEqual(self.lib.con_key(C.byref(s),k,rtc,fs),0)
         return self.lib.con_key(C.byref(s),13,rtc,fs)
@@ -163,7 +219,7 @@ class USBConsole(unittest.TestCase):
         for mod,usage,expected in [(0,52,0xe4),(0,51,0xf6),(0,47,0xfc),(2,52,0xc4),(2,51,0xd6),(2,47,0xdc),(0,45,0xdf)]:
             self.report(k,mod,[usage],10);events=self.events(k,10)
             self.assertEqual(len(events),1);self.assertEqual(events[0][2],expected)
-            L.con_key(C.byref(s),expected,None,None);self.report(k,0,[],11)
+            L.con_key(C.byref(s),expected,None,None);self.report(k,0,[],11);self.events(k,11)
         L.con_key(C.byref(s),13,None,None)
         self.assertIn(text,self.lines(s)[0]);self.assertEqual(s.cmd_count,2)
         L.con_key(C.byref(s),0x100,None,None)
@@ -177,8 +233,8 @@ class USBConsole(unittest.TestCase):
         self.assertEqual(L.con_paste(C.byref(s),C.byref(clip)),7);self.assertEqual(s.input,clip.text)
         # AltGr and shifted sharp-s retain their ordinary keyboard functions.
         for mod,value in [(0x40,92),(2,63)]:
-            self.report(k,mod,[45],20);self.assertEqual(self.events(k,20)[0][2],value);self.report(k,0,[],21)
-        self.report(k,0,[57],22);self.events(k,22);self.report(k,0,[],23)
+            self.report(k,mod,[45],20);self.assertEqual(self.events(k,20)[0][2],value);self.report(k,0,[],21);self.events(k,21)
+        self.report(k,0,[57],22);self.events(k,22);self.report(k,0,[],23);self.events(k,23)
         self.report(k,0,[52],24);self.assertEqual(self.events(k,24)[0][2],0xc4)
 
     def test_command_history_and_line_edit(self):
@@ -241,7 +297,8 @@ class USBConsole(unittest.TestCase):
     def test_click_and_zorder_instructions(self):
         from test_resize_cursor import gas
         source=(ROOT/'src/kernel/wm/shell30.asm').read_text().split('wm_caption_icon:')[0]
-        code='.intel_syntax noprefix\n.code32\n.text\n'+gas(source)+'\n'+(ROOT/'src/tests/shell30_host.S').read_text()
+        source=re.sub(r'%ifdef SHELL54\n.*?%endif\n','',source,flags=re.S)
+        code='.intel_syntax noprefix\n.code32\n.equ WM_MAX155,12\n.text\n'+gas(source)+'\n'+(ROOT/'src/tests/shell30_host.S').read_text()
         p=pathlib.Path(self.tmp.name)
         def build(code,bits):
             (p/'shell.s').write_text(code)

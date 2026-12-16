@@ -1,5 +1,6 @@
 #ifndef REDE_PRG_HIGHLIGHT_H
 #define REDE_PRG_HIGHLIGHT_H
+#include "../../userland/dbasec/branches265.h"
 /* Byte-oriented lexer: ASCII keywords, UTF-8 bytes preserved. */
 static int prg_word141(unsigned c)
 {
@@ -60,8 +61,8 @@ static void prg_highlight141(const unsigned char *d, int n, unsigned char *out)
             else if (c == '\r' || c == '\n')
                 quote = 0;
         }
-        else if ((c == '/' && next == '/') || (c == '&' && next == '&') ||
-                 (c == '*' && next == '*'))
+        else if ((c == '/' && next == '/') || (c == '*' && next == '*') ||
+                 (c == '&' && next == '&' && !condition_line266(d, 0, 0, i)))
         {
             mode = 1;
             a = 0x17;
@@ -98,6 +99,16 @@ static void prg_highlight141(const unsigned char *d, int n, unsigned char *out)
             continue;
         }
         out[i++] = a;
+    }
+    branches265 s = {.data=d, .frame={.active=1}};
+    for (i = 0; i < n;)
+    {
+        int first = i;
+        while (i < n && d[i] != 10 && d[i] != 13) ++i;
+        if (inactive265(&s,first,i,first && out[first-1] == 0x17))
+            while (first < i) out[first++] = 0x17;
+        if (i < n && d[i] == 13) ++i;
+        if (i < n && d[i] == 10) ++i;
     }
 }
 #endif

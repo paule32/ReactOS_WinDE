@@ -29,6 +29,7 @@ static void gui_remove(int slot)
         gui_count--;
     }
     gui_views[slot].id = 0;
+    gui_views[slot].path[0] = 0;
     gui_views[slot].save_pending = 0;
     if (gui_focus == slot)
     {
@@ -194,6 +195,7 @@ static int gui_launch(u32 kind, u32 drive, u32 media, const char *path)
     r->media = media;
     for (int i = 0; i <= length(path); i++)
         r->path[i] = path[i];
+    if (kind == GUI_EDIT && !path[0]) dos_copy(r->cwd_c,dos.cwd);
     if (kind == GUI_CONSOLE)
     {
         r->cwd_drive = cd_active56 ? 'D' : dos_usb_active69 ? 'E' : 'C';
@@ -245,7 +247,7 @@ static void gui_finish(int slot)
         char path[GUI_PATH];
         dos_copy(path, gui_request.path);
         u32 drive = gui_request.drive, media = gui_request.media;
-        if (!gui_launch(GUI_EDIT, drive, media, path))
+        if (!gui_launch(gui_request.console_edit == 2 ? GUI_DBASEC : GUI_EDIT, drive, media, path))
             open_modal(gui_open_oom143() ? M_MEMORY143 : M_GUI_ERROR);
     }
 }
@@ -441,11 +443,12 @@ static int gui_run_target144(void)
             return gui_order[i];
     return NONE;
 }
-/* Stage 145: one interpreter/log per desktop, reuse its process and geometry. */
+/* Only the editor compiler can accept GUI_SOURCE_APPEND. A console-launched
+   DBRUN owns its own log and VM even while F2 is used in another editor. */
 static int gui_log145(void)
 {
     for (unsigned i = 0; i < GUI_LIMIT; i++)
-        if (gui_views[i].id && gui_views[i].kind == GUI_DBASEC)
+        if (gui_views[i].id && gui_views[i].kind == GUI_DBASEC && !gui_views[i].path[0])
             return (int)i;
     return NONE;
 }
@@ -475,6 +478,7 @@ static int gui_run_reason229(int fallback)
     int code=gui_request.field;
     return gui_request.status==GUI_FAILED && code>=GUI_ERR_SLOTS229 && code<=GUI_ERR_REPLY229 ? code : fallback;
 }
+static int direct267;
 static int gui_run144(int editor_slot)
 {
     gui_run_error229=0;
@@ -541,7 +545,9 @@ static int gui_run144(int editor_slot)
             dos_copy(gui_request.cwd_c,src218->path);
             dos_copy(gui_request.cwd_d,src218->drive=='D'?cd_cwd56:src218->drive=='E'?dos_usb_cwd69:dos.cwd);
             gui_request.scan=menu_clock152;
+            gui_request.field=direct267?2:!!(src218->editor_flags & GUI_EDIT_DIRTY220);
         }
+        if(direct267) { more=0; n=0; }
         gui_request.cliplen = n;
         transfer = 1;
         for (unsigned i = 0; i < n; i++)

@@ -57,7 +57,8 @@ static struct
     int x, y, w, h, split, body, rows, cols;
     int grab, dx, dy, button, hover, modal, menuOpen, mx, my, hot, wheelPane;
     unsigned tick, iconTick;
-    int loading, editDir, scroll;
+    int loading, editDir, scroll, folderOnly;
+    const char *caption261;
     char directory[128];
     int caret, anchor;
     char note[96];
@@ -208,9 +209,9 @@ static void layout250(void)
     sf.h = low(H - 40, 390);
     sf.x = limit(sf.x, 4, W - sf.w - 8);
     sf.y = limit(sf.y, 23, H - sf.h - 8);
-    sf.split = limit(sf.split, 112, sf.w - 160);
+    sf.split = sf.folderOnly ? sf.w - 7 : limit(sf.split, 112, sf.w - 160);
     sf.cols = high(1, (sf.w - sf.split - 42) / 104);
-    sf.body = sf.h - 151;
+    sf.body = sf.h - (sf.folderOnly ? 120 : 151);
     sf.rows = high(1, sf.body / 20);
     for (int i = 0; i < 2; i++)
         sf.top[i] = limit(sf.top[i], 0, maximum250(i));
@@ -257,6 +258,8 @@ static void setName250(const char *s)
 
 static void initPicker252(int loading)
 {
+    sf.caption261 = 0;
+    sf.folderOnly = 0;
     sf.loading = loading;
     sf.iconTick = 0;
     sf.menuOpen = sf.modal = sf.grab = sf.hover = sf.nt = sf.nf = 0;
@@ -511,7 +514,7 @@ static void drawSave250(void)
     ink250(x + 4, y + 4, w, h, 0x4208);
     box250(x, y, w, h, FACE, 1);
     ink250(x + 3, y + 3, w - 6, 21, sf.modal ? GRAY : NAVY);
-    text(x + 10, y + 5, 130, sf.loading ? "Open File" : "Save File", WHITE);
+    text(x + 10, y + 5, w - 44, sf.caption261 ? sf.caption261 : sf.folderOnly ? "Open Folder" : sf.loading ? "Open File" : "Save File", WHITE);
     box250(x + w - 24, y + 5, 18, 17, FACE, 1);
     text(x + w - 19, y + 5, 12, "X", BLACK);
 
@@ -533,22 +536,25 @@ static void drawSave250(void)
     text(x + 95, y + 32, w - 113, where + high(0, (int)length(where) - (w - 115) / 8), BLACK);
 
 #else
-    text(x + 12, y + 32, 77, "Save in", BLACK);
+    text(x + 12, y + 32, 77, sf.folderOnly ? "Folder" : sf.loading ? "Look in" : "Save in", BLACK);
     drawEntry252(directoryBox252(), 1);
 #endif
     tree250();
-    icons250();
-    int t = x + sf.split - 2;
-    ink250(t, y + 56, 1, sf.body + 2, WHITE);
-    ink250(t + 4, y + 56, 1, sf.body + 2, GRAY);
-    for (int j = -2; j <= 2; j++)
-        ink250(t + 1, y + 56 + sf.body / 2 + j * 4, 3, 2, GRAY);
-    tv_rect a = input250();
-    text(x + 12, a.y + 5, 77, "File name", BLACK);
+    if (!sf.folderOnly)
+    {
+        icons250();
+        int t = x + sf.split - 2;
+        ink250(t, y + 56, 1, sf.body + 2, WHITE);
+        ink250(t + 4, y + 56, 1, sf.body + 2, GRAY);
+        for (int j = -2; j <= 2; j++)
+            ink250(t + 1, y + 56 + sf.body / 2 + j * 4, 3, 2, GRAY);
+        tv_rect a = input250();
+        text(x + 12, a.y + 5, 77, "File name", BLACK);
 
-    drawEntry252(a, 0);
+        drawEntry252(a, 0);
+    }
     text(x + 12, y + h - 55, w - 24, sf.note, NAVY);
-    button250(0, sf.loading ? "Load" : "Save");
+    button250(0, sf.folderOnly ? "Open" : sf.loading ? "Load" : "Save");
     button250(1, APP160_ROLE == 19 ? "Discard" : "Reset");
     button250(2, "Cancel");
     button250(3, "Help");
@@ -699,6 +705,25 @@ static void key250(unsigned c, int flags)
         sf.modal = TIPS250;
         return;
     }
+    if (sf.folderOnly)
+    {
+        if (c == 13 && sf.focus <= NAME250)
+        {
+            accept250();
+            return;
+        }
+        if (c == 9)
+        {
+            do
+                sf.focus = (sf.focus + ((flags & 0x800) ? 6 : 1)) % 7;
+            while (sf.focus == ICONS250);
+            if (sf.focus == NAME250)
+                field252(1);
+            return;
+        }
+        if (c && !(c == ' ' && sf.focus >= SAVE250) && c != 13)
+            field252(1);
+    }
     if (c == 9)
     {
         int backwards = flags & 0x800;
@@ -839,13 +864,13 @@ static void pointer250(int x, int y, int op, int right, unsigned tick)
         return;
     }
     sf.wheelPane = hit250(pane250(0), x, y) ? 0 : hit250(pane250(1), x, y) ? 1 : -1;
-    sf.hover = !sf.modal && inside(x, y, sf.x + sf.split - 3, sf.y + 55, 8, sf.body + 4);
+    sf.hover = !sf.folderOnly && !sf.modal && inside(x, y, sf.x + sf.split - 3, sf.y + 55, 8, sf.body + 4);
     if (op != MDI_DOWN)
         return;
     int inDir = APP160_ROLE == 17 && hit250(directoryBox252(), x, y);
     if (right)
     {
-        if (!sf.modal && (inDir || hit250(input250(), x, y)))
+        if (!sf.modal && (inDir || (!sf.folderOnly && hit250(input250(), x, y))))
         {
             field252(inDir);
             sf.menuOpen = 1;
@@ -887,7 +912,7 @@ static void pointer250(int x, int y, int op, int right, unsigned tick)
         sf.dx = x - sf.x - sf.split;
         return;
     }
-    if (inDir || hit250(input250(), x, y))
+    if (inDir || (!sf.folderOnly && hit250(input250(), x, y)))
     {
         if (sf.editDir != inDir)
         {
@@ -914,7 +939,7 @@ static void pointer250(int x, int y, int op, int right, unsigned tick)
         sf.focus = NAME250;
         return;
     }
-    for (int side = 0; side < 2; side++)
+    for (int side = 0; side < (sf.folderOnly ? 1 : 2); side++)
     {
         tv_rect a = pane250(side);
         if (!hit250(a, x, y))
@@ -989,7 +1014,7 @@ static int dialogInput252(panel159_wire *p)
     {
         if (!sf.modal && !sf.menuOpen)
         {
-            int side = sf.wheelPane >= 0 ? sf.wheelPane : sf.focus != TREE250;
+            int side = sf.folderOnly ? 0 : sf.wheelPane >= 0 ? sf.wheelPane : sf.focus != TREE250;
             sf.top[side] = limit(sf.top[side] - limit((int)p->a, -32, 32) * 2, 0, maximum250(side));
         }
     }

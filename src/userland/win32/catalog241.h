@@ -3,7 +3,7 @@
 enum
 {
     PER_GROUP241 = 128,
-    PROJECT_CAP241 = 16 + 7 * PER_GROUP241 * (PATH241 + 1)
+    PROJECT_CAP241 = PATH241 + 16 + 7 * PER_GROUP241 * (PATH241 + 1)
 };
 typedef struct
 {
@@ -20,8 +20,88 @@ static char fileTitles241[7][48];
 static char projectName241[PATH241] = "DBIDE   PRJ";
 static unsigned char oldProject241[PROJECT_CAP241], newProject241[PROJECT_CAP241];
 static int projectSize241;
-static int locked241;
+static int locked241, pendingProject261;
 static char selectedLabel241[13];
+
+/* Live document paths remain absolute (relative to C:/) even if the
+ * project base changes. DBIDE02 stores member names relative to that base.
+ * Files selected outside it use the high bit of the category byte. */
+static char projectBase259[PATH241];
+static int under259(const char *file, const char *base)
+{
+    if (!*base)
+        return 1;
+    while (*base && *file == *base)
+    {
+        file++;
+        base++;
+    }
+    return !*base && *file == '/';
+}
+static int join259(char *outPath, const char *folder, const char *file)
+{
+    if (length(folder) + !!*folder + length(file) >= PATH241)
+        return 0;
+    copy(outPath, PATH241, folder);
+    if (*folder)
+        append(outPath, PATH241, "/");
+    append(outPath, PATH241, file);
+    return 1;
+}
+static int validBase259(const char *base)
+{
+    char test[PATH241];
+    return join259(test, base, fatnames[0]) && valid241(0, test);
+}
+static int projectFile259(char *path)
+{
+    char shortName[PATH241];
+    copy(shortName, PATH241, path);
+    return join259(path, projectBase259, shortName);
+}
+static int changeBase259(const char *folder)
+{
+    if (!validBase259(folder) || fat_call(R54_MOUNT, "", 0, 0, 0) < 0 ||
+        fat_call(R54_DIR, folder, 0, 0, 0) < 0)
+    {
+        status("Choose an existing folder on C: (8.3).");
+        return 0;
+    }
+    if (equal(folder, projectBase259))
+        return 1;
+    /* Stage the result before changing any live entry. */
+    static Path241 staged[7][PER_GROUP241];
+    unsigned skip = length(projectBase259) + !!*projectBase259;
+    for (int c = 0; c < 7; c++)
+        for (int i = 0; i < catalog[c].count; i++)
+        {
+            const char *src = catalog[c].entries[i].path;
+            char *dst = staged[c][i].path;
+            if (under259(src, projectBase259))
+            {
+                if (!join259(dst, folder, src + skip))
+                {
+                    status("Project path too long for one or more files.");
+                    return 0;
+                }
+            }
+            else
+                copy(dst, PATH241, src);
+            for (int j = 0; j < i; j++)
+                if (equal(staged[c][j].path, dst))
+                {
+                    status("Duplicate file paths. Project folder unchanged.");
+                    return 0;
+                }
+        }
+    for (int c = 0; c < 7; c++)
+        for (int i = 0; i < catalog[c].count; i++)
+            catalog[c].entries[i] = staged[c][i];
+    copy(projectBase259, PATH241, folder);
+    pendingProject261 = 1;
+    status("Project folder changed. Ctrl+S saves the project. Open files keep their paths.");
+    return 1;
+}
 
 static const char *chosen241(int cat)
 {
@@ -74,6 +154,7 @@ static int insert241(int cat, const char *path)
 static char projectTitle247[16] = "DBIDE.PRJ";
 static void defaults241(void)
 {
+    projectBase259[0] = 0;
     for (int c = 0; c < 7; c++)
     {
         catalog[c].index = catalog[c].page = catalog[c].count = 0;
@@ -99,40 +180,47 @@ static int same241(const char *path, const unsigned char *old, int original)
     }
     return 1;
 }
-/* Write and compare in the same FAT directory. Never truncate the original
- * document. A pre-existing temporary file belongs to somebody else. */
+/* Shared kernel service compares the old file, writes a free temporary
+   name in the same folder and verifies the entire copy before publishing. */
 static int publish241(const char *path, const unsigned char *bytes, int n, const unsigned char *old,
                       int original)
 {
-    char tmp[PATH241];
-    copy(tmp, sizeof tmp, path);
-    copy(tmp + (leaf241(path) - path), 12, "DB241   TMP");
     if (fat_call(R54_MOUNT, "", 0, 0, 0) <= 0)
     {
         status("A writable ReactOS DE drive C: is required.");
         return 0;
     }
-    if (!same241(path, old, original))
+    static rede_store250 d;
+    d = (rede_store250){(uint32_t)(uintptr_t)bytes, (uint32_t)(uintptr_t)old, original + 1};
+    rede_request54 r = {.version = REDE54_ABI, .op = R54_STORE250,
+                        .buffer = (uint32_t)(uintptr_t)&d, .length = n};
+    copy(r.path, sizeof r.path, path);
+    if (!RedeFsCall(&r) && r.result == (unsigned)n)
+        return 1;
+    switch (r.result)
     {
+    case STORE250_CHANGED:
         status(original < 0 ? "File already exists. Use Add."
-                            : "File changed on disk. Reopen before editing.");
-        return 0;
-    }
-    if (fat_call(R54_OPEN, tmp, 0, 0, 0) >= 0 || fat_call(R54_CREATE, tmp, 0, 0, 0))
+                            : "File changed on disk or is read-only. Check before saving.");
+        break;
+    case STORE250_CREATE:
     {
-        status("Cannot create DB241.TMP in the target directory.");
-        return 0;
+        char parent[PATH241];
+        copy(parent, leaf241(path) == path ? 1 : (int)(leaf241(path) - path), path);
+        status(fat_call(R54_DIR, parent, 0, 0, 0) < 0
+            ? "Target folder unavailable. Check Project path or use Save As."
+            : "Cannot create a temporary file. Check free space and write access.");
+        break;
     }
-    for (int off = 0; off < n; off += 4096)
-        if (fat_call(R54_EXTEND, tmp, off, (void *)(bytes + off), limit(n - off, 1, 4096)))
-            goto failed;
-    if (!same241(path, old, original) || fat_call(original < 0 ? R54_RENAME117 : R54_REPLACE117,
-                                                  tmp, 0, (void *)path, length(path) + 1))
-        goto failed;
-    return 1;
-failed:
-    fat_call(R54_DELETE, tmp, 0, 0, 0);
-    status("Save failed. Check space, permissions and external changes.");
+    case STORE250_VERIFY:
+        status("Read-back verification failed. Original file retained.");
+        break;
+    case STORE250_RENAME:
+        status("Cannot publish file. Check the directory and disk.");
+        break;
+    default:
+        status("Save failed. Check free space and drive access.");
+    }
     return 0;
 }
 static unsigned digest241(const unsigned char *b, int n)
@@ -160,7 +248,8 @@ static void load_catalog241(void)
     for (int off = 0; off < n; off += 4096)
         if (fat_call(R54_READ, projectName241, off, b + off, limit(n - off, 1, 4096)))
             goto corrupt;
-    if (b[7] || !equal((char *)b, "DBIDE01"))
+    int based = !b[7] && equal((char *)b, "DBIDE02");
+    if (b[7] || (!based && !equal((char *)b, "DBIDE01")))
         goto corrupt;
     unsigned sum = digest241(b, n - 4);
     for (int i = 0; i < 4; i++)
@@ -168,17 +257,34 @@ static void load_catalog241(void)
             goto corrupt;
     for (int i = 0; i < 7; i++)
         catalog[i].count = 0;
-    for (int p = 8; p < n - 4;)
+    int p = 8;
+    if (based)
+    {
+        while (p < n - 4 && b[p])
+            p++;
+        if (p >= n - 4 || p - 8 >= PATH241 || !validBase259((char *)b + 8))
+            goto corrupt;
+        copy(projectBase259, PATH241, (char *)b + 8);
+        p++;
+    }
+    while (p < n - 4)
     {
         unsigned c = b[p++];
         int start = p;
         while (p < n - 4 && b[p])
             p++;
-        if (p >= n - 4 || c >= 7 || !insert241(c, (char *)b + start))
+        char absolute[PATH241];
+        int external = based && (c & 128);
+        if (external)
+            c &= 127;
+        if (p >= n - 4 || c >= 7 ||
+            !join259(absolute, external ? "" : projectBase259, (char *)b + start) ||
+            !insert241(c, absolute))
             goto corrupt;
         p++;
     }
     projectSize241 = n;
+    pendingProject261 = 0;
     return;
 corrupt:
     defaults241();
@@ -194,13 +300,21 @@ static int save_catalog241(void)
         return 0;
     }
     unsigned char *b = newProject241;
-    copy((char *)b, 8, "DBIDE01");
+    copy((char *)b, 8, *projectBase259 ? "DBIDE02" : "DBIDE01");
     int n = 8;
+    if (*projectBase259)
+    {
+        copy((char *)b + n, PATH241, projectBase259);
+        n += length(projectBase259) + 1;
+    }
     for (int c = 0; c < 7; c++)
         for (int i = 0; i < catalog[c].count; i++)
         {
             const char *path = catalog[c].entries[i].path;
-            b[n++] = c;
+            int relative = under259(path, projectBase259);
+            if (relative && *projectBase259)
+                path += length(projectBase259) + 1;
+            b[n++] = c | (relative ? 0 : 128);
             copy((char *)b + n, PATH241, path);
             n += length(path) + 1;
         }
@@ -212,5 +326,6 @@ static int save_catalog241(void)
     for (int i = 0; i < n; i++)
         oldProject241[i] = b[i];
     projectSize241 = n;
+    pendingProject261 = 0;
     return 1;
 }

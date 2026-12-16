@@ -3,7 +3,7 @@
 static void mdi_run240(shell_state54 *s, graph_slot159 *host)
 {
     run240 *r = &host->mdi.run;
-    if (r->file > 1 || !r->action || r->action > RUN_STOP)
+    if (r->file > 1 || !r->action || (r->action > RUN_STOP && r->action != RUN_ABORT263))
         return;
     graph_slot159 **ref = &host->runtime[r->file];
     if (*ref && (r->action == RUN_OPEN || r->action == RUN_STOP))
@@ -20,24 +20,47 @@ static void mdi_run240(shell_state54 *s, graph_slot159 *host)
         if (!*ref)
             goto fail;
         zero(*ref, sizeof **ref);
-        if (!graph_start159(s, *ref, RUN240))
+        if (!graph_start159(s, *ref, r->target==DIRECT267 ? DBRUN267 : RUN240))
             goto fail;
-        message("DBASEW RING3 LOADED\n");
+        message(r->target==DIRECT267 ? "DBRUN267 GUI DIRECT\n" : "DBASEW RING3 LOADED\n");
     }
     if (!*ref)
         goto fail;
     graph_slot159 *g = *ref;
     ul_process *p = ul_process_find(&s->processes, g->app.pid);
     ul32 result, va = UL_STACK_TOP - UL_STACK_SIZE;
+dispatch267:
     g->panel.version = PANEL159_ABI;
     g->panel.op = MDI_SERVICE;
     g->panel.kind = RUN240;
     g->mdi.run = *r;
-    if (r->action == RUN_OPEN) g->mdi.run.target = clock_read152();
+    if (r->action == RUN_OPEN && r->target!=DIRECT267) g->mdi.run.target = clock_read152();
     g->mdi.run.path[sizeof g->mdi.run.path - 1] = 0;
     if (!p || !ul_copy46(&s->shared.platform, p->space, va, &g->mdi, offsetof(mdi240, count), 1) ||
-        !ul_call_entry50(&g->app.invoke, p->pid, p->entry, &va, 1, 0, &result) || result ||
-        !ul_copy46(&s->shared.platform, p->space, va + offsetof(mdi240, run), &g->mdi.run,
+        !ul_call_entry50(&g->app.invoke, p->pid, p->entry, &va, 1, 0, &result))
+        goto fail;
+    if(result && r->action==RUN_OPEN && g->kind==RUN240){
+        graph_slot159 *child=allocate(s->env,sizeof *child);
+        if(!child)goto fail;
+        zero(child,sizeof *child);
+        if(!graph_start159(s,child,DBRUN267)){
+            release(s->env,child);
+            goto fail;
+        }
+        ul_process *runtime=ul_process_find(&s->processes,child->app.pid);
+        if(!db_transfer267(s,p,result,&child->app,runtime)){
+            graph_release159(s,child);
+            release(s->env,child);
+            goto fail;
+        }
+        graph_release159(s,g);
+        release(s->env,g);
+        g=*ref=child;
+        p=runtime;
+        message("DBRUN267 GUI RING3 LOADED\n");
+        goto dispatch267;
+    }
+    if(result || !ul_copy46(&s->shared.platform, p->space, va + offsetof(mdi240, run), &g->mdi.run,
                    sizeof *r, 0) ||
         g->mdi.run.file != r->file || (unsigned)g->mdi.run.lines > 12 ||
         (unsigned)g->mdi.run.count > 16)
@@ -79,6 +102,11 @@ static panel159_wire *mdi_panel240(shell_state54 *s, graph_slot159 *g, ul_proces
 {
     mdi240 *m = &g->mdi;
     unsigned op = m->panel.op, qkey242 = m->panel.a;
+    /* Insert aliases must go through the same shared clipboard transfer
+       as Ctrl+C/V. The scan code and modifier bits remain in panel.b. */
+    if (g->kind == IDE240 && op == MDI_KEY && (m->panel.b & 255) == 0x52 &&
+        (m->panel.b & 0x2800))
+        qkey242 = m->panel.a = (m->panel.b & 0x2000) ? 3 : 22;
     unsigned oldCount242 = m->count, oldUsed242 = m->used;
     if (op == 1 && ((!m->panel.a && !m->panel.b) ||
                     (g->view_w168 == m->panel.a && g->view_h168 == m->panel.b)))
@@ -191,7 +219,7 @@ static panel159_wire *mdi_panel240(shell_state54 *s, graph_slot159 *g, ul_proces
             m->panel.mode = 3;
             m->run.action = 0;
         }
-        if (!pass && g->kind == IDE240 && m->run.action && op != MDI_LINK247)
+        if (!pass && (g->kind == IDE240 || g->kind == RUN240) && m->run.action && op != MDI_LINK247)
         {
             mdi_run240(s, g);
             if (m->run.action != RUN_STOP)

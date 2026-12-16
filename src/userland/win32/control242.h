@@ -27,19 +27,71 @@ static void button(int x, int y, int w, int h, const char *name, int action, int
     label(b.labelX, b.labelY, w - 5, name, INK);
     control_hit(x, y, w, h, action, arg, 1);
 }
-static void arrow243(int x, int y, int action, int arg, int horizontal, int direction)
+static void draw_arrow243(int x, int y, int horizontal, int direction, int d, int color)
 {
-    int d = pressed(action, arg);
     box(x, y, 18, 18, FACE, d ? 2 : 1);
     for (int i = 0; i < 5; i++)
     {
         int offset = direction * (i - 2);
         if (horizontal)
-            fill(x + 8 + offset + d, y + 4 + i + d, 1, 9 - 2 * i, INK);
+            fill(x + 8 + offset + d, y + 4 + i + d, 1, 9 - 2 * i, color);
         else
-            fill(x + 4 + i + d, y + 8 + offset + d, 9 - 2 * i, 1, INK);
+            fill(x + 4 + i + d, y + 8 + offset + d, 9 - 2 * i, 1, color);
     }
+}
+static void arrow243(int x, int y, int action, int arg, int horizontal, int direction)
+{
+    draw_arrow243(x, y, horizontal, direction, pressed(action, arg), INK);
     control_hit(x, y, 18, 18, action, arg, 1);
+}
+/* The list has a tentative selection. Only the owner commits it on acceptance.
+ * The field and each item use the same release/cancel rules as a TButton. */
+typedef struct
+{
+    const char *const *items;
+    int count, open, highlight;
+    Rect anchor;
+} TComboBox;
+static void combo_field269(TComboBox *c, Rect r, int index, int focused, int disabled,
+                           int action, int arg)
+{
+    int lit = focused && !disabled;
+    box(r.x, r.y, r.w, r.h, disabled ? FACE : lit ? NAVY : WHITE, 2);
+    label(r.x + 5, r.y + 2, r.w - 26, c->items[index], disabled ? SHADOW : lit ? WHITE : INK);
+    draw_arrow243(r.x + r.w - 19, r.y + 1, 0, 1,
+                  (focused && c->open) || pressed(action, arg), disabled ? SHADOW : INK);
+    control_hit(r.x, r.y, r.w, r.h, action, arg, 1);
+    if (focused)
+        c->anchor = r;
+}
+static void combo_popup269(TComboBox *c)
+{
+    Rect a = c->anchor;
+    /* Prefer the child client area. A partially scrolled child may need
+       the rest of the MDI viewport to show every item. */
+    Rect saved = clip;
+    int below = clip.y + clip.h - a.y - a.h, above = a.y - clip.y;
+    if (max(above, below) < 4 + 18 * c->count || clip.w < a.w)
+    {
+        clip = view;
+        below = clip.y + clip.h - a.y - a.h;
+        above = a.y - clip.y;
+    }
+    int step = limit((max(above, below) - 4) / c->count, 18, 20);
+    int w = min(a.w, clip.w), h = 4 + step * c->count;
+    int x = limit(a.x, clip.x, clip.x + clip.w - w);
+    int y = below >= h ? a.y + a.h : a.y - h;
+    y = limit(y, clip.y, max(clip.y, clip.y + clip.h - h));
+    box(x, y, w, h, WHITE, 2);
+    hit(x, y, w, h, COMBO_ITEM269, -1);
+    for (int i = 0; i < c->count; i++)
+    {
+        int t = y + 2 + i * step, lit = i == c->highlight;
+        fill(x + 2, t, w - 4, step, lit ? NAVY : WHITE);
+        label(x + 5, t + (step - 16) / 2, w - 10, c->items[i], lit ? WHITE : INK);
+        control_hit(x + 2, t, w - 4, step, COMBO_ITEM269, i, 1);
+    }
+    clip = saved;
 }
 static void title_items242(int id, Rect a)
 {

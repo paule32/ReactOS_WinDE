@@ -62,23 +62,29 @@ def gas(text):
         line = re.sub(r'(?<!\w)\.(\w+)',lambda m: scope+'__'+m[1],line)
         line = re.sub(r'\b(dword|word|byte)\s+(?=\[)',lambda m: m[1].upper()+' PTR ',line)
         # NASM bare labels are addresses, GAS needs OFFSET on these.
-        line = re.sub(r'(?<=,)\s*(wm_windows-WM_SIZE|COMP_DESK|COMP_SHADOW|COMP_CURSOR_ROW|COMP_MOVE_BG|COMP_WIN1|COMP_BIG_WIN2|COMP_WIN3)$',r'OFFSET FLAT:\1',line)
+        line = re.sub(r'(?<=,)\s*(wm_windows-WM_SIZE|COMP_DESK|COMP_SHADOW|COMP_CURSOR_ROW|COMP_MOVE_BG|COMP_WIN1|COMP_BIG_WIN2|COMP_WIN3|COMP_EXTRA155)$',r'OFFSET FLAT:\1',line)
         result.append(line)
     return '\n'.join(result)
 
 
 def instructions():
+    from test_desktop155 import stage30
     frame = (WM/'frame30.asm').read_text()
     window = (WM/'window.asm').read_text()
     shell = (WM/'shell28.asm').read_text()
     comp = (WM/'compositor.asm').read_text()
     cursor = CUR.read_text()
     move = (WM/'move30.asm').read_text()
+    desktop = (WM/'desktop.asm').read_text()
+    client = (WM/'consolepaint152.asm').read_text()
     gfx = (ROOT/'src/drivers/video/gfx.asm').read_text()
-    return gas('\n'.join([
+    return gas(stage30('\n'.join([
         frame.split('wm_frame_press:')[0],
         frame[frame.index('wm_caption_hit:'):frame.index('wm_toggle_max:')],
         stage30(window.split('wm_create:')[0]),
+        stage30(window[window.index('wm_move:'):window.index('; EAX handle. No reuse')]),
+        desktop[desktop.index('wm_move_pointer152:'):desktop.index('wm_drag_moved152 db')],
+        client.split('console_fast_frames152 dd')[0],
         stage30(window[window.index('wm_hit:'):window.index('\n%if STAGE >= 30\nwm_windows times')]),
         shell[shell.index('sh_visible:'):shell.index('sh_activate:')],
         stage30(comp[comp.index('comp_present_cursor:'):comp.index('; Raised classic')]),
@@ -87,9 +93,11 @@ def instructions():
         move.split('comp_move_id dd')[0],
         # Put writable cursor state in data; instructions stay in text.
         SOURCE.split('wm_cursor_shapes db')[0],
-    ])) + '\n.data\n' + gas('\n'.join([
+    ]))) + '\n.data\n' + gas('\n'.join([
         '\n'.join(line for line in cursor.splitlines() if re.match(r'^gfx_cursor_(outline|mask) dw ',line)),
         'wm_cursor_shapes db'+SOURCE.split('wm_cursor_shapes db',1)[1],
+        'wm_drag_moved152 db 0',
+        'console_fast_frames152 dd 0',
         'comp_move_id dd'+move.split('comp_move_id dd',1)[1].replace('comp_move_rect times 4 dd 0','comp_move_rect dd 0,0,0,0'),
     ]))
 
@@ -129,7 +137,7 @@ class ResizeCursor(unittest.TestCase):
 
     @unittest.skipUnless(platform.system()=='Linux' and platform.machine() in ('x86_64','i686','i386') and shutil.which('as') and shutil.which('ld'), 'requires Linux x86 GNU assembler/linker')
     def test_hover_and_publication_instructions(self):
-        prefix = '.intel_syntax noprefix\n.code32\n.equ SH_BAR,566\n.equ SH_MENU,454\n.equ CUR_W,15\n.equ CUR_H,19\n.equ CUR_COLOR,0x9e66\n.text\n'
+        prefix = '.intel_syntax noprefix\n.code32\n.equ SH_BAR,566\n.equ SH_MENU,454\n.equ CUR_W,15\n.equ CUR_H,19\n.equ CUR_COLOR,0x9e66\n.equ CON_ROW_H,10\n.equ CON_TEXT_TOP,45\n.equ CON_CLIENT_TOP,43\n.equ CON_SCROLL_W,14\n.text\n'
         source = prefix+instructions()+'\n'+(ROOT/'src/tests/resize_cursor_host.S').read_text()
         with tempfile.TemporaryDirectory() as temp:
             p=Path(temp)

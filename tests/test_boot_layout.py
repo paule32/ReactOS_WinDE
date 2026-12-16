@@ -9,7 +9,7 @@ import tempfile
 import unittest
 
 from native_layout119 import LOAD_BASE, CODE_END, BSS_END, STAGE_BASE, CODE_BYTES
-from boot_layout import (native_sectors, kernel_sectors, kernel_bytes, fat_lba, native_lba,
+from boot_layout import (native_sectors, kernel_sectors, kernel_bytes, kernel_disk_bytes, fat_lba, native_lba,
                          SECTOR_BYTES, RAMDISK_SECTORS, NATIVE_SECTORS,
                          FLOPPY_BYTES, KERNEL_STAGE_BASE, KERNEL_BASE_30, RAMDISK_BASE,
                          RAMDISK_STAGE_BASE_30, NATIVE_LOAD_BASE, amiga_png_lba,
@@ -27,10 +27,11 @@ class BootLayout(unittest.TestCase):
             for stage in range(first, last + 1):
                 with self.subTest(stage=stage):
                     self.assertEqual(kernel_sectors(stage), sectors)
-                    self.assertEqual(kernel_bytes(stage), sectors * 512)
+                    self.assertEqual(kernel_disk_bytes(stage), sectors * 512)
+                    self.assertEqual(kernel_bytes(stage), 327680 if stage == 30 else sectors * 512)
                     self.assertEqual(fat_lba(stage), 17 + sectors)
                     self.assertEqual(native_lba(stage), 17 + sectors + 64)
-                    self.assertLessEqual(kernel_bytes(stage), 196608 if stage == 30 else 65536)
+                    self.assertLessEqual(kernel_bytes(stage), 327680 if stage == 30 else 65536)
                     self.assertLessEqual((native_lba(stage) + native_sectors(stage))*SECTOR_BYTES, FLOPPY_BYTES)
         self.assertEqual((fat_lba(30), native_lba(30), native_lba(30)+NATIVE_SECTORS), (401, 465, 849))
 
@@ -48,7 +49,8 @@ class BootLayout(unittest.TestCase):
             (defs['PMM_BITMAP_BASE'], defs['PMM_BITMAP_BASE']+8192, 'PMM used'),
             (defs['PMM_OWNED_BASE'], defs['PMM_OWNED_BASE']+8192, 'PMM owned'),
             (0x70000, 0x78000, 'native stack'),
-            (0x78000, 0x98000, 'Amiga PNG / C64 ROM'),
+            (0x78000, 0x98000, 'Amiga PNG / C64 ROM / dBASE recovery'),
+            (0x98000, 0x9f000, 'dBASE network.kmod when BIOS memory permits'),
             (KERNEL_BASE_30, KERNEL_BASE_30+kernel_bytes(30), 'NASM kernel'),
             (0x180000, 0x190000, 'RTL8139 DMA'),
             (0x190000, 0x194000, 'UHCI DMA'),
@@ -58,13 +60,13 @@ class BootLayout(unittest.TestCase):
         for (start, end, name), (next_start, _, next_name) in zip(ranges, ranges[1:]):
             self.assertLess(start, end, name)
             self.assertLessEqual(end, next_start, f'{name} overlaps {next_name}')
-        self.assertLessEqual(ranges[-1][1], 0x200000)
+        self.assertEqual(ranges[-1][1], BSS_END)
         # During BIOS reads, staging occupies low memory; old FAT12 and
         # registry/PMM addresses may be overwritten BEFORE initialization.
         self.assertEqual(defs['KERNEL_BASE'], KERNEL_BASE_30)
         self.assertEqual(defs['KERNEL_STAGE_BASE'], KERNEL_STAGE_BASE)
         self.assertEqual(defs['RAMDISK_STAGE_BASE'], RAMDISK_STAGE_BASE_30)
-        self.assertEqual(KERNEL_STAGE_BASE+kernel_bytes(30), STAGE_BASE)
+        self.assertEqual(KERNEL_STAGE_BASE+kernel_disk_bytes(30), STAGE_BASE)
         self.assertLessEqual(STAGE_BASE+NATIVE_SECTORS*512, RAMDISK_STAGE_BASE_30)
         self.assertLessEqual(RAMDISK_STAGE_BASE_30+RAMDISK_SECTORS*512, 0x78000)
         self.assertEqual(amiga_png_lba(30),849)
@@ -81,11 +83,11 @@ class BootLayout(unittest.TestCase):
     def test_padding_and_overflow_diagnostic(self):
         data = bytes([0x41])*67978
         padded = pad_kernel(data,30)
-        self.assertEqual(len(padded),196608)
+        self.assertEqual(len(padded),327680)
         self.assertEqual(padded[:len(data)],data)
-        self.assertEqual(padded[len(data):],bytes(196608-len(data)))
+        self.assertEqual(padded[len(data):],bytes(327680-len(data)))
         with self.assertRaisesRegex(ValueError,'overflow 1 bytes'):
-            pad_kernel(bytes(196609),30)
+            pad_kernel(bytes(327681),30)
         with self.assertRaisesRegex(ValueError,'empty'):
             pad_kernel(b'',30)
 
@@ -93,7 +95,7 @@ class BootLayout(unittest.TestCase):
         loader = (ROOT/'src/loader.asm').read_text()
         kernel = (ROOT/'src/kernel/kernel.asm').read_text()
         self.assertIn('cmp ax,RAMDISK_STAGE_END/1024',loader)
-        self.assertIn('cmp dword [modeinfo+40],0x200000',loader)
+        self.assertIn('cmp eax,0x200000',loader)
         self.assertLess(loader.index('call kernel_range_usable'),loader.index('call a20_test'))
         enter = loader.split('.enter:',1)[1].split('boot_relocate_payloads:',1)[0]
         self.assertLess(enter.index('call boot_relocate_payloads'),enter.index('jmp 0x08:KERNEL'))
@@ -101,9 +103,9 @@ class BootLayout(unittest.TestCase):
         self.assertIn('mov eax,KERNEL\n call free_page',kernel)
         self.assertIn('%define KERNEL KERNEL_BASE',(ROOT/'src/include/bootinfo.inc').read_text())
         pmm = (ROOT/'src/kernel/mm/pmm.asm').read_text()
-        self.assertIn('mov eax,512',pmm.split('alloc_page:',1)[1])
-        self.assertIn('cmp eax,0x200000',pmm.split('free_page:',1)[1])
-        self.assertIn('mov ecx,16\n mov eax,-1\n rep stosd',pmm)
+        self.assertIn('mov eax,PMM_FIRST',pmm.split('alloc_page:',1)[1])
+        self.assertIn('cmp eax,PMM_FIRST*4096',pmm.split('free_page:',1)[1])
+        self.assertIn('cmp eax,PMM_FIRST\n jb .reserve_low',pmm)
 
     @unittest.skipUnless(platform.system()=='Linux' and platform.machine()=='x86_64' and shutil.which('as') and shutil.which('ld'), 'Linux x86-64 GNU tools required')
     def test_relocation_and_e820_instructions(self):

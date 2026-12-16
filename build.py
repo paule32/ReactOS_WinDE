@@ -39,7 +39,7 @@ parser.add_argument('--userland-test', action='store_true', help='Stage 30: opt-
 parser.add_argument('--usb-storage', action='store_true', help='Experimental exclusive USB mass storage (PS/2 input)')
 parser.add_argument('--usb-boot', action='store_true', help='Stage 30 BIOS EDD boot payload for USB HDD image')
 parser.add_argument('--pack-pe', action='store_true', help='Stage 244: compress PE32 .text, initialized .data, .rdata and .idata with the ReactOS DE loader')
-parser.add_argument('--pack-kernel', type=str.lower, choices=METHODS, default='lzss', help='Stage 30 kernel compression (default: lzss)')
+parser.add_argument('--pack-kernel', type=str.lower, choices=METHODS, default=None, help='Kernel compression (Stage 30 shell default: deflate)')
 parser.add_argument('--pack-native', type=str.lower, choices=('none', *METHODS), default='none', help='Stage 30 native kernel module compression (default: none)')
 # Source audit operations run without NASM and never invalidate a boot image.
 for flag,help_text in (
@@ -53,6 +53,11 @@ for flag,help_text in (
  ('build-report','Record actual build subprocess commands in dist/reports')):
     parser.add_argument('--'+flag,action='store_true',help=help_text)
 args = parser.parse_args()
+shell_mode = args.stage == 30 and not (args.legacy_textui or args.userland_test or args.test_fault or args.test_pagefault)
+# The GUI kernel now exceeds the fixed BIOS staging slot with LZSS.
+# Retain the old loader for earlier stages and diagnostic boot profiles.
+if args.pack_kernel is None:
+    args.pack_kernel = 'deflate' if shell_mode else 'lzss'
 if args.stage != 30 and (args.pack_kernel != 'lzss' or args.pack_native != 'none'):
     parser.error('new kernel/native compression methods require Stage 30')
 codec223 = args.stage == 30 and (args.pack_kernel != 'lzss' or args.pack_native != 'none')
@@ -101,7 +106,6 @@ if args.usb_boot and (args.stage != 30 or args.iso_only or args.legacy_textui or
     parser.error('--usb-boot requires normal Stage 30 shell build')
 if args.legacy_textui and (args.stage != 30 or args.userland_test or args.test_fault or args.test_pagefault):
     parser.error('--legacy-textui requires Stage 30 and excludes test variants')
-shell_mode = args.stage == 30 and not (args.legacy_textui or args.userland_test or args.test_fault or args.test_pagefault)
 if args.usb_storage and not shell_mode:
     parser.error('--usb-storage requires normal Stage 30 shell build')
 if args.iso_only and not shell_mode:

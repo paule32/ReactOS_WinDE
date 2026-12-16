@@ -129,9 +129,10 @@ static int separator(char c)
     return c == '\\' || c == '/';
 }
 #ifdef REDE_GUI_CONSOLE160
+#include "../userland/shell32/filetools261.h"
 static int net_command169(const char *name)
 {
-    static const char *const names[] = {"PING", "IPCONFIG", "FTP", "AUDIOTST", "MODPLAY", "SIDPLAY", "FORMAT", "DISKINFO", "CHKDSK", "PRINT", "SPOOLSV", "PRINTMGR", "ROUTE", "ARP", "TRACERT", "NSLOOKUP", "NETSTAT", "TELNET", "FTPSRV", "NETDUMP"};
+    static const char *const names[] = {"PING", "IPCONFIG", "FTP", "AUDIOTST", "MODPLAY", "SIDPLAY", "FORMAT", "DISKINFO", "CHKDSK", "PRINT", "SPOOLSV", "PRINTMGR", "ROUTE", "ARP", "TRACERT", "NSLOOKUP", "NETSTAT", "TELNET", "FTPSRV", "NETDUMP", COMMANDS261(SHORT261)};
     if (upper(name[0]) == 'D' && name[1] == ':')
     {
         name += 2;
@@ -162,7 +163,7 @@ static int net_command169(const char *name)
             return 0;
         for (unsigned i = 0; i < sizeof names / sizeof names[0]; i++)
         {
-            int network = i < 3 || i >= 12;
+            int network = i < 3 || (i >= 12 && i < FIRST_FILE261);
             if ((apps && (network || i == 4 || i == 5 || i == 11)) || (!apps && !network))
                 continue;
             const char *n = name, *p = names[i];
@@ -594,6 +595,8 @@ int con_key(con_state *s, u32 key, const u8 *r, fat32 *fs)
         if (!*c)
             return 0;
 #ifdef REDE_GUI_CONSOLE160
+        if (eq(c, "DBRUN") || eq(c, "DBRUN.EXE"))
+            return gui_dbrun268(s, arg);
         if (gui_command164(s, fs, c, arg))
             return 0;
 #endif
@@ -616,6 +619,9 @@ int con_key(con_state *s, u32 key, const u8 *r, fat32 *fs)
             line(s, "DATE TIME DIR [path] CD [path] TYPE file");
 #ifdef REDE_GUI_CONSOLE160
             line(s, "DIR [path]\\*.TXT or DIR FILE?.TXT (C: and D:)");
+            line(s, "DBRUN file.pro | DBRUN file.wfo");
+            line(s, "MD/MKDIR folder | DEL/DELETE/RM file");
+            line(s, "COPY source target | MOVE source target");
             line(s, "DISKINFO C: | CHKDSK C: (read-only)");
             line(s, "FORMAT C: (destructive; confirmation required)");
 #endif

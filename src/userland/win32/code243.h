@@ -8,12 +8,14 @@ enum
     CODE_BOLD243 = 1,
     CODE_COMMENT243 = 2,
     CODE_CALL249 = 3,
+    CODE_INACTIVE265 = 4,
+    CODE_GRAY265 = 0x7bef,
     CODE_GREEN248 = 0x0440 /* RGB565 green on white. */
 };
-/* Shared derived data. Only the current document needs a line map.
-   The clipboard is deliberately common to all editors. */
-static int starts246[EDIT_CAP241 + 2], indexed246 = -1;
-static unsigned char attrs246[EDIT_CAP241], saved246[EDIT_CAP241 + 1];
+#define starts246 (edit241.starts)
+#define attrs246 (edit241.attrs)
+static unsigned char *saved246;
+static int savedCapacity261;
 static char shared246[sizeof out->panel.lines];
 static struct
 {
@@ -56,13 +58,14 @@ static int keyword_style249(int start, int n)
     }
     return 0;
 }
-static void lex243(void)
+static void lex243(int first, int stop)
 {
     unsigned char *b = edit241.data;
-    for (int i = 0; i < edit241.n;)
+    for (int i = first; i < stop;)
     {
         int a = i, c = b[i++], d = b[i], style = CODE_PLAIN243;
-        if ((c == '/' && d == '/') || (c == '*' && d == '*') || (c == '&' && d == '&'))
+        if ((c == '/' && d == '/') || (c == '*' && d == '*') ||
+            (c == '&' && d == '&' && !condition_line266(b, 0, 0, a)))
         {
             style = CODE_COMMENT243;
             while (i < edit241.n && b[i] != 10 && b[i] != 13)
@@ -138,15 +141,45 @@ static int line243(int pos)
     }
     return lo;
 }
+static void branches_gui265(void)
+{
+    ++edit241.sources.generation;
+    branches265 s = {.includes=&edit241.sources, .data = edit241.data, .frame = {.active = 1}};
+    attrs246[edit241.n] = CODE_PLAIN243;
+    for (int ln = 0; ln < code243.lineCount; ++ln)
+    {
+        int a = starts246[ln], end = end243(ln);
+        int block = a && attrs246[a - 1] == CODE_COMMENT243;
+        if (!inactive265(&s,a,end,block)) continue;
+        /* Preserve the lexer's block-comment state on embedded newlines.
+           Mark empty lines too so typing there inherits the inactive style. */
+        while (a < end) attrs246[a++] = CODE_INACTIVE265;
+        if (attrs246[end] != CODE_COMMENT243) attrs246[end] = CODE_INACTIVE265;
+    }
+#if APP160_ROLE == 17
+    prune266(&edit241.sources);
+#endif
+}
+static int control_line265(const unsigned char *v, int start, int end)
+{
+    if (!start && end >= 3 && v[0] == 0xef && v[1] == 0xbb && v[2] == 0xbf) start = 3;
+    while (start < end && (v[start] == ' ' || v[start] == 9)) ++start;
+    while (end > start && (v[end-1] == ' ' || v[end-1] == 9)) --end;
+    return start < end && (v[start] == '#' || v[end-1] == 92);
+}
 static void index243(int initial)
 {
     if (initial)
     {
+        /* Replacing the complete document invalidates all WFM offsets. */
+#if APP160_ROLE == 17
+        if (edit241.design)
+            leave273();
+#endif
         code243.anchor = 0;
         code243.dragAxis = -1;
         code243.crlf = 0;
     }
-    indexed246 = slot246;
     code243.lineCount = 1;
     starts246[0] = 0;
     code243.widest = 0;
@@ -170,20 +203,16 @@ static void index243(int initial)
     for (int i = 0; i < code243.lineCount; i++)
         code243.widest = max(code243.widest, end243(i) - starts246[i]);
     if (edit241.cat < 2)
-        lex243();
+    {
+        lex243(0, edit241.n);
+        branches_gui265();
+    }
 }
 static void bind246(int id)
 {
     if (!document246(id))
         return;
     slot246 = id - DOC246;
-    if (indexed246 != slot246 && !edit241.pixel)
-    {
-        int show = code243.show, preferred = code243.preferred;
-        index243(0);
-        code243.show = show;
-        code243.preferred = preferred;
-    }
 }
 static void remember246(int at, int removed, const unsigned char *src, int added)
 {
@@ -197,7 +226,17 @@ static void remember246(int at, int removed, const unsigned char *src, int added
         Change246 *last = &h->change[h->count - 1];
         offset = last->offset + last->removed + last->added;
     }
-    while (h->count >= 128 || offset + removed + added > (int)sizeof h->bytes)
+    /* Keep a rolling history for ordinary edits. A single large operation
+       can exceed the normal history budget and remains undoable. */
+    int limitBytes = max(262144, removed + added);
+    if (!grow261((void **)&h->bytes, &h->capacity, min(limitBytes, offset + removed + added), 1))
+    {
+        h->cursor = h->count = 0;
+        h->clean = -1;
+        status("Edit applied without undo history due to low memory.");
+        return;
+    }
+    while (h->count >= 128 || offset + removed + added > limitBytes)
     {
         int cut = h->change[0].removed + h->change[0].added;
         offset -= cut;
@@ -219,34 +258,85 @@ static void remember246(int at, int removed, const unsigned char *src, int added
 }
 static void replace_raw246(int a, int b, const unsigned char *src, int len)
 {
-    if (len > EDIT_CAP241 - (edit241.n - (b - a)))
-    {
-        status("64 KiB limit reached. Text unchanged.");
-        return;
-    }
     if (!len && a == b)
         return;
     unsigned char *v = edit241.data;
     int delta = len - (b - a);
-    if (delta > 0)
-        for (int i = edit241.n; i >= b; i--)
-            v[i + delta] = v[i];
-    if (delta < 0)
-        for (int i = b; i <= edit241.n; i++)
-            v[i + delta] = v[i];
-    for (int i = 0; i < len; i++)
-        v[a + i] = src[i];
+    int ln = edit241.pixel ? 0 : line243(a);
+    int start = edit241.pixel ? 0 : starts246[ln];
+    int end = edit241.pixel ? 0 : end243(ln);
+    int single = !edit241.pixel && b <= end && !breaks261(src, len);
+    /* Deleting all text between a lone CR and a lone LF joins two breaks. */
+    if (single && !len && a > 0 && v[a - 1] == 13 && v[b] == 10)
+        single = 0;
+    /* A multiline comment marks its embedded newlines. If the affected
+       line intersects such a comment, rebuild the complete lexical state. */
+    if (single && edit241.cat < 2 &&
+        ((start && attrs246[start - 1] == CODE_COMMENT243) ||
+         (end < edit241.n && attrs246[end] == CODE_COMMENT243)))
+        single = 0;
+    /* Both creating and removing a directive can change the entire suffix. */
+    if (single && edit241.cat < 2 &&
+        (control_line265(v,start,end) || (ln && control_line265(v,starts246[ln-1],end243(ln-1)))))
+        single = 0;
+    int inactive = single && edit241.cat < 2 && attrs246[start] == CODE_INACTIVE265;
+    if (delta)
+        memmove(v + a + len, v + b, edit241.n - b + 1);
+    if (len)
+        bytes242(v + a, src, len);
     edit241.n += delta;
     code243.anchor = edit241.pos = a + len;
     edit241.dirty = 1;
-    if (!edit241.pixel)
+    if (edit241.pixel)
+        return;
+    if (single && edit241.cat < 2 && control_line265(v,start,end+delta)) single = 0;
+    if (single && edit241.cat < 2)
+        for (int i = start; i + 1 < end + delta; i++)
+            if (v[i] == '/' && v[i + 1] == '*')
+            {
+                single = 0;
+                break;
+            }
+    if (!single)
+    {
         index243(0);
+        return;
+    }
+    /* Ordinary typing reuses all other lines and their syntax colours. */
+    if (delta)
+        for (int i = ln + 1; i <= code243.lineCount; i++)
+            starts246[i] += delta;
+    if (edit241.cat < 2)
+    {
+        if (delta)
+            memmove(attrs246 + end + delta, attrs246 + end, edit241.n - end - delta + 1);
+        if (inactive)
+            for (int i = start; i < end + delta; ++i) attrs246[i] = CODE_INACTIVE265;
+        else
+            lex243(start, end + delta);
+    }
+    if (delta < 0 && end - start == code243.widest)
+    {
+        code243.widest = 0;
+        for (int i = 0; i < code243.lineCount; i++)
+            code243.widest = max(code243.widest, end243(i) - starts246[i]);
+    }
+    else
+        code243.widest = max(code243.widest, end + delta - start);
+    code243.preferred = -1;
+    code243.show = 1;
 }
-static void replace243(int a, int b, const unsigned char *src, int len)
+static int replace243(int a, int b, const unsigned char *src, int len)
 {
-    if ((len || a != b) && len <= EDIT_CAP241 - (edit241.n - (b - a)))
-        remember246(a, b - a, src, len);
+    if (!len && a == b)
+        return 0;
+    int size = edit241.n - (b - a) + len;
+    if (!space261(&edit241, size) ||
+        !lines261(&edit241, code243.lineCount + breaks261(src, len) + 2))
+        return 0;
+    remember246(a, b - a, src, len);
     replace_raw246(a, b, src, len);
+    return 1;
 }
 static void replay246(int redo)
 {
@@ -289,6 +379,8 @@ static void text_input241(unsigned c, unsigned sc)
     if (c == 3 || c == 24)
     {
         if (a == b)
+            return;
+        if (!grow261((void **)&saved246, &savedCapacity261, b - a + 1, 1))
             return;
         bytes242(saved246, v + a, b - a);
         saved246[b - a] = 0;
@@ -416,7 +508,22 @@ static void code_bar243(int x, int y, int lengthPx, int axis, int value, int tot
     s->size = s->range ? min(track, max(15, track * visible / total)) : track;
     s->travel = track - s->size;
     s->y = (axis ? x : y) + 18;
-    s->thumb = s->y + (s->range ? value * s->travel / s->range : 0);
+    int offset = 0;
+    if (s->range)
+    {
+        /* Find floor(value * travel / range) without 32-bit overflow. */
+        int remainder = 0;
+        for (int i = 0; i < s->travel; i++)
+        {
+            remainder += value;
+            if (remainder >= s->range)
+            {
+                offset++;
+                remainder -= s->range;
+            }
+        }
+    }
+    s->thumb = s->y + offset;
     box(x, y, axis ? lengthPx : 18, axis ? 18 : lengthPx, PAPER, 2);
     arrow243(x, y, TEXT_BAR243, 2 * axis, axis, -1);
     arrow243(x + (axis ? lengthPx - 18 : 0), y + (axis ? 0 : lengthPx - 18), TEXT_BAR243,
@@ -483,24 +590,13 @@ static void draw_code243(int x, int y, int w, int h)
         code_text243(x + gutter - 4 - length(num) * CODE_ADVANCE243, t, num,
                      ln == row ? INK : SHADOW, 0);
         int begin = start + edit241.left, stop = min(end, begin + cols);
-        /* Only the current line has a tinted background. Keep syntax spans
-           white there too, then draw the selection and caret over them. */
-        if (ln == row && edit241.cat < 2)
-        {
-            for (int at = begin; at < stop;)
-            {
-                int first = at, style = attrs246[at++];
-                while (at < stop && attrs246[at] == style)
-                    at++;
-                if (style == CODE_COMMENT243 || style == CODE_CALL249)
-                    fill(edit241.ox + (first - begin) * CODE_ADVANCE243, t,
-                         (at - first) * CODE_ADVANCE243, CODE_HEIGHT243, WHITE);
-            }
-        }
         int a = max(begin, min(edit241.pos, code243.anchor)),
             b = min(stop, max(edit241.pos, code243.anchor));
-        if (a < b)
-            fill(edit241.ox + (a - begin) * 8, t, (b - a) * 8, 16, 0x961f);
+        /* A selected line break remains visible on an empty line. */
+        int eol = end < edit241.n && begin <= end && stop == end &&
+                  min(edit241.pos, code243.anchor) <= end && max(edit241.pos, code243.anchor) > end;
+        if (a < b || eol)
+            fill(edit241.ox + (a - begin) * 8, t, min(cols - (a - begin), b - a + eol) * 8, 16, 0x961f);
         for (int at = begin; at < stop;)
         {
             char str[112];
@@ -515,6 +611,7 @@ static void draw_code243(int x, int y, int w, int h)
             }
             str[k - at] = 0;
             code_text243(edit241.ox + (at - begin) * 8, t, str,
+                         style == CODE_INACTIVE265 ? CODE_GRAY265 :
                          style == CODE_COMMENT243 ? CODE_GREEN248 : INK,
                          style == CODE_BOLD243 || style == CODE_CALL249);
             at = k;
@@ -527,13 +624,50 @@ static void draw_code243(int x, int y, int w, int h)
     code_bar243(x + 2, y + h - 20, tw, 1, edit241.left, code243.widest + 1, cols);
     fill(x + w - 20, y + h - 20, 18, 18, FACE);
 }
+/* Capture belongs to the originating MDI child, not whichever editor
+   happened to be painted last. Keep the anchor fixed until button-up. */
+static int selecting259, selectX259, selectY259;
+static void selectPoint259(int x, int y, int extend)
+{
+    selectX259 = x;
+    selectY259 = y;
+    int row = limit((y - edit241.oy) / CODE_HEIGHT243, 0, edit241.rows - 1);
+    int ln = min(edit241.top + row, code243.lineCount - 1);
+    int col = edit241.left + limit((x - edit241.ox + 4) / CODE_ADVANCE243, 0, edit241.cols);
+    if (!extend && x < edit241.ox)
+        col = 0;
+    edit241.pos = min(end243(ln), starts246[ln] + col);
+    if (!extend)
+        code243.anchor = edit241.pos;
+    code243.preferred = -1;
+    code243.show = 0;
+}
 static void code_point243(int x, int y)
 {
-    int ln = limit(edit241.top + max(0, y - edit241.oy) / 16, 0, code243.lineCount - 1);
-    int col = x < edit241.ox ? 0 : edit241.left + (x - edit241.ox + 4) / 8;
-    edit241.pos = code243.anchor = min(end243(ln), starts246[ln] + col);
-    code243.preferred = -1;
+    selectPoint259(x, y, 0);
+    selecting259 = active;
     code243.show = 1;
+}
+static void selectionEvent259(int op, int x, int y)
+{
+    if (active != selecting259 || (x == -32768 && y == -32768))
+    {
+        selecting259 = 0;
+        return;
+    }
+    int oldTop = edit241.top, oldLeft = edit241.left;
+    if (op == MDI_MOVE)
+    {
+        Rect r = intersect(code243.frame, view);
+        if (y < r.y || y >= r.y + r.h)
+            scroll_code243(0, y < r.y ? -1 : 1);
+        if (x < r.x || x >= r.x + r.w)
+            scroll_code243(1, x < r.x ? -2 : 2);
+    }
+    if (x != selectX259 || y != selectY259 || oldTop != edit241.top || oldLeft != edit241.left)
+        selectPoint259(x, y, 1);
+    if (op == MDI_UP)
+        selecting259 = 0;
 }
 static void code_scroll_event243(int action, int arg, int x, int y)
 {
@@ -552,6 +686,9 @@ static void code_scroll_event243(int action, int arg, int x, int y)
     }
     scroll_code243(arg, (pos < s->thumb ? -1 : 1) * (arg ? edit241.cols : edit241.rows));
 }
+#if APP160_ROLE == 17
+static void design_thumb273(int axis, int value);
+#endif
 static void code_drag243(int op, int x, int y)
 {
     int axis = code243.dragAxis;
@@ -559,7 +696,12 @@ static void code_drag243(int op, int x, int y)
     if (s->travel > 0)
     {
         int p = limit((axis ? x : y) - code243.offset - s->y, 0, s->travel);
-        int val = (int)(((unsigned)p * s->range + s->travel / 2) / s->travel);
+        int val = p * (s->range / s->travel) + (p * (s->range % s->travel) + s->travel / 2) / s->travel;
+#if APP160_ROLE == 17
+        if (edit241.design)
+            design_thumb273(axis, val);
+        else
+#endif
         if (axis)
             edit241.left = val;
         else

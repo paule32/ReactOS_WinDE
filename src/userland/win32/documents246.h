@@ -49,7 +49,10 @@ static void number246(void)
 static const char *name246(int id)
 {
     Editor246 *e = &docs247[id - DOC246]->editor;
-    short241(e->title, e->path);
+    char fileName[13];
+    short241(fileName, e->path);
+    copy(e->title, sizeof e->title, e->design ? "Form Designer  -  " : "");
+    append(e->title, sizeof e->title, fileName);
     int number = e->number;
     if (number > 1)
     {
@@ -75,6 +78,13 @@ static void answer246(int save)
 {
     if (!document246(active))
         return;
+#if APP160_ROLE == 17
+    if (save && edit241.fresh && edit241.cat < 2)
+    {
+        saveNew259(SAVE_CLOSE259);
+        return;
+    }
+#endif
     if (save && !write_edit241())
         return;
     edit241.dirty = 0;
@@ -106,9 +116,7 @@ static void open_doc246(int cat, const char *path, int fresh)
     slot246 = i;
     code243.dragAxis = -1;
     int n = fresh ? make_seed241(cat, path) : 0;
-    if (n > 0)
-        bytes242(edit241.data, seed241, n);
-    if (!start_edit241(cat, path, fresh, n))
+    if (!start_edit241(cat, path, fresh, n, seed241))
     {
         release247(i);
         bind246(active);
@@ -120,7 +128,58 @@ static void open_doc246(int cat, const char *path, int fresh)
     int h = limit(view.h - 80, doc_height246(DOC246 + i), 364);
     children[DOC246 + i] = (Child){{x, y, w, h}, 1};
     reveal(DOC246 + i);
+#if APP160_ROLE == 17
+    if (!cat && fresh)
+        toggle273();
+#endif
 }
+#if APP160_ROLE == 17
+static void design_path274(const char *path)
+{
+    if (!*path)
+    {
+        new_doc246(0);
+        return;
+    }
+    /* Share any unsaved edits with the existing source window. */
+    for (int j = count-1; j >= 0; j--)
+    {
+        int id = order[j];
+        if (document246(id) && equal(docs247[id-DOC246]->editor.path, path))
+        {
+            reveal(id);
+            if (!edit241.design)
+                toggle273();
+            return;
+        }
+    }
+    open_doc246(0, path, 0);
+    if (document246(active) && equal(edit241.path, path))
+    {
+        toggle273();
+        return;
+    }
+    /* A stale project member or an absent CD must not prevent starting a
+       design. Never save a replacement under the unavailable member's name.
+       For a readable file, preserve specific errors (binary, memory, I/O). */
+    int local;
+    if (read_named241(0, path, 0, MAX_OFFSET261, &local) < 0)
+    {
+        new_doc246(0);
+        if (document246(active) && edit241.design && edit241.fresh)
+        {
+            char name[13];
+            short241(name, path);
+            status(name);
+            append(message, sizeof message, " unavailable. Opened a new unsaved form. Ctrl+S to choose a name.");
+        }
+    }
+}
+static void design_file273(void)
+{
+    design_path274(chosen241(0));
+}
+#endif
 static int reserved246(const char *path)
 {
     if (children[DESIGN].state && equal(path, opened241[2].path))
@@ -163,6 +222,8 @@ static void new_doc246(int cat)
         for (int j = length(path); j < 8; j++)
             path[j] = ' ';
         copy(path + 8, 4, extension241[cat]);
+        if (!projectFile259(path))
+            return;
         if (position241(cat, path) < 0 && !equal(path, fatnames[cat]) && !reserved246(path) &&
             (!mounted || fat_call(R54_OPEN, path, 0, 0, 0) < 0))
             break;
@@ -184,6 +245,7 @@ static void new_doc246(int cat)
         status("Invalid date.");
         return;
     }
+    release_files271(&schema242);
     bytes242(schema242.bytes, seed241, size);
     schema242.local = 0;
     if (!parse242(&schema242, size))
@@ -203,7 +265,7 @@ static void open_dialog246(void)
     opening246 = 1;
     dialog241 = ADD241;
     pickPage241 = 0;
-    folder241[0] = 0;
+    copy(folder241, PATH241, projectBase259);
     status("Open a file from C: or a sample from the CD.");
     browse241();
 }
@@ -216,7 +278,14 @@ static void save_active246(void)
         return;
     }
     if (document246(active))
-        write_edit241();
+    {
+#if APP160_ROLE == 17
+        if (edit241.fresh && edit241.cat < 2)
+            saveNew259(ONLY_SAVE259);
+        else
+#endif
+            write_edit241();
+    }
     else if (active == DESIGN)
         save_table();
     else if (active == VIEWER)
@@ -253,7 +322,9 @@ static void save_as246(void)
 }
 static void save_to246(const char *path)
 {
-    if (!valid241(targetCat246, path) || reserved246(path) || equal(path, fatnames[targetCat246]) ||
+    int ownDraft = document246(active) && edit241.fresh && equal(edit241.path, path);
+    if (!valid241(targetCat246, path) || (!ownDraft && reserved246(path)) ||
+        equal(path, fatnames[targetCat246]) ||
         fat_call(R54_OPEN, path, 0, 0, 0) >= 0)
     {
         status("Choose a different unused file name.");
@@ -289,7 +360,7 @@ static int permissions246(void)
 {
     if (!document246(active))
         return cell.mode ? 1 : 0;
-    return (!edit241.pixel) | ((history246.cursor > 0) << 1) |
+    return (!edit241.pixel && !edit241.design) | ((history246.cursor > 0) << 1) |
            ((history246.cursor < history246.count) << 2);
 }
 static void edit_command246(int command)
@@ -297,8 +368,14 @@ static void edit_command246(int command)
     if (document246(active))
     {
         if (command == 26 || command == 25)
+        {
             replay246(command == 25);
-        else if (!edit241.pixel)
+#if APP160_ROLE == 17
+            if (edit241.design)
+                refresh273(-1);
+#endif
+        }
+        else if (!edit241.pixel && !edit241.design)
             text_input241(command, 0);
     }
     else if (cell.mode && command != 25 && command != 26)

@@ -26,10 +26,11 @@ done
     -device rtl8139,netdev=net0,mac=52:54:00:12:34:56 \
     \
     -netdev tap,id=net1,ifname="QEMU-TAP" \
-    -device rtl8139,netdev=net1,mac=52:54:00:12:34:57 \
-    \
-    -debugcon file:userland52.log \
-    -global isa-debugcon.iobase=0xe9
+    -device rtl8139,netdev=net1,mac=52:54:00:12:34:57
+
+#    \
+#    -debugcon file:userland52.log \
+#    -global isa-debugcon.iobase=0xe9
 
 #python build.py --stage 30 --native --pack-pe --pack-kernel=lzma --pack-native=lzma && \
 #python build_iso.py --stage 30

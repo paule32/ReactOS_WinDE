@@ -84,6 +84,8 @@ int main(void)
     menu246(1, 4);
     assert(equal(clipboard242, "abc"));
     control246(19);
+    assert(dialog241 == EDITOR_SAVE252 && edit241.fresh);
+    send(MDI_KEY, 13, 0);
     const char *path = "PROG1   PRG";
     assert(lookup(path) && position241(1, path) >= 0 && !edit241.dirty);
     reopen246(path);

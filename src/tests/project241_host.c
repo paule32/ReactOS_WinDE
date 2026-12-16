@@ -9,11 +9,17 @@ static mdi240 packet;
 typedef struct
 {
     char name[PATH241];
-    unsigned char data[65536];
+#ifndef TEST_FILE_CAP261
+#define TEST_FILE_CAP261 65536
+#endif
+    unsigned char data[TEST_FILE_CAP261];
     unsigned size, dir;
 } TestFile;
 static TestFile disk[20];
 static int diskFull, readOnly;
+#ifdef REDE_TEST_MEMO270
+static int failDbf270;
+#endif
 
 static TestFile *lookup(const char *s)
 {
@@ -50,6 +56,45 @@ uint32_t RedeFsCall(rede_request54 *r)
             return REDE54_ERR;
         r->size = f->size;
         return 0;
+    case R54_FETCH250:
+        if (!f || f->dir || f->size > r->length)
+            return REDE54_ERR;
+        memcpy(buf, f->data, f->size);
+        r->result = f->size;
+        return 0;
+    case R54_STORE250:
+    {
+        const rede_store250 *d = buf;
+        if (readOnly || diskFull || r->length > sizeof disk[0].data)
+        {
+            r->result = STORE250_WRITE;
+            return REDE54_ERR;
+        }
+        if (d->expectedPlusOne ? (!f || f->size + 1 != d->expectedPlusOne ||
+            (f->size && memcmp(f->data, (void *)(uintptr_t)d->expected, f->size))) : f != NULL)
+        {
+            r->result = STORE250_CHANGED;
+            return REDE54_ERR;
+        }
+        if (!f)
+        {
+            f = lookup("");
+            assert(f);
+            strcpy(f->name, r->path);
+        }
+        f->size = r->result = r->length;
+        if (r->length)
+            memcpy(f->data, (void *)(uintptr_t)d->data, r->length);
+        return 0;
+    }
+    case R54_MKDIR:
+        if (f || readOnly)
+            return REDE54_ERR;
+        f = lookup("");
+        assert(f);
+        strcpy(f->name, r->path);
+        f->dir = 1;
+        return 0;
     case R54_CREATE:
         if (f || readOnly)
             return REDE54_ERR;
@@ -65,6 +110,13 @@ uint32_t RedeFsCall(rede_request54 *r)
     case R54_RENAME117:
     case R54_REPLACE117:
     {
+#ifdef REDE_TEST_MEMO270
+        if (failDbf270 && !strcmp(leaf241(r->path), "DB242   TMP"))
+        {
+            failDbf270 = 0;
+            return REDE54_ERR;
+        }
+#endif
         TestFile *prev = lookup(buf);
         assert(f && !readOnly && !!prev == (r->op == R54_REPLACE117));
         if (prev)
@@ -142,7 +194,7 @@ static void popup(int x, int y)
 }
 static void pick_action(int i)
 {
-    send(MDI_DOWN, menuX241 + 17 + ((menuY241 + 14 + 22 * i) << 16), 10);
+    send(MDI_DOWN, menuX241 + 17 + ((popup243.rows[i].y + 8) << 16), 10);
 }
 static const char file[] = "DEMO    PRG";
 static const char sub[] = "TEST       /DEMO    PRG";
@@ -150,31 +202,33 @@ static const unsigned char code[] = "? 42\r\n";
 int main(void)
 {
     send(0, 0, 0);
-    popup(250, 160);
+    popup(250, 191);
     assert(allowItem241 && strstr(message, "D:/WIN32/PROJECT/"));
-    pick_action(0);
+    send(MDI_KEY, 27, 0);
+    manage241(0);
+    send(1, 748, 522);
     assert(dialog241 == NEW241);
     send(MDI_KEY, 'a', 0);
     assert(!strcmp(typed241, "A"));
     send(MDI_KEY, 27, 0);
-    send(MDI_DOWN, 85 + (163 << 16), 1);
+    send(MDI_DOWN, 85 + (194 << 16), 1);
     assert(selected == 1);
     popup(400, 265);
     assert(!allowItem241);
-    pick_action(3);
+    pick_action(5);
     assert(!dialog241 && catalog[1].count == 1);
     assert(publish241(file, code, sizeof code - 1, NULL, -1));
     assert(!publish241(file, code, sizeof code - 1, NULL, -1));
     popup(400, 265);
-    pick_action(1);
+    pick_action(2);
     assert(dialog241 == ADD241 && picks241 == 1);
     send(MDI_KEY, 13, 0);
     assert(catalog[1].count == 2 && !strcmp(chosen241(1), file));
     assert(!add_path241(file, 0));
     assert(!add_path241("OTHER   PRG", 0));
     assert(!add_path241("DEMO    DBF", 0));
-    popup(360, 160);
-    pick_action(2);
+    popup(360, 191);
+    pick_action(1);
     assert(!dialog241 && document246(active) && edit241.n == 6);
     send(MDI_KEY, 0, 0x4f);
     send(MDI_KEY, 8, 0);
@@ -185,28 +239,28 @@ int main(void)
     send(MDI_KEY, 27, 0);
     assert(!dialog241 && document246(active));
     diskFull = 1;
-    send(MDI_KEY, 0, 0x3c);
+    send(MDI_KEY, 19, 0);
     assert(edit241.dirty && lookup(file)->data[3] == '2' && !lookup("DB241   TMP"));
     diskFull = 0;
-    send(MDI_KEY, 0, 0x3c);
+    send(MDI_KEY, 19, 0);
     assert(!edit241.dirty && !memcmp(lookup(file)->data, "? 48\r\n", 6));
     send(MDI_KEY, 27, 0);
-    popup(360, 160);
-    pick_action(4);
+    popup(360, 191);
+    pick_action(0);
     assert(packet.run.action == RUN_OPEN && !strcmp(packet.run.path, file));
     close_child(PROGRAM);
     assert(add_path241(sub, 1));
     load_catalog241();
     assert(!locked241 && catalog[1].count == 3 && position241(1, sub) == 2);
     send(1, 748, 522);
-    popup(470, 160);
+    popup(470, 191);
     assert(!strcmp(message, "C:/TEST/DEMO.PRG"));
-    pick_action(3);
+    pick_action(5);
     assert(!erase241);
     send(MDI_KEY, 13, 0);
     assert(lookup(sub) && catalog[1].count == 2);
-    popup(360, 160);
-    pick_action(3);
+    popup(360, 191);
+    pick_action(5);
     send(MDI_KEY, ' ', 0);
     diskFull = 1;
     send(MDI_KEY, 13, 0);
@@ -214,14 +268,14 @@ int main(void)
     diskFull = 0;
     send(MDI_KEY, 13, 0);
     assert(!lookup(file) && catalog[1].count == 1);
-    popup(250, 160);
-    pick_action(3);
+    popup(250, 191);
+    pick_action(5);
     assert(!canErase241);
     send(MDI_KEY, 13, 0);
     load_catalog241();
     assert(!catalog[1].count && !locked241);
-    popup(250, 160);
-    pick_action(1);
+    popup(250, 191);
+    pick_action(2);
     assert(picks241 == 1 && !strcmp(pick241[0].file.path, fatnames[1]));
     send(MDI_KEY, 13, 0);
     assert(catalog[1].count == 1);

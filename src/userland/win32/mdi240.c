@@ -1,7 +1,10 @@
 /* Cooperative PE32 client. A single paint pass builds the drawing list and
  * the matching hit regions in z-order. Only the former crosses Ring 3. */
 #include "mdi240.h"
+#include "../dbasec/geometry272.h"
+#include "../dbasec/controls275.h"
 #include "project240.h"
+#include "../../common/dbwire267.h"
 #if APP160_ROLE == 18
 #include "dbasew240.h"
 #endif
@@ -198,7 +201,7 @@ static void TIconList(int x, int y, int w, int h)
     box(x + 6, y + 30, w - 12, h - 37, WHITE, 2);
     hit(x + 8, y + 32, w - 16, h - 41, LIST_AREA, 0);
     if (!g->count)
-        label(x + 25, y + 52, w - 45, "Right-click here to create or add a file.", SHADOW);
+        label(x + 25, y + 52, w - 45, "Right-click to add or create a file.", SHADOW);
     for (int k = 0; k < ICON_PAGE; k++)
     {
         int i = g->page * ICON_PAGE + k;
@@ -244,8 +247,16 @@ static void TTabWidget(int x, int y, int w, int h)
     }
     TIconList(x, y + wrap, w, h - wrap);
 }
+#if APP160_ROLE == 17
+static void drawProjectPath259(int, int, int);
+#endif
 static void project(int x, int y, int w, int h)
 {
+#if APP160_ROLE == 17
+    drawProjectPath259(x, y, w);
+    y += 31;
+    h -= 31;
+#endif
     treeMax243 = w - 23 - 272;
     int tw = limit(treeWidth243, 109, treeMax243), sx = x + 8 + tw;
 
@@ -258,33 +269,135 @@ static void project(int x, int y, int w, int h)
     char info[90];
     digits(info, catalog[selected].count);
     append(info, sizeof info, catalog[selected].count == 1 ? " file" : " files");
+#if APP160_ROLE == 17
+    int compact = w < 544;
+    int bw = compact ? 73 : 109;
+    int bx = x + w - 102 - 3 * (bw + 5);
+    int by = y + h - 34;
+    button(bx, by, bw, 26, compact ? "New" : "New Project", PROJECT_FILE261, 1);
+    button(bx + bw + 5, by, bw, 26, compact ? "Open" : "Open Project", PROJECT_FILE261, 0);
+    button(bx + 2 * (bw + 5), by, bw, 26, "Save As...", PROJECT_FILE261, 2);
+    if (!selected)
+    {
+        int space = min(112, bx-x-12);
+        button(x+7, by, space, 26, space < 92 ? "Design" : catalog[0].count ? "Design F4" : "New Form F4", DESIGN_FORM273, 0);
+        label(x+14+space, by+4, bx-x-space-18, info, INK);
+    }
+    else
+    {
+        if (bx - x >= 206)
+            append(info, sizeof info, "   |   F2 Run   F5 Edit");
+        label(x + 10, y + h - 30, bx - x - 13, info, INK);
+    }
+#else
     append(info, sizeof info,
-           w >= 555 ? "   |   Right-click for New, Add, Edit, Delete or Run"
+           w >= 555 ? "   |   F2 Run   F5 Edit   Ins New   Del Delete"
                     : "   |   Right-click for options");
     label(x + 12, y + h - 30, w - 130, info, INK);
+#endif
     button(x + w - 102, y + h - 34, 94, 26,
            selected < 2    ? "Run"
            : selected == 2 ? "View"
                            : "Open",
            RUN_FILE242, selected);
 }
+static const char *const type_names[] = {"Character", "Numeric", "Float", "Date", "Logical", "Memo"};
+_Static_assert(sizeof type_names / sizeof *type_names == sizeof types - 1, "DBF type labels");
+static TComboBox typeCombo = {.items = type_names, .count = sizeof types - 1};
+static void open_type269(void)
+{
+    if (schema242.total)
+    {
+        status("Records present. Only names and indexes can be changed.");
+        return;
+    }
+    typeCombo.highlight = type_id(table.fields[table.row].type);
+    typeCombo.open = 1;
+}
+static void accept_type269(int index)
+{
+    typeCombo.open = 0;
+    if (active == DESIGN && table.col == 1 && index >= 0 && index < typeCombo.count)
+        edit_field(types[index], 0);
+}
+static int type_key269(unsigned c, unsigned sc)
+{
+    if (sc == 0x48 || sc == 0x50)
+    {
+        int lastItem = typeCombo.count - 1;
+        typeCombo.highlight = limit(typeCombo.highlight + (sc == 0x48 ? -1 : 1), 0, lastItem);
+        if (typeCombo.highlight == (sc == 0x48 ? 0 : lastItem))
+            out->panel.adapter = sc;
+    }
+    else if (sc == 0x47 || sc == 0x4f)
+        typeCombo.highlight = sc == 0x47 ? 0 : typeCombo.count - 1;
+    else if (c == 13 || c == ' ' || c == 9)
+    {
+        accept_type269(typeCombo.highlight);
+        if (c == 9)
+            select_cell(table.row, (cursorFlags & 8) ? 0 : 2);
+    }
+    else if (c == 27 || (sc == 0x3e && !(cursorFlags & 32)))
+        typeCombo.open = 0;
+    else if (c == 19 || c == 15 || sc == 0x44 || sc == 0x3b || sc == 0x3e)
+    {
+        typeCombo.open = 0;
+        return 0; /* Let the application handle Save, Open, menu, help or close. */
+    }
+    else
+    {
+        int index = type_id(c >= 'a' && c <= 'z' ? c - 32 : c);
+        if (index >= 0)
+            accept_type269(index);
+    }
+    return 1;
+}
+static void index_field271(int row, int mask)
+{
+    if (row < 0 || row >= table.count)
+        return;
+    select_cell(row, table.col);
+    if (!(table.indexes[row] & mask))
+    {
+        Field *f = &table.fields[row];
+        if (f->type == 'M' || (f->type == 'C' && f->width > 100))
+        {
+            status("Use a non-memo field. Character keys may have up to 100 bytes.");
+            return;
+        }
+        int tags = 0;
+        for (int j = 0; j < table.count; j++)
+            tags += table.indexes[j] & MDX271;
+        if (mask == MDX271 && tags >= TAGS271)
+        {
+            status("The MDX already contains 47 tags.");
+            return;
+        }
+        if (mask == NDX271)
+            for (int j = 0; j < table.count; j++)
+                table.indexes[j] &= ~NDX271;
+    }
+    table.indexes[row] ^= mask;
+    table.dirty = 1;
+    status("Ctrl+S builds the indexes. MDX: multiple tags. NDX: one field per table.");
+}
 static void designer(int x, int y, int w, int h)
 {
-    static const char *const names[] = {"Field name", "Type", "Width", "Decimals"};
-    static const char *const type_names[] = {"Character", "Numeric", "Float", "Date", "Logical"};
+    static const char *const names[] = {"Field name", "Type", "Width", "Dec.", "MDX", "NDX"};
     int a = x + 12, b = y + 12;
     int rows = designRows242 = limit((h - 132) / 21, 4, 21);
     int span = w - 70;
-    int columns[] = {0, span * 185 / 522, span * 305 / 522, span * 410 / 522, span};
+    int columns[] = {0, span * 28 / 100, span * 52 / 100, span * 65 / 100,
+                     span * 76 / 100, span * 88 / 100, span};
     table.top = limit(table.top, 0, max(0, table.count - rows));
     if (table.row >= table.top + rows)
         table.top = table.row - rows + 1;
     int extra = (rows - 9) * 21;
     box(a - 2, b - 2, span + 4, 218 + extra, WHITE, 2);
-    for (int j = 0; j < 4; j++)
+    for (int j = 0; j < 6; j++)
     {
         box(a + columns[j], b, columns[j + 1] - columns[j], 24, FACE, 1);
-        label(a + columns[j] + 7, b + 4, 96, names[j], INK);
+        label(a + columns[j] + 5, b + 4, columns[j + 1] - columns[j] - 6, names[j], INK);
     }
     for (int k = 0; k < rows; k++)
     {
@@ -295,11 +408,29 @@ static void designer(int x, int y, int w, int h)
         char len[12], dec[12];
         digits(len, f->width);
         digits(dec, f->dec);
-        const char *v[] = {f->name, type_names[type_id(f->type)], len, dec};
-        for (int j = 0; j < 4; j++)
+        const char *v[] = {f->name, 0, len, dec};
+        for (int j = 0; j < 6; j++)
         {
             int left = a + columns[j], cw = columns[j + 1] - columns[j];
+            if (j >= 4)
+            {
+                int flag = j == 4 ? MDX271 : NDX271;
+                int arg = 2 * row + j - 4, u = left + (cw - 15) / 2;
+                int disabled = f->type == 'M' || (f->type == 'C' && f->width > 100);
+                fill(left, t, cw, 21, row == table.row ? 0xdedf : WHITE);
+                box(u, t + 2, 15, 16, disabled || pressed(FIELD_INDEX271, arg) ? FACE : WHITE, 2);
+                if (table.indexes[row] & flag)
+                    label(u + 4, t + 2, 11, "X", NAVY);
+                control_hit(left, t, cw, 21, FIELD_INDEX271, arg, 1);
+                continue;
+            }
             int chosen = row == table.row && j == table.col;
+            if (j == 1)
+            {
+                combo_field269(&typeCombo, (Rect){left, t, cw - 1, 20}, type_id(f->type),
+                               chosen, schema242.total, FIELD, row * 4 + j);
+                continue;
+            }
             fill(left, t, cw - 1, 20, chosen ? NAVY : row == table.row ? 0xdedf : WHITE);
             fill(left + cw - 1, t, 1, 21, FACE);
             fill(left, t + 20, cw, 1, FACE);
@@ -319,14 +450,18 @@ static void designer(int x, int y, int w, int h)
     digits(n, table.count);
     append(n, 32, table.dirty ? " fields  *" : " fields");
     label(a + 218, b + 234, w - 360, n, INK);
-    label(a, b + 264, w - 24,
-          "F2 or double-click: rename    Ctrl+S: Save DBF    Type: C, N, F, D, L", INK);
+    label(a, b + 264, w - 24, schema242.total
+          ? "F2: Rename    F6: MDX    F7: NDX    Ctrl+S: Save DBF"
+          : "F2: Rename    F4: Type    F6: MDX    F7: NDX    Ctrl+S: Save", INK);
     char detail[128];
     display_path241(detail, sizeof detail, 2, opened241[2].path, schema242.local);
     append(detail, sizeof detail,
-           schema242.total ? "   |   Level 5   |   Rename only" : "   |   Level 5");
+           schema242.total ? "   |   Level 5   |   Rename / indexes" : "   |   Level 5");
     label(a, b + 284, w - 24, detail, TEAL);
+    if (active == DESIGN && typeCombo.open)
+        combo_popup269(&typeCombo);
 }
+#include "widgets275.h"
 static void runtime_view(int x, int y, int w, int h, int id)
 {
     run240 *r = runs + id;
@@ -337,22 +472,46 @@ static void runtime_view(int x, int y, int w, int h, int id)
     }
     if (r->form >= 0)
     {
+        /* User controls own the full client area. Do not mask a button
+           with the optional interpreter footer on a small form. */
+        Rect close = {x + w - 88, y + h - 35, 76, 26};
+        Rect log = {x + 9, y + h - 30, w - 104, 16};
+        int showClose = w >= 88 && h >= 35, showLog = r->lines && h >= 30;
+        Rect client = clip;
+        control_hit(x,y,w,h,BUTTON,r->form,1);
         for (int i = 0; i < r->count; i++)
         {
-            int a = x + r->buttons[i].x, b = y + r->buttons[i].y;
-            button(a, b, r->buttons[i].w, r->buttons[i].h, r->buttons[i].text, BUTTON,
-                   r->buttons[i].id);
+            Rect b = {x + limit(r->buttons[i].x, 0, DB_PIXEL_MAX272),
+                      y + limit(r->buttons[i].y, 0, DB_PIXEL_MAX272),
+                      limit(r->buttons[i].w, 1, DB_PIXEL_MAX272),
+                      limit(r->buttons[i].h, 1, DB_PIXEL_MAX272)};
+            Rect overlap = intersect(b, close);
+            if (overlap.w > 0 && overlap.h > 0)
+                showClose = 0;
+            overlap = intersect(b, log);
+            if (overlap.w > 0 && overlap.h > 0)
+                showLog = 0;
+            clip = intersect(client, b);
+            widget_face275(b,r->buttons[i].kind,r->buttons[i].text,r->buttons[i].state,
+                           pressed(BUTTON,r->buttons[i].id),1,r->buttons[i].id);
         }
-        button(x + w - 88, y + h - 35, 76, 26, "Close", RESUME, 0);
-        if (r->lines)
-            label(x + 9, y + h - 30, w - 104, r->output[r->lines - 1], TEAL);
+        clip = client;
+        if (showClose)
+            button(close.x, close.y, close.w, close.h, "Close", RESUME, 0);
+        if (showLog)
+            label(log.x, log.y, log.w, r->output[r->lines - 1], TEAL);
     }
     else
     {
         box(x + 8, y + 8, w - 16, h - 49, WHITE, 2);
         for (int i = 0; i < r->lines; i++)
             label(x + 17, y + 14 + i * 18, w - 34, r->output[i], INK);
-        label(x + 12, y + h - 31, w - 120, "DBASEW.EXE  |  Program finished", TEAL);
+        label(x + 12, y + h - 31, w - 120, r->form == ABORTED_FORM263
+            ? "DBRUN  |  Stopped by Ctrl+Break"
+            : r->target == DB_HIT267 ? "DBRUN  |  Cached bytecode"
+            : r->target == DB_SAVED267 ? "DBRUN  |  Bytecode saved"
+            : r->target == DB_EXPLICIT267 ? "DBRUN  |  Saved bytecode"
+            : "DBRUN  |  Memory only", TEAL);
         button(x + w - 100, y + h - 35, 92, 26, "Run again", RERUN, id);
     }
 }
@@ -446,7 +605,7 @@ static void create(int id)
     if (!children[id].state)
     {
         int w = id == PROJECT ? 662 : (id == DESIGN || id == VIEWER) ? 598 : 464;
-        int h = id == PROJECT ? 358 : id == VIEWER ? 353 : id == DESIGN ? 348 : 310;
+        int h = id == PROJECT ? 389 : id == VIEWER ? 353 : id == DESIGN ? 348 : 310;
         int pos = 18 + count * 32;
         children[id] = (Child){{pos, pos, w, h}, 1};
     }
@@ -457,23 +616,46 @@ static void received(run240 *r)
     int file = r->file;
     if (file < 0 || file > 1)
         return;
-    runs[file] = *r;
     run240 *v = runs + file;
+    int fresh = v->failed || v->form != r->form ||
+                v->position.generation != r->position.generation;
+    int setLeft = fresh || v->position.left != r->position.left;
+    int setTop = fresh || v->position.top != r->position.top;
+    *v = *r;
     if (v->failed && !v->title[0])
-        copy(v->title, 64, "Cannot start DBASEW.EXE");
+        copy(v->title, 64, "Cannot start compiler or DBRUN.EXE");
     int id = FORM + file;
     Rect *a = &children[id].normal;
-    a->w = v->form >= 0 && !v->failed ? limit(v->width * 7 + 18, 350, 706) : 464;
-    a->h = v->form >= 0 && !v->failed ? limit(v->height * 16 + 66, 174, 484) : 310;
-    status(v->failed      ? "Interpreter error"
-           : v->form >= 0 ? "DBASEW.EXE   |   Form running"
-                          : "DBASEW.EXE   |   Program finished");
+    if (v->form >= 0 && !v->failed)
+    {
+        /* Outer frame in desktop pixels. Keep a user's drag on each axis
+           until the VM actually changes that property. */
+        if (setLeft)
+            a->x = limit(v->position.left, 0, DB_PIXEL_MAX272);
+        if (setTop)
+            a->y = limit(v->position.top, 0, DB_PIXEL_MAX272);
+        a->w = limit(v->width, 1, DB_PIXEL_MAX272);
+        a->h = limit(v->height, 1, DB_PIXEL_MAX272);
+        if (fresh && children[id].state == 1)
+            reveal(id);
+    }
+    else
+    {
+        a->w = 464;
+        a->h = 310;
+    }
+    status(v->form == ABORTED_FORM263 ? "DBRUN.EXE   |   Stopped by Ctrl+Break"
+           : v->failed      ? "Interpreter error"
+           : v->form >= 0 ? "DBRUN.EXE   |   Form running"
+                          : "DBRUN.EXE   |   Program finished");
 }
 static void request(unsigned file, unsigned action, unsigned target)
 {
+    if (action == RUN_OPEN)
+        runs[file].form = -1; /* A restarted VM can reuse object generations. */
     out->run = (run240){.action = action, .file = file, .target = target, .form = -1};
     copy(out->run.path, sizeof out->run.path, opened241[file].path);
-#if APP160_ROLE == 18
+#if APP160_ROLE == 18 && (!defined(REDE_BC267) || defined(REDE_DBRUN267))
     if (action != RUN_STOP)
     {
         interpret(&out->run);
@@ -498,6 +680,20 @@ static void paint247(const char *path, int fresh)
 }
 static void open_path241(int id, const char *path)
 {
+#ifdef REDE_DBRUN267
+    if (id == 0 || id == 1)
+    {
+        if (path != opened241[id].path)
+            copy(opened241[id].path, PATH241, path);
+        const char *name = path;
+        for (const char *p = path; *p; p++)
+            if (*p == '/') name = p + 1;
+        copy(fileTitles241[id], 48, name);
+        create(id + FORM);
+        request(id, RUN_OPEN, COMMAND268);
+        return;
+    }
+#endif
     if (id == 5)
     {
         paint247(path, 0);
@@ -505,10 +701,10 @@ static void open_path241(int id, const char *path)
     }
     if (!*path)
     {
-        status("No file selected. Right-click the list for New or Add.");
+        status("No file selected. Use File > New or right-click to add.");
         return;
     }
-#if APP160_ROLE == 18
+#if APP160_ROLE == 18 && !defined(REDE_BC267)
     /* The directly launched interpreter owns one VM. DBIDE starts a fresh
        process per document instead. */
     if (id < 2)
@@ -586,11 +782,19 @@ static void close_child(int id)
     if (id == FORM || id == PROGRAM)
         request(id - FORM, RUN_STOP, 0);
     if (id == DESIGN)
+    {
         newTable246 = 0;
+        release_files271(&schema242);
+    }
+    if (id == VIEWER)
+    {
+        discard_memos270();
+        clear_order271();
+        release_files271(&db242);
+    }
     if (document246(id))
     {
         release247(id - DOC246);
-        indexed246 = -1;
     }
     children[id].state = 0;
     int j = 0;
@@ -636,6 +840,9 @@ static void draw_child(int id, Rect a)
         projectFrame245 = a;
         grip245(a);
     }
+    /* Even a very small pixel form must not paint or receive title-bar
+       hits beyond its frame. */
+    clip = intersect(view, a);
     fill(x + 3, y + 3, w - 6, 21, id == active ? NAVY : SHADOW);
     label(x + 26, y + 5, w - 98, caption(id), WHITE);
     hit(x + 3, y + 3, w - 68, 21, TITLE, 0);
@@ -863,6 +1070,40 @@ static void dispatch(int action, int arg, int x, int y, unsigned tick)
 
     switch (action)
     {
+#if APP160_ROLE == 17
+    case DOCK_SIZE276: case DOCK_ARROW276: case DOCK_PAGE276: case DOCK_THUMB276:
+    case DOCK275: case ROLL275: case TREE275: case EXPAND275: case TREESTEP275:
+    case INSPECT275: case PALETTE275: case CHOOSE275: case FIELD275_EDIT:
+    case PANEL275: case DOCKSTEP275:
+        dock_action275(action,arg,x,y,dbl,tag,tick);
+        break;
+    case DESIGN_FORM273:
+        design_file273();
+        break;
+    case DELETE_BUTTON273:
+        delete273(edit241.design);
+        break;
+    case SWITCH273:
+        toggle273();
+        break;
+    case TOOL273:
+        tool273(edit241.design, arg);
+        break;
+    case CANVAS273:
+    case WIDGET273:
+    case HANDLE273:
+        begin273(action, arg, x, y);
+        break;
+    case PROJECT_FILE261:
+        project_dialog247(arg);
+        break;
+    case PROJECT_PATH259:
+        focusPath259(x);
+        break;
+    case PROJECT_BROWSE259:
+        beginFolder259();
+        break;
+#endif
     case NEW_MENU246:
         menu = 0;
         menurow = 0;
@@ -894,7 +1135,7 @@ static void dispatch(int action, int arg, int x, int y, unsigned tick)
         edit241.ink = arg;
         break;
     case EDIT_WRITE:
-        write_edit241();
+        save_active246();
         break;
     case EDIT_EXEC:
         run_edit241();
@@ -902,7 +1143,12 @@ static void dispatch(int action, int arg, int x, int y, unsigned tick)
     case TEXT_BAR243:
     case TEXT_TRACK243:
     case TEXT_THUMB243:
-        code_scroll_event243(action, arg, x, y);
+#if APP160_ROLE == 17
+        if (edit241.design)
+            scroll_event273(edit241.design, action, arg, x, y);
+        else
+#endif
+            code_scroll_event243(action, arg, x, y);
         break;
     case DLG_CANCEL:
         close_child(id);
@@ -974,7 +1220,7 @@ static void dispatch(int action, int arg, int x, int y, unsigned tick)
         status(label241(arg));
         break;
     case CTX_ITEM:
-        manage241(arg);
+        projectAction260(arg);
         break;
     case LIST_AREA:
         icon_selected = 0;
@@ -1074,6 +1320,12 @@ static void dispatch(int action, int arg, int x, int y, unsigned tick)
         last_tick = tick;
     }
     break;
+    case FIELD_INDEX271:
+        index_field271(arg / 2, arg % 2 ? NDX271 : MDX271);
+        break;
+    case ORDER271:
+        record_action242(10);
+        break;
     case FIELD:
         if (cell.mode == DESIGN && cell.index == arg / 4 && !(arg % 4))
         {
@@ -1089,7 +1341,11 @@ static void dispatch(int action, int arg, int x, int y, unsigned tick)
         last_tick = tick;
         select_cell(arg / 4, arg % 4);
         if (table.col == 1)
-            edit_field(' ', 0);
+            open_type269();
+        break;
+    case COMBO_ITEM269:
+        if (typeCombo.open)
+            accept_type269(arg);
         break;
     case JUMP:
         select_cell(table.row + arg, table.col);
@@ -1258,6 +1514,10 @@ static void down(int x, int y, unsigned ticks)
 static void key(unsigned c, unsigned sc)
 {
     last = -1;
+    if (typeCombo.open && type_key269(c, sc))
+        return;
+    if (sc == 0x52 && (cursorFlags & (32 | 8)) && document246(active))
+        c = (cursorFlags & 32) ? 3 : 22;
     if (context243)
     {
         context_key243(c, sc);
@@ -1286,6 +1546,10 @@ static void key(unsigned c, unsigned sc)
             record_confirm242(c == 27 || viewerAsk == 2 ? 0 : 1);
         return;
     }
+#if APP160_ROLE == 17
+    if (pathFocus259 && pathKey259(c, sc))
+        return;
+#endif
     if (sc == 0x3e && (cursorFlags & 32) && active >= 0)
     {
         if (finish_cell242())
@@ -1390,19 +1654,84 @@ static void key(unsigned c, unsigned sc)
             create(HELP);
         return;
     }
+#if APP160_ROLE == 17
+    if (document246(active) && edit241.design && edit241.design->field>=0 &&
+        field_key275(edit241.design,c,sc))
+        return;
+    if (sc == 0x3e && active == FORM)
+    {
+        /* The running form can differ from the current project selection. */
+        design_path274(opened241[0].path);
+        return;
+    }
+    if (document246(active) && !edit241.cat && sc == 0x3e)
+    {
+        if (children[active].state == 2)
+        {
+            reveal(active);
+            if (edit241.design)
+                return;
+        }
+        toggle273();
+        return;
+    }
+    if (document246(active) && children[active].state != 2 && !edit241.cat)
+    {
+        Form273 *d = edit241.design;
+        if (d && sc != 0x3c && (c != 27 || d->adding))
+        {
+            if (c == 27)
+                tool273(d, 0);
+            else if (c == 19 || ((cursorFlags & 32) && sc == 0x1f))
+                save_active246();
+            else if (c == 26 || c == 25)
+                edit_command246(c);
+            else if (sc == 0x53)
+                delete273(d);
+            else if (sc == 0x52)
+                tool273(d, 1);
+            else if (c == 9 && d->count)
+                cycle273(d, cursorFlags & 8);
+            return;
+        }
+    }
+#endif
     if (c == 27)
     {
         close_child(active);
+        return;
+    }
+    if ((active == PROGRAM || active == FORM) && c == 13 && children[active].state != 2 &&
+        !runs[active - FORM].failed && runs[active - FORM].form >= 0)
+    {
+        /* Keyboard equivalent of Close, also available on very small forms. */
+        request(active - FORM, RUN_RESUME, runs[active - FORM].form);
+        return;
+    }
+    if ((active==PROGRAM || active==FORM) && sc==0x3c)
+    {
+        int kind=active-FORM;
+        open_path241(kind,opened241[kind].path);
+        if((cursorFlags&32)&&out->run.action==RUN_OPEN)out->run.target=DIRECT267;
         return;
     }
     if (document246(active))
     {
         if (children[active].state == 2)
             return;
-        if (sc == 0x3c || c == 19 || ((cursorFlags & 32) && sc == 0x1f))
-            write_edit241();
-        else if (sc == 0x3f)
-            run_edit241();
+        if ((c == 18 || ((cursorFlags & 32) && sc == 0x13)) && edit241.cat < 2)
+        {
+            clear_includes266(&edit241.sources);
+            index243(0);
+        }
+        else if (c == 19 || ((cursorFlags & 32) && sc == 0x1f))
+            dispatch(SAVE_DOC246, 0, 0, 0, 0);
+        else if (sc == 0x3c) {
+            if((cursorFlags&32) && edit241.cat<2){
+                open_path241(edit241.cat,edit241.path);
+                if(out->run.action==RUN_OPEN)out->run.target=DIRECT267;
+            }else run_edit241();
+        }
         else if (c == 26 || c == 25)
             edit_command246(c);
         else if (!edit241.pixel)
@@ -1411,6 +1740,12 @@ static void key(unsigned c, unsigned sc)
     }
     if (active == DESIGN || active == VIEWER)
     {
+        if (active == DESIGN && children[DESIGN].state != 2 && table.count && table.col == 1 &&
+            (c == ' ' || c == 13 || sc == 0x3e))
+        {
+            open_type269();
+            return;
+        }
         table_key242(c, sc);
         return;
     }
@@ -1421,14 +1756,23 @@ static void key(unsigned c, unsigned sc)
             save_active246();
             return;
         }
+#if APP160_ROLE == 17
+        if (sc == 0x3e && selected == 0)
+        {
+            design_file273();
+            return;
+        }
+#endif
         if (sc == 0x53 && icon_selected && catalog[selected].count)
             manage241(3);
-        else if (sc == 0x52)
-            manage241(0);
-        else if (sc == 0x3c && catalog[selected].count)
-            manage241(2);
-        else if (sc == 0x3f && catalog[selected].count)
+        else if (sc == 0x52 && !(cursorFlags & (32 | 8)))
+            projectAction260(0);
+        else if (sc == 0x3c && catalog[selected].count) {
             manage241(4);
+            if((cursorFlags&32)&&out->run.action==RUN_OPEN)out->run.target=DIRECT267;
+        }
+        else if (sc == 0x3f && catalog[selected].count)
+            manage241(2);
         else if (c == 13)
             run_file242(selected);
         else if (sc == 0x48 || sc == 0x4b || sc == 0x50 || sc == 0x4d || c == 9)
@@ -1443,6 +1787,9 @@ static void key(unsigned c, unsigned sc)
 #include "events242.h"
 uint32_t panel_entry159(panel159_wire *p)
 {
+#ifdef REDE_DBRUN267
+    if(p && p->version==DB_RESERVE267)return reserve267((db_wire267 *)p);
+#endif
     if (!p || p->version != PANEL159_ABI || p->kind != APP160_ROLE)
         return 1;
     out = (mdi240 *)p;
@@ -1450,9 +1797,13 @@ uint32_t panel_entry159(panel159_wire *p)
     if (p->op == MDI_SERVICE)
     {
         interpret(&out->run);
+#if defined(REDE_BC267) && !defined(REDE_DBRUN267)
+        if(image267.data && !out->run.failed)return handoff267();
+#endif
         return 0;
     }
 #endif
+    int x = (int16_t)p->a, y = (int16_t)(p->a >> 16);
     p->mode = 0;
     p->adapter = p->automatic = p->selected = 0;
     if (save242.phase && p->op > 1)
@@ -1475,7 +1826,6 @@ uint32_t panel_entry159(panel159_wire *p)
     }
     if (p->op != MDI_REPLY)
         out->run.action = 0;
-    int x = (int16_t)p->a, y = (int16_t)(p->a >> 16);
 #if APP160_ROLE == 17
     if (dialog241 == EDITOR_SAVE252 && p->op >= MDI_DOWN && p->op <= MDI_WHEEL)
     {
@@ -1487,16 +1837,20 @@ uint32_t panel_entry159(panel159_wire *p)
     switch (p->op)
     {
     case 0:
+        typeCombo.open = 0;
         code243.dragAxis = -1;
-        indexed246 = -1;
+#ifndef REDE_DBRUN267
         status("Ready   |   Right-click the icon list to manage files");
         load_catalog241();
+#endif
         width = 748;
         height = 522;
         view = (Rect){4, 45, 724, 437};
 #if APP160_ROLE == 17
         create(PROJECT);
-
+#elif defined(REDE_DBRUN267)
+        out->run.path[PATH241-1] = 0;
+        open_path241(db_kind268(out->run.path) == 2 ? 0 : 1, out->run.path);
 #else
         open_file(0);
 #endif
@@ -1509,6 +1863,33 @@ uint32_t panel_entry159(panel159_wire *p)
         }
         break;
     case MDI_DOWN:
+        selecting259 = 0;
+#if APP160_ROLE == 17
+        if ((motion243 == DRAG_FORM273 || motion243 == DRAG_DOCK275 ||
+             motion243 == SIZE_DOCK276 || motion243 == SLIDE_DOCK276) && p->a != ~0u)
+            break;
+        if (!dialog241 && document246(active) && edit241.design && edit241.design->field>=0)
+        {
+            Hit *dest=target242(x,y);
+            if ((!dest || dest->owner!=active || dest->action!=FIELD275_EDIT ||
+                 dest->arg!=edit241.design->field) && !finish275(edit241.design))
+                break;
+        }
+        if (pathFocus259 && (p->a == ~0u || p->b == ~0u) && !commitPath259())
+            break;
+#endif
+        if (typeCombo.open)
+        {
+            Hit *item = target242(x, y);
+            if (p->a == ~0u || p->b == ~0u || !item || item->action != COMBO_ITEM269)
+            {
+                typeCombo.open = 0;
+                if (p->a != ~0u)
+                    break;
+            }
+            else if (item->arg >= 0)
+                typeCombo.highlight = item->arg;
+        }
         if (p->a == 0xffffffffu)
         {
             menu = -1;
@@ -1546,11 +1927,53 @@ uint32_t panel_entry159(panel159_wire *p)
         break;
     case MDI_KEY:
         cursorFlags = p->b >> 8;
+        /* ReadModal has returned to the desktop, so no interpreter loop
+           is polling. Abort the focused, suspended VM without resuming it. */
+        if ((p->b & 255) == 0x46 && (cursorFlags & 0x23) == 0x22 &&
+            (active == FORM || active == PROGRAM) && runs[active - FORM].form >= 0)
+        {
+            tvPress = (tv_press242){0};
+            menu = -1;
+            request(active - FORM, RUN_ABORT263, 0);
+            break;
+        }
+        if (selecting259)
+        {
+            /* Copy is safe while the mouse is held. Defer text changes
+               until release so the fixed anchor stays valid. */
+            if (selecting259 == active && (p->a == 3 ||
+                ((p->b & 255) == 0x52 && (cursorFlags & 32))))
+                text_input241(3, 0);
+            else if (p->a == 27)
+            {
+                selecting259 = 0;
+                edit241.pos = code243.anchor;
+                code243.show = 1;
+            }
+            break;
+        }
         if (tvPress.held || framePress.held)
         {
             tvPress.armed = framePress.pressed = 0;
             break;
         }
+#if APP160_ROLE == 17
+        if ((motion243 == SIZE_DOCK276 || motion243 == SLIDE_DOCK276) && p->a == 27)
+        {
+            motion_dock276(MDI_UP,-32768,-32768);
+            break;
+        }
+        if (motion243 == DRAG_DOCK275 && p->a == 27)
+        {
+            dock_move275(MDI_UP,-32768,-32768);
+            break;
+        }
+        if (motion243 == DRAG_FORM273 && p->a == 27)
+        {
+            motion273(MDI_UP, -32768, -32768);
+            break;
+        }
+#endif
         if (motion243 == GEOMETRY245 && p->a == 27)
         {
             adjust245(MDI_UP, -32768, -32768);
@@ -1568,6 +1991,11 @@ uint32_t panel_entry159(panel159_wire *p)
         break;
     case MDI_MOVE:
     case MDI_UP:
+        if (selecting259)
+        {
+            selectionEvent259(p->op, x, y);
+            break;
+        }
         if (motion243)
         {
             move_ui243(p->op, x, y);
@@ -1576,6 +2004,13 @@ uint32_t panel_entry159(panel159_wire *p)
         if (code243.dragAxis >= 0)
         {
             code_drag243(p->op, x, y);
+            break;
+        }
+        if (p->op == MDI_MOVE && typeCombo.open && !tvPress.held)
+        {
+            Hit *item = target242(x, y);
+            if (item && item->action == COMBO_ITEM269 && item->arg >= 0)
+                typeCombo.highlight = item->arg;
             break;
         }
         if (p->op == MDI_MOVE && (context243 || menu >= 0 || dialog241 == POP241))
@@ -1616,7 +2051,7 @@ uint32_t panel_entry159(panel159_wire *p)
                 drag = last = -1;
                 break;
             }
-            int u = limit(x - dx, 0, 16384), v = limit(y - dy, 0, 16384);
+            int u = limit(x - dx, 0, DB_PIXEL_MAX272), v = limit(y - dy, 0, DB_PIXEL_MAX272);
             if (a->x != u || a->y != v)
                 last = -1;
             a->x = u;
@@ -1626,6 +2061,8 @@ uint32_t panel_entry159(panel159_wire *p)
             drag = -1;
         break;
     case MDI_WHEEL:
+        if (p->b == 0x53454c39u && !selecting259)
+            break;
         if (menu == WM_WINDOW243)
         {
             windows247((int)p->a < 0 ? 1 : -1);
@@ -1634,6 +2071,13 @@ uint32_t panel_entry159(panel159_wire *p)
         if (motion243 || editorHelp243 || context243 || menu >= 0 || p->b == 0x53415645u ||
             viewerAsk || viewerHelp || sysId >= 0)
             break;
+        if (typeCombo.open)
+        {
+            if (!tvPress.held)
+                typeCombo.highlight = limit(typeCombo.highlight - limit((int)p->a, -127, 127),
+                                            0, typeCombo.count - 1);
+            break;
+        }
         if (!dialog241 && !pending_close && (active == DESIGN || active == VIEWER) &&
             children[active].state != 2)
         {
@@ -1649,7 +2093,18 @@ uint32_t panel_entry159(panel159_wire *p)
         }
         if (document246(active) && children[active].state != 2 && !edit241.pixel && !pending_close)
         {
+#if APP160_ROLE == 17
+            if (edit241.design)
+            {
+                int delta=limit((int)p->a,-20,20);
+                if (!wheel_dock276(edit241.design,p->b,delta))
+                    scroll273(edit241.design,0,-32*delta);
+                break;
+            }
+#endif
             scroll_code243(0, -3 * limit((int)p->a, -20, 20));
+            if (selecting259 == active)
+                selectPoint259(selectX259, selectY259, 1);
             break;
         }
         if (!pending_close)
@@ -1673,8 +2128,8 @@ uint32_t panel_entry159(panel159_wire *p)
         return 1;
     }
 publish:
-    p->focus = motion243 || code243.dragAxis >= 0 || drag >= 0 || tvPress.held || framePress.held ||
-               barGrab >= 0;
+    p->focus = selecting259 || motion243 || code243.dragAxis >= 0 || drag >= 0 ||
+               tvPress.held || framePress.held || barGrab >= 0;
     paint();
     p->help = cursor245(p->op == MDI_DOWN || p->op == MDI_MOVE || p->op == MDI_UP ? x : -1,
                         p->op == MDI_DOWN || p->op == MDI_MOVE || p->op == MDI_UP ? y : -1);

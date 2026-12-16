@@ -49,10 +49,22 @@ console_wheel153:
  jc .pass
  cmp byte [sm_window_kind155+eax-1],17
  jb .other240
+ ; DBIDE needs the same local pointer coordinates as mdi_pointer240.
+ ; Keep the signed wheel delta in ECX and use EDX for packed Y:X.
+ mov edx,0
+ jne .wheel_send276
+ call sh_visible
+ jc .pass
+ mov edx,[gfx_cursor_y]
+ sub edx,[edi+WM_Y]
+ shl edx,16
+ mov ebx,[gfx_cursor_x]
+ sub ebx,[edi+WM_X]
+ mov dx,bx
+.wheel_send276:
  mov ecx,ebp
  mov ebp,eax
  mov eax,6
- xor edx,edx
  call panel_call159
  call panel_changed159
  jmp .done166

@@ -11,28 +11,39 @@ static void draw_text_overlays243(Rect full)
         fill(x + 4, y + 4, w, h, 0x4208);
         box(x, y, w, h, FACE, 1);
         fill(x + 3, y + 3, w - 6, 21, NAVY);
-        label(x + 12, y + 5, w - 24,
-              (!dialog241 && document246(active)) ? "Source editor  |  Help"
-              : dialog241 == NEW241               ? "File name  |  Help"
-                                                  : "Field name  |  Help",
-              WHITE);
-        label(x + 12, y + 34, w - 24,
-              dialog241 == NEW241 ? "Double-click or press Ctrl+A to select the file name."
-                                  : "Shift + arrows selects text. Ctrl+A selects all.",
-              INK);
-        label(x + 12, y + 56, w - 24, "Ctrl+X cuts, Ctrl+C copies, Ctrl+V pastes.", INK);
-        if ((!dialog241 && document246(active)))
+        if (!dialog241 && document246(active) && edit241.design)
         {
-            label(x + 12, y + 78, w - 24, "Click a line number to go to the start of that line.",
-                  INK);
-            label(x + 12, y + 100, w - 24,
-                  "F2 saves the file. F5 runs the current program or form.", INK);
+            label(x + 12, y + 5, w - 24, "Form Designer  |  Help", WHITE);
+            label(x + 12, y + 34, w - 24, "Choose a palette item, then click or draw on the form.", INK);
+            label(x + 12, y + 56, w - 24, "Drag to move. Resize with a square handle. Esc cancels.", INK);
+            label(x + 12, y + 78, w - 24, "Double-click OnClick to create or open a procedure.", INK);
+            label(x + 12, y + 100, w - 24, "Drag tool titles to dock left, right or float. F4 Source.", INK);
         }
-        else if (dialog241 == NEW241)
-            label(x + 12, y + 78, w - 24,
-                  "Use a DOS file name with up to 8 characters plus extension.", INK);
         else
-            label(x + 12, y + 78, w - 24, "Up to 10 characters. Enter accepts, Esc cancels.", INK);
+        {
+            label(x + 12, y + 5, w - 24,
+                  (!dialog241 && document246(active)) ? "Source editor  |  Help"
+                  : dialog241 == NEW241               ? "File name  |  Help"
+                                                      : "Field name  |  Help",
+                  WHITE);
+            label(x + 12, y + 34, w - 24,
+                  dialog241 == NEW241 ? "Double-click or press Ctrl+A to select the file name."
+                                      : "Shift + arrows selects text. Ctrl+A selects all.",
+                  INK);
+            label(x + 12, y + 56, w - 24, "Ctrl+X cuts, Ctrl+C copies, Ctrl+V pastes.", INK);
+            if ((!dialog241 && document246(active)))
+            {
+                label(x + 12, y + 78, w - 24, "Click a line number to go to the start of that line.",
+                      INK);
+                label(x + 12, y + 100, w - 24,
+                      "Ctrl+S saves. F2 runs. Ctrl+Ins copies, Shift+Ins pastes.", INK);
+            }
+            else if (dialog241 == NEW241)
+                label(x + 12, y + 78, w - 24,
+                      "Use a DOS file name with up to 8 characters plus extension.", INK);
+            else
+                label(x + 12, y + 78, w - 24, "Up to 10 characters. Enter accepts, Esc cancels.", INK);
+        }
         button(x + w - 103, y + h - 40, 88, 26, "OK", TEXT_CLOSE243, 0);
     }
     if (context243)
@@ -119,6 +130,23 @@ static void context_key243(unsigned c, unsigned sc)
 }
 static void move_ui243(int op, int x, int y)
 {
+#if APP160_ROLE == 17
+    if (motion243 == SIZE_DOCK276 || motion243 == SLIDE_DOCK276)
+    {
+        motion_dock276(op,x,y);
+        return;
+    }
+    if (motion243 == DRAG_DOCK275)
+    {
+        dock_move275(op,x,y);
+        return;
+    }
+    if (motion243 == DRAG_FORM273)
+    {
+        motion273(op, x, y);
+        return;
+    }
+#endif
     if (motion243 == GEOMETRY245)
         adjust245(op, x, y);
     if (motion243 == SPLIT243)
@@ -209,17 +237,27 @@ static int begin_geometry245(Hit *p, int x, int y)
 static unsigned cursor245(int x, int y)
 {
     unsigned flags = save242.phase ? 2u : 0u;
-    if (sysId >= 0 || menu >= 0 || context243 || dialog241 == POP241)
+    if (typeCombo.open || sysId >= 0 || menu >= 0 || context243 || dialog241 == POP241)
         return flags | 1u | ((context243 || menu == 1) ? 4u : 0u);
+#if APP160_ROLE == 17
+    if (motion243 == SIZE_DOCK276)
+        return flags | 8u | (WDM153_BOTTOM << 4);
+    if (motion243 == SLIDE_DOCK276)
+        return flags | 8u;
+    if (motion243 == DRAG_FORM273)
+        return flags | 8u | ((unsigned)(gesture273.operation & 15) << 4);
+#endif
     if (motion243 == GEOMETRY245)
         return flags | 8u | (sizing245.edges << 4);
     if (motion243 == SPLIT243)
         return flags | 8u | (WDM153_LEFT << 4);
     if (editorHelp243 || viewerHelp || viewerAsk || pending_close || save242.phase || dialog241)
         return flags;
-    if (tvPress.held || framePress.held || drag >= 0 || barGrab >= 0 || code243.dragAxis >= 0)
+    if (selecting259 || tvPress.held || framePress.held || drag >= 0 || barGrab >= 0 || code243.dragAxis >= 0)
         return flags | 8u;
     Hit *h = target242(x, y);
-    int edges = h && h->action == SPLIT243 ? 1 : frame_hit245(h, x, y);
+    int edges = h && h->action == DOCK_SIZE276 ? (int)WDM153_BOTTOM :
+                h && h->action == HANDLE273 ? h->arg :
+                h && h->action == SPLIT243 ? 1 : frame_hit245(h, x, y);
     return flags | 8u | ((unsigned)max(0, edges) << 4);
 }

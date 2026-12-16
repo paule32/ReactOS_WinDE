@@ -39,7 +39,8 @@ static void open_viewer242(void)
     short241(name, path);
     copy(viewer.title, 48, "Table Viewer  -  ");
     append(viewer.title, 48, name);
-    select_record242(seek242(0, 1), 0);
+    set_order271(1);
+    select_record242(viewer.order && db242.live ? viewer.sequence[0] : seek242(0, 1), 0);
     create(VIEWER);
     status(db242.live ? "Click a value to edit it. Apply saves the record."
                       : "Empty table. Click Add, enter values and choose Apply.");
@@ -84,6 +85,12 @@ static void record_action242(int op)
         viewerAfter = op;
         return;
     }
+    if (op == 10)
+    {
+        set_order271(viewer.order + 1);
+        select_record242(viewer.order && db242.live ? viewer.sequence[0] : seek242(0, 1), 0);
+        return;
+    }
     if (op == 1)
     {
         select_record242(-1, 1);
@@ -101,7 +108,14 @@ static void record_action242(int op)
         return;
     }
     int at = op == 3 ? 0 : op == 6 ? db242.total - 1 : viewer.row + (op == 4 ? -1 : 1);
-    int dest = seek242(at, op == 4 || op == 6 ? -1 : 1);
+    int dest;
+    if (viewer.order)
+    {
+        int index = op == 3 ? 0 : op == 6 ? db242.live - 1 : viewer.ordinal + (op == 4 ? -2 : 0);
+        dest = index >= 0 && index < db242.live ? viewer.sequence[index] : -1;
+    }
+    else
+        dest = seek242(at, op == 4 || op == 6 ? -1 : 1);
     if (dest >= 0)
         select_record242(dest, 0);
     status(dest < 0 ? "End of record list." : "Ready");
@@ -146,7 +160,7 @@ static void viewer_dialog242(Rect full)
     nhits = 0;
     owner = -1;
     clip = full;
-    int w = 438, h = viewerHelp ? 200 : 127;
+    int w = 438, h = viewerHelp ? 220 : 127;
     int x, y;
     float_origin243(viewerHelp ? 0 : viewerAsk, w, h, &x, &y);
     fill(x + 4, y + 4, w, h, 0x4208);
@@ -157,18 +171,21 @@ static void viewer_dialog242(Rect full)
     {
         static const char *const tips[] = {
             "Add starts a record. Apply writes it to the DBF.",
-            "Del marks the current record as deleted after confirmation.",
-            "<<  First      <  Previous      >  Next      >>  Last",
+            "Del marks the record and permanently frees its memos.",
+            "<< First    < Previous    > Next    >> Last    F6 Order",
             "Tab selects fields. Ctrl+A/C/X/V edits text. Esc cancels.",
-            "Dates: YYYYMMDD. Numbers: decimal point. Logical: T/F/?"};
-        for (int i = 0; i < 5; i++)
+            "Dates: YYYYMMDD. Numbers: decimal point. Logical: T/F/?",
+            "Memo: Shift+Enter inserts a line break. Ctrl+S saves."};
+        for (int i = 0; i < 6; i++)
             label(x + 13, y + 35 + i * 22, w - 26, tips[i], INK);
         button(x + w - 103, y + h - 40, 88, 26, "OK", VCONF242, 0);
     }
     else
     {
         label(x + 14, y + 35, w - 28,
-              viewerAsk == 2 ? "Mark this record as deleted?" : "Apply the pending record changes?",
+              viewerAsk != 2 ? "Apply the pending record changes?"
+              : db242.memo.size ? "Delete record and permanently clear its memos?"
+                                : "Mark this record as deleted?",
               INK);
         label(x + 14, y + 56, w - 28, viewer.title, TEAL);
         button(x + 20, y + 88, 105, 26, viewerAsk == 2 ? "Delete" : "Apply", VCONF242, 1);
@@ -184,6 +201,7 @@ static void finish_save242(void)
         return;
     int intent = save242.after, kind = save242.kind;
     save242.phase = 0;
+    clear_pending271();
     if (rc < 0)
     {
         dbTarget246[0] = 0;
@@ -208,7 +226,8 @@ static void finish_save242(void)
         newTable246 = 0;
         table.original = schema242.size;
         table.dirty = 0;
-        status("Saved DBF schema.");
+        status(kept270 ? "Schema saved. Previous DBT retained on disk."
+               : schema242.memo.size ? "DBF schema and DBT saved." : "Saved DBF schema.");
         if (intent == CLOSE)
             close_child(DESIGN);
         if (intent == EXIT)
@@ -217,7 +236,10 @@ static void finish_save242(void)
     else
     {
         int dest = kind == WRITE_ADD242 ? db242.total - 1 : viewer.row;
-        if (kind == WRITE_DELETE242)
+        set_order271(viewer.order);
+        if (kind == WRITE_DELETE242 && viewer.order)
+            dest = db242.live ? viewer.sequence[limit(viewer.ordinal - 1, 0, db242.live - 1)] : -1;
+        else if (kind == WRITE_DELETE242)
         {
             dest = seek242(viewer.row + 1, 1);
             if (dest < 0)
@@ -228,12 +250,31 @@ static void finish_save242(void)
         if (intent >= 100)
             after_record242(intent - 100);
     }
+    if (cleanupWarning271)
+        status("Saved. Old backup could not be removed. Check .DT0 / .MX0 / .NX0.");
 }
 static void table_key242(unsigned c, unsigned sc)
 {
     int which = active == VIEWER;
+    if (sc == 0x40 || (!which && sc == 0x41))
+    {
+        if (finish_cell242())
+        {
+            if (which)
+                record_action242(10);
+            else
+                index_field271(table.row, sc == 0x40 ? MDX271 : NDX271);
+        }
+        return;
+    }
     if (cell.mode)
     {
+        if (cell.mode == VIEWER && db242.fields[cell.index].type == 'M' &&
+            c == 13 && (cursorFlags & 8))
+        {
+            cell_put242('\n');
+            return;
+        }
         if (c == 27)
         {
             cell.mode = 0;

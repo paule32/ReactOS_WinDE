@@ -13,6 +13,15 @@ static void hover242(int x, int y)
 static void press242(int x, int y, unsigned ticks)
 {
     Hit *p = target242(x, y);
+#if APP160_ROLE == 17
+    if (pathFocus259 && (!p || p->action != PROJECT_PATH259))
+    {
+        if (p && p->action == PROJECT_BROWSE259)
+            pathFocus259 = 0;
+        else if (!commitPath259())
+            return;
+    }
+#endif
     if (context243)
     {
         context_row243(p && p->action == MENUITEM ? p->arg : -1);

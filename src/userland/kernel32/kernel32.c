@@ -53,6 +53,10 @@ K32_API uint32_t RedePresent(const uint16_t *f, int caret)
 {
     return trap(REDE54_PRESENT, (uint32_t)(uintptr_t)f, (uint32_t)caret);
 }
+K32_API uint32_t RedePollBreak263(void)
+{
+    return trap(REDE_BREAK263, 0, 0);
+}
 K32_API uint32_t RedeGetDate(void)
 {
     return trap(REDE54_DATE, 0, 0);

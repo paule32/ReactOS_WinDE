@@ -103,6 +103,32 @@ class Network30(unittest.TestCase):
         self.tick(302);self.assertEqual(self.frames[-1][54:59],b'hello');end=(ack+5)&0xffffffff
         self.assertEqual(self.inject(tcp(80,12345,501,end,0x18,b'world')),0);self.assertEqual(S.unpack_from('!H',self.frames[-1],48)[0],0);buf=C.create_string_buffer(512);self.assertEqual(L.net_tcp_recv(s,buf,512),5);self.assertEqual(buf.raw[:5],b'world');self.assertEqual(S.unpack_from('!H',self.frames[-1],48)[0],512)
         self.assertEqual(L.net_tcp_close(s),0);self.assertEqual(L.net_tcp_status(s),3);self.assertEqual(self.inject(tcp(80,12345,506,(end+1)&0xffffffff,0x11)),0);self.assertEqual(L.net_tcp_status(s),8);self.tick(6302);self.assertEqual(L.net_tcp_status(s),0)
+    def test_print_ack_small_reads_and_fin(self):
+        self.bound(); L=self.L; s=self.s
+        P=C.c_void_p; I=C.c_int; U=C.c_uint32; H=C.c_uint16
+        for name,args in {'net_tcp_connect71':[P,H,U,H], 'net_tcp_recv71':[P,I,P,U], 'net_tcp_status71':[P,I], 'net_tcp_abort71':[P,I]}.items():
+            f=getattr(L,name); f.argtypes=args; f.restype=I
+        for segments in [(b'OK 42\n',), (b'OK ',b'42\n')]:
+            h=L.net_tcp_connect71(s,12345,GW,9200); self.assertGreater(h,0)
+            ack=(S.unpack_from('!I',self.frames[-1],38)[0]+1)&0xffffffff
+            self.assertEqual(self.inject(tcp(9200,12345,500,ack,0x12)),0)
+            seq=501; result=bytearray(); buf=C.create_string_buffer(1)
+            for i,chunk in enumerate(segments):
+                final=i==len(segments)-1
+                self.assertEqual(self.inject(tcp(9200,12345,seq,ack,0x19 if final else 0x18,chunk)),0)
+                seq+=len(chunk)
+                self.assertEqual(S.unpack_from('!H',self.frames[-1],48)[0],0)
+                for j in range(len(chunk)):
+                    self.assertEqual(L.net_tcp_recv71(s,h,buf,1),1)
+                    result.extend(buf.raw)
+                    if j<len(chunk)-1:
+                        self.assertEqual(S.unpack_from('!H',self.frames[-1],48)[0],0)
+                self.assertEqual(S.unpack_from('!H',self.frames[-1],48)[0],512)
+                self.assertEqual(L.net_tcp_recv71(s,h,buf,1),0 if final else -2)
+            self.assertEqual(result,b'OK 42\n')
+            self.assertEqual(L.net_tcp_status71(s,h),5)
+            self.assertEqual(L.net_tcp_abort71(s,h),0)
+
     def test_multiple_tcp71_and_listener(self):
         self.bound();L=self.L;s=self.s;P=C.c_void_p;I=C.c_int;U=C.c_uint32;H=C.c_uint16
         for name,args in {'net_tcp_connect71':[P,H,U,H],'net_tcp_status71':[P,I],'net_tcp_listen71':[P,H],'net_tcp_accept71':[P,I,P,P],'net_tcp_send71':[P,I,P,U],'net_tcp_recv71':[P,I,P,U],'net_tcp_abort71':[P,I]}.items():

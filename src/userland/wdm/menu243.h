@@ -74,8 +74,6 @@ WDM242 void WdmMenuBuild243(WdmMenu243 *m, const WdmContext243 *c, int kind, int
 {
     static const char *const titles[] = {"File", "Edit", "Window", "Help"};
     static const int hx[] = {5, 47, 91, 157, 205};
-    static const char *const actions[] = {"New", "Add", "Edit", "Delete", "Run"};
-    static const char *const keys[] = {"Ins", "", "F2", "Del", "F5"};
     m->count = 0;
     m->face = FACE;
     m->shadow = 0x4208;
@@ -178,8 +176,12 @@ WDM242 void WdmMenuBuild243(WdmMenu243 *m, const WdmContext243 *c, int kind, int
         wdmAdd243(m, "About / Shortcuts", id == VIEWER ? "" : "F1", FOCUS, HELP, 1);
         break;
     case WM_ICONS243:
-        for (int i = 0; i < 5; i++)
-            wdmAdd243(m, actions[i], keys[i], CTX_ITEM, i, i < 2 || c->allow);
+        wdmAdd243(m, "Run", "F2", CTX_ITEM, 4, c->allow);
+        wdmAdd243(m, "Edit", "F5", CTX_ITEM, 2, c->allow);
+        wdmAdd243(m, "Add", "", CTX_ITEM, 1, 1);
+        wdmAdd243(m, "New", "Ins", CTX_ITEM, 0, 1);
+        wdmAdd243(m, 0, 0, 0, 0, 0);
+        wdmAdd243(m, "Delete", "Del", CTX_ITEM, 3, c->allow);
         break;
     case WM_FILENAME250:
     case WM_FIELD243:

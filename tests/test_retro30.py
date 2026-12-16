@@ -17,6 +17,7 @@ ROM=ROOT/'src/apps/c64/chargen-901225-01.bin'
 
 def rgb(r,g,b):return ((r>>3)<<11)|((g>>2)<<5)|(b>>3)
 BLUE=rgb(0,86,173)
+BACKDROP=rgb(0,40,85)
 BLACK=0
 WHITE=65535
 SENTINEL=0xa55a
@@ -52,7 +53,7 @@ class Assets(unittest.TestCase):
         self.assertIn('mov bx,0x4114',loader)
         self.assertIn('mov eax,BOOT_TARGET_C64\n call retro_boot',k)
         self.assertIn('call wb_wait_splash\n%ifdef NATIVE28\n mov eax,BOOT_TARGET_AMIGA\n call retro_boot\n jnc .gfx_checked',k)
-        self.assertIn('0x31544552u,retro_c64_draw,retro_wb_start,retro_wb_mouse',native)
+        self.assertRegex(native, r'0x31544552u,\s*retro_c64_draw,\s*retro_wb_start,\s*retro_wb_mouse')
         self.assertIn('push dword C64_ROM_BASE+8',bridge)
         self.assertIn('push dword [pmm_free]',bridge)
         self.assertIn('call [RETRO_WB_MOUSE]',bridge)
@@ -68,7 +69,7 @@ class Renderers(unittest.TestCase):
         dst=Path(cls.tmp.name)/'retro.so'
         subprocess.run(['gcc','-shared','-fPIC','-O2','-Wall','-Wextra','-Werror',str(ROOT/'src/native/retro/retro.c'),str(ROOT/'src/drivers/usb/hid_keyboard.c'),'-o',str(dst)],check=True)
         cls.lib=C.CDLL(str(dst))
-        cls.lib.retro_c64_draw.argtypes=[C.c_void_p,C.POINTER(C.c_uint16)];cls.lib.retro_c64_draw.restype=None
+        cls.lib.retro_c64_draw.argtypes=[C.c_void_p,C.POINTER(C.c_uint16),C.POINTER(C.c_uint16),C.c_uint32];cls.lib.retro_c64_draw.restype=C.c_int
         cls.lib.retro_wb_start.argtypes=[C.POINTER(C.c_uint16),C.POINTER(C.c_uint16),C.c_uint32,C.c_void_p,C.c_void_p,C.c_uint32]
         cls.lib.retro_wb_mouse.argtypes=[C.c_int,C.c_int,C.c_uint32,C.c_uint32];cls.lib.retro_wb_mouse.restype=None
         cls.lib.hid_mouse_report.argtypes=[C.c_void_p,C.c_uint32,C.POINTER(C.c_uint8),C.POINTER(C.c_uint32)]
@@ -77,14 +78,18 @@ class Renderers(unittest.TestCase):
     def test_every_c64_pixel(self):
         rom=ROM.read_bytes();buf=(C.c_uint16*(W*H+2))();buf[0]=buf[-1]=SENTINEL
         out=C.cast(C.byref(buf,2),C.POINTER(C.c_uint16))
-        self.lib.retro_c64_draw(rom,out)
-        border,bg,fg=rgb(87,87,255),rgb(0,0,168),rgb(87,255,255)
+        self.assertEqual(self.lib.retro_c64_draw(rom,out,self.fb,self.stride*2),0)
+        border,bg,fg=rgb(160,160,255),rgb(64,58,215),rgb(160,160,255)
+        cells=bytearray(b" "*1000)
+        for row,col,t in [(1,4,b"**** COMMODORE 64 BASIC V2 ****"),(3,1,b"64K RAM SYSTEM  38911 BASIC BYTES FREE"),(5,0,b"READY.")]:
+            cells[row*40+col:row*40+col+len(t)]=bytes(c-64 if 64<=c<=95 else c for c in t)
+        cells[6*40]=160
         ref=array('H',[border])*(W*H)
         for row in range(25):
             for gy in range(8):
                 line=array('H')
                 for col in range(40):
-                    bits=rom[((row*40+col)%512)*8+gy]
+                    bits=rom[cells[row*40+col]*8+gy]
                     for gx in range(8):line.extend([fg if bits&(128>>gx) else bg]*2)
                 for sy in range(2):
                     start=(100+row*16+gy*2+sy)*W+80
@@ -111,7 +116,7 @@ class Renderers(unittest.TestCase):
         for y in range(H):self.assertEqual(self.fb[y*self.stride+W:(y+1)*self.stride],[SENTINEL]*(self.stride-W))
     def test_workbench_motion_and_usb_report(self):
         self.start();original=C.string_at(self.scene,W*H*2)
-        self.assertEqual(self.pixel(0,0),BLUE);self.assertEqual(self.pixel(66,90),BLACK);self.assertEqual(self.pixel(228,310),BLACK)
+        self.assertEqual(self.pixel(0,0),BACKDROP);self.assertEqual(self.pixel(66,90),BLACK);self.assertEqual(self.pixel(228,310),BLACK)
         self.assertEqual(self.fb[236*self.stride+664],BLACK)
         buttons=C.c_uint8(0);event=(C.c_uint32*4)()
         self.assertEqual(self.lib.hid_mouse_report(bytes([0,24,0xfb]),3,C.byref(buttons),event),1)
@@ -119,8 +124,8 @@ class Renderers(unittest.TestCase):
         self.move(self.mx+C.c_int32(event[1]).value,self.my+C.c_int32(event[2]).value,event[3],10)
         self.assertEqual(C.string_at(self.scene,W*H*2),original)
         self.assertEqual(self.fb[236*self.stride+664],self.pixel(664,236))
-        self.move(799,599,0,11);self.assertEqual(self.fb[599*self.stride+799],BLACK)
-        self.move(0,0,0,12);self.assertEqual(self.fb[599*self.stride+799],BLUE)
+        self.move(763,563,0,11);self.assertEqual(self.fb[563*self.stride+763],BLACK)
+        self.move(36,36,0,12);self.assertEqual(self.fb[563*self.stride+763],BLUE)
         self.assertEqual(C.string_at(self.scene,W*H*2),original);self.guards()
     def test_workbench_close_open_drag_and_menu(self):
         self.start()

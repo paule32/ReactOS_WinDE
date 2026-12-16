@@ -1,12 +1,20 @@
-/* A bounded text buffer with independent horizontal and vertical viewports.
- * Saving a CD sample creates its writable C: override. */
-enum
-{
-    EDIT_CAP241 = 65536
-};
+/* Grow document storage on demand. Saving an ISO sample creates its C: override. */
+#include "../dbasec/branches265.h"
+typedef struct Form273 Form273;
 typedef struct
 {
-    unsigned char data[EDIT_CAP241 + 1], before[EDIT_CAP241];
+    includes266 sources;
+    Form273 *design;
+#if APP160_ROLE == 17
+    struct {
+        Rect source, designer;
+        int side[3], roll[3], x[3], y[3], front, top[2], tab, page;
+        int height[3], treeTop, propTop[2], paletteTop[3];
+        char selected[64];
+    } dock;
+#endif
+    unsigned char *data, *before, *attrs;
+    int *starts, capacity, styles, lineCapacity, snapshot;
     int n, original, dirty, pos, top, left, rows, cols, ox, oy, pixel, ink;
     char path[PATH241];
     int cat, fresh, number;
@@ -20,43 +28,21 @@ typedef struct
 {
     Change246 change[128];
     int count, cursor, clean;
-    unsigned char bytes[EDIT_CAP241 * 2];
+    unsigned char *bytes;
+    int capacity;
 } History246;
 #if APP160_ROLE == 17
 #define SLOTS246 (CHILDREN - DOC246)
 #else
 #define SLOTS246 1
 #endif
-/* Only open files consume document storage. The host FAT fixture
-   uses low static addresses because the test wire has 32-bit pointers. */
 typedef struct
 {
     Editor246 editor;
     History246 history;
 } Document247;
 static Document247 *docs247[SLOTS246];
-#ifdef _WIN32
-#include "../shell32/heap.h"
-#else
-static Document247 testDocs247[SLOTS246];
-#endif
-static int reserve247(int i)
-{
-#ifdef _WIN32
-    docs247[i] = HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, sizeof(Document247));
-#else
-    docs247[i] = testDocs247 + i;
-#endif
-    return docs247[i] != 0;
-}
-static void release247(int i)
-{
-#ifdef _WIN32
-    if (docs247[i])
-        HeapFree(GetProcessHeap(), 0, docs247[i]);
-#endif
-    docs247[i] = 0;
-}
+#include "buffers261.h"
 static int slot246;
 #define edit241 (docs247[slot246]->editor)
 #define history246 (docs247[slot246]->history)
@@ -64,25 +50,43 @@ static void remember246(int at, int removed, const unsigned char *src, int added
 static void replay246(int redo);
 static int link246(int, const char *);
 
+#if APP160_ROLE == 17
+static void leave273(void);
+#endif
 #include "code243.h"
+#if APP160_ROLE == 17
+#include "designer273.h"
+#endif
 static int bmp241(const unsigned char *p, int n)
 {
     return n == 3126 && p[0] == 'B' && p[1] == 'M' && p[10] == 54 && !p[11] && !p[12] && !p[13] &&
            p[18] == 32 && !p[19] && !p[20] && !p[21] && p[22] == 32 && !p[23] && !p[24] && !p[25] &&
            p[28] == 24 && !p[29] && !p[30] && !p[31] && !p[32] && !p[33];
 }
-static int start_edit241(int cat, const char *path, int fresh, int n)
+static int start_edit241(int cat, const char *path, int fresh, int n, const unsigned char *seed)
 {
     int local = 0;
     edit241.cat = cat;
     edit241.fresh = fresh;
     if (!fresh)
-        n = read_named241(cat, path, edit241.data, EDIT_CAP241, &local);
+        n = read_named241(cat, path, 0, MAX_OFFSET261, &local);
     if (n < 0)
     {
-        status("File unavailable or over 64 KiB.");
+        status("File unavailable. Check the project folder and file name.");
         return 0;
     }
+    if (!space261(&edit241, n))
+        return 0;
+    if (fresh)
+        bytes242(edit241.data, seed, n);
+    else if (read_named241(cat, path, edit241.data, n, &local) != n)
+    {
+        status("Read failed or size changed. Reopen the file.");
+        return 0;
+    }
+    edit241.n = n;
+    if (!snapshot261(&edit241) || !lines261(&edit241, breaks261(edit241.data, n) + 1))
+        return 0;
     edit241.pixel = cat == 5;
     if (edit241.pixel && !bmp241(edit241.data, n))
     {
@@ -107,20 +111,35 @@ static int start_edit241(int cat, const char *path, int fresh, int n)
     code243.frame = (Rect){0};
     history246.count = history246.cursor = 0;
     history246.clean = fresh ? -1 : 0;
+#if APP160_ROLE == 17
+    if (cat < 2)
+    {
+        if (local || fresh) root266(&edit241.sources,'C',0,path);
+        else
+        {
+            char cd[256] = "D:/WIN32/PROJECT/";
+            append(cd,sizeof cd,files[cat]);
+            root266(&edit241.sources,'D',0,cd);
+        }
+    }
+#endif
     if (!edit241.pixel)
         index243(1);
     if (fresh)
     {
         edit241.dirty = 1;
-        status("New document. Ctrl+S saves on C: and adds it to the project.");
+        status(cat < 2 ? "New document. Ctrl+S opens Save File."
+                       : "New document. Ctrl+S saves on C: and adds it to the project.");
         return 1;
     }
-    status(local ? "Editing C: file. F2 saves changes."
-                 : "Editing CD example. F2 saves a copy on C:.");
+    status(local ? "Editing C: file. Ctrl+S saves changes."
+                 : "Editing CD example. Ctrl+S saves a copy on C:.");
     return 1;
 }
 static int save_editor246(const char *target)
 {
+    if (!snapshot261(&edit241))
+        return 0;
     if (!publish241(target, edit241.data, edit241.n, edit241.before,
                     equal(target, edit241.path) ? edit241.original : -1))
         return 0;
@@ -133,6 +152,13 @@ static int save_editor246(const char *target)
     if (target != edit241.path)
         copy(edit241.path, PATH241, target);
     edit241.fresh = 0;
+#if APP160_ROLE == 17
+    if (edit241.cat < 2 && (add || edit241.sources.root[0] != 'C'))
+    {
+        root266(&edit241.sources,'C',0,edit241.path);
+        index243(0);
+    }
+#endif
     char display[128];
     path_text241(display, sizeof display, edit241.path);
     status("Saved ");
@@ -149,6 +175,13 @@ static const int palette241[] = {INK,  WHITE,  NAVY,   BLUE,   TEAL, 0x07e0,
                                  GOLD, 0xf800, 0x7810, SHADOW, FACE, 0x07ff};
 static void draw_edit241(int x, int y, int w, int h)
 {
+#if APP160_ROLE == 17
+    if (edit241.design)
+    {
+        draw_designer273(x, y, w, h);
+        return;
+    }
+#endif
     int a = x + 12, b = y + 36;
     edit241.ox = a + 6;
     edit241.oy = b + 4;
@@ -183,7 +216,7 @@ static void draw_edit241(int x, int y, int w, int h)
     }
     else
     {
-        draw_code243(a, b, w - 24, h - 92);
+        draw_code243(x + 6, y + 28, w - 12, h - 57);
         char coord[48] = "Ln ", n[12];
         int ln = line243(edit241.pos);
         digits(n, ln + 1);
@@ -191,29 +224,13 @@ static void draw_edit241(int x, int y, int w, int h)
         append(coord, 48, "   Col ");
         digits(n, edit241.pos - starts246[ln] + 1);
         append(coord, 48, n);
-        if (w >= 482)
-            label(x + 252, y + h - 35, w - 362, coord, TEAL);
-        else if (w >= 404)
-        {
-            copy(coord, sizeof coord, "Ln ");
-            digits(n, ln + 1);
-            append(coord, sizeof coord, n);
-            label(x + 242, y + h - 35, w - 352, coord, TEAL);
-        }
+        box(x + 6, y + h - 26, w - 15, 20, FACE, 2);
+        label(x + 12, y + h - 24, w - (edit241.cat == 0 ? 160 : 28), coord, INK);
+#if APP160_ROLE == 17
+        if (!edit241.cat)
+            button(x+w-142, y+h-27, 131, 22, "Form Design F4", SWITCH273, 0);
+#endif
     }
-    if (!edit241.pixel && w < 355)
-    {
-        int size = (w - 32) / 3;
-        button(x + 8, y + h - 41, size, 28, "Save", EDIT_WRITE, 0);
-        if (edit241.cat < 2)
-            button(x + 16 + size, y + h - 41, size, 28, "Run", EDIT_EXEC, 0);
-        button(x + w - 8 - size, y + h - 41, size, 28, "Close", DLG_CANCEL, 0);
-        return;
-    }
-    button(x + 12, y + h - 41, 99, 28, "Save   F2", EDIT_WRITE, 0);
-    if (edit241.cat < 2)
-        button(x + 119, y + h - 41, 117, 28, "Run   F5", EDIT_EXEC, 0);
-    button(x + w - 103, y + h - 41, 91, 28, "Close", DLG_CANCEL, 0);
 }
 static void editor_pointer241(int x, int y, int start)
 {

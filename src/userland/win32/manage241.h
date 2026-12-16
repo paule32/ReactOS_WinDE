@@ -1,4 +1,5 @@
 static void manage241(int action);
+static void new_doc246(int cat);
 
 enum
 {
@@ -18,6 +19,10 @@ static void save_to246(const char *);
 static void project247(const char *, int);
 static int projectMode247;
 static void answer246(int);
+#if APP160_ROLE == 17
+enum { ONLY_SAVE259, SAVE_RUN259, SAVE_CLOSE259 };
+static void saveNew259(int after);
+#endif
 static void about246(void);
 static char typed241[13], folder241[PATH241];
 static int typedAll241, typedClick243;
@@ -79,9 +84,11 @@ static int make_seed241(int cat, const char *path)
     char *s = (char *)seed241;
     if (cat == 0)
     {
-        copy(s, 4096, "f = NEW FORM()\nf.Text = '");
+        copy(s, 4096, "f = NEW Form1()\nf.ReadModal()\nf.Free()\n\n"
+                      "CLASS Form1 OF FORM\n  WITH (THIS)\n    Text = '");
         append(s, 4096, name);
-        append(s, 4096, "'\nf.ReadModal()\nf.Free()\n");
+        append(s, 4096, "'\n#ifdef WIN32\n    Width = 354\n    Height = 226\n"
+                        "#else\n    Width = 48\n    Height = 10\n#endif\n  ENDWITH\nENDCLASS\n");
     }
     else if (cat == 1)
     {
@@ -95,6 +102,31 @@ static int make_seed241(int cat, const char *path)
         copy(s, 4096, "Report\n");
     return length(s);
 }
+#if APP160_ROLE == 17
+static int seed_field275(Form273 *d, const char *block, const char *stub)
+{
+    (void)d;
+    int end = make_seed241(0, edit241.path) - (int)length("ENDCLASS\n");
+    if (end < 0 || !equal((char *)seed241+end,"ENDCLASS\n") ||
+        end+length(block)+length(stub)+10 >= sizeof seed241) return 0;
+    seed241[end]=0;
+    append((char *)seed241,sizeof seed241,block);
+    append((char *)seed241,sizeof seed241,stub);
+    append((char *)seed241,sizeof seed241,"ENDCLASS\n");
+    return replace243(edit241.n,edit241.n,seed241,length((char *)seed241));
+}
+static int first_button274(Form273 *d, const Widget273 *button)
+{
+    int n = make_seed241(0, edit241.path);
+    int end = n - (int)length("ENDCLASS\n");
+    if (end < 0 || !equal((char *)seed241 + end, "ENDCLASS\n") ||
+        n + BLOCK273 >= (int)sizeof seed241)
+        return 0;
+    end += block273((char *)seed241 + end, d, button, 1);
+    copy((char *)seed241 + end, sizeof seed241 - end, "ENDCLASS\n");
+    return replace243(edit241.n, edit241.n, seed241, length((char *)seed241));
+}
+#endif
 static int add_path241(const char *path, int createFile)
 {
     Group241 *g = catalog + selected;
@@ -155,6 +187,45 @@ static int add_path241(const char *path, int createFile)
     status(createFile ? "Created file" : "Added to project");
     return 1;
 }
+/* Verify the actual index contents against the DBF before including them
+ * in permanent disk deletion. A project-only removal never touches files. */
+static int remove_table271(const char *path)
+{
+    char side[PATH241];
+    if (!check_backups271(path))
+        return 0;
+    int mask = 0, local = 0;
+    int size = read_named241(2, path, staged242, DATA_MAX242, &local);
+    if (size < 65 || !local)
+        return 0;
+    sibling271(side, path, "NDX");
+    if (staged242[28] || fat_call(R54_OPEN, side, 0, 0, 0) >= 0)
+    {
+        DbFile242 *check = do_alloc248(sizeof *check);
+        if (!check)
+            return 0;
+        bytes242(check->bytes, staged242, size);
+        check->local = 1;
+        int valid = parse242(check, size) && load_indexes271(check, path);
+        mask = (check->ix[0].size ? MDX271 : 0) | (check->ix[1].size ? NDX271 : 0);
+        release_files271(check);
+        do_free248(check);
+        if (!valid)
+            return 0;
+    }
+    int memo = companion270(path, side);
+    if (memo < 0 || fat_call(R54_DELETE, path, 0, 0, 0))
+        return 0;
+    int ok = !memo || !fat_call(R54_DELETE, side, 0, 0, 0);
+    for (int j = 0; j < 2; j++)
+        if (mask & (1 << j))
+        {
+            sibling271(side, path, extension271[j + 1]);
+            if (fat_call(R54_DELETE, side, 0, 0, 0))
+                ok = 0;
+        }
+    return ok ? 1 : -1;
+}
 static void remove241(void)
 {
     Group241 *g = catalog + selected;
@@ -162,6 +233,9 @@ static void remove241(void)
         return;
     int i = g->index;
     Path241 saved = g->entries[i];
+    int missing = selected < 2 && fat_call(R54_OPEN, saved.path, 0, 0, 0) < 0;
+    if (missing)
+        erase241 = canErase241 = 0;
     if (erase241)
         for (int j = DOC246; j < CHILDREN; j++)
             if (children[j].state && equal(saved.path, docs247[j - DOC246]->editor.path))
@@ -184,7 +258,10 @@ static void remove241(void)
     for (int k = i + 1; k < g->count; k++)
         g->entries[k - 1] = g->entries[k];
     g->count--;
-    if (!save_catalog241())
+    int persisted = save_catalog241();
+    /* A broken source reference must be removable even when the original
+       project folder itself is unavailable. Never erase a file on failure. */
+    if (!persisted && !missing)
     {
         for (int k = g->count; k > i; k--)
             g->entries[k] = g->entries[k - 1];
@@ -200,9 +277,23 @@ static void remove241(void)
     g->page = g->index / ICON_PAGE;
     icon_selected = g->count > 0;
     dialog241 = 0;
-    if (erase241 && canErase241)
+    if (!persisted)
     {
-        if (fat_call(R54_DELETE, saved.path, 0, 0, 0))
+        pendingProject261 = 1;
+        status("Removed from this session only. Use File > Save As to save the project.");
+    }
+    else if (missing)
+        status("Removed project reference. No file was deleted.");
+    else if (erase241 && canErase241)
+    {
+        if (selected == 2)
+        {
+            int result = remove_table271(saved.path);
+            status(result > 0 ? "Table and associated files deleted."
+                   : result < 0 ? "DBF deleted. Check remaining DBT, MDX and NDX files."
+                                : "Project entry removed. Check table files before disk deletion.");
+        }
+        else if (fat_call(R54_DELETE, saved.path, 0, 0, 0))
             status("Removed from project. Could not delete the file from C:.");
         else
             status("Removed from project and deleted from C:.");
@@ -228,6 +319,11 @@ static void new241(void)
     if (!valid241(cat, path))
     {
         status("Wrong file type or invalid name.");
+        return;
+    }
+    if (!projectFile259(path))
+    {
+        status("Project path is too long.");
         return;
     }
     if (cat == 7)
@@ -443,12 +539,14 @@ static void manage241(int action)
         int mounted = fat_call(R54_MOUNT, "", 0, 0, 0) >= 0;
         for (int i = 1; i <= 999; i++)
         {
-            char tmp[12] = "        ";
+            char tmp[PATH241] = "        ";
             copy(typed241, 13, stem[selected]);
             digits(typed241 + length(typed241), i);
             for (unsigned k = 0; k < length(typed241); k++)
                 tmp[k] = typed241[k];
             copy(tmp + 8, 4, extension241[selected]);
+            if (!projectFile259(tmp))
+                return;
             if (position241(selected, tmp) < 0 &&
                 (!mounted || fat_call(R54_OPEN, tmp, 0, 0, 0) < 0))
                 break;
@@ -463,7 +561,7 @@ static void manage241(int action)
     {
         dialog241 = ADD241;
         pickPage241 = 0;
-        folder241[0] = 0;
+        copy(folder241, PATH241, projectBase259);
         status("Choose an existing file or folder. Files already in the project are hidden.");
         browse241();
     }
@@ -476,6 +574,20 @@ static void manage241(int action)
         status("Delete removes the project entry. Disk deletion is optional.");
     }
 }
+/* Insert and New in the icon list must follow the same category rules.
+   Forms and programs start as unsaved MDI documents. */
+static void projectAction260(int action)
+{
+    if (action == 0 && selected < 2)
+    {
+        dialog241 = 0;
+        last = lastIcon241 = -1;
+        new_doc246(selected);
+        return;
+    }
+    manage241(action);
+}
+
 static void cancel241(void)
 {
     if (dialog241 == ASK241)
@@ -504,14 +616,15 @@ static void right241(int x, int y)
         icon_selected = allowItem241;
         if (allowItem241)
             catalog[selected].index = t.arg;
-        menuX241 = max(5, min(x, width - 151));
-        menuY241 = max(24, min(y, height - 125));
+        /* WDM sizes and positions the popup from its actual rows. */
+        menuX241 = x;
+        menuY241 = y;
         menuChoice241 = -1;
         dialog241 = POP241;
         if (allowItem241)
             show_path241(selected);
         else
-            status("New or Add a file to this category");
+            status("Choose Add for an existing file or New to create one.");
         return;
     }
 }
@@ -630,7 +743,9 @@ static void draw_manage241(Rect full)
             box(x + 15, y + 76, 15, 15, WHITE, 2);
             if (erase241)
                 label(x + 19, y + 75, 10, "X", INK);
-            label(x + 38, y + 75, w - 58, "Also delete the file from C: permanently",
+            label(x + 38, y + 75, w - 58,
+                  selected == 2 ? "Also delete DBF, DBT, MDX and NDX from C:"
+                                : "Also delete the file from C: permanently",
                   erase241 ? 0xb800 : INK);
             hit(x + 14, y + 72, w - 28, 22, DLG_CHECK, 0);
         }
@@ -663,6 +778,13 @@ static void run_edit241(void)
 {
     if (edit241.cat >= 2)
         return;
+#if APP160_ROLE == 17
+    if (edit241.fresh)
+    {
+        saveNew259(SAVE_RUN259);
+        return;
+    }
+#endif
     if (edit241.dirty && !write_edit241())
         return;
     open_path241(edit241.cat, edit241.path);
@@ -677,7 +799,7 @@ static void dialog_click241(int x, int y, unsigned tick)
         if (dialog241 == POP241)
         {
             if (t.action == MENUITEM && t.arg >= 0)
-                manage241(popup243.rows[t.arg].arg);
+                projectAction260(popup243.rows[t.arg].arg);
             else
                 dialog241 = 0;
             return;
@@ -743,7 +865,7 @@ static void dialog_key241(unsigned c, unsigned sc)
         if (sc == 0x48 || sc == 0x50)
             menuChoice241 = WdmMenuNext243(&popup243, menuChoice241, sc == 0x48 ? -1 : 1);
         if (c == 13 && menuChoice241 >= 0)
-            manage241(popup243.rows[menuChoice241].arg);
+            projectAction260(popup243.rows[menuChoice241].arg);
         return;
     }
     if (c == 13)

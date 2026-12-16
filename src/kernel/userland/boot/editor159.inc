@@ -76,13 +76,45 @@ static unsigned boot_subsystem160(shell_state54 *s, const char *dir, const char 
         return 0;
     return launch_pe160(dos, pe);
 }
+/* DBRUN is a separate trusted catalog image. Its standalone view uses
+   the same WDM window class and wire layout as the interpreter. */
+static struct graph_desc160 standalone268;
+static char argument268[sizeof(((run240 *)0)->path)];
 static const struct graph_desc160 *boot_launch160(const char *name)
 {
     pending160 = 0;
+    argument268[0] = 0;
     if (!desktop153 || !name)
         return 0;
     char upper[16];
     unsigned area;
+    static const char runPrefix[] = "DBRUN ";
+    unsigned prefix = 0;
+    while (runPrefix[prefix] && name[prefix] == runPrefix[prefix])
+        prefix++;
+    if (prefix == sizeof runPrefix - 1)
+    {
+        const char *path = name + prefix;
+        if ((path[0] != 'C' && path[0] != 'D') || path[1] != ':' || path[2] != '/')
+            return 0;
+        unsigned n = 0;
+        while (n < sizeof argument268 - 1 && path[n])
+            n++;
+        if (n <= 3 || path[n])
+            return 0;
+        for (unsigned i = 0; i < sizeof graph_apps160 / sizeof graph_apps160[0]; i++)
+            if (graph_apps160[i].kind == DBRUN267 &&
+                boot_subsystem160(desktop153, "/WIN32/APPS/", graph_apps160[i].name) == 2)
+            {
+                standalone268 = graph_apps160[i];
+                standalone268.kind = RUN240;
+                for (unsigned j = 0; j <= n; j++)
+                    argument268[j] = path[j];
+                pending160 = &standalone268;
+                return pending160;
+            }
+        return 0;
+    }
     if ((name[0] == 'C' || name[0] == 'c') && name[1] == ':')
         return boot_fat_subsystem160(desktop153, name) == 3 ? LAUNCH_TEXT160 : 0;
     if (!launch_name160(name, upper, &area))
@@ -90,7 +122,7 @@ static const struct graph_desc160 *boot_launch160(const char *name)
     if (area != 2)
     {
         for (unsigned i = 0; i < sizeof graph_apps160 / sizeof graph_apps160[0]; i++)
-            if (app_equal70(upper, graph_apps160[i].name))
+            if (graph_apps160[i].kind!=DBRUN267 && app_equal70(upper, graph_apps160[i].name))
             {
                 unsigned subsystem = boot_subsystem160(desktop153, "/WIN32/APPS/", upper);
                 if (subsystem == 3)
@@ -137,6 +169,26 @@ static void graph_release159(shell_state54 *s, graph_slot159 *g)
     if ((g->kind == 1 || g->kind == IDE240 || g->kind == PAINT247) && s->service.gui_documents)
         s->service.gui_documents--;
 }
+/* Only the interpreter receives the input polling service. Other graphics
+   processes continue to use the ordinary shell service unchanged. */
+static ul32 interpreter_call263(void *ctx, ul_platform43 *p, ul32 space, ul32 fn, ul32 a, ul32 b)
+{
+    shell_state54 *s = ctx;
+    if (fn == REDE_BREAK263)
+    {
+        if (a || b || !s->env->poll_break263) return REDE54_ERR;
+        if (s->service.read_break263)
+        {
+            s->service.read_break263 = 0;
+            return 1;
+        }
+        return s->env->poll_break263();
+    }
+    if (fn == REDE54_FS) s->service.poll_read263 = s->env->poll_break263;
+    ul32 result = ul_shell_service54(&s->service, p, space, fn, a, b);
+    s->service.poll_read263 = 0;
+    return result;
+}
 static int graph_start159(shell_state54 *s, graph_slot159 *g, unsigned kind)
 {
     /* Default editor path: WIN32      /APPS       /EDIT    EXE. The catalog
@@ -155,6 +207,14 @@ static int graph_start159(shell_state54 *s, graph_slot159 *g, unsigned kind)
     }
     if (!d || boot_subsystem160(s, "/WIN32/APPS/", d->name) != 2)
         return 0;
+    if (d == &standalone268)
+    {
+        for (unsigned i = 0; i < sizeof g->mdi.run.path; i++)
+            if (!(g->mdi.run.path[i] = argument268[i]))
+                break;
+        argument268[0] = 0;
+        message("DBRUN268 GUI COMMAND\n");
+    }
     const char *path = d->path;
     g->kind = kind;
     g->view_w168 = g->view_h168 = g->net_status169 = 0;
@@ -166,6 +226,11 @@ static int graph_start159(shell_state54 *s, graph_slot159 *g, unsigned kind)
     g->app.invoke.service.loader = g->app.loader;
     g->app.invoke.service.extension = ul_shell_service54;
     g->app.invoke.service.extension_ctx = &s->service;
+    if (kind == RUN240 || kind == DBRUN267)
+    {
+        g->app.invoke.service.extension = interpreter_call263;
+        g->app.invoke.service.extension_ctx = s;
+    }
     ul_process *p = ul_spawn_source50(g->app.loader, &s->processes, &s->shared.platform, &s->shared,
                                       &s->service.fs, path, 0, "DBASE      ", ul_dll_invoke50,
                                       &g->app.invoke, app_image70, s);
@@ -176,7 +241,7 @@ static int graph_start159(shell_state54 *s, graph_slot159 *g, unsigned kind)
         return 0;
     }
     g->app.pid = p->pid;
-    if(kind==RUN240 || kind==PAINT247 || kind==HELP254){
+    if(kind==RUN240 || kind==DBRUN267 || kind==PAINT247 || kind==HELP254){
         ul_backend *b=&s->processes.ops;
         if(!b->map(b->ctx,p->space,UL_DBASE_STACK_BASE201,0,UL_DBASE_STACK_SIZE201,0xc0000000u)){
             graph_release159(s,g);
@@ -417,7 +482,7 @@ static panel159_wire *boot_panel159(const ul32 *q)
          w->mode > (kind == APP160_DOS ? 5u : kind == APP160_EXPLORER ? 2u : 1u)) ||
         w->adapter > 1 || w->automatic > 1 || w->focus > 4 || w->help > 1 ||
         w->selected > (kind == 15 ? 10u : (kind == REG160_KIND || kind == APP160_EXPLORER || kind == APP160_FONT || kind == 16) ? 11u
-                       : kind == APP160_DOS ? 19u
+                       : kind == APP160_DOS ? LAST_FILE261
                                             : 1u) ||
         w->available > 3)
     {
@@ -436,7 +501,9 @@ static panel159_wire *boot_panel159(const ul32 *q)
     }
     for (unsigned i = 0; i < 12; i++)
     {
-        w->lines[i][47] = 0;
+        /* In a file launch these are two bounded paths, not display rows. */
+        if (!(kind == APP160_DOS && w->mode == 3 && w->selected >= FIRST_FILE261))
+            w->lines[i][47] = 0;
         if (kind == REG160_KIND)
             w->lines[i][23] = 0;
         if(kind==15) {w->lines[i][43]=0;if((unsigned char)w->lines[i][44]>100)w->lines[i][44]=100;if((unsigned char)w->lines[i][45]>100)w->lines[i][45]=100;w->lines[i][46]=!!w->lines[i][46];}
@@ -517,8 +584,8 @@ static panel159_wire *boot_panel159(const ul32 *q)
     if (kind == APP160_DOS && op != 4 &&
         (w->mode == 3 || w->mode == 4 || w->mode == 5 || (op == 5 && (g->network160.pid || ftp_owner232(s, p->space)))))
     {
-        static const char *const names[] = {"PING.EXE", "IPCONFIG.EXE", "FTP.EXE", "AUDIOTST.EXE", "MODPLAY.EXE", "SIDPLAY.EXE", "FORMAT.EXE", "DISKINFO.EXE", "CHKDSK.EXE", "PRINT.EXE", "SPOOLSV.EXE", "PRINTMGR.EXE", "ROUTE.EXE", "ARP.EXE", "TRACERT.EXE", "NSLOOKUP.EXE", "NETSTAT.EXE", "TELNET.EXE", "FTPSRV.EXE", "NETDUMP.EXE"};
-        static const char *const packed[] = {"PING    EXE", "IPCONFIGEXE", "FTP     EXE", "AUDIOTSTEXE", "MODPLAY EXE", "SIDPLAY EXE", "FORMAT  EXE", "DISKINFOEXE", "CHKDSK  EXE", "PRINT   EXE", "SPOOLSV EXE", "PRINTMGREXE", "ROUTE   EXE", "ARP     EXE", "TRACERT EXE", "NSLOOKUPEXE", "NETSTAT EXE", "TELNET  EXE", "FTPSRV  EXE", "NETDUMP EXE"};
+        static const char *const names[] = {"PING.EXE", "IPCONFIG.EXE", "FTP.EXE", "AUDIOTST.EXE", "MODPLAY.EXE", "SIDPLAY.EXE", "FORMAT.EXE", "DISKINFO.EXE", "CHKDSK.EXE", "PRINT.EXE", "SPOOLSV.EXE", "PRINTMGR.EXE", "ROUTE.EXE", "ARP.EXE", "TRACERT.EXE", "NSLOOKUP.EXE", "NETSTAT.EXE", "TELNET.EXE", "FTPSRV.EXE", "NETDUMP.EXE", COMMANDS261(LONG261)};
+        static const char *const packed[] = {"PING    EXE", "IPCONFIGEXE", "FTP     EXE", "AUDIOTSTEXE", "MODPLAY EXE", "SIDPLAY EXE", "FORMAT  EXE", "DISKINFOEXE", "CHKDSK  EXE", "PRINT   EXE", "SPOOLSV EXE", "PRINTMGREXE", "ROUTE   EXE", "ARP     EXE", "TRACERT EXE", "NSLOOKUPEXE", "NETSTAT EXE", "TELNET  EXE", "FTPSRV  EXE", "NETDUMP EXE", COMMANDS261(PACKED261)};
         rede_app70 r = {0};
         r.version = REDE_APP70_ABI;
         if (w->mode == 3)
@@ -527,8 +594,14 @@ static panel159_wire *boot_panel159(const ul32 *q)
             const char *name = names[w->selected];
             for (unsigned i = 0; name[i]; i++)
                 r.program[i] = name[i];
-            for (unsigned i = 0; i < sizeof w->status && w->status[i]; i++)
-                r.input[i] = w->status[i];
+            if (w->selected >= FIRST_FILE261)
+            {
+                for (unsigned i = 0; i < sizeof r.input - 1; i++)
+                    r.input[i] = ((char *)w->lines)[i];
+            }
+            else
+                for (unsigned i = 0; i < sizeof w->status && w->status[i]; i++)
+                    r.input[i] = w->status[i];
             if (network_app232(name, 0))
                 console_call232(s, &g->network160, p->space, NET_WIN232, &r);
             else if (g->network160.pid || ftp_owner232(s, p->space))

@@ -62,6 +62,9 @@ typedef struct
     unsigned (*dma_audit115)(void *, ul32 *);
     void *dma_ctx115;
     int (*pcm_call187)(rede_pcm187 *, const int16_t *);
+    /* Enabled only around a DBASEW file read. */
+    int (*poll_read263)(void);
+    int read_break263;
 } ul_shell54;
 ul32 ul_shell_service54(void *, ul_platform43 *, ul32, ul32, ul32, ul32);
 unsigned ul_network_restore231(ul_shell54 *);

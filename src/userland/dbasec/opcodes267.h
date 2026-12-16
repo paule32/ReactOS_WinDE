@@ -1,0 +1,53 @@
+#ifndef REDE_OPCODES267_H
+#define REDE_OPCODES267_H
+/* ABI v1. Append only. */
+enum
+{
+    OP_NEW = 1,
+    OP_CALL,
+    OP_PRINT,
+    OP_LITERAL,
+    OP_MESSAGE,
+    OP_TRY,
+    OP_THROW,
+    OP_CATCH,
+    OP_ASSIGN,
+    OP_NUMBER,
+    OP_VAR,
+    OP_TYPE,
+    OP_ADD,
+    OP_SUB,
+    OP_MUL,
+    OP_DIV,
+    OP_NEG,
+    OP_CLASS,
+    OP_METHOD,
+    OP_SET,
+    OP_BUTTON,
+    OP_BIND,
+    OP_DECLARE,
+    OP_PROPERTY,
+    OP_LOCAL,
+    OP_IF,
+    OP_JUMP,
+    OP_EQ,
+    OP_NE,
+    OP_LT,
+    OP_LE,
+    OP_GT,
+    OP_GE,
+    OP_PROC_CALL,
+    OP_PROC,
+    OP_INVOKE,
+    OP_RETURN,
+    OP_BREAK,
+    OP_PRINT_MORE,
+    OP_PRINTER,
+    OP_DO,
+    OP_NOT,
+    OP_AND,
+    OP_XOR,
+    OP_OR
+};
+_Static_assert(OP_OR <= 255, "bytecode opcode");
+#endif

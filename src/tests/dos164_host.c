@@ -176,6 +176,23 @@ int main(void)
     assert(view.cols == 20 && view.rows == 4);
     req(1, 110, 50);
     assert(view.cols == 110 && view.rows == 50);
+    command("dBrUn foo.pro");
+    assert(view.panel.mode == 2 && !strcmp(view.panel.status, "DBRUN D:/WIN32/foo.pro"));
+    command("DBRUN.EXE \"C:\\BIN\\..\\form1.wfo\"");
+    assert(view.panel.mode == 2 && !strcmp(view.panel.status, "DBRUN C:/FORM1.WFO"));
+    command("C:");
+    command("DBRUN sub\\foo.pro");
+    assert(view.panel.mode == 2 && !strcmp(view.panel.status, "DBRUN C:/SUB/FOO.PRO"));
+    command("DBRUN");
+    assert(!view.panel.mode && contains("Usage: DBRUN"));
+    const char *invalid[] = {"*.PRO", "a.pro b.wfo", "foo.prg", "foo.wfm", "C:\\.pro",
+                             "\"form.wfo", "foo.pro\"", "e:/foo.pro", "wrong.pro/"};
+    for (unsigned i = 0; i < sizeof invalid / sizeof invalid[0]; i++)
+    {
+        char cmd[64] = "DBRUN ";
+        command(strcat(cmd, invalid[i]));
+        assert(!view.panel.mode);
+    }
     command("EDIT");
     assert(view.panel.mode == 2 && !strcmp(view.panel.status, "EDIT"));
     for (unsigned i = 0; i < 50; i++)

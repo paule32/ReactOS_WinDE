@@ -19,6 +19,7 @@ typedef struct
     ul32 *free_pages, *total_pages, *ticks;
     const ul8 *pmm_bitmap;
     int (*messagebox193)(const struct rede_messagebox193 *);
+    int (*poll_break263)(void);
 } boot_env50;
 typedef struct
 {

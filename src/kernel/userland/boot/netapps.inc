@@ -19,6 +19,16 @@ static int app_equal70(const char *a, const char *b)
     }
     return *a == *b;
 }
+#include "../../../userland/shell32/filetools261.h"
+static const char *fileImage261(const char *s, int byPath)
+{
+    static const char *const paths[] = {COMMANDS261(ISO261)};
+    static const char *const packed[] = {COMMANDS261(PACKED261)};
+    for (unsigned i = 0; i < sizeof packed / sizeof packed[0]; i++)
+        if (app_equal70(s, byPath ? paths[i] : packed[i]))
+            return byPath ? packed[i] : paths[i];
+    return 0;
+}
 static const struct net_desc232 *network_app232(const char *name, int packed)
 {
     for (unsigned i = 0; i < sizeof net_apps232 / sizeof net_apps232[0]; i++)
@@ -49,6 +59,11 @@ static int app_image70(void *ctx, const char *path, const ul_backend *b, ul8 **o
     *out = 0;
     *n = 0;
     const char *packed = network_image232(path);
+    int text267 = app_equal70(path,"DBASE      /APPS       /DBASEC  EXE") ||
+                  app_equal70(path,"DBASE      /APPS       /DBRUN   EXE");
+    if (text267) packed=path+24;
+    if (!packed)
+        packed = fileImage261(path, 1);
     if (app_equal70(path, FORMAT_ISO_PATH197))
         packed = "FORMAT  EXE";
     else if (app_equal70(path, DISKINFO_ISO_PATH197))
@@ -76,7 +91,7 @@ static int app_image70(void *ctx, const char *path, const ul_backend *b, ul8 **o
             for (unsigned e = 0; e < 3; e++)
                 if (app_equal70(packed, net_apps232[i].packed[e]))
                     return 0;
-        if (app_equal70(packed, "FORMAT  EXE"))
+        if (app_equal70(packed, "FORMAT  EXE") || fileImage261(packed, 0))
             return 0;
         for (unsigned i = 0; i < sizeof graph_apps160 / sizeof graph_apps160[0]; i++)
             if (app_equal70(packed, graph_apps160[i].internal))
@@ -93,7 +108,7 @@ static int app_image70(void *ctx, const char *path, const ul_backend *b, ul8 **o
                 fat32 *f = usb_media_lookup69(usb_media, 'E', 0, &generation);
                 if (f && generation == boot_generation69)
                     ok = ul_fat_image(f,
-                                      (network_image232(path) || app_equal70(packed,"AUDIOTSTEXE"))
+                                      (text267 || network_image232(path) || fileImage261(path, 1) || app_equal70(packed,"AUDIOTSTEXE"))
                                           ? packed
                                           : path + 12,
                                       b, out, n);
@@ -102,7 +117,8 @@ static int app_image70(void *ctx, const char *path, const ul_backend *b, ul8 **o
 #if defined(BUNDLE) && !defined(REDE_ISO_ONLY55)
             /* Keep the same per-image SHA-256 checks as on optical media. */
             if (!ok && s->recovery235)
-                ok = ul_shell_image54((void *)BUNDLE, path, b, out, n);
+                ok = ul_shell_image54((void *)BUNDLE, text267 ?
+                   (app_equal70(packed,"DBRUN   EXE")?"DBASE      /DBRUN   EXE":"DBASE      /DBASEC  EXE") : path, b, out, n);
 #endif
             if (!ok)
                 return 0;
@@ -259,7 +275,7 @@ static int app_start_slot160(shell_state54 *s, app_slot117 *slot, const char *na
                           : graphical && app_equal70(name, "PRINT   EXE") ? PRINT_ISO_PATH207
                           : graphical && app_equal70(name, "SPOOLSV EXE") ? SPOOL_ISO_PATH207
                           : app_equal70(name,"AUDIOTSTEXE") && graphical ? AUDIO_ISO_PATH189
-                          : 0;
+                          : graphical ? fileImage261(name, 0) : 0;
     if (tool)
     {
         for (unsigned i = 0; i < 24; i++)

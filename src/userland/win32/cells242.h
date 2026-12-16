@@ -2,9 +2,9 @@
 static struct
 {
     int mode, index, limit, pos, anchor, left, x, changed;
-    char value[255];
+    char value[MEMO_TEXT270 + 1];
 } cell;
-static char clipboard242[255];
+static char clipboard242[MEMO_TEXT270 + 1];
 static int largeClip243;
 /* The short copy is also used when the host does not supply a clipboard. */
 static void copy_short243(const char *text, int len)
@@ -14,7 +14,7 @@ static void copy_short243(const char *text, int len)
         clipboard242[k] = text[k];
     clipboard242[len] = 0;
     copy((char *)out->panel.lines, sizeof out->panel.lines, clipboard242);
-    out->panel.automatic = len;
+    out->panel.automatic = min(len, (int)sizeof out->panel.lines - 1);
 }
 static int begin_cell242(int mode, int i)
 {
@@ -32,6 +32,29 @@ static int begin_cell242(int mode, int i)
         cell.limit = 10;
         copy(cell.value, 11, table.fields[i].name);
         status("Field name: 10 characters. Enter accepts, Esc cancels. Ctrl+C copies.");
+    }
+    else if (db242.fields[i].type == 'M')
+    {
+        const unsigned char *text;
+        int n = memo_text270(i, &text);
+        viewer.field = i;
+        if (n < 0 || n > MEMO_TEXT270)
+        {
+            cell.mode = 0;
+            status("Memo is read-only. Maximum editable size is 65535 bytes.");
+            return 0;
+        }
+        for (int k = 0; k < n; k++)
+            if (!text[k])
+            {
+                cell.mode = 0;
+                status("Binary memo is read-only.");
+                return 0;
+            }
+        cell.limit = MEMO_TEXT270;
+        bytes242((unsigned char *)cell.value, text, n);
+        cell.value[n] = 0;
+        status("Memo: Shift+Enter inserts a line break. Ctrl+S saves. Esc cancels.");
     }
     else
     {
@@ -86,6 +109,11 @@ static int finish_cell242(void)
             copy(table.fields[i].name, 11, cell.value);
             table.dirty = 1;
         }
+    }
+    else if (db242.fields[i].type == 'M')
+    {
+        if (!edit_memo270(i, cell.value))
+            return 0;
     }
     else
     {
@@ -163,8 +191,33 @@ static void edit_key242(unsigned c, unsigned sc)
     }
     if (c == 22)
     {
-        if (out->panel.lines[0][0])
-            copy(clipboard242, sizeof clipboard242, (char *)out->panel.lines);
+        char *shared = (char *)out->panel.lines;
+        if (*shared)
+        {
+            int k = 0;
+            while (k < (int)sizeof out->panel.lines - 1 && shared[k] && shared[k] == clipboard242[k])
+                k++;
+            if (k < (int)sizeof out->panel.lines - 1)
+                copy(clipboard242, sizeof out->panel.lines, shared);
+        }
+        if (cell.mode == VIEWER && db242.fields[cell.index].type == 'M')
+        {
+            int count = length(clipboard242);
+            if (!count)
+                return;
+            if (count + a + n - b > cell.limit)
+            {
+                status("Paste would exceed the 65535-byte memo limit.");
+                return;
+            }
+            cell_put242(0);
+            for (int i = n - b + a; i >= a; i--)
+                cell.value[i + count] = cell.value[i];
+            bytes242((unsigned char *)cell.value + a, (unsigned char *)clipboard242, count);
+            cell.anchor = cell.pos = a + count;
+            cell.changed = 1;
+            return;
+        }
         for (int i = 0; clipboard242[i]; i++)
             if (clipboard242[i] >= 32)
                 cell_put242((unsigned char)clipboard242[i]);
@@ -204,7 +257,13 @@ static void draw_cell242(int x, int y, int w, int h)
         b = min(cell.left + cols, max(cell.anchor, cell.pos));
     if (b > a)
         fill(x + 4 + 6 * (a - cell.left), y + 2, (b - a) * 6, h - 4, 0xb6df);
-    mono242(x + 4, y + (h - 16) / 2, w - 8, cell.value + cell.left, INK);
+    /* Keep long memo text out of the bounded MDI drawing packet. */
+    char shown[140];
+    copy(shown, min(cols + 1, (int)sizeof shown), cell.value + cell.left);
+    for (int i = 0; shown[i]; i++)
+        if ((unsigned char)shown[i] < 32)
+            shown[i] = '|';
+    mono242(x + 4, y + (h - 16) / 2, w - 8, shown, INK);
     fill(x + 4 + 6 * (cell.pos - cell.left), y + 3, 1, h - 6, INK);
 }
 static void position_cell242(int x)
@@ -253,7 +312,7 @@ static void draw_viewer242(int x, int y, int w, int h)
         }
         append(desc, 20, ")");
         label(a + 111, t + 3, 70, desc, TEAL);
-        int u = a + 184, ew = min(w - 238, 12 + 6 * f->width);
+        int u = a + 184, ew = f->type == 'M' ? w - 238 : min(w - 238, 12 + 6 * f->width);
         if (cell.mode == VIEWER && cell.index == i)
             draw_cell242(u, t, ew, 22);
         else
@@ -261,10 +320,21 @@ static void draw_viewer242(int x, int y, int w, int h)
             box(u, t, ew, 22, viewer.adding || viewer.row >= 0 ? WHITE : FACE, 2);
             char value[255];
             int n = f->width;
-            for (int k = 0; k < n; k++)
-                value[k] = viewer.data[db242.offset[i] + k];
-            while (n && value[n - 1] == ' ')
-                n--;
+            if (f->type == 'M')
+            {
+                const unsigned char *text;
+                n = memo_text270(i, &text);
+                n = limit(n, 0, (ew - 7) / 6);
+                for (int k = 0; k < n; k++)
+                    value[k] = text[k] < 32 ? ' ' : text[k];
+            }
+            else
+            {
+                for (int k = 0; k < n; k++)
+                    value[k] = viewer.data[db242.offset[i] + k];
+                while (n && value[n - 1] == ' ')
+                    n--;
+            }
             value[n] = 0;
             mono242(u + 4, t + 3, ew - 7, value, INK);
         }
@@ -280,6 +350,22 @@ static void draw_viewer242(int x, int y, int w, int h)
         button(u, y + h - 60, bw[i], 26, names[i], RECORD242, i);
         u += bw[i] + 5 + ((i == 2 || i == 6) ? 7 : 0);
     }
-    label(a, y + h - 26, w - 28,
-          "Tab: next field    Ctrl+S: Apply    Dates: YYYYMMDD    Logical: T / F / ?", INK);
+    if (order_count271())
+    {
+        char orderName[96] = "F6   Order: ";
+        if (!viewer.order)
+            append(orderName, sizeof orderName, "Physical");
+        else
+        {
+            int mdx;
+            const unsigned char *h = order_header271(viewer.order, &mdx);
+            append(orderName, sizeof orderName, mdx ? "MDX / " : "NDX / ");
+            append(orderName, sizeof orderName, (const char *)h + 24);
+        }
+        button(a, y + h - 30, 308, 25, orderName, ORDER271, 0);
+        label(a + 322, y + h - 26, w - 350, "Tab: next field   Ctrl+S: Apply", INK);
+    }
+    else
+        label(a, y + h - 26, w - 28,
+              "Tab: next field    Ctrl+S: Apply    Dates: YYYYMMDD    Logical: T / F / ?", INK);
 }

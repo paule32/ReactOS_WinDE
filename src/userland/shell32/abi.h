@@ -7,6 +7,7 @@
 #define REDE54_IO 4096u
 #define REDE54_LIST 64u
 #define REDE54_ERR 0xffffffffu
+#define REDE_BREAK263 0x0154u
 #define REDE54_FS 0x0140u
 /* FAT paths: legacy packed 8.3 path = C:, or E:..Z: prefix + packed path.
  * R54_MOUNT with "E:" queries or attaches that volume; FORMAT remains C: only.
@@ -176,6 +177,7 @@ K32_API uint32_t RedeEjectVolume(rede_request54 *, char);
 K32_API uint32_t RedeReadFile(rede_request54 *);
 K32_API uint32_t RedeWriteFile(rede_request54 *);
 K32_API uint32_t RedePresent(const uint16_t *, int);
+K32_API uint32_t RedePollBreak263(void);
 K32_API uint32_t RedeGetDate(void);
 K32_API uint32_t RedeBeep(void);
 K32_API uint32_t RedeCdStat(rede_cd56 *);

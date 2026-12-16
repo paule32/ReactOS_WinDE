@@ -180,7 +180,23 @@ mdi_capture240:
  test ebx,1
  jz .up
  dec eax
- jmp .send
+ ; A captured left drag consumes the mouse packet before console_wheel153.
+ ; Forward its wheel delta to DBIDE along with the updated pointer.
+ test bh,bh
+ jz .send
+ cmp byte [sm_window_kind155+ebp-1],17
+ jne .send
+ pushad
+ call mdi_pointer240
+ popad
+ movsx ecx,bh
+ mov eax,6
+ mov edx,0x53454c39
+ call panel_call159
+ call panel_changed159
+ popad
+ stc
+ ret
 .up: mov dword [wm_button],0
 .send: call mdi_pointer240
  popad

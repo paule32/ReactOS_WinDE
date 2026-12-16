@@ -33,8 +33,9 @@ typedef struct
     ul32 pid, owner141;
     int background;
 } app_slot117;
-typedef struct
+typedef struct gui_slot
 {
+    struct gui_slot *runner267;
     app_slot117 app, command141;
     ul32 id, kind, drive, media, space141;
     int search_pending, save_pending;
@@ -191,6 +192,7 @@ static int mount_atapi235(shell_state54 *s)
     return 0;
 }
 #include "netapps.inc"
+#include "dbbridge267.inc"
 #include "gui_apps.inc"
 static shell_state54 *active;
 static int started;

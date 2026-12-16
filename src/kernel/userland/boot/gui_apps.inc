@@ -28,6 +28,11 @@ static const char *gui_program(ul32 kind)
 }
 static void gui_release(shell_state54 *s, gui_slot *g)
 {
+    if(g->runner267){
+        gui_release(s,g->runner267);
+        release(s->env,g->runner267);
+        g->runner267=0;
+    }
     app_slot117 *t = &g->app;
     if (g->id && (g->kind == GUI_TABLE || g->kind == GUI_DESIGN || g->kind == GUI_EDIT) &&
         s->service.gui_documents)
@@ -67,6 +72,29 @@ static void gui_release(shell_state54 *s, gui_slot *g)
         release(s->env, t->loader);
     }
     zero(g, sizeof *g);
+}
+static ul_process *text_runner267(shell_state54 *s,gui_slot *g)
+{
+    gui_slot *child=allocate(s->env,sizeof *child);
+    if(!child)return 0;
+    zero(child,sizeof *child);
+    g->runner267=child;
+    child->kind=GUI_DBASEC;
+    app_slot117 *a=&child->app;
+    a->loader=allocate(s->env,sizeof *a->loader);
+    if(!a->loader)return 0;
+    zero(a->loader,sizeof *a->loader);
+    a->invoke=s->invoke;
+    a->invoke.service.loader=a->loader;
+    ul_process *p=ul_spawn_source50(a->loader,&s->processes,&s->shared.platform,&s->shared,
+        &s->service.fs,"DBASE      /APPS       /DBRUN   EXE",0,"DBASE      ",
+        ul_dll_invoke50,&a->invoke,app_image70,s);
+    if(!p)return 0;
+    a->pid=p->pid;
+    ul_backend *b=&s->processes.ops;
+    if(!b->map(b->ctx,p->space,UL_DBASE_STACK_BASE201,0,UL_DBASE_STACK_SIZE201,0xc0000000u))return 0;
+    p->stack=UL_DBASE_STACK_TOP201;
+    return p;
 }
 static void gui_cleanup(shell_state54 *s)
 {
@@ -148,8 +176,12 @@ static int gui_call(void *ctx, rede_gui *r)
             zero(g->app.loader, sizeof(*g->app.loader));
             g->app.invoke = s->invoke;
             g->app.invoke.service.loader = g->app.loader;
+            const char *exe = path;
+            if (r->kind == GUI_DBASEC)
+                exe = r->path[0] ? "DBASE      /APPS       /DBRUN   EXE"
+                                 : "DBASE      /APPS       /DBASEC  EXE";
             p = ul_spawn_source50(g->app.loader, &s->processes, &s->shared.platform, &s->shared,
-                                  &s->service.fs, path, 0, "DBASE      ", ul_dll_invoke50,
+                                  &s->service.fs, exe, 0, "DBASE      ", ul_dll_invoke50,
                                   &g->app.invoke, app_image70, s);
             if (!p)
             {
@@ -230,12 +262,34 @@ static int gui_call(void *ctx, rede_gui *r)
         zero(r->path, sizeof r->path);
     zero(r->cells, sizeof r->cells);
     ul32 id = g->id, op = r->op, rows = r->rows, cols=r->cols;
+    if(g->runner267 && op==GUI_SOURCE_APPEND && r->pressed){
+        gui_release(s,g->runner267);
+        release(s->env,g->runner267);
+        g->runner267=0;
+    }
+    app_slot117 *active267=g->runner267?&g->runner267->app:&g->app;
+    if(g->runner267 && !(p=ul_process_find(&s->processes,active267->pid))){
+        gui_release(s,g);
+        return gui_failure(r);
+    }
     int called = 0;
     if (ul_copy46(&s->shared.platform, p->space, va, r, sizeof *r, 1))
     {
         if (g->kind == GUI_CONSOLE)
             s->service.gui_console_space = p->space;
-        called = ul_call_entry50(&g->app.invoke, p->pid, p->entry, &va, 1, 0, &result);
+        called = ul_call_entry50(&active267->invoke, p->pid, p->entry, &va, 1, 0, &result);
+        if(called && result && g->kind==GUI_DBASEC && !g->path[0] && !g->runner267 &&
+           (op==GUI_RUN || op==GUI_KEY || op==GUI_MOUSE)){
+            ul_process *child=text_runner267(s,g);
+            if(!child || !db_transfer267(s,p,result,&g->runner267->app,child) ||
+               !ul_copy46(&s->shared.platform,child->space,va,r,sizeof *r,1)){
+                gui_release(s,g);
+                return gui_failure229(r,GUI_ERR_CALL229);
+            }
+            p=child;
+            message("DBRUN267 TEXT RING3 LOADED\n");
+            called=ul_call_entry50(&g->runner267->app.invoke,p->pid,p->entry,&va,1,0,&result);
+        }
         s->service.gui_console_space = 0;
     }
     if (!called || result || !ul_copy46(&s->shared.platform, p->space, va, r, sizeof *r, 0) ||
@@ -256,7 +310,7 @@ static int gui_call(void *ctx, rede_gui *r)
         g->save_pending = r->search_result == 3;
     r->cwd_c[GUI_PATH - 1] = r->cwd_d[GUI_PATH - 1] = r->cwd_e[GUI_PATH - 1] = 0;
     r->path[GUI_PATH - 1] = 0;
-    if (r->console_edit && (g->kind != GUI_CONSOLE || r->console_edit != 1 ||
+    if (r->console_edit && (g->kind != GUI_CONSOLE || (r->console_edit != 1 && r->console_edit != 2) ||
                             (r->drive != 'C' && r->drive != 'D' && r->drive != 'E')))
         return gui_failure(r);
     if ((op == GUI_SAVE || op == GUI_SAVE_AS) && r->search_result == 1)

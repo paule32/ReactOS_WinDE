@@ -20,7 +20,7 @@ class NativeLayout119(unittest.TestCase):
         self.assertGreaterEqual(LOAD_BASE,0x194000)
         self.assertEqual(CODE_END-LOAD_BASE,CODE_BYTES)
         self.assertEqual(BSS_END-CODE_END,BSS_BYTES)
-        self.assertEqual(BSS_END,0x200000)
+        self.assertEqual(BSS_END,0x210000)
         self.assertEqual((native_lba(30),amiga_png_lba(30),c64_rom_lba(30),shell_bundle_lba(30)),(465,849,1105,1114))
         self.assertLessEqual(shell_bundle_lba(30)*512+SHELL_BUNDLE_MAX,FLOPPY_BYTES)
 
@@ -42,20 +42,24 @@ class NativeLayout119(unittest.TestCase):
             p=pathlib.Path(d)
             for code,bss,ok in ((70000,130000,True),(CODE_BYTES,4,False),(8,BSS_BYTES+1,False)):
                 src=p/'fake.s';obj=p/'fake.o';elf=p/'fake.elf';raw=p/'fake.bin'
-                src.write_text(f'.section .native_api,"a"\n.globl rede_native_api\nrede_native_api:\n.ascii "RDN4"\n.long 1\n.space 184\n.text\n.space {code},0x90\n.bss\n.space {bss}\n')
+                src.write_text(f'.section .native_api,"a"\n.globl rede_native_api\nrede_native_api:\n.ascii "RDN4"\n.long 1\n.space 184\n.section .native_editor158,"a"\n.space 12\n.section .native_retro173,"a"\n.space 8\n.text\n.space {code},0x90\n.bss\n.space {bss}\n')
                 subprocess.run(['as','--32',str(src),'-o',str(obj)],check=True)
                 for ld in ['ld']+(['ld.lld'] if shutil.which('ld.lld') else []):
                     r=subprocess.run([ld,'-m','elf_i386','-T',str(ROOT/'src/native/native.ld'),str(obj),'-o',str(elf)],capture_output=True)
                     self.assertEqual(r.returncode==0,ok,r.stderr.decode())
                     if ok:
                         subprocess.run(['objcopy','-O','binary',str(elf),str(raw)],check=True)
-                        self.assertEqual(image_info(raw.read_bytes()),(208+code,CODE_END,CODE_END+bss))
+                        self.assertEqual(image_info(raw.read_bytes()),(228+code,CODE_END,CODE_END+bss))
 
     @unittest.skipUnless(platform.system()=='Linux' and platform.machine()=='x86_64' and shutil.which('gcc'),'Linux x86-64 host required')
     def test_loader_instructions(self):
         from test_resize_cursor import gas
         text=(ROOT/'src/loader.asm').read_text()
-        relocate='boot_relocate_native119:'+text.split('boot_relocate_native119:',1)[1].split('%endif',1)[0]
+        relocate_body=text.split('boot_relocate_native119:',1)[1].split('%ifdef PACK223\n; Verify',1)[0]
+        import re
+        relocate_body=re.sub(r'%ifdef PACK223\n.*?%else\n(.*?)%endif',r'\1',relocate_body,flags=re.S)
+        relocate_body=re.sub(r'%ifdef PACK223\n.*?%endif','',relocate_body,flags=re.S)
+        relocate='boot_relocate_native119:'+relocate_body.rsplit('%endif',1)[0]
         e820='kernel_range_usable:'+text.split('kernel_range_usable:',1)[1].split('%endif',1)[0]
         e820=e820.replace('mov esi,MAP','mov esi,OFFSET FLAT:map_entries119')
         sector=text.split('load_native:',1)[1].split('%if STAGE >= 30',1)[1].split('%else',1)[0]

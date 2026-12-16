@@ -71,6 +71,43 @@ static int cdpath164(const char *arg, char *out)
     }
     return 1;
 }
+#include "../../common/dbarg268.h"
+static int gui_dbrun268(con_state *s, const char *arg)
+{
+    char input[CON_LINE], path[256] = "C:/";
+    if (!db_argument268(arg, input, sizeof input))
+    {
+        line(s, "Usage: DBRUN file.pro | DBRUN file.wfo");
+        return 0;
+    }
+    if ((input[1] == ':' ? (unsigned)upper(input[0]) : dos_drive164) == 'D')
+    {
+        if (!cdpath164(input, path))
+            goto bad;
+    }
+    else
+    {
+        char packed[CON_PATH], *dest = path + 3;
+        if (resolve(s, input, packed))
+            goto bad;
+        for (const char *p = packed; *p; p += 12)
+        {
+            dest = shortname(dest, p);
+            if (!p[11])
+                break;
+            *dest++ = '/';
+        }
+    }
+    /* Mode 2 transfers one NUL-terminated command in panel.status. */
+    if (len(path) + 6 >= sizeof(((panel159_wire *)0)->status))
+        goto bad;
+    copystr(s->draft, "DBRUN ");
+    copystr(s->draft + 6, path);
+    return 5;
+bad:
+    line(s, "DBRUN: invalid or too long path.");
+    return 0;
+}
 static int cdreq164(rede_cd56 *r, unsigned op, const char *p)
 {
     zero160(r, sizeof *r);

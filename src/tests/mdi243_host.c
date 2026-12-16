@@ -44,8 +44,8 @@ static void editor243(void)
     at242(MDI_MOVE, hd.area.x + 1, hd.area.y + 1);
     assert(menu == 1);
     send(MDI_KEY, 27, 0);
-    popup(250, 160);
-    pick_action(0);
+    manage241(0);
+    send(1, 748, 522);
     assert(dialog241 == NEW241);
     tap242(EDIT_BACK, 0, 0);
     tap242(EDIT_BACK, 0, 0);
@@ -109,17 +109,17 @@ static void editor243(void)
         if(!strcmp(word,"Do") || !strcmp(word,"WiTh"))emphasized++;
     }
     assert(emphasized==2);
-    assert(cell_paper249(0,0)==WHITE && cell_paper249(1,0)==WHITE);
-    assert(cell_paper249(2,0)==0xdedc && cell_paper249(3,0)==WHITE);
-    assert(cell_paper249(6,0)==WHITE && cell_paper249(8,0)==0xdedc);
+    assert(cell_paper249(0,0)==0xdedc && cell_paper249(1,0)==0xdedc);
+    assert(cell_paper249(2,0)==0xdedc && cell_paper249(3,0)==0xdedc);
+    assert(cell_paper249(6,0)==0xdedc && cell_paper249(8,0)==0xdedc);
     for (int i = starts246[6]; i < end243(6); i++)
         assert(attrs246[i] == CODE_PLAIN243);
     send(MDI_KEY, 0, 0x84d);
     assert(edit241.pos == 1 && !code243.anchor);
-    assert(cell_paper249(0,0)==0x961f && cell_paper249(1,0)==WHITE);
+    assert(cell_paper249(0,0)==0x961f && cell_paper249(1,0)==0xdedc);
     send(MDI_KEY, 0, 0x850);
     assert(edit241.pos == starts246[1] + 1 && !code243.anchor);
-    assert(cell_paper249(0,1)==0x961f && cell_paper249(4,1)==WHITE && cell_paper249(5,1)==0xdedc);
+    assert(cell_paper249(0,1)==0x961f && cell_paper249(4,1)==0xdedc && cell_paper249(5,1)==0xdedc);
     int x = edit241.ox + 4, y = edit241.oy + 4, n = edit241.n;
     context_at243(x, y, 3);
     assert(edit241.pos == n && !code243.anchor);
@@ -136,6 +136,7 @@ static void editor243(void)
     tap242(TEXT_BAR243, 3, 0);
     assert(edit241.left == 1);
     at242(MDI_DOWN, x - 15, y + 16);
+    at242(MDI_UP, x - 15, y + 16);
     assert(edit241.pos == starts246[5]);
     move243(TEXT_THUMB243, 0, 155, 140);
     assert(edit241.top > 5);

@@ -42,7 +42,10 @@ uint32_t RedeFsCall(rede_request54 *r)
         r->size = strlen(disk[k].source);
         if (r->op == R54_OPEN)
             return 0;
-        assert(r->op == R54_READ && r->offset + r->length <= r->size);
+        if (r->op == R54_FETCH250)
+            assert(r->offset == 0 && r->length == r->size);
+        else
+            assert(r->op == R54_READ && r->offset + r->length <= r->size);
         memcpy((void *)(uintptr_t)r->buffer, disk[k].source + r->offset, r->length);
         r->result = r->length;
         return 0;

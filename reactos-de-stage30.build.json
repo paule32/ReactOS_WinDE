@@ -1,8 +1,8 @@
 {
-  "built_utc": "2026-12-14T20:33:22.898883+00:00",
+  "built_utc": "2026-12-16T06:07:44.064102+00:00",
   "format": 1,
   "image": "reactos-de-stage30.img",
-  "image_sha256": "4ae3dc6b785c772731f02409e09ca6d700237b7a3a059e6c3ad1edc859de7b5e",
+  "image_sha256": "0c307dfeaff4b15208d3ae94b33ed88926a28f300a78a8e7f3ef32876c6b4f24",
   "release": "Stage 254",
-  "source_sha256": "96ea551d631e8270393c608f7b67ca3ae6575a93d1099c1032b50d019fb3f356"
+  "source_sha256": "395ec4b3a58d3dd78d6759a1f18c4c48ff88bf67e32184debf23b509c4c04353"
 }

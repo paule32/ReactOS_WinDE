@@ -44,7 +44,7 @@ class BootVideo30(unittest.TestCase):
 
     @unittest.skipUnless(platform.system() == 'Linux' and platform.machine() in ('x86_64', 'i386', 'i686') and shutil.which('as') and shutil.which('ld'), 'requires Linux x86 GNU assembler/linker')
     def test_hidden_then_full_frame_instructions(self):
-        prefix = '.intel_syntax noprefix\n.code32\n.equ SH_BAR,566\n.equ SH_MENU,454\n.equ CUR_W,15\n.equ CUR_H,19\n.equ CUR_COLOR,0x9e66\n'
+        prefix = '.intel_syntax noprefix\n.code32\n.equ SH_BAR,566\n.equ SH_MENU,454\n.equ CUR_W,15\n.equ CUR_H,19\n.equ CUR_COLOR,0x9e66\n.equ CON_ROW_H,10\n.equ CON_TEXT_TOP,45\n.equ CON_CLIENT_TOP,43\n.equ CON_SCROLL_W,14\n'
         bi = (ROOT / 'src/include/bootinfo.inc').read_text()
         for name in ('BI_FB', 'BI_PITCH', 'BI_WIDTH', 'BI_HEIGHT'):
             offset = re.search(r'^%define\s+' + name + r'\s+(\S+)', bi, re.M)[1]

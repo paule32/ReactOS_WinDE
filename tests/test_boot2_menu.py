@@ -98,7 +98,7 @@ def host_asm():
             # LOOP does not modify flags. Preserve them in the host translation.
             lines.extend(['pushfq','dec cx','movzx ecx,cx','popfq','jecxz 1f','jmp '+line.split()[1],'1:'])
             continue
-        line = line.replace('[es:di]','[r15+rdi]')
+        line = line.replace('[es:di]','[r15+rdi]').replace('byte [','byte ptr [')
         # GAS treats single quotes in this context as character constants with
         # syntax different from NASM; use integer ASCII codes instead.
         line = re.sub(r"'([^'])'", lambda m: str(ord(m[1])), line)

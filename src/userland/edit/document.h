@@ -3,6 +3,7 @@
 #include <stdint.h>
 #include "../shell32/heap.h"
 #include "../tvision/utf8.h"
+#include "../dbasec/branches265.h"
 /* All sizes are checked against the signed editor coordinate domain, not
  * an arbitrary document limit. Allocation failure never truncates text. */
 #define TEXT143_MAX 0x7ffffff0u
@@ -12,7 +13,8 @@
 #endif
 typedef struct
 {
-    int start, width, block;
+    int start, width;
+    unsigned short block, inactive;
 } text_line143;
 typedef struct
 {
@@ -28,6 +30,7 @@ typedef struct
     uint64_t revision, sequence;
     text_line143 *lines;
     int line_cap, rows, width;
+    includes266 sources;
 } text143;
 static void text_copy143(void *d, const void *s, uint32_t n)
 {
@@ -209,7 +212,8 @@ static int text_style143(const text143 *t, text_lexer143 *l, int p, int end)
                     l->quote = 0;
             }
         }
-        else if ((c == '/' && n == '/') || (c == '&' && n == '&') || (c == '*' && n == '*'))
+        else if ((c == '/' && n == '/') || (c == '*' && n == '*') ||
+                 (c == '&' && n == '&' && !condition_line266(t->data, t->gap, t->cap - t->len, a)))
         {
             color = 0x17;
             b = end;
@@ -352,13 +356,26 @@ static void text_index143(text143 *t, int a, int b, int delta, int custom)
     {
         int in = block, at = p;
         p = text_scan_line143(t, p, &block, &w, custom);
-        t->lines[i] = (text_line143){at, w, in};
+        t->lines[i] = (text_line143){at, w, in, 0};
     }
     t->rows = first + count + remain;
     t->width = 0;
+    /* A reused suffix may have a different conditional parent. Evaluate
+       directive prefixes during the existing width pass, never on scroll. */
+    ++t->sources.generation;
+    branches265 s = {.includes=&t->sources,.data=t->data, .gap=t->gap, .skip=t->cap-t->len,
+                     .frame={.active=1}};
     for (int i = 0; i < t->rows; i++)
-        if (t->lines[i].width > t->width)
-            t->width = t->lines[i].width;
+    {
+        text_line143 *line = t->lines + i;
+        if (line->width > t->width) t->width = line->width;
+        int end = i+1 < t->rows ? t->lines[i+1].start : t->len;
+        while (end > line->start && (text_at143(t,end-1) == 10 || text_at143(t,end-1) == 13)) --end;
+        line->inactive = inactive265(&s,line->start,end,line->block);
+    }
+#ifdef REDE_DYNAMIC_EDITOR
+    prune266(&t->sources);
+#endif
 }
 static int text_history_reserve143(text143 *t, uint32_t need)
 {
@@ -455,6 +472,7 @@ static int text_undo143(text143 *t, int redo, int *pos, int *anchor, int custom)
 }
 static void text_dispose143(text143 *t)
 {
+    clear_includes266(&t->sources);
     if (t->data)
         TEXT143_FREE(t->data);
     if (t->history)

@@ -3,20 +3,30 @@
 /* Stage 151: bounded, two-pass interpreter. All offsets are owned by program. */
 #define DB_CLASS_LIMIT 64
 #define DB_NAME_CAP 64
+#ifdef REDE_DBASEW262
+#define DB_CODE_LIMIT (4096u * 4096u)
+#define DB_POOL_CAP (8192u * 65536u)
+#define DB_SCOPE_LIMIT (2048u * 8192u)
+#else
 #define DB_CODE_LIMIT 16384
 #define DB_POOL_CAP 262144
+#define DB_SCOPE_LIMIT 4096
+#endif
 #define DB_TEXT_CAP 256
 #define DB_LOG_LIMIT 128
 #define DB_TRY_LIMIT 16
 #define DB_GLOBAL_LIMIT 2048
 #define DB_LOCAL_LIMIT 512
 #define DB_VAR_LIMIT DB_GLOBAL_LIMIT
-#define DB_SCOPE_LIMIT 4096
 #define DB_CALL_LIMIT 256
 #define DB_PARAM_LIMIT 128
 #define DB_MODULE_LIMIT 64
 #define DB_DO_LIMIT 32
+#ifdef REDE_DBASEW262
+int db_break263(void);
+#else
 #define DB_STEP_LIMIT 500000u
+#endif
 #define DB_BASE_FORM (-2)
 #define DB_BASE_OBJECT (-3)
 #define DB_BASE_EXCEPTION (-4)
@@ -51,7 +61,7 @@ typedef struct
 {
     int class_id, active, open;
     unsigned generation;
-    int owner, x, y, w, h, handler;
+    int owner, x, y, w, h, handler, state275;
     unsigned printer_handle, printer_job;
     char text[DB_TEXT_CAP];
 } db_object;
@@ -130,10 +140,18 @@ typedef struct db_program
     db_class classes[DB_CLASS_LIMIT];
     unsigned count, line, error_line;
     const char *error;
+    unsigned code_count, pool_used, lex_count, last_local262, entry267;
+#ifdef REDE_DBASEW262
+    struct pp218 *stream262;
+    db_instruction *instructions262[DB_CODE_LIMIT / 4096];
+    char *strings262[DB_POOL_CAP / 65536];
+    int *parents262[DB_SCOPE_LIMIT / 8192];
+    unsigned blocks262, banks262, scopes262;
+#else
     db_instruction code[DB_CODE_LIMIT];
-    unsigned code_count, pool_used, lex_count;
     int lex_parent[DB_SCOPE_LIMIT];
     char pool[DB_POOL_CAP];
+#endif
     db_object objects[DB_CLASS_LIMIT];
     unsigned object_count;
     unsigned print_handle, print_started, print_job;
@@ -153,6 +171,25 @@ typedef struct db_program
     db_method methods[DB_METHOD_LIMIT];
     unsigned method_count;
 } db_program;
+/* References in the VM remain stable while DO compiles a nested module. */
+#ifdef REDE_DBASEW262
+void db_dispose262(db_program *);
+static inline db_instruction *db_at262(const db_program *p, unsigned at)
+{
+    return &p->instructions262[at >> 12][at & 4095u];
+}
+static inline char *db_string262(const db_program *p, unsigned at)
+{
+    return p->strings262[at >> 16] + (at & 65535u);
+}
+#define DB_INS262(p,i) (*db_at262(p,i))
+#define DB_STR262(p,i) db_string262(p,i)
+#define DB_PARENT262(p,i) ((p)->parents262[(i) >> 13][(i) & 8191u])
+#else
+#define DB_INS262(p,i) ((p)->code[i])
+#define DB_STR262(p,i) ((p)->pool + (i))
+#define DB_PARENT262(p,i) ((p)->lex_parent[i])
+#endif
 int db_parse(db_program *, const unsigned char *, unsigned);
 int db_execute(db_program *);
 int db_compile_do248(db_program *, const char *, const unsigned char *, unsigned, db_exception *);

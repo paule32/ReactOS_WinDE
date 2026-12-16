@@ -1,25 +1,25 @@
 /* Modes 0 = open, 1 = create an empty catalog, 2 = save a named copy.
    Preserve the old catalog until the replacement has been validated. */
-static void project_dialog247(int mode)
-{
-    projectMode247 = mode;
-    saving246 = 1;
-    targetCat246 = 7;
-    dialog241 = NEW241;
-    copy(typed241, 13, mode == 1 ? "PROJECT1.PRJ" : projectTitle247);
-    typedAll241 = 1;
-    typedClick243 = 0;
-    status("Enter a new project file name on C: (.PRJ).");
-}
+#if APP160_ROLE == 17
+static void project_dialog247(int mode);
+#else
+static void project_dialog247(int mode) { (void)mode; }
+#endif
 static void project247(const char *path, int mode)
 {
     static Group241 previous[7];
     static unsigned char snapshot[PROJECT_CAP241];
-    char old[PATH241];
+    char old[PATH241], priorBase[PATH241];
+    copy(priorBase, PATH241, projectBase259);
     if (!valid241(7, path))
         return;
     if (mode != 2)
     {
+        if (pendingProject261)
+        {
+            status("Save the current project before switching projects.");
+            return;
+        }
         for (int j = 0; j < count; j++)
         {
             int id = order[j];
@@ -42,8 +42,13 @@ static void project247(const char *path, int mode)
     if (mode)
     {
         if (mode == 1)
+        {
+            /* New projects initially resolve members beside the .PRJ.
+               Save As keeps the old base, including an explicit C:/ root. */
+            copy(projectBase259, leaf241(path) == path ? 1 : (unsigned)(leaf241(path) - path), path);
             for (int i = 0; i < 7; i++)
                 catalog[i].count = catalog[i].page = catalog[i].index = 0;
+        }
         projectSize241 = -1;
         locked241 = 0;
         ok = save_catalog241();
@@ -55,6 +60,7 @@ static void project247(const char *path, int mode)
     }
     if (!ok)
     {
+        copy(projectBase259, PATH241, priorBase);
         projectSize241 = oldSize;
         locked241 = lock;
         copy(projectName241, PATH241, old);
@@ -62,8 +68,8 @@ static void project247(const char *path, int mode)
         bytes242(oldProject241, snapshot, max(0, oldSize));
         for (int i = 0; i < 7; i++)
             catalog[i] = previous[i];
-        status(mode ? "Cannot write project. Use a new name and check drive C:."
-                    : "Invalid or unavailable project. Previous project retained.");
+        if (!mode)
+            status("Invalid or unavailable project. Previous project retained.");
         return;
     }
     if (mode != 2)
@@ -75,5 +81,9 @@ static void project247(const char *path, int mode)
     }
     opening246 = saving246 = projectMode247 = dialog241 = 0;
     create(PROJECT);
-    status(mode ? "Project saved on C:." : "Project opened.");
+    lastIcon241 = -1;
+    status(mode ? "Project saved  " : "Project opened  ");
+    char display[128];
+    path_text241(display, sizeof display, projectName241);
+    append(message, sizeof message, display);
 }

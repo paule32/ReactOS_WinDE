@@ -46,7 +46,9 @@ static void event(unsigned op, unsigned a, unsigned b)
     {
         draw240 d = packet.items[i];
         assert(d.x >= 4 && d.y >= 23 && d.x + d.w <= width - 4 && d.y + d.h <= height - 4);
-        assert(d.style < 4 || (d.style < 4 + packet.used && d.h == 16));
+        /* The top two bits select styled source text. */
+        assert(d.style < 4 || (d.h == 16 && (d.style & 0x3fff) >= 4 &&
+                              (d.style & 0x3fff) < 4 + packet.used));
     }
 }
 #if APP160_ROLE == 17
@@ -60,20 +62,22 @@ int main(void)
     assert(active == PROJECT);
     for (int i = 0; i < 7; i++)
     {
-        click(85, 138 + i * 25, 1);
+        click(85, 169 + i * 25, 1);
         assert(selected == i);
-        click(197 + tabs[6 - i], 110, 2);
+        click(197 + tabs[6 - i], 141, 2);
         assert(selected == 6 - i);
     }
-    click(250, 160, 50);
+    click(250, 191, 50);
     assert(!packet.run.action);
-    click(250, 160, 120);
+    click(250, 191, 120);
     assert(!packet.run.action);
-    click(250, 160, 130);
+    click(250, 191, 130);
     assert(packet.run.action == RUN_OPEN && !packet.run.file);
-    packet.run = (run240){.form = 0, .width = 48, .height = 10};
+    packet.run = (run240){.form = 0, .position = {50, 50, 1}, .width = 354, .height = 226};
     event(MDI_REPLY, 0, 0);
     assert(active == FORM);
+    assert(children[FORM].normal.x == 50 && children[FORM].normal.y == 50);
+    assert(children[FORM].normal.w == 354 && children[FORM].normal.h == 226);
     dispatch(ZOOM, 0, 0, 0, 0);
     assert(children[FORM].state == 3);
     dispatch(MINIMIZE, 0, 0, 0, 0);
@@ -82,6 +86,7 @@ int main(void)
     assert(children[FORM].state == 1);
     close_child(FORM);
     assert(packet.run.action == RUN_STOP);
+    event(1, 748, 522); /* Refresh hit regions after the direct close_child call. */
     click(100, 74, 201);
     assert(packet.panel.focus);
     event(MDI_MOVE, 330 + (340 << 16), 205);
@@ -133,6 +138,7 @@ int main(void)
     event(1, 800, 565);
     assert(count == 5);
     puts("Project, MDI, scrollbars, DBF round trip and close dialog OK");
+    return 0;
 }
 #else
 int main(void)
@@ -140,6 +146,8 @@ int main(void)
     packet.run = (run240){.action = RUN_OPEN};
     event(MDI_SERVICE, 0, 0);
     assert(!packet.run.failed && packet.run.form == 0 && packet.run.count == 1);
+    assert(packet.run.width == 354 && packet.run.height == 226);
+    assert(packet.run.buttons[0].w == 108 && packet.run.buttons[0].h == 24);
     packet.run.action = RUN_CLICK;
     packet.run.target = packet.run.buttons[0].id;
     event(MDI_SERVICE, 0, 0);
@@ -154,5 +162,6 @@ int main(void)
     event(0, 0, 0);
     assert(active == FORM);
     puts("DBASEW, modal form, click, resume, PRG output and standalone launch OK");
+    return 0;
 }
 #endif

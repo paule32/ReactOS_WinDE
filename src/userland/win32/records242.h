@@ -3,10 +3,20 @@
 enum
 {
     DATA_MAX242 = 262144,
-    REC_MAX242 = 4000
+    REC_MAX242 = 4000,
+    MEMO_TEXT270 = 65535,
+    DBT_MAX270 = 16 * 1024 * 1024,
+    DBT_BLOCK270 = 512
 };
 typedef struct
 {
+    unsigned char *data;
+    int size;
+} Dbt270;
+typedef struct
+{
+    Dbt270 memo, ix[2];
+    unsigned char indexes[MAX_FIELDS];
     Field fields[MAX_FIELDS];
     int offset[MAX_FIELDS], count, hdr, stride, total, live, size, local;
     unsigned char bytes[DATA_MAX242];
@@ -18,7 +28,7 @@ static struct
     char path[PATH241], title[48];
     int row, adding, dirty, field, top, rows;
     unsigned char data[REC_MAX242];
-    int ordinal;
+    int ordinal, order, *sequence;
 } viewer;
 static void bytes242(unsigned char *dst, const unsigned char *src, int n)
 {
@@ -32,7 +42,7 @@ static unsigned le242(const unsigned char *p)
 static int parse242(DbFile242 *d, int n)
 {
     const unsigned char *b = d->bytes;
-    if (n < 65 || n > DATA_MAX242 || b[0] != 3 || b[14] || b[15] || b[28])
+    if (n < 65 || n > DATA_MAX242 || b[14] || b[15] || b[28] > 1)
         return 0;
     int hdr = b[8] + 256 * b[9], stride = b[10] + 256 * b[11];
     unsigned total = le242(b + 4);
@@ -53,7 +63,7 @@ static int parse242(DbFile242 *d, int n)
     {
         const unsigned char *p = b + 32 + 32 * i;
         Field *f = &d->fields[i];
-        if (!p[0] || p[10] || p[31] || type_id(p[11]) < 0)
+        if (!p[0] || p[10] || p[31] > 1 || type_id(p[11]) < 0)
             return 0;
         copy(f->name, 11, (const char *)p);
         for (int j = 0; f->name[j]; j++)
@@ -68,15 +78,17 @@ static int parse242(DbFile242 *d, int n)
                 return 0;
         int t = p[11], w = p[16], dec = p[17];
         if (!w || w > 254 || ((t == 'F' || t == 'N') && w > 20) || (t == 'D' && w != 8) ||
-            (t == 'L' && w != 1) || (dec && ((t != 'F' && t != 'N') || dec > 15 || dec + 2 > w)))
+            (t == 'L' && w != 1) || (t == 'M' && w != 10) ||
+            (dec && ((t != 'F' && t != 'N') || dec > 15 || dec + 2 > w)))
             return 0;
+        d->indexes[i] = p[31];
         f->type = t;
         f->width = w;
         f->dec = dec;
         d->offset[i] = off;
         off += w;
     }
-    if (off != stride)
+    if (off != stride || b[0] != dbf_version270(d->fields, d->count))
         return 0;
     for (int i = 0; i < d->total; i++)
     {
@@ -88,12 +100,23 @@ static int parse242(DbFile242 *d, int n)
     }
     return 1;
 }
+#include "../dbasec/source266.h"
+#include "memo270.h"
+#include "index271.h"
+#include "publish271.h"
 static int read_db242(DbFile242 *d, const char *path)
 {
+    release_files271(d);
     int n = read_named241(2, path, d->bytes, DATA_MAX242, &d->local);
     if (!parse242(d, n))
     {
-        status("Expected a complete Level 5 DBF (C/N/F/D/L, no index or memo, max 256 KiB).");
+        status("Expected a complete Level 5 DBF (C/N/F/D/L/M, max 256 KiB).");
+        return 0;
+    }
+    if ((d->local && !check_backups271(path)) ||
+        (d->bytes[0] != 3 && !load_dbt270(d, path)) || !load_indexes271(d, path))
+    {
+        release_files271(d);
         return 0;
     }
     return 1;
@@ -115,7 +138,7 @@ static int date_ok242(const unsigned char *p)
 static int record_value242(const Field *f, unsigned char *dst, const unsigned char *src, int len)
 {
     int w = f->width, t = f->type;
-    if (len > w)
+    if (t == 'M' || len > w)
         return 0;
     for (int i = 0; i < w; i++)
         dst[i] = ' ';
@@ -190,10 +213,18 @@ static int seek242(int i, int dir)
 }
 static void select_record242(int row, int adding)
 {
+    discard_memos270();
     viewer.row = row;
     viewer.ordinal = 0;
-    for (int i = 0; i <= row; i++)
-        viewer.ordinal += db242.bytes[db242.hdr + i * db242.stride] == ' ';
+    if (viewer.sequence && row >= 0)
+    {
+        for (int i = 0; i < db242.live; i++)
+            if (viewer.sequence[i] == row)
+                viewer.ordinal = i + 1;
+    }
+    else
+        for (int i = 0; i <= row; i++)
+            viewer.ordinal += db242.bytes[db242.hdr + i * db242.stride] == ' ';
     viewer.adding = adding;
     viewer.dirty = adding;
     viewer.field = viewer.top = 0;
@@ -236,12 +267,24 @@ static int schedule242(int kind, int n)
     save242.original = kind == WRITE_SCHEMA242 ? &schema242 : &db242;
     if (*dbTarget246)
         save242.path = dbTarget246;
+    if (!valid241(2, save242.path))
+    {
+        status("Invalid DBF target path.");
+        return 0;
+    }
     copy(save242.tmp, PATH241, save242.path);
     copy(save242.tmp + (leaf241(save242.path) - save242.path), 12, "DB242   TMP");
+    if (!prepare_dbt270(save242.original, save242.path,
+                        kind == WRITE_RECORD242 || kind == WRITE_ADD242) ||
+        !prepare_indexes271(save242.original, save242.path, kind == WRITE_SCHEMA242))
+    {
+        clear_pending271();
+        return 0;
+    }
     save242.size = n;
     save242.phase = 1;
     save242.own = save242.offset = save242.after = 0;
-    status("Saving DBF ...");
+    status(staged242[0] == 0x8b ? "Saving DBF and DBT ..." : "Saving DBF ...");
     return 1;
 }
 static int stage_record242(int del)
@@ -280,7 +323,7 @@ static int stage_record242(int del)
     staged242[3] = date & 31;
     return schedule242(del ? WRITE_DELETE242 : add ? WRITE_ADD242 : WRITE_RECORD242, n);
 }
-/* At most one data block per service slice. Keep the existing FAT write
+/* At most one DBF data block per service slice. Keep the existing FAT write
  * barriers. Verify both the new stream and the original before publication. */
 static int service_save242(void)
 {
@@ -348,9 +391,17 @@ static int service_save242(void)
         break;
     }
     case 9:
+        /* The DBF must never reference blocks which are not on disk yet. */
+        if (!publish_files271(d, path, local))
+            goto cancel;
         if (fat_call(local ? R54_REPLACE117 : R54_RENAME117, tmp, 0, (void *)path,
                      length(path) + 1))
-            goto failed;
+        {
+            status("DBF publication failed. Changes not saved.");
+            rollback_files271();
+            goto cancel;
+        }
+        commit_files271(d);
         save242.own = 0;
         bytes242(d->bytes, staged242, n);
         d->local = 1;
@@ -359,6 +410,7 @@ static int service_save242(void)
             status("Unexpected DBF layout. Reopen the table.");
             return -1;
         }
+        bytes242(d->indexes, nextIndex271, d->count);
         return 1;
     default:
         return -1;
@@ -366,8 +418,9 @@ static int service_save242(void)
     save242.phase++;
     return 0;
 failed:
+    status("DBF not saved. Check free space, permissions or external changes.");
+cancel:
     if (save242.own)
         fat_call(R54_DELETE, tmp, 0, 0, 0);
-    status("DBF not saved. Check free space, permissions or external changes.");
     return -1;
 }

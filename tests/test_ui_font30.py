@@ -40,6 +40,7 @@ class UIInstructions(unittest.TestCase):
         ui=(WM/'uifont30.asm').read_text()
         code='UI_STRIDE equ 257\nUI_STYLE equ 95*257\n'+ui[ui.index('ui_title_text:'):ui.index('ui_font_ready db')]
         code=re.sub(r'mov ebp,COMP_UI_ATLAS(.*)',r'mov ebp,OFFSET FLAT:atlas\1',code)
+        code=code.replace('mov ebp,COMP_ARIAL221','mov ebp,OFFSET FLAT:arial').replace('cmp ebp,COMP_ARIAL221','cmp ebp,OFFSET FLAT:arial').replace('COMP_ARIAL221','arial')
         code=code.replace('mov esi,ui_fallback_char','mov esi,OFFSET FLAT:ui_fallback_char')
         gfx=(ROOT/'src/drivers/video/gfx.asm').read_text()
         code+='\n'+gfx[gfx.index('gfx_address:'):gfx.index('; EAX=x EBX=y -> EAX=RGB565')]
@@ -56,6 +57,7 @@ gfx_pitch: .long 44
 fallback_calls: .long 0
 text: .asciz "AA"
 atlas: .zero 3*95*257
+arial: .zero 3*95*257+1
 pixels: .fill 22*18,2,0x1234
 guard: .word 0xa55a
 '''
@@ -100,6 +102,13 @@ _start:
  cmp DWORD PTR [gfx_width],20
  jne fail
  cmp WORD PTR [guard],0xa55a
+ jne fail
+ mov BYTE PTR [arial+3*UI_STYLE],1
+ mov BYTE PTR [arial+2*UI_STYLE+33*257],5
+ mov BYTE PTR [arial+2*UI_STYLE+33*257+1],255
+ mov eax,12
+ call ui_arial_normal221
+ cmp WORD PTR [pixels+12*2],0xffff
  jne fail
  mov BYTE PTR [ui_font_ready],0
  call ui_title_text
@@ -150,6 +159,10 @@ gfx_textout: inc DWORD PTR [fallback_calls]
             return ','.join(map(str,out))
         data='''
 input_extended: .byte 0
+input_held194: .zero 256
+.balign 4
+input_pressed200: .zero 1024
+timer_ticks: .long 0
 input_shift: .byte 0
 input_ctrl: .byte 0
 input_altgr: .byte 0
@@ -227,8 +240,10 @@ fail: mov edi,1
 quit: mov eax,60
  syscall
 input_push: mov [last_ascii],ecx
+ and edx,0xffffffef
  mov [last_flags],edx
  ret
+input_prune_repeat194: ret
 '''
         self.assertEqual(run_x86(code,data,harness),0)
 
@@ -243,7 +258,7 @@ class UILayout(unittest.TestCase):
         self.assertEqual(frame.split('wm_extra_buttons:',1)[1].count('mov ecx,16'),2)
         comp=(WM/'compositor.asm').read_text();self.assertIn('sub eax,20',comp)
         self.assertIn('call ui_title_text',comp)
-        menu=(WM/'menubar30.asm').read_text();self.assertEqual(menu.count('call ui_menu_bold'),2)
+        menu=(WM/'menubar30.asm').read_text();self.assertNotIn('call ui_menu_bold',menu);self.assertGreaterEqual(menu.count('call ui_menu_normal'),2)
         self.assertIn('call ui_menu_normal',menu)
         self.assertIn('sub ebx,16\n shr ebx,1',(WM/'shell28.asm').read_text())
 

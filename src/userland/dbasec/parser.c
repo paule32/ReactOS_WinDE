@@ -1,4 +1,11 @@
 #include "parser.h"
+#include "geometry272.h"
+#include "controls275.h"
+#ifdef REDE_DBASEW262
+#include "preproc218.h"
+#include "alloc262.h"
+#include "pages262.inc"
+#endif
 #include "../shell32/display213.h"
 #ifdef REDE_SCRIPT_WIN32218
 #include "../shell32/abi.h"
@@ -22,6 +29,9 @@ typedef struct
     const unsigned char *p;
     unsigned n, i, line;
     const char *error;
+#ifdef REDE_DBASEW262
+    pp218 *stream;
+#endif
 } lexer;
 typedef struct
 {
@@ -36,35 +46,7 @@ enum
     NUMBER, TK_EQ, TK_INC, TK_DEC, TK_PLUS_EQ, TK_MINUS_EQ, TK_PRINT_MORE,
     TK_TRUE, TK_FALSE, TK_NOT, TK_AND, TK_XOR, TK_OR
 };
-enum
-{
-    OP_NEW = 1,
-    OP_CALL,
-    OP_PRINT,
-    OP_LITERAL,
-    OP_MESSAGE,
-    OP_TRY,
-    OP_THROW,
-    OP_CATCH,
-    OP_ASSIGN,
-    OP_NUMBER,
-    OP_VAR,
-    OP_TYPE,
-    OP_ADD,
-    OP_SUB,
-    OP_MUL,
-    OP_DIV,
-    OP_NEG,
-    OP_CLASS,
-    OP_METHOD,
-    OP_SET,
-    OP_BUTTON,
-    OP_BIND,
-    OP_DECLARE,
-    OP_PROPERTY, OP_LOCAL, OP_IF, OP_JUMP, OP_EQ, OP_NE, OP_LT, OP_LE, OP_GT, OP_GE,
-    OP_PROC_CALL, OP_PROC, OP_INVOKE, OP_RETURN, OP_BREAK, OP_PRINT_MORE, OP_PRINTER,
-    OP_DO, OP_NOT, OP_AND, OP_XOR, OP_OR
-};
+#include "opcodes267.h"
 typedef struct
 {
     db_program *p;
@@ -119,6 +101,16 @@ static void advance(lexer *l)
         unsigned c = l->p[l->i++];
         if (c == '\n' || (c == '\r' && peek(l, 0) != '\n'))
             l->line++;
+#ifdef REDE_DBASEW262
+        if (l->i == l->n && l->stream)
+        {
+            pp218 *pp = l->stream;
+            if (pp_next262(pp) != PP218_OK) l->error = pp->error;
+            l->i = 0;
+            l->n = pp->used;
+            l->p = (const unsigned char *)pp->out;
+        }
+#endif
     }
 }
 static token next(lexer *l)
@@ -162,7 +154,10 @@ static token next(lexer *l)
     }
     t.line = l->line;
     if (l->i == l->n)
+    {
+        if (l->error) t.kind = -1;
         return t;
+    }
     unsigned c = peek(l, 0), n = 0;
     if (c == '.')
     {
@@ -316,6 +311,11 @@ static int find_class(const db_program *p, const char *s)
         return DB_BASE_FORM;
     if (equal(s, "PUSHBUTTON") || equal(s, "TBUTTON"))
         return DB_BASE_BUTTON;
+#ifdef REDE_DBASEW262
+    for (int k = 1; k < TYPES275; k++)
+        if (equal(s, classes275[k]))
+            return class275(k);
+#endif
     if (equal(s, "STRING")) return DB_BASE_STRING;
     if (equal(s, "PRINTER")) return DB_BASE_PRINTER;
     if (equal(s, "TOBJECT"))
@@ -336,10 +336,14 @@ static int find_class(const db_program *p, const char *s)
 static int save(parser *q, token t, unsigned *out)
 {
     unsigned n = length(t.name) + 1;
+#ifdef REDE_DBASEW262
+    if (!room_string262(q->p, n))
+        return fail(q, t.line, "Not enough memory for string pool");
+#endif
     if (n > DB_POOL_CAP - q->p->pool_used)
         return fail(q, t.line, "String pool limit reached");
     *out = q->p->pool_used;
-    copy(q->p->pool + *out, t.name);
+    copy(DB_STR262(q->p, *out), t.name);
     q->p->pool_used += n;
     return 1;
 }
@@ -351,35 +355,56 @@ static db_instruction *emit(parser *q, unsigned op, unsigned line)
         fail(q, line, "Instruction limit reached");
         return 0;
     }
-    db_instruction *i = &p->code[p->code_count++];
+#ifdef REDE_DBASEW262
+    if (!room_instruction262(p))
+    {
+        fail(q, line, "Not enough memory for instructions");
+        return 0;
+    }
+#endif
+    db_instruction *i = &DB_INS262(p, p->code_count++);
     *i = (db_instruction){op, line, 0, 0, 0, 0, q->lex};
+    /* Link declarations by one-based index. Repeated assignments must not
+       rescan the entire compiled program to check for a shadowing LOCAL. */
+    if (op == OP_LOCAL)
+    {
+        i->d = p->last_local262;
+        p->last_local262 = p->code_count;
+    }
     return i;
 }
 static int lex_enter(parser *q, int parent)
 {
     if (q->p->lex_count == DB_SCOPE_LIMIT)
         return fail(q, q->t.line, "Scope nesting limit reached");
+#ifdef REDE_DBASEW262
+    if (!room_scope262(q->p)) return fail(q, q->t.line, "Not enough memory for scopes");
+#endif
     q->lex = q->p->lex_count++;
-    q->p->lex_parent[q->lex] = parent;
+    DB_PARENT262(q->p, q->lex) = parent;
     return 1;
 }
 static int lex_contains(const db_program *p, unsigned outer, unsigned inner)
 {
-    for (int k = (int)inner; k >= 0 && (unsigned)k < p->lex_count; k = p->lex_parent[k])
+    for (int k = (int)inner; k >= 0 && (unsigned)k < p->lex_count; k = DB_PARENT262(p, k))
         if ((unsigned)k == outer) return 1;
     return 0;
 }
 static unsigned lex_root(const db_program *p, unsigned lex)
 {
-    while (lex < p->lex_count && p->lex_parent[lex] >= 0) lex = (unsigned)p->lex_parent[lex];
+    while (lex < p->lex_count && DB_PARENT262(p, lex) >= 0) lex = (unsigned)DB_PARENT262(p, lex);
     return lex;
 }
 static int local_declared(const db_program *p, const char *name, unsigned lex, int visible)
 {
-    for (unsigned k = 0; k < p->code_count; k++)
-        if (p->code[k].op == OP_LOCAL && equal(name, p->pool + p->code[k].a) &&
-            (visible ? lex_contains(p, p->code[k].lex, lex) :
-                       lex_root(p, p->code[k].lex) == lex_root(p, lex))) return 1;
+    for (unsigned link = p->last_local262; link;)
+    {
+        const db_instruction *decl = &DB_INS262(p, link - 1);
+        if (equal(name, DB_STR262(p, decl->a)) &&
+            (visible ? lex_contains(p, decl->lex, lex) :
+                       lex_root(p, decl->lex) == lex_root(p, lex))) return 1;
+        link = decl->d;
+    }
     return 0;
 }
 static int path_part(parser *q, token *t, token part)
@@ -646,7 +671,7 @@ static int loop_statement(parser *q, unsigned depth)
         hidden.line = t.line;
         unsigned id = q->p->code_count;
         hidden.name[0] = '$'; hidden.name[1] = 'F';
-        for (int k=6;k>=2;k--) { hidden.name[k]=(char)('0'+id%10u); id/=10u; }
+        for (int k=11;k>=2;k--) { hidden.name[k]=(char)('0'+id%10u); id/=10u; }
         db_instruction *decl = emit(q, OP_LOCAL, t.line);
         if (!decl || !save(q, hidden, &decl->a)) return 0;
         db_instruction *limit = emit(q, OP_ASSIGN, t.line);
@@ -679,9 +704,9 @@ static int loop_statement(parser *q, unsigned depth)
     db_instruction *jump = emit(q, OP_JUMP, t.line);
     if (!jump) return 0;
     jump->a = head;
-    q->p->code[head].a = q->p->code_count;
+    DB_INS262(q->p, head).a = q->p->code_count;
     unsigned fix=q->breaks[--q->loop_depth];
-    while(fix) { db_instruction *b=&q->p->code[fix-1]; fix=b->a; b->a=q->p->code_count; }
+    while(fix) { db_instruction *b=&DB_INS262(q->p, fix-1); fix=b->a; b->a=q->p->code_count; }
     q->lex = outer;
     return 1;
 }
@@ -715,8 +740,8 @@ static int statement(parser *q, unsigned depth)
             if (!identifier(q, &other, "Expected local variable name")) return 0;
             if (equal(other.name, "THIS")) return fail(q, other.line, "Invalid local variable name");
             for (unsigned k = 0; k < q->p->code_count; k++)
-                if (q->p->code[k].op == OP_LOCAL && q->p->code[k].lex == q->lex &&
-                    equal(q->p->pool + q->p->code[k].a, other.name))
+                if (DB_INS262(q->p, k).op == OP_LOCAL && DB_INS262(q->p, k).lex == q->lex &&
+                    equal(DB_STR262(q->p, DB_INS262(q->p, k).a), other.name))
                     return fail(q, other.line, "Duplicate LOCAL declaration");
             i = emit(q, OP_LOCAL, other.line);
             if (!i || !save(q, other, &i->a)) return 0;
@@ -900,7 +925,7 @@ static int procedure_body(parser *q, int cid, int vis)
             if (!identifier(q, &param, "Expected parameter name")) return 0;
             if (equal(param.name, "THIS")) return fail(q, param.line, "Invalid parameter name");
             for (unsigned k=0;k<m->argc;k++)
-                if (equal(p->pool+m->params[k],param.name)) return fail(q,param.line,"Duplicate parameter");
+                if (equal(DB_STR262(p, m->params[k]),param.name)) return fail(q,param.line,"Duplicate parameter");
             if (!save(q,param,&m->params[m->argc])) return 0;
             db_instruction *decl = emit(q, OP_LOCAL, param.line);
             if (!decl) return 0;
@@ -912,7 +937,7 @@ static int procedure_body(parser *q, int cid, int vis)
         if (!need(q, ')', "Expected )")) return 0;
     }
     for(unsigned k=0;k+1<p->method_count;k++)
-        if(p->methods[k].start >= q->first && p->methods[k].declaring==cid && p->methods[k].argc==m->argc && equal(p->pool+p->methods[k].name,method.name))
+        if(p->methods[k].start >= q->first && p->methods[k].declaring==cid && p->methods[k].argc==m->argc && equal(DB_STR262(p, p->methods[k].name),method.name))
             return fail(q,method.line,"Duplicate overload signature");
     if (m->argc) m->param = m->params[0];
     while (q->t.kind && !keyword(q->t, "RETURN") && !keyword(q->t, "ENDCLASS"))
@@ -1009,6 +1034,8 @@ static int parent_type(const db_program *p, int c)
 {
     if (c >= 0)
         return p->classes[c].parent;
+    if (kind275(c))
+        return kind275(c) < SESSION275 ? DB_BASE_BUTTON : DB_BASE_OBJECT;
     if (c == DB_DIV_ZERO || c == DB_OVERFLOW || c == DB_TYPE_ERROR)
         return DB_BASE_EXCEPTION;
     if (c == DB_BASE_EXCEPTION || c == DB_BASE_FORM || c == DB_BASE_BUTTON || c == DB_BASE_STRING || c == DB_BASE_PRINTER)
@@ -1069,7 +1096,7 @@ static int resolve(parser *q)
         db_class *cls = &p->classes[c];
         for (unsigned i = cls->start; i < cls->end; i++)
         {
-            db_instruction *j = &p->code[i];
+            db_instruction *j = &DB_INS262(p, i);
             if (j->op == OP_METHOD)
             {
                 i = j->a - 1;
@@ -1079,33 +1106,36 @@ static int resolve(parser *q)
                 continue;
             for (unsigned k = cls->start; k < i; k++)
             {
-                db_instruction *d = &p->code[k];
+                db_instruction *d = &DB_INS262(p, k);
                 if (d->op == OP_METHOD)
                 {
                     k = d->a - 1;
                     continue;
                 }
-                if (d->op == OP_DECLARE && equal(p->pool + d->a, p->pool + j->a))
+                if (d->op == OP_DECLARE && equal(DB_STR262(p, d->a), DB_STR262(p, j->a)))
                     return fail(q, j->line, "Duplicate member declaration");
             }
         }
     }
     for (unsigned i = q->first; i < p->code_count; i++)
     {
-        db_instruction *j = &p->code[i];
+        db_instruction *j = &DB_INS262(p, i);
+#ifdef REDE_DBASEW262
+        if (!(i & 4095u) && db_break263()) return fail(q, j->line, "Interrupted");
+#endif
         if (j->op == OP_NEW)
         {
-            int c = find_class(p, p->pool + j->b);
+            int c = find_class(p, DB_STR262(p, j->b));
             if (c == -1)
                 return fail(q, j->line, "Unknown class in NEW");
-            j->b = (unsigned)(c + DB_CLASS_BIAS);
+            j->b = kind275(c) ? (unsigned)(NEW275 + kind275(c)) : (unsigned)(c + DB_CLASS_BIAS);
             int button=is_a(p,c,DB_BASE_BUTTON);
             if (button && !j->c) return fail(q,j->line,"PUSHBUTTON requires a FORM owner");
             if (j->c>(button?2u:1u)) return fail(q,j->line,"Invalid constructor argument count");
         }
         else if (j->op == OP_CATCH || (j->op == OP_THROW && j->a))
         {
-            int c = find_class(p, p->pool + (j->op == OP_CATCH ? j->c : j->a));
+            int c = find_class(p, DB_STR262(p, (j->op == OP_CATCH ? j->c : j->a)));
             if (c == -1)
                 return fail(q, j->line, "Unknown exception class");
             if (!is_a(p, c, DB_BASE_EXCEPTION))
@@ -1119,7 +1149,10 @@ int db_parse(db_program *p, const unsigned char *src, unsigned n)
 {
     parser q = {0};
     q.p = p;
-    q.l = (lexer){src, n, 0, 1, 0};
+    q.l = (lexer){.p=src, .n=n, .line=1};
+#ifdef REDE_DBASEW262
+    q.l.stream = p->stream262;
+#endif
     q.scope = -1;
     p->method_count = p->member_count = 0;
     p->exited=0; p->exit_code=p->last_error=0; p->last_child_exit=0xffffffffu;
@@ -1132,10 +1165,8 @@ int db_parse(db_program *p, const unsigned char *src, unsigned n)
     db_cancel(p);
     #endif
     p->count = p->code_count = p->object_count = p->output_count = 0;
-    p->lex_count = 1;
-    p->lex_parent[0] = -1;
-    p->pool_used = 1;
-    p->pool[0] = 0;
+    p->last_local262 = p->entry267 = 0;
+    p->lex_count = p->pool_used = 0;
     p->line = 1;
     p->error = 0;
     p->error_line = 0;
@@ -1144,6 +1175,13 @@ int db_parse(db_program *p, const unsigned char *src, unsigned n)
     p->runtime_type = DB_BASE_EXCEPTION;
     p->runtime_message[0] = 0;
     db_cancel(p);
+#ifdef REDE_DBASEW262
+    if (!room_string262(p, 1) || !room_scope262(p))
+        return fail(&q, 1, "Not enough memory for interpreter");
+#endif
+    p->lex_count = p->pool_used = 1;
+    DB_PARENT262(p, 0) = -1;
+    DB_STR262(p, 0)[0] = 0;
     if (n >= 3 && src[0] == 0xef && src[1] == 0xbb && src[2] == 0xbf)
         q.l.i = 3;
     step(&q);
@@ -1186,7 +1224,7 @@ static db_variable *local_var(db_program *p, const char *name)
     {
         db_variable *v = &r->locals[i-1];
         if (v->call == r->call_depth && lex_contains(p, v->lex, r->lex) &&
-            equal(p->pool + v->name, name)) return v;
+            equal(DB_STR262(p, v->name), name)) return v;
     }
     return 0;
 }
@@ -1212,7 +1250,7 @@ static db_variable *declare_local(db_program *p, unsigned name)
     db_variable *v = 0;
     for (unsigned i=0;i<r->local_count;i++)
         if (r->locals[i].call==r->call_depth && r->locals[i].lex==r->lex &&
-            equal(p->pool+r->locals[i].name,p->pool+name)) { v=&r->locals[i]; break; }
+            equal(DB_STR262(p, r->locals[i].name),DB_STR262(p, name))) { v=&r->locals[i]; break; }
     if (!v) { if (r->local_count == DB_LOCAL_LIMIT) return 0; v=&r->locals[r->local_count++]; }
     *v = (db_variable){.name=name, .lex=r->lex, .call=r->call_depth, .object=-1, .kind=VAL_NONE};
     return v;
@@ -1221,13 +1259,13 @@ static db_variable *global_var(db_program *p, const char *name)
 {
     db_runtime *r = &p->exec;
     for (unsigned i = 0; i < r->var_count; i++)
-        if (equal(p->pool + r->vars[i].name, name)) return &r->vars[i];
+        if (equal(DB_STR262(p, r->vars[i].name), name)) return &r->vars[i];
     return 0;
 }
 static db_variable *var(db_program *p, unsigned name, int create)
 {
     db_runtime *r = &p->exec;
-    const char *text = p->pool + name;
+    const char *text = DB_STR262(p, name);
     db_variable *v = local_var(p, text);
     if (v) return v;
     if (local_declared(p, text, r->lex, 1)) return 0;
@@ -1240,7 +1278,7 @@ static db_variable *var(db_program *p, unsigned name, int create)
 }
 static const char *var_error(db_program *p, unsigned name)
 {
-    return local_declared(p, p->pool + name, p->exec.lex, 0) ?
+    return local_declared(p, DB_STR262(p, name), p->exec.lex, 0) ?
            "LOCAL variable is outside its scope or not declared yet" : "Variable limit reached";
 }
 int db_button_class(const db_program *p, int c)
@@ -1264,14 +1302,14 @@ static int method_find(db_program *p, int cls, const char *name, int lexical, in
         {
             db_method *m = &p->methods[k];
             if (m->declaring == lexical && m->visibility == DB_PRIVATE &&
-                equal(name, p->pool + m->name) && (argc<0 || m->argc==(unsigned)argc))
+                equal(name, DB_STR262(p, m->name)) && (argc<0 || m->argc==(unsigned)argc))
                 return (int)k;
         }
     for (int c = cls; c >= 0; c = p->classes[c].parent)
         for (unsigned k = 0; k < p->method_count; k++)
         {
             db_method *m = &p->methods[k];
-            if (m->declaring == c && equal(name, p->pool + m->name) && (argc<0 || m->argc==(unsigned)argc))
+            if (m->declaring == c && equal(name, DB_STR262(p, m->name)) && (argc<0 || m->argc==(unsigned)argc))
             {
                 if (m->visibility == DB_PRIVATE && c != cls && c != lexical)
                     continue;
@@ -1289,14 +1327,14 @@ static db_member *member_find_from(db_program *p, int object, const char *name, 
         {
             db_member *m = &p->members[k];
             if (m->owner == object && m->declaring == scope && m->visibility == DB_PRIVATE &&
-                equal(name, p->pool + m->name))
+                equal(name, DB_STR262(p, m->name)))
                 return m;
         }
     for (int c = cls; c >= 0; c = p->classes[c].parent)
         for (unsigned k = 0; k < p->member_count; k++)
         {
             db_member *m = &p->members[k];
-            if (m->owner == object && m->declaring == c && equal(name, p->pool + m->name))
+            if (m->owner == object && m->declaring == c && equal(name, DB_STR262(p, m->name)))
             {
                 if (m->visibility == DB_PRIVATE && c != cls && c != scope)
                 {
@@ -1341,7 +1379,7 @@ static int base_object(db_program *p, const char *name)
     db_variable *v = local_var(p, name);
     if (v) return v->object;
     if (local_declared(p, name, r->lex, 1)) return -1;
-    if (r->param && equal(name, p->pool + r->param)) return r->sender;
+    if (r->param && equal(name, DB_STR262(p, r->param))) return r->sender;
     v = global_var(p, name);
     if (v) return v->object;
     if (valid_object(p, r->self))
@@ -1402,12 +1440,24 @@ static int *geometry_property(db_object *o, const char *name)
 static int run_range(db_program *,int,int,int,const db_method *,unsigned,unsigned,const db_value *,db_value *,db_exception *);
 static int read_member(db_program *,db_member *,db_value *,db_exception *,unsigned);
 static int write_member(db_program *,db_member *,const db_value *,db_exception *,unsigned);
+static int state_property275(db_object *o, const char *name)
+{
+    int k = kind275(o->class_id);
+    return ((k == CHECK275 || k == RADIO275) && equal(name,"CHECKED")) ||
+           (k == LIST275 && equal(name,"ITEMINDEX"));
+}
 static int member_value_from(db_program *p, int object, const char *name, db_value *v, int super, db_exception *e, unsigned line)
 {
     db_object *o = &p->objects[object];
     int denied; db_member *declared=member_find_from(p,object,name,&denied,super);
     if(declared) return read_member(p,declared,v,e,line);
     if(denied) return raise_at(e,line,"Member is not accessible");
+    if (state_property275(o, name))
+    {
+        v->kind = VAL_INT;
+        v->number = o->state275;
+        return 1;
+    }
     if (equal(name, "OWNER"))
     {
         if (!valid_object(p, o->owner)) return raise_at(e,line,"Unknown or inaccessible member");
@@ -1450,7 +1500,7 @@ static db_member *member_local(db_program *p, int object, int declaring, unsigne
     {
         db_member *m = &p->members[k];
         if (m->owner == object && m->declaring == declaring &&
-            equal(p->pool + m->name, p->pool + name))
+            equal(DB_STR262(p, m->name), DB_STR262(p, name)))
             return m;
     }
     return 0;
@@ -1469,7 +1519,7 @@ static db_member *accessor_field(db_program *p,db_member *m,unsigned name)
     for(int cls=m->declaring;cls>=0 && !field;cls=parent_type(p,cls))
         for(unsigned k=0;k<p->member_count;k++) {
             db_member *f=&p->members[k];
-            if(f->owner==m->owner && f->declaring==cls && equal(p->pool+f->name,p->pool+name)) {
+            if(f->owner==m->owner && f->declaring==cls && equal(DB_STR262(p, f->name),DB_STR262(p, name))) {
                 if(accessible(p,cls,f->visibility)) field=f;
                 break;
             }
@@ -1480,7 +1530,7 @@ static db_member *accessor_field(db_program *p,db_member *m,unsigned name)
 static int accessor_method(db_program *p,db_member *m,unsigned name,int argc)
 {
     int old=p->exec.scope; p->exec.scope=m->declaring;
-    int idx=method_find(p,p->objects[m->owner].class_id,p->pool+name,m->declaring,argc);
+    int idx=method_find(p,p->objects[m->owner].class_id,DB_STR262(p, name),m->declaring,argc);
     p->exec.scope=old; return idx;
 }
 static int read_member(db_program *p,db_member *m,db_value *v,db_exception *e,unsigned line)
@@ -1525,7 +1575,7 @@ static int super_direct(const char *path)
 static int store_member(db_program *p, unsigned offset, const db_value *v, db_exception *e,
                         unsigned line)
 {
-    const char *path = p->pool + offset;
+    const char *path = DB_STR262(p, offset);
     char name[DB_NAME_CAP];
     int object = split_member(p, path, name);
     if (object < 0)
@@ -1535,17 +1585,40 @@ static int store_member(db_program *p, unsigned offset, const db_value *v, db_ex
     db_member *m=member_find_from(p,object,name,&denied,super);
     if(m) return write_member(p,m,v,e,line);
     if(denied) return raise_at(e,line,"Member is not accessible");
+#ifdef REDE_DBASEW262
+    if (equal(name,"ONCLICK") && v->kind == VAL_INT && v->number == 0 &&
+        (form_class(p,o->class_id) || db_button_class(p,o->class_id)))
+    {
+        o->handler = -1;
+        return 1;
+    }
+#endif
+    if (state_property275(o, name))
+    {
+        if (v->kind != VAL_INT || v->number < 0 ||
+            v->number > (kind275(o->class_id) == LIST275 ? 255 : 1))
+            return raise_at(e, line, "Invalid control state");
+        o->state275 = v->number;
+        return 1;
+    }
     if (equal(name, "OWNER")) return raise_at(e, line, "Owner is read-only");
     int *geo = geometry_property(o, name);
     if (geo)
     {
         if (v->kind != VAL_INT)
             return raise_type(e, line, DB_TYPE_ERROR, "Integer geometry required");
-        int maxgeo=(geo==&o->x || geo==&o->w)?(int)DISPLAY213_MAX_COLS:80;
+        int horizontal = geo == &o->x || geo == &o->w;
+        int button = db_button_class(p, o->class_id);
+        /* Both PE targets define _WIN32. Only the graphical compiler and
+           graphical DBRUN use the DBASEW interpreter configuration. */
+        int maxgeo = horizontal ? (int)DISPLAY213_MAX_COLS : 80;
+#ifdef REDE_DBASEW262
+        if (button || kind275(o->class_id) || form_class(p, o->class_id))
+            maxgeo = DB_PIXEL_MAX272;
+#endif
         if (v->number < -maxgeo || v->number > maxgeo ||
             ((geo == &o->w || geo == &o->h) && v->number < 1) ||
-            (db_button_class(p, o->class_id) &&
-             (geo == &o->x || geo == &o->y) && v->number < 0))
+            (button && (geo == &o->x || geo == &o->y) && v->number < 0))
             return raise_at(e, line, "Geometry out of range");
         *geo = v->number;
         return 1;
@@ -1602,6 +1675,28 @@ static void release_object(db_program *p, int object)
     for (unsigned i = 0; i < p->exec.local_count; i++)
         if (p->exec.locals[i].object == object) p->exec.locals[i].object = -1;
 }
+/* Shared by NEW and the declaration-only form preview. A value in the
+   object always has the same units as the source property and its getter. */
+static void default_geometry272(db_program *p, db_object *o, unsigned index, int button)
+{
+    int step = (int)(index % 6);
+#ifdef REDE_DBASEW262
+    if (button || form_class(p, o->class_id))
+    {
+        o->x = button ? 0 : 50 + step * 24;
+        o->y = button ? 0 : 50 + step * 24;
+        o->w = button ? 66 : 354;
+        o->h = button ? 24 : 226;
+        return;
+    }
+#else
+    (void)p;
+#endif
+    o->x = button ? 0 : 4 + step * 3;
+    o->y = button ? 0 : 2 + step;
+    o->w = button ? 8 : 40;
+    o->h = button ? 1 : 10;
+}
 static int alloc_object(db_program *p, int cls, int owner)
 {
     unsigned j = 0;
@@ -1617,11 +1712,8 @@ static int alloc_object(db_program *p, int cls, int owner)
                      .active = 1,
                      .generation = ++p->exec.generation,
                      .owner = owner,
-                     .x = button ? 0 : 4 + (int)(j % 6) * 3,
-                     .y = button ? 0 : 2 + (int)(j % 6),
-                     .w = button ? 8 : 40,
-                     .h = button ? 1 : 10,
                      .handler = -1};
+    default_geometry272(p, o, j, button);
     copy(o->text, button ? "Button" : cls < 0 ? "FORM" : p->classes[cls].name);
     return (int)j;
 }
@@ -1663,7 +1755,14 @@ static int eval_many(db_program *p, unsigned start, unsigned end, db_value *out,
     db_runtime *r = &p->exec;
     for (unsigned at = start; at < end; at++)
     {
-        db_instruction *i = &p->code[at];
+#ifdef REDE_DBASEW262
+        if (at != start && !((at - start) & 511u) && db_break263())
+        {
+            p->exited = 1;
+            return 0;
+        }
+#endif
+        db_instruction *i = &DB_INS262(p, at);
         if (i->op == OP_INVOKE)
         {
             if (n < i->b || n-i->b >= cap) return raise_at(e,i->line,"Invalid function arguments");
@@ -1760,10 +1859,10 @@ static int eval_many(db_program *p, unsigned start, unsigned end, db_value *out,
             v->number = (int)i->a;
         }
         else if (i->op == OP_LITERAL)
-            copy(v->text, p->pool + i->a);
+            copy(v->text, DB_STR262(p, i->a));
         else if (i->op == OP_VAR)
         {
-            const char *name = p->pool + i->a;
+            const char *name = DB_STR262(p, i->a);
             int object = base_object(p, name);
             if (valid_object(p, object))
             {
@@ -1794,16 +1893,16 @@ static int eval_many(db_program *p, unsigned start, unsigned end, db_value *out,
         else if (i->op == OP_PROPERTY)
         {
             char name[DB_NAME_CAP];
-            int object = split_member(p, p->pool + i->a, name);
+            int object = split_member(p, DB_STR262(p, i->a), name);
             if (object >= 0)
             {
                 unsigned base=r->eval_base; r->eval_base+=n;
-                int ok=member_value_from(p,object,name,v,super_direct(p->pool+i->a),e,i->line); r->eval_base=base;
+                int ok=member_value_from(p,object,name,v,super_direct(DB_STR262(p, i->a)),e,i->line); r->eval_base=base;
                 if(!ok) return 0;
             }
             else
             {
-                const char *path = p->pool + i->a;
+                const char *path = DB_STR262(p, i->a);
                 char root[DB_NAME_CAP];
                 if (!part(&path, root))
                     return raise_at(e, i->line, "Invalid property");
@@ -1811,7 +1910,7 @@ static int eval_many(db_program *p, unsigned start, unsigned end, db_value *out,
                 for (unsigned j = r->depth; j; j--)
                 {
                     db_try_frame *f = &r->frames[j - 1];
-                    if (f->phase == PH_CATCH && equal(p->pool + p->code[f->handler].a, root))
+                    if (f->phase == PH_CATCH && equal(DB_STR262(p, DB_INS262(p, f->handler).a), root))
                     {
                         value = &f->pending;
                         break;
@@ -1827,7 +1926,7 @@ static int eval_many(db_program *p, unsigned start, unsigned end, db_value *out,
             return raise_at(e, i->line, "Invalid expression instruction");
     }
     if (n != count)
-        return raise_at(e, start < p->code_count ? p->code[start].line : p->line, "Invalid expression or argument list");
+        return raise_at(e, start < p->code_count ? DB_INS262(p, start).line : p->line, "Invalid expression or argument list");
     for (unsigned k=0;k<count;k++) out[k]=stack[k];
     return 1;
 }
@@ -1844,7 +1943,7 @@ retry248:
     while (r->depth > r->base_depth)
     {
         db_try_frame *f = &r->frames[r->depth - 1];
-        db_instruction *t = &p->code[f->instruction];
+        db_instruction *t = &DB_INS262(p, f->instruction);
         if (f->phase == PH_FINALLY)
         {
             r->depth--;
@@ -1854,9 +1953,9 @@ retry248:
         f->pending = *e;
         if (f->phase == PH_TRY)
         {
-            for (unsigned h = t->a; h < t->b; h = p->code[h].b)
+            for (unsigned h = t->a; h < t->b; h = DB_INS262(p, h).b)
             {
-                db_instruction *c = &p->code[h];
+                db_instruction *c = &DB_INS262(p, h);
                 if (is_a(p, e->type, (int)c->d - DB_CLASS_BIAS))
                 {
                     f->handler = h;
@@ -1886,7 +1985,7 @@ static int run_range(db_program *p, int self, int scope, int sender, const db_me
 {
     db_runtime *r = &p->exec;
     if (r->call_depth >= DB_CALL_LIMIT)
-        return raise_at(e, start < p->code_count ? p->code[start].line : p->line,
+        return raise_at(e, start < p->code_count ? DB_INS262(p, start).line : p->line,
                         "Procedure or method recursion limit reached");
     unsigned pc = r->pc, stop = r->stop, base = r->base_depth, depth = r->depth,
              oldparam = r->param, oldlex = r->lex;
@@ -1904,13 +2003,13 @@ static int run_range(db_program *p, int self, int scope, int sender, const db_me
     int result = DB_DONE;
     if (method && method->argc)
     {
-        r->lex = p->code[start].lex;
+        r->lex = DB_INS262(p, start).lex;
         for (unsigned k=0;k<method->argc;k++)
         {
             db_variable *v = declare_local(p, method->params[k]);
             if (!v)
             {
-                result = DB_FAILED; p->runtime_line = p->code[start].line;
+                result = DB_FAILED; p->runtime_line = DB_INS262(p, start).line;
                 p->runtime_type = DB_BASE_EXCEPTION; copy(p->runtime_message,"Local variable limit reached");
                 break;
             }
@@ -2010,7 +2109,7 @@ static int printer_output(db_program *p,const char *text,int newline){void *h=(v
 static int invoke(db_program *p, unsigned name, int want_value, unsigned argc,
                   const db_value *args, db_value *out, db_exception *e, unsigned line)
 {
-    const char *path = p->pool+name, *method_name=path;
+    const char *path = DB_STR262(p, name), *method_name=path;
     if (equal(path,"GetLastError") || equal(path,"GetExitCode")) {
         if(argc || !want_value) return raise_at(e,line,"Expected a parameterless function");
         *out=(db_value){.kind=VAL_INT,.number=(int)(equal(path,"GetLastError")?db_get_error218(p):p->last_child_exit)};
@@ -2054,14 +2153,14 @@ static int invoke(db_program *p, unsigned name, int want_value, unsigned argc,
         {
             object=-1;
             for(unsigned k=0;k<p->method_count;k++)
-                if(p->methods[k].declaring==-1 && db_module_at248(p,p->methods[k].start)==module && equal(p->pool+p->methods[k].name,method_name) && p->methods[k].argc==argc) { index=(int)k; break; }
+                if(p->methods[k].declaring==-1 && db_module_at248(p,p->methods[k].start)==module && equal(DB_STR262(p, p->methods[k].name),method_name) && p->methods[k].argc==argc) { index=(int)k; break; }
         }
     }
     if(index==-1 && object>=0) { int b=printer_call(p,object,method_name,argc,args,want_value?out:0,e,line); if(b>=0)return b; }
     if(index==-1 && object>=0) { int b=string_call(p,object,method_name,argc,args,want_value?out:0,e,line); if(b>=0) return b; }
     if(index==-1) {
         if(object>=0 && method_find(p,p->objects[object].class_id,method_name,p->exec.scope,-1)>=0) return raise_at(e,line,"Procedure or function parameter mismatch");
-        if(object<0) for(unsigned k=0;k<p->method_count;k++) if(p->methods[k].declaring==-1 && db_module_at248(p,p->methods[k].start)==module && equal(p->pool+p->methods[k].name,method_name)) return raise_at(e,line,"Procedure or function parameter mismatch");
+        if(object<0) for(unsigned k=0;k<p->method_count;k++) if(p->methods[k].declaring==-1 && db_module_at248(p,p->methods[k].start)==module && equal(DB_STR262(p, p->methods[k].name),method_name)) return raise_at(e,line,"Procedure or function parameter mismatch");
     }
     if(index<0) return raise_at(e,line,index==-2?"Method is not accessible":"Unknown procedure or function");
     db_method *m=&p->methods[index];
@@ -2076,12 +2175,12 @@ static void finish_transfer(db_program *p,unsigned target)
     while(r->depth>r->base_depth)
     {
         db_try_frame *f=&r->frames[r->depth-1];
-        db_instruction *t=&p->code[f->instruction];
+        db_instruction *t=&DB_INS262(p, f->instruction);
         if(target>f->instruction && target<t->c) { r->pc=target; return; }
         if(f->phase==PH_FINALLY) { r->depth--; continue; }
         f->phase=PH_FINALLY; f->pending.line=0;
         f->transfer=1; f->target=target;
-        r->pc=p->code[f->instruction].b;
+        r->pc=DB_INS262(p, f->instruction).b;
         return;
     }
     r->pc=target;
@@ -2101,7 +2200,7 @@ static int init_object(db_program *p, int object, db_exception *e)
         p->exec.scope = c;
         for (unsigned at = cls->start; at < cls->end; at++)
         {
-            db_instruction *i = &p->code[at];
+            db_instruction *i = &DB_INS262(p, at);
             if (i->op == OP_METHOD)
             {
                 at = i->a - 1;
@@ -2115,7 +2214,7 @@ static int init_object(db_program *p, int object, db_exception *e)
                 p->exec.scope = oldscope;
                 return raise_at(e, i->line, "Member limit reached");
             }
-            if(i->d) { db_instruction *a=&p->code[i->d-1]; m->reader=a->a; m->writer=a->b; }
+            if(i->d) { db_instruction *a=&DB_INS262(p, i->d-1); m->reader=a->a; m->writer=a->b; }
         }
         p->exec.scope = oldscope;
         if (!run_range(p, object, c, -1, 0, cls->start, cls->end, 0, 0, e))
@@ -2139,14 +2238,14 @@ static int execute(db_program *p)
         if (r->depth > r->base_depth)
         {
             db_try_frame *f = &r->frames[r->depth - 1];
-            db_instruction *t = &p->code[f->instruction];
+            db_instruction *t = &DB_INS262(p, f->instruction);
             if (f->phase == PH_TRY && r->pc == t->a)
             {
                 f->phase = PH_FINALLY;
                 r->pc = t->b;
                 continue;
             }
-            if (f->phase == PH_CATCH && r->pc == p->code[f->handler].b)
+            if (f->phase == PH_CATCH && r->pc == DB_INS262(p, f->handler).b)
             {
                 f->pending.line = 0;
                 f->phase = PH_FINALLY;
@@ -2164,6 +2263,12 @@ static int execute(db_program *p)
                 continue;
             }
         }
+        if (r->pc > r->stop || r->stop > p->code_count)
+        {
+            raise_at(&e, 1, "Invalid instruction range");
+            propagate(p, &e);
+            return DB_FAILED;
+        }
         if (r->pc == r->stop)
         {
             if (leave_do248(p,0)) continue;
@@ -2171,16 +2276,26 @@ static int execute(db_program *p)
             r->status = DB_DONE;
             return DB_DONE;
         }
-        /* A runaway loop must return control to the cooperative GUI. */
+#ifdef REDE_DBASEW262
+        /* Unsigned wrap merely starts another polling interval. The exit
+           path unwinds nested calls and DO without throwing a catchable error. */
+        if (!(r->steps++ & 511u) && db_break263())
+        {
+            p->exited = 1;
+            continue;
+        }
+#else
+        /* The separate text-mode interpreter retains its original guard. */
         if (++r->steps > DB_STEP_LIMIT)
         {
-            raise_at(&e, p->code[r->pc].line, "Execution step limit reached");
+            raise_at(&e, DB_INS262(p, r->pc).line, "Execution step limit reached");
             r->depth = r->base_depth;
             while (leave_do248(p,&e)) r->depth=r->base_depth;
             propagate(p,&e); return DB_FAILED;
         }
+#endif
         unsigned at = r->pc++;
-        db_instruction *i = &p->code[at];
+        db_instruction *i = &DB_INS262(p, at);
         prune_locals(p, i->lex);
         switch (i->op)
         {
@@ -2208,7 +2323,7 @@ static int execute(db_program *p)
             if (r->pc != i->b && !eval(p,r->pc,i->b,&r->result,&e)) break;
             finish_transfer(p,r->stop); continue;
         case OP_BREAK:
-            if(r->depth==r->base_depth || (i->a>r->frames[r->depth-1].instruction && i->a<p->code[r->frames[r->depth-1].instruction].c)) { r->pc=i->a; continue; }
+            if(r->depth==r->base_depth || (i->a>r->frames[r->depth-1].instruction && i->a<DB_INS262(p, r->frames[r->depth-1].instruction).c)) { r->pc=i->a; continue; }
             finish_transfer(p,i->a); continue;
         case OP_DO:
         {
@@ -2228,7 +2343,8 @@ static int execute(db_program *p)
         }
         case OP_NEW:
         {
-            int cls = (int)i->b - DB_CLASS_BIAS;
+            int cls = i->b > NEW275 && i->b < NEW275 + TYPES275 ?
+                      class275((int)i->b - NEW275) : (int)i->b - DB_CLASS_BIAS;
             int button = db_button_class(p, cls);
             int string=is_a(p,cls,DB_BASE_STRING);
             int printer=is_a(p,cls,DB_BASE_PRINTER);
@@ -2250,7 +2366,7 @@ static int execute(db_program *p)
                 label=args[string?0:1];
                 if(label.kind!=VAL_STRING) { raise_type(&e,i->line,DB_TYPE_ERROR,"Constructor argument must be a string"); break; }
             }
-            const char *path = p->pool + i->a;
+            const char *path = DB_STR262(p, i->a);
             int member = qualified(path);
             db_variable *v = member ? 0 : var(p, i->a, 1);
             if (!member && !v)
@@ -2296,16 +2412,43 @@ static int execute(db_program *p)
         case OP_BIND:
         {
             char name[DB_NAME_CAP];
-            int button = split_member(p, p->pool + i->a, name);
-            if (button < 0 || !db_button_class(p, p->objects[button].class_id) ||
-                !equal(name, "ONCLICK") || !valid_object(p, r->self) ||
-                p->objects[button].owner != r->self)
+            int button = split_member(p, DB_STR262(p, i->a), name);
+            int parent = button < 0 ? -1 : p->objects[button].owner;
+#ifdef REDE_DBASEW262
+            if (button >= 0 && form_class(p, p->objects[button].class_id))
+                parent = button;
+            int global = valid_object(p,parent) && p->objects[parent].class_id == DB_BASE_FORM &&
+                         r->self < 0 && r->scope < 0;
+#else
+            int global = 0;
+#endif
+            if (button < 0 || !valid_object(p,parent) || !equal(name, "ONCLICK") ||
+                (!global && parent != r->self) ||
+                (parent != button && !db_button_class(p, p->objects[button].class_id)))
             {
-                raise_at(&e, i->line, "OnClick requires an owned PUSHBUTTON");
+                raise_at(&e, i->line, "OnClick requires a form or an owned control");
                 break;
             }
-            int method = method_find(p, p->objects[r->self].class_id, p->pool + i->b, r->scope,1);
-            if(method==-1) method=method_find(p,p->objects[r->self].class_id,p->pool+i->b,r->scope,0);
+            int method = -1;
+            if (global)
+            {
+                for (unsigned j = 0; j < p->method_count; ++j)
+                {
+                    db_method *m = p->methods + j;
+                    if (m->declaring < 0 && m->argc <= 1 &&
+                        equal(DB_STR262(p,m->name), DB_STR262(p,i->b)))
+                    {
+                        method = (int)j;
+                        break;
+                    }
+                }
+            }
+            else
+            {
+                int cls = p->objects[parent].class_id;
+                method = method_find(p, cls, DB_STR262(p,i->b), r->scope,1);
+                if (method == -1) method = method_find(p, cls, DB_STR262(p,i->b), r->scope,0);
+            }
             if (method < 0)
             {
                 raise_at(&e, i->line, "Unknown or inaccessible event method");
@@ -2339,8 +2482,8 @@ static int execute(db_program *p)
         }
         case OP_CALL:
         {
-            const char *b = p->pool + i->b;
-            const char *path = p->pool + i->a;
+            const char *b = DB_STR262(p, i->b);
+            const char *path = DB_STR262(p, i->a);
             int object = object_path(p, path);
             char root[DB_NAME_CAP];
             if (object < 0 && part(&path, root) &&
@@ -2392,7 +2535,7 @@ static int execute(db_program *p)
                 }
                 continue;
             }
-            int cls=equal(p->pool+i->a,"$SUPER")?parent_type(p,r->scope):o->class_id;
+            int cls=equal(DB_STR262(p, i->a),"$SUPER")?parent_type(p,r->scope):o->class_id;
             int method = method_find(p, cls, b, r->scope,(int)has);
             if(method==-1) { int builtin=printer_call(p,object,b,has,args,0,&e,i->line); if(builtin>0) continue; if(!builtin) break; }
             if(method==-1) { int builtin=string_call(p,object,b,has,args,0,&e,i->line); if(builtin>0) continue; if(!builtin) break; }
@@ -2444,11 +2587,11 @@ static int execute(db_program *p)
             }
             if (i->op == OP_ASSIGN)
             {
-                if (!local_var(p, p->pool + i->a) &&
-                    !local_declared(p, p->pool + i->a, r->lex, 1) && valid_object(p, r->self))
+                if (!local_var(p, DB_STR262(p, i->a)) &&
+                    !local_declared(p, DB_STR262(p, i->a), r->lex, 1) && valid_object(p, r->self))
                 {
                     int denied;
-                    db_member *m = member_find(p, r->self, p->pool + i->a, &denied);
+                    db_member *m = member_find(p, r->self, DB_STR262(p, i->a), &denied);
                     if (m)
                     {
                         if(write_member(p,m,&value,&e,i->line)) continue;
@@ -2525,6 +2668,10 @@ static int execute(db_program *p)
             raise_at(&e, i->line, "Invalid interpreter instruction");
             break;
         }
+#ifdef REDE_DBASEW262
+        /* A DO may have been interrupted while loading or compiling. */
+        if (i->op == OP_DO && !p->exited && db_break263()) p->exited = 1;
+#endif
         if(p->exited) continue;
         if (!propagate(p, &e))
             return DB_FAILED;
@@ -2556,9 +2703,11 @@ int db_execute(db_program *p)
     p->runtime_message[0] = 0;
     if (p->error)
         return DB_FAILED;
-    unsigned at = 0;
-    while (at < p->exec.stop && p->code[at].op == OP_CLASS)
-        at = p->code[at].a;
+    unsigned at = p->entry267;
+    while (at < p->exec.stop && (DB_INS262(p, at).op == OP_CLASS ||
+                                DB_INS262(p, at).op == OP_PROC))
+        at = DB_INS262(p, at).a;
+    p->exec.pc = at;
     if (at == p->exec.stop)
     { /* Legacy declaration-only preview. */
         db_exception e;
@@ -2570,11 +2719,8 @@ int db_execute(db_program *p)
                                         .open = p->classes[i].form,
                                         .generation = ++p->exec.generation,
                                         .owner = -1,
-                                        .x = 4 + (int)(i % 6) * 3,
-                                        .y = 2 + (int)(i % 6),
-                                        .w = 40,
-                                        .h = 10,
                                         .handler = -1};
+            default_geometry272(p, &p->objects[i], i, 0);
             copy(p->objects[i].text, p->classes[i].name);
         }
         for (unsigned i = 0; i < p->count; i++)
@@ -2608,15 +2754,24 @@ int db_click(db_program *p, int button)
     if (!valid_object(p, button))
         return 0;
     db_object *o = &p->objects[button];
-    if (!db_button_class(p, o->class_id) || o->handler < 0 || !valid_object(p, o->owner) ||
-        !p->objects[o->owner].open)
+    int owner = form_class(p,o->class_id) ? button : o->owner;
+    if ((owner != button && !db_button_class(p,o->class_id)) ||
+        !valid_object(p,owner) || !p->objects[owner].open)
         return 0;
-    int owner = o->owner;
+    int kind = kind275(o->class_id);
+    if (kind == CHECK275)
+        o->state275 = !o->state275;
+    if (kind == RADIO275)
+        for (unsigned j = 0; j < p->object_count; j++)
+            if (p->objects[j].owner == owner && kind275(p->objects[j].class_id) == RADIO275)
+                p->objects[j].state275 = (int)j == button;
+    if (o->handler < 0)
+        return kind != 0;
     db_method *m = &p->methods[o->handler];
     db_exception e;
     db_value sender_value = {.kind=VAL_OBJECT, .number=button};
     p->exec.steps = 0;
-    if (m->argc > 1) raise_at(&e,p->code[m->start].line,"Event method accepts at most one parameter");
+    if (m->argc > 1) raise_at(&e,DB_INS262(p, m->start).line,"Event method accepts at most one parameter");
     else if (run_range(p, owner, m->declaring, button, m, m->start, m->end, &sender_value, 0, &e))
     {
         if (p->exec.status == DB_WAIT_MODAL && p->exec.modal_object == owner &&
@@ -2636,3 +2791,7 @@ int db_click(db_program *p, int button)
         propagate(p, &e);
     return 0;
 }
+
+#ifdef REDE_BC267
+#include "bytecode267.inc"
+#endif

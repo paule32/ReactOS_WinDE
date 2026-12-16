@@ -1,0 +1,38 @@
+f = NEW Form1()
+f.ReadModal()
+f.Free()
+? "Form closed"
+CLASS Form1 OF FORM
+  WITH (THIS)
+#ifdef WIN32
+    Left = 50
+    Top = 50
+    Width = 354
+    Height = 226
+#else
+    Width = 48
+    Height = 10
+#endif
+    Text = "Ctrl+Break test"
+  ENDWITH
+  THIS.Hello = NEW PUSHBUTTON(THIS, "Start loop")
+  WITH (THIS.Hello)
+#ifdef WIN32
+    Left = 28
+    Top = 48
+    Width = 108
+    Height = 24
+#else
+    Left = 4
+    Top = 3
+    Width = 14
+    Height = 1
+#endif
+    OnClick = class::HelloClick
+  ENDWITH
+  PRIVATE PROCEDURE HelloClick(Sender)
+    ? "Event loop started"
+    WHILE .T.
+    ENDWHILE
+    RETURN
+ENDCLASS

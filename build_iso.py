@@ -33,6 +33,11 @@ def stage_win32_apps(tree, shell_files):
     from tools.build_shell54 import GRAPH_APPS, NET_IMAGES232, NET_DIRS232
     for internal,name,_,_ in GRAPH_APPS:
         (apps/name).write_bytes(shell_files.pop(internal))
+    text_apps=tree/'DBASE/APPS'
+    text_apps.mkdir(parents=True,exist_ok=True)
+    for name in ('DBASEC.EXE','DBRUN.EXE'):
+        if name in shell_files:
+            (text_apps/name).write_bytes(shell_files[name])
     project=tree/'WIN32/PROJECT'
     project.mkdir(parents=True,exist_ok=True)
     for item in (ROOT/'data/project').iterdir():
@@ -45,7 +50,10 @@ def stage_win32_apps(tree, shell_files):
             if internal not in shell_files:
                 raise ValueError(f'Missing {area}/NET/{public} ({internal}); rebuild with build.py')
             (net/public).write_bytes(shell_files.pop(internal))
-    from tools.build_shell54 import GRAPH_FORMAT
+    from tools.build_shell54 import GRAPH_FORMAT, FILE_TOOLS261
+    for name in FILE_TOOLS261:
+        if name in shell_files:
+            (apps/name).write_bytes(shell_files.pop(name))
     if GRAPH_FORMAT in shell_files:
         (apps/GRAPH_FORMAT).write_bytes(shell_files.pop(GRAPH_FORMAT))
     for name in ('DISKINFO.EXE','CHKDSK.EXE','PRINT.EXE','SPOOLSV.EXE'):

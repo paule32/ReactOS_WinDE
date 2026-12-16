@@ -240,7 +240,81 @@ stale200:
  jc fail5
  cmp DWORD PTR [event+12],0
  jne fail5
+ /* Real Pause sequences must leave the physical Ctrl state alone. */
+ call pause263
+ call input_take_break263
+ test eax,eax
+ jnz fail6
+ mov DWORD PTR [input_head],30
+ mov DWORD PTR [input_tail],30
+ mov al,0x1d
+ call input_key
+ mov eax,2
  xor ebx,ebx
+ xor ecx,ecx
+ xor edx,edx
+ call input_push
+ call pause263
+ cmp BYTE PTR [input_ctrl],1
+ jne fail6
+ mov al,0x9d
+ call input_key
+ call input_take_break263
+ cmp eax,1
+ jne fail6
+ call input_take_break263
+ test eax,eax
+ jnz fail6
+ /* Unrelated mouse and modifier events keep their order across wrap. */
+ mov edi,OFFSET FLAT:event
+ call input_pop
+ jc fail6
+ cmp DWORD PTR [event+4],0x1d
+ jne fail6
+ call input_pop
+ jc fail6
+ cmp DWORD PTR [event],2
+ jne fail6
+ call input_pop
+ jc fail6
+ cmp DWORD PTR [event+4],0x1d
+ jne fail6
+ test DWORD PTR [event+12],1
+ jz fail6
+ call input_pop
+ jnc fail6
+ /* Dedicated Set 1 Break packet. */
+ mov al,0xe0
+ call input_key
+ mov al,0x46
+ call input_key
+ mov al,0xe0
+ call input_key
+ mov al,0xc6
+ call input_key
+ call input_take_break263
+ cmp eax,1
+ jne fail6
+ call input_take_break263
+ test eax,eax
+ jnz fail6
+ xor ebx,ebx
+ jmp exit
+pause263:
+ mov al,0xe1
+ call input_key
+ mov al,0x1d
+ call input_key
+ mov al,0x45
+ call input_key
+ mov al,0xe1
+ call input_key
+ mov al,0x9d
+ call input_key
+ mov al,0xc5
+ call input_key
+ ret
+fail6: mov ebx,6
  jmp exit
 fail5: mov ebx,5
  jmp exit
@@ -264,6 +338,7 @@ input_caps: .byte 0
 input_altgr: .byte 0
 input_left_alt: .byte 0
 input_ctrl: .byte 0
+input_pause263: .byte 0
 input_altchars: .byte 123,91,93,125
 input_map: .zero 58
 input_shiftmap: .zero 58

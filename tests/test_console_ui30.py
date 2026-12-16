@@ -21,7 +21,7 @@ class ConsoleUI30(unittest.TestCase):
         code=re.sub(r'push dword (?!\[)([\w]+)',r'push OFFSET FLAT:\1',code)
         code=re.sub(r'mov (edi|esi),(wm_windows\+2\*WM_SIZE|rtc_data|console_\w+)',r'mov \1,OFFSET FLAT:\2',code)
         code=code.replace('mov dword [edi+WM_TITLE],console_title','mov dword [edi+WM_TITLE],OFFSET FLAT:console_title')
-        code=gas(code)
+        code=gas(code).replace('console_draw.layout','console_draw__layout')
         fields=['.data']
         for ln in ('console_scroll_capture db'+data).splitlines():
             if not ln.strip():continue
@@ -41,7 +41,7 @@ class ConsoleUI30(unittest.TestCase):
                 asm.write_text(source)
                 subprocess.run(['as','--'+bits,str(asm),'-o',str(p/'test.o')],check=True)
                 objs=[str(p/'test.o')]
-                for name in ('console30','fat32','runtime'):
+                for name in ('console','fat32','runtime'):
                     obj=p/(name+'.o');subprocess.run(['gcc','-m'+bits,'-march=i386' if bits=='32' else '-march=x86-64','-ffreestanding','-DREDE_FREESTANDING=1','-fno-builtin','-fno-pic','-fno-pie','-fno-stack-protector','-Os','-Wall','-Wextra','-Werror','-c',str(ROOT/'src/native'/(name+'.c')),'-o',str(obj)],check=True);objs.append(str(obj))
                 subprocess.run(['ld','-m','elf_i386' if bits=='32' else 'elf_x86_64','-o',str(p/'test'),*objs],check=True)
                 return subprocess.run([str(p/'test')],timeout=5)

@@ -2318,7 +2318,9 @@ static void key(u32 scan, u32 ch, u32 flags)
     if (scan == 0x3c && !of.open && !dos.open &&
         !(gui_focus >= 0 && (gui_views[gui_focus].editor_flags & GUI_EDIT_MODAL)))
     {
+        direct267 = !!(flags & 32);
         action(A_RUN144);
+        direct267 = 0;
         return;
     }
     if (!of.open && !dos.open && s.menu < 0)
@@ -2910,14 +2912,24 @@ static void editor(int active)
     {
         int end = line_end(p0), col = 0, index = p0;
 #ifdef REDE_DYNAMIC_EDITOR
-        int block = 0;
+        int block = 0, inactive = 0;
         if (ed->large.rows)
-            block = ed->large.lines[ed->top + j].block;
+        {
+            text_line143 *line = &ed->large.lines[ed->top + j];
+            block = line->block;
+            inactive = line->inactive;
+        }
         else if (ed->prg)
         {
             int at = 0, width;
+            branches265 scan = {.includes=&ed->large.sources, .data=ed->large.data, .gap=ed->large.gap,
+                .skip=ed->large.cap-ed->large.len, .frame={.active=1}};
             while (at < p0)
+            {
+                inactive265(&scan,at,text_line_end143(&ed->large,at),block);
                 at = text_scan_line143(&ed->large, at, &block, &width, UTF59_CUSTOM);
+            }
+            inactive = inactive265(&scan,p0,end,block);
         }
         text_lexer143 lexer = {p0, p0, 0x1e, block, 0};
 #endif
@@ -2933,7 +2945,7 @@ static void editor(int active)
                          index >= a && index < b ? 0x70 :
 #ifdef REDE_SHELL54
 #ifdef REDE_DYNAMIC_EDITOR
-                         ed->prg ? text_style143(&ed->large, &lexer, index, end)
+                         ed->prg ? (inactive ? 0x17 : text_style143(&ed->large, &lexer, index, end))
                          :
 #else
                          ed->prg ? syntax[index]

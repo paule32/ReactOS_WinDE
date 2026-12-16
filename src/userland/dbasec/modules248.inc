@@ -50,12 +50,16 @@ int db_compile_do248(db_program *p, const char *path, const unsigned char *src, 
         return cached;
     if (p->module_count >= DB_MODULE_LIMIT || length(path) >= DB_TEXT_CAP)
         return raise_at(e, 1, "DO program or path limit reached");
+    unsigned locals = p->last_local262;
     unsigned classes = p->count, methods = p->method_count, pool = p->pool_used, lex = p->lex_count;
     parser q = {0};
     q.p = p;
     q.scope = -1;
     q.first = p->code_count;
-    q.l = (lexer){src, n, 0, 1, 0};
+    q.l = (lexer){.p=src, .n=n, .line=1};
+#ifdef REDE_DBASEW262
+    q.l.stream = p->stream262;
+#endif
     if (n >= 3 && src[0] == 0xef && src[1] == 0xbb && src[2] == 0xbf)
         q.l.i = 3;
     if (!lex_enter(&q, -1))
@@ -75,7 +79,7 @@ int db_compile_do248(db_program *p, const char *path, const unsigned char *src, 
        Declarations do not run, even if they precede the LOCAL list. */
     for (unsigned at = m->start; at < m->end;)
     {
-        db_instruction *j = p->code + at++;
+        db_instruction *j = &DB_INS262(p, at++);
         if (j->op == OP_PROC || j->op == OP_CLASS)
         {
             at = j->a;
@@ -95,6 +99,7 @@ fail:
     p->method_count = methods;
     p->pool_used = pool;
     p->lex_count = lex;
+    p->last_local262 = locals;
     p->code_count = q.first;
     return 0;
 }
@@ -115,10 +120,10 @@ static void bind_value248(db_variable *v, const db_value *arg)
 static int enter_do248(db_program *p, unsigned at, const db_value *args, db_exception *e)
 {
     db_runtime *r = &p->exec;
-    db_instruction *i = &p->code[at];
+    db_instruction *i = &DB_INS262(p, at);
     if (p->do_depth == DB_DO_LIMIT || r->call_depth >= DB_CALL_LIMIT)
         return raise_at(e, i->line, "DO recursion limit reached");
-    const char *name = p->pool + i->a;
+    const char *name = DB_STR262(p, i->a);
     if (!p->do_loader)
         return raise_at(e, i->line, "DO file service unavailable");
     int id = p->do_loader(p, db_module_at248(p, at), name, i->line, e);

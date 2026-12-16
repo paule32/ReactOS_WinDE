@@ -5,6 +5,9 @@ enum
 {
     IDE240 = 17,
     RUN240 = 18,
+    DBRUN267 = 21,
+    DIRECT267 = 0x267dba03u,
+    COMMAND268 = 0x268dba04u,
     PAINT247 = 19,
     HELP254 = 20,
     MDI_LINK247 = 10,
@@ -23,18 +26,29 @@ enum
     RUN_STOP,
     RUN_PAINT247,
     RUN_LINK247,
-    RUN_HELP254
+    RUN_HELP254,
+    RUN_ABORT263,
+    ABORTED_FORM263 = -2
 };
 /* Value-only messages. No shared pointers between the two processes. */
 typedef struct
 {
     unsigned action, file, target, failed;
-    char path[96]; /* Stage 241: packed FAT path for the selected source. */
+    /* Request path and reply position are mutually exclusive. Preserve
+       the packet size and the draw list offsets used by kernel/wm/mdi240.asm. */
+    union
+    {
+        char path[96]; /* Packed FAT source or absolute path for COMMAND268. */
+        struct { int left, top; unsigned generation; } position;
+    };
     int form, width, height, count, lines;
     char title[64], output[12][80];
     struct
     {
-        int id, x, y, w, h;
+        /* Same four-byte slot as the original 32-bit button number. */
+        uint16_t id;
+        uint8_t kind, state;
+        int x, y, w, h;
         char text[48];
     } buttons[16];
 } run240;

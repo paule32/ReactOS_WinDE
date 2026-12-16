@@ -62,16 +62,42 @@ done:
     if(child){db_cancel(child);HeapFree(GetProcessHeap(),0,child);}
     pp_release218(0,src);return ok;
 }
+#if defined(REDE_BC267) && !defined(REDE_DBRUN267)
+static int source_mode267;
+static int ready267;
+#endif
 static void pp_run218(void){
+#ifdef REDE_DBRUN267
+    return; /* DBRUN starts only from the validated transfer below. */
+#else
+#ifdef REDE_BC267
+    if(pp_state218!=PP218_PAUSED){
+        if(probe267(pp_root218,source,used,source_mode267==2)){
+            ready267=1;free_source();return;
+        }
+        if(source_mode267==2){
+            pp_state218=PP218_ERROR;
+            append(preprocessor218.error,"No matching DOS32 bytecode. Use F2 to compile.");
+            free_source();return;
+        }
+    }
+#endif
     if(pp_state218==PP218_PAUSED)pp_state218=pp218_resume(&preprocessor218);
     else{pp_date218();preprocessor218.read=pp_read218;preprocessor218.release=pp_release218;
         pp_state218=pp218_run(&preprocessor218,pp_root218[0]?pp_root218:"C:/<editor>",source,used,0);}
     if(pp_state218==PP218_PAUSED){pp_debug_button218=-1;return;}
     if(pp_state218==PP218_OK&&db_parse(&program,(const unsigned char *)preprocessor218.out,preprocessor218.used)){
+#ifdef REDE_BC267
+        ready267=finish267(&program,&preprocessor218,!source_mode267);
+        if(!ready267)program.error="Cannot create bytecode";
+#else
         pp_root_context218=(pp218_script_context){&preprocessor218,0};program.script_context=&pp_root_context218;program.script_runner=pp_child218;
         connect_do248(&program,&preprocessor218);
-        db_execute(&program);sync_forms();}
+        db_execute(&program);sync_forms();
+#endif
+    }
     free_source();
+#endif
 }
 static void pp_next218(int action){
     if(action==0){pp_run218();}

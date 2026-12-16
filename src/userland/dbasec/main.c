@@ -146,11 +146,13 @@ static void run(void)
 #ifdef REDE_PP218
     if(!oom){pp_run218();return;}
 #endif
+#ifndef REDE_BC267
     if (!oom && db_parse(&program, source, used))
     {
         db_execute(&program);
         sync_forms();
     }
+#endif
     free_source();
 }
 static int live(void)
@@ -333,6 +335,9 @@ static void log_line(int row, char *b)
         const char *t=m->text;while(*t&&n+1<DB_TEXT_CAP){*p++=*t++;n++;}*p=0;return;
     }
     row-=(int)preprocessor218.messages;
+#ifdef REDE_DBRUN267
+    if(pp_state218==PP218_ERROR){append(b,row ? preprocessor218.error : "DBRUN: load failed.");return;}
+#endif
     if(pp_state218!=PP218_OK){if(!row)pp_pos218(b,pp_state218==PP218_PAUSED?"Preprocessor paused at line ":"Preprocessor error at line ",preprocessor218.where);
         else append(b,pp_state218==PP218_PAUSED?"Next / Cancel / Help":preprocessor218.error);return;}
 #endif
@@ -355,7 +360,13 @@ static void log_line(int row, char *b)
     }
     if (!row)
     {
+#ifdef REDE_DBRUN267
+        append(b,wire267.mode==DB_HIT267?"DBRUN: cached bytecode.":
+                 wire267.mode==DB_SAVED267?"DBRUN: bytecode saved.":
+                 wire267.mode==DB_EXPLICIT267?"DBRUN: saved bytecode.":"DBRUN: memory only.");
+#else
         append(b, "Parse successful.");
+#endif
         return;
     }
     --row;
@@ -690,7 +701,11 @@ static void draw_log(tv_surface *f)
         log_shadow_cell(f, b.x + b.w, y);
     for (int x = b.x + 1; x < b.x + b.w; x++)
         log_shadow_cell(f, x, b.y + b.h);
+#ifdef REDE_DBRUN267
+    TWindowDrawEx(f, &log_window, "Interpreter log - DBRUN");
+#else
     TWindowDrawEx(f, &log_window, "Interpreter log - DBASEC");
+#endif
     TFillSurface(f, b.x + 1, b.y + 1, b.w - 2, b.h - 2, ' ', attr);
     log_clamp();
     for (int row = 0; row < log_page(1); row++)
@@ -805,8 +820,42 @@ static void change_geometry217(int cols,int rows)
 }
 int gui_entry(rede_gui *r)
 {
+#ifdef REDE_DBRUN267
+    if(r && r->version==DB_RESERVE267)return (int)reserve267((db_wire267 *)r);
+#endif
     if (!r || r->version != GUI_ABI || r->kind != GUI_DBASEC || !r->id)
         return -1;
+#ifdef REDE_DBRUN267
+    int command268 = !started && r->op == GUI_OPEN && r->path[0];
+    if(!started && (image267.data || command268)){
+        const char *error268 = 0;
+        if (command268)
+        {
+            char display[256] = {(char)r->drive, ':', '/', 0};
+            unsigned n = 3;
+            r->path[GUI_PATH-1] = 0;
+            if (r->drive != 'D' && !pp_fat_display218(display, &n, r->path))
+                error268 = "Invalid bytecode path.";
+            else
+                error268 = read_command268(r->drive == 'D' ? r->path : display, r->drive, r->media);
+            wire267.x = 2;
+            wire267.y = 3;
+            wire267.width = r->cols > 68 ? 64 : r->cols - 4;
+        }
+        started=ran=log_open=1;id=r->id;
+        change_geometry217((int)r->cols,(int)r->rows);
+        TWindowInitEx(&log_window,wire267.x,wire267.y,wire267.width,command268 ? 9 : 6,LOG_GREEN,screen_cols,screen_rows);
+        log_move(wire267.x,wire267.y);
+        pp_state218=PP218_OK;
+        pp_root_context218=(pp218_script_context){&preprocessor218,0};
+        program.script_context=&pp_root_context218;program.script_runner=pp_child218;
+        if(error268 || !launch267(&program,&preprocessor218)){
+            pp_state218=PP218_ERROR;preprocessor218.messages=preprocessor218.files=0;
+            append(preprocessor218.error,error268 ? error268 : decode_error268);
+        }else sync_forms();
+        goto present267;
+    }
+#endif
     if (r->op==GUI_OPEN ? started : (!started || id!=r->id)) return -1;
     int valid=display213_mode(r->cols,r->rows)>=0;
     change_geometry217(valid?(int)r->cols:80,valid?(int)r->rows:25);
@@ -845,6 +894,10 @@ int gui_entry(rede_gui *r)
                 reset_run();
 #ifdef REDE_PP218
                 pp_source218(r);
+#if defined(REDE_BC267) && !defined(REDE_DBRUN267)
+                source_mode267=r->field;ready267=0;
+                reset_image267();discard_previous267();
+#endif
 #endif
             }
             if (ran)
@@ -921,6 +974,16 @@ int gui_entry(rede_gui *r)
     }
     else if (r->op != GUI_REFRESH && r->op != GUI_KEY && r->op != GUI_DISPLAY211)
         return -1;
+#ifdef REDE_DBRUN267
+present267:
+#elif defined(REDE_BC267)
+    if(ready267){
+        ready267=0;
+        wire267.x=log_window.bounds.x;wire267.y=log_window.bounds.y;
+        wire267.width=log_window.bounds.w;
+        return (int)handoff267();
+    }
+#endif
     r->editor_flags = modal_form() >= 0 ? GUI_EDIT_MODAL : 0;
     r->cliplen = 0;
     r->caret = -1;

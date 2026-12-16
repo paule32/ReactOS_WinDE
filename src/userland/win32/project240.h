@@ -166,8 +166,23 @@ static int read_data241(unsigned id, const char *path, unsigned char *data, unsi
         size = (int)cap;
     if (size < 0 || (unsigned)size > cap)
         return -1;
+    if (!data)
+        return size;
+    if (*local && !prefix && size)
+    {
+        rede_request54 q = {.version = REDE54_ABI, .op = R54_FETCH250, .length = size,
+                            .buffer = (uint32_t)(uintptr_t)data};
+        copy(q.path, sizeof q.path, path);
+        if (RedeFsCall(&q) || q.result != (unsigned)size)
+            return -1;
+        return size;
+    }
     for (unsigned off = 0; off < (unsigned)size;)
     {
+#ifdef REDE_DBASEW262
+        extern int db_break263(void);
+        if (!(off & 65535u) && db_break263()) return -1;
+#endif
         unsigned n = size - off;
         if (n > REDE54_IO)
             n = REDE54_IO;

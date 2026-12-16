@@ -94,7 +94,7 @@ typedef struct
     int32_t caret, capture, help;
     int32_t search_result, field, field_count;
     uint32_t cwd_drive, cwd_media, console_busy;
-    uint32_t tick, console_edit; /* kernel PIT ticks, console launch request */
+    uint32_t tick, console_edit; /* PIT ticks, console launch (1 EDIT, 2 DBRUN) */
     char cwd_c[GUI_PATH], cwd_d[GUI_PATH], cwd_e[GUI_PATH];
     char fields[128][12];
     char path[GUI_PATH];

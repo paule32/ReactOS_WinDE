@@ -21,7 +21,7 @@ enum
     BLACK = 0,
     GRAY = 0x8410
 };
-static int W, H, saveOwner252;
+static int W, H, saveOwner252, after259, pathFocus259;
 static mdi240 *wire;
 static char name[128];
 static int low(int a, int b)
@@ -53,6 +53,8 @@ static void request250(rede_request54 *r, unsigned op, char drive, unsigned gene
 #undef ALLOC247
 static int accepts252(const char *file)
 {
+    if (sf.folderOnly)
+        return 0;
     int n = length(file);
     return n > 4 && file[n - 4] == '.' && equal(file + n - 3, extension241[targetCat246]);
 }
@@ -65,6 +67,19 @@ static void folderChanged252(int ok)
             sf.editDir = 0;
         sf.scroll = sf.anchor = 0;
         sf.caret = length(entry252());
+    }
+    if (sf.folderOnly)
+    {
+        note250(ok ? "Choose a project folder on C: and press Open." : "Cannot read this folder.");
+        return;
+    }
+    if (targetCat246 == 7)
+    {
+        note250(!ok ? "Cannot read this folder." : sf.loading
+            ? "Select a .PRJ file or type its path. Double-click to open."
+            : projectMode247 == 1 ? "New empty project. Use an unused 8.3 name (.PRJ)."
+                                  : "Use a new name. Linked files stay in their current folders.");
+        return;
     }
     char hint[96] = "Choose an unused .";
     append(hint, sizeof hint, extension241[targetCat246]);
@@ -84,6 +99,25 @@ static void fileGlyph252(int m, int b)
 }
 static void fileMessage252(int x, int y, int w)
 {
+    if (sf.folderOnly)
+    {
+        text(x + 10, y + 5, w - 20, "Open Folder Help", WHITE);
+        text(x + 11, y + 34, w - 22, "Select a folder or type a path such as C:/WORK.", INK);
+        text(x + 11, y + 55, w - 22, "Open changes the base for relative project paths.", INK);
+        text(x + 11, y + 76, w - 22, "Existing files stay in place.", INK);
+        button250(0, "OK");
+        return;
+    }
+    if (targetCat246 == 7)
+    {
+        text(x + 10, y + 5, w - 20, "Project files", WHITE);
+        text(x + 11, y + 34, w - 22, "Choose a folder and an 8.3 name on C:.", INK);
+        text(x + 11, y + 55, w - 22, "The .PRJ extension is optional.", INK);
+        text(x + 11, y + 76, w - 22, "Save As copies the list and its base path.", INK);
+        text(x + 11, y + 97, w - 22, "Save edited files before changing projects.", INK);
+        button250(0, "OK");
+        return;
+    }
     text(x + 10, y + 5, w - 20, "Save File Help", WHITE);
     text(x + 11, y + 34, w - 22, "Select a folder or type C:/WORK in Save in.", INK);
     text(x + 11, y + 55, w - 22, "Enter a new 8.3 name. The extension is optional.", INK);
@@ -180,22 +214,39 @@ static int enterDirectory252(void)
 static void resetEditor252(void)
 {
     char shortName[13];
-    short241(shortName, edit241.path);
+    const char *source = sf.folderOnly ? projectBase259 :
+                         targetCat246 == 7 ? projectName241 : edit241.path;
+    if (sf.folderOnly || sf.loading)
+        shortName[0] = 0;
+    else if (targetCat246 == 7 && projectMode247 == 1)
+        copy(shortName, sizeof shortName, "PROJECT1.PRJ");
+    else
+        short241(shortName, source);
     setName250(shortName);
     sf.focus = NAME250;
     sf.selected = -1;
     sf.nt = sf.nf = sf.cur = 0;
     sf.top[0] = sf.top[1] = 0;
     node250 root = {.drive = 'C', .label = "C:  Local disk"};
-    if (fat_call(R54_MOUNT, "", 0, 0, 0) <= 0 || !add250(0, &root))
+    int access = fat_call(R54_MOUNT, "", 0, 0, 0);
+    if (access < 0 || (!sf.loading && !access) || !add250(0, &root))
     {
-        note250("Cannot access a writable C: drive.");
+        note250(sf.loading ? "Cannot access drive C:." : "Cannot access a writable C: drive.");
         return;
     }
-    revealFolder252(0, edit241.path);
+    if (sf.folderOnly)
+    {
+        char current[PATH241 + 1];
+        copy(current, sizeof current, projectBase259);
+        append(current, sizeof current, "/");
+        sf.focus = TREE250;
+        revealFolder252(0, current);
+        return;
+    }
+    revealFolder252(0, source);
     /* A missing source folder must never silently redirect Save to C:/. */
     char dir[PATH241];
-    copy(dir, sizeof dir, edit241.path);
+    copy(dir, sizeof dir, source);
     int end = leaf241(dir) - dir;
     dir[end ? end - 1 : 0] = 0;
     if (!equal(dir, sf.nodes[sf.cur].dir))
@@ -204,8 +255,24 @@ static void resetEditor252(void)
         note250("Source folder unavailable. Choose a folder on C:.");
     }
 }
+static void project_dialog247(int mode)
+{
+    pathFocus259 = 0;
+    after259 = ONLY_SAVE259;
+    targetCat246 = 7;
+    projectMode247 = mode;
+    dialog241 = EDITOR_SAVE252;
+    W = width;
+    H = height;
+    wire = out;
+    initPicker252(mode == 0);
+    sf.caption261 = mode == 0 ? "Open Project" : mode == 1 ? "New Project" : "Save Project As";
+    resetEditor252();
+}
 static void beginEditor252(void)
 {
+    after259 = ONLY_SAVE259;
+    pathFocus259 = 0;
     saveOwner252 = active;
     bind246(active);
     targetCat246 = edit241.cat;
@@ -216,6 +283,24 @@ static void beginEditor252(void)
     initPicker252(0);
     resetEditor252();
 }
+static void saveNew259(int after)
+{
+    beginEditor252();
+    after259 = after;
+}
+static void beginFolder259(void)
+{
+    pathFocus259 = 0;
+    after259 = ONLY_SAVE259;
+    dialog241 = EDITOR_SAVE252;
+    W = width;
+    H = height;
+    wire = out;
+    initPicker252(0);
+    sf.folderOnly = 1;
+    layout250();
+    resetEditor252();
+}
 static void close250(void)
 {
     sf.grab = sf.menuOpen = 0;
@@ -223,19 +308,37 @@ static void close250(void)
     if (sf.modal)
         sf.modal = 0;
     else
+    {
+        if (after259 == SAVE_CLOSE259)
+            quit246 = 0;
+        after259 = ONLY_SAVE259;
         cancel241();
+    }
 }
 static void accept250(void)
 {
+    if (sf.folderOnly)
+    {
+        char folder[PATH241] = {0};
+        if (sf.nt && checkDirectory252(folder))
+        {
+            if (changeBase259(folder))
+                dialog241 = 0;
+            else
+                note250(message);
+        }
+        return;
+    }
     static char dst[PATH241];
-    if (!sf.nt || active != saveOwner252 || !document246(active))
+    if (!sf.nt || (targetCat246 != 7 && (active != saveOwner252 || !document246(active))))
         return;
     dst[0] = 0;
     if (!slash252(name[0]) && !(name[0] && name[1] == ':') && !checkDirectory252(dst))
         return;
     if (!pack252(dst, name, 1) || !valid241(targetCat246, dst))
     {
-        note250("Enter a new 8.3 file name with the original extension.");
+        note250(targetCat246 == 7 ? "Enter an 8.3 project name with extension .PRJ."
+                                 : "Enter a new 8.3 file name with the original extension.");
         return;
     }
     /* Also validate folders supplied as part of the filename. */
@@ -250,10 +353,26 @@ static void accept250(void)
             return;
         }
     }
+    if (targetCat246 == 7)
+    {
+        if (projectMode247 && fat_call(R54_OPEN, dst, 0, 0, 0) >= 0)
+        {
+            note250("Project already exists. Choose a new name or use Open Project.");
+            return;
+        }
+        project247(dst, projectMode247);
+        if (dialog241)
+            note250(message);
+        return;
+    }
     bind246(saveOwner252);
     save_to246(dst);
     if (dialog241)
         note250(message);
+    else if (after259 == SAVE_RUN259)
+        run_edit241();
+    else if (after259 == SAVE_CLOSE259)
+        answer246(0);
 }
 static void click250(int i)
 {
@@ -280,3 +399,4 @@ static void editorDialog252(void)
     }
     drawSave250();
 }
+#include "projectpath259.h"

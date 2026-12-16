@@ -86,7 +86,7 @@ class AmigaAsset(unittest.TestCase):
         self.assertIn('call load_amiga_png',loader.split('amiga_mode:',1)[1].split('try_graphics:',1)[0])
         self.assertIn('cmp ax,AMIGA_PNG_END/1024',loader)
         self.assertIn('add word [amiga_seg],32',loader)
-        self.assertIn('0x31474e50u,png_render_rgb565',native)
+        self.assertRegex(native, r'0x31474e50u,\s*png_render_rgb565')
         self.assertIn('call [NATIVE_BASE+0x88]',bridge)
         self.assertIn('AMIGA_WORK_BYTES equ 0x30000',bridge)
         self.assertLess(bridge.index('jnz .release_error',bridge.index('NC_EXIT')),bridge.index('call gfx_bitblt'))

@@ -6,6 +6,8 @@ typedef struct
     ul_platform43 *platform;
     ul32 space, src, left;
     ul8 *buf;
+    ul_shell54 *reader263;
+    unsigned read_blocks263;
 } input250;
 static int extent250(void *opaque, u32 lba, u32 sectors)
 {
@@ -54,6 +56,13 @@ static int read_extent253(void *opaque, u32 lba, u32 sectors)
     {
         unsigned batch = sectors > REDE54_IO / 512 ? REDE54_IO / 512 : sectors;
         unsigned n = batch * 512;
+        /* Poll between completed reads, never during a write or commit. */
+        if (a->reader263 && (++a->read_blocks263 & 15u) == 0 &&
+            a->reader263->poll_read263())
+        {
+            a->reader263->read_break263 = 1;
+            return -1;
+        }
         if (n > out->left)
             n = out->left;
 #if defined(REDE_KMOD91) && defined(REDE_FREESTANDING)
@@ -102,13 +111,16 @@ static int read250(input250 *a, const char *path, ul32 data, ul32 size, int comp
 }
 static int stream250(ul_shell54 *s, ul_platform43 *p, ul32 space, rede_request54 *r, ul8 *buf)
 {
-    const unsigned max = 2097152u;
-    input250 a = {&s->fs, p, space, 0, 0, buf};
+    /* Transfers run in REDE54_IO blocks. Validate against process VM,
+       not the old Paint-specific 2 MiB buffer size. */
+    const unsigned max = UL_VM_HIGH - UL_VM_LOW;
+    input250 a = {&s->fs, p, space, 0, 0, buf, 0, 0};
     fatfile f;
-    if (!r->length || r->length > max)
+    if (r->length > max)
         return -1;
     if (r->op == R54_FETCH250)
     {
+        if (s->poll_read263) a.reader263 = s;
         if (fat_open(a.fs, r->path, &f) || f.size > r->length ||
             (f.size && !ul_user_range(p, space, r->buffer, f.size, 1)) ||
             read250(&a, r->path, r->buffer, f.size, 0))
@@ -119,7 +131,7 @@ static int stream250(ul_shell54 *s, ul_platform43 *p, ul32 space, rede_request54
     rede_store250 d;
     if (!a.fs->write || !ul_user_range(p, space, r->buffer, sizeof d, 0) ||
         !ul_copy46(p, space, r->buffer, &d, sizeof d, 0) ||
-        !ul_user_range(p, space, d.data, r->length, 0) || d.expectedPlusOne > max + 1)
+        (r->length && !ul_user_range(p, space, d.data, r->length, 0)) || d.expectedPlusOne > max + 1)
         return -1;
     int replace = d.expectedPlusOne != 0;
     r->result = STORE250_CHANGED;
@@ -155,15 +167,18 @@ static int stream250(ul_shell54 *s, ul_platform43 *p, ul32 space, rede_request54
         leaf[7] = '0' + k % 10;
         if (fmt_equal((const u8 *)leaf, r->path + n - 11, 11))
             continue;
-        if (fat_open(a.fs, tmp, &f))
+        if (!fat_open(a.fs, tmp, &f))
+            continue;
+        if (!fat_create(a.fs, tmp, &f))
             break;
+        /* A subdirectory can also occupy a candidate name. */
+        if (!a.fs->write || fat_dos_directory(a.fs, tmp))
+            return -1;
     }
-    if (fat_create(a.fs, tmp, &f))
-        return -1;
     a.src = d.data;
     a.left = r->length;
     r->result = STORE250_WRITE;
-    if (fat_seed250(&f, r->length, extent250, &a) || a.left)
+    if ((r->length && fat_seed250(&f, r->length, extent250, &a)) || a.left)
         goto fail;
     r->result = STORE250_VERIFY;
     if (read250(&a, tmp, d.data, r->length, 1))

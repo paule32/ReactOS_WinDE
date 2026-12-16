@@ -1,0 +1,97 @@
+/* Shared drawing for the design surface and DBIDE/DBRUN. Caller clips to r.
+   List items are separated by | and the grid uses | for its column headings. */
+static void indicator275(int x, int y, int radio, int value)
+{
+    if (radio)
+    {
+        for (int j = -6; j <= 6; j++)
+        {
+            int u = j < 0 ? -j : j;
+            int edge = u == 6 ? 2 : u == 5 ? 4 : u >= 3 ? 5 : 6;
+            fill(x+6-edge, y+j+6, edge*2+1, 1, SHADOW);
+            if (u < 6)
+                fill(x+7-edge, y+j+6, edge*2-1, 1, WHITE);
+            if (value && u < 3)
+                fill(x+(u==2 ? 5 : 4), y+j+6, u==2 ? 3 : 5, 1, NAVY);
+        }
+    }
+    else
+    {
+        box(x,y,13,13,WHITE,2);
+        if (value)
+        {
+            for (int i=0; i<3; i++) fill(x+3+i,y+5+i,1,3,NAVY);
+            for (int i=0; i<5; i++) fill(x+5+i,y+7-i,1,3,NAVY);
+        }
+    }
+}
+static void widget_face275(Rect r, int kind, const char *text, int state, int down275,
+                           int runtime, int id)
+{
+    if (kind == CHECK275 || kind == RADIO275)
+    {
+        fill(r.x,r.y,r.w,r.h,FACE);
+        indicator275(r.x+2,r.y+(r.h-13)/2,kind==RADIO275,state ^ down275);
+        label(r.x+20,r.y+(r.h-16)/2,r.w-22,text,INK);
+    }
+    else if (kind == LIST275 || kind == GRID275)
+    {
+        box(r.x,r.y,r.w,r.h,WHITE,2);
+        int n = 1;
+        for (const char *p=text; *p; p++)
+            if (*p=='|') n++;
+        int columns = min(12,max(3,n));
+        if (kind == GRID275)
+        {
+            for (int i=0; i<columns; ++i)
+            {
+                int x = r.x+2+(r.w-4)*i/columns;
+                fill(x,r.y+2,1,r.h-4,SHADOW);
+                box(x,r.y+2,max(1,(r.w-4)*(i+1)/columns-(r.w-4)*i/columns),20,FACE,1);
+            }
+            for (int y=r.y+40; y<r.y+r.h-2; y+=18)
+                if (y >= clip.y && y < clip.y+clip.h)
+                    fill(r.x+2,y,r.w-4,1,FACE);
+        }
+        for (int i=0; i<n; i++)
+        {
+            char item[64];
+            int len=0;
+            while (*text && *text!='|')
+            {
+                if (len<63) item[len++]=*text;
+                text++;
+            }
+            item[len]=0;
+            if (*text) ++text;
+            if (kind == GRID275)
+            {
+                if (i>=columns) break;
+                label(r.x+5+(r.w-4)*i/columns,r.y+4,(r.w-4)/columns-6,item,INK);
+            }
+            else
+            {
+                int y=r.y+2+i*18;
+                if (y >= r.y+r.h-2) break;
+                if (state==i) fill(r.x+2,y,r.w-4,18,NAVY);
+                label(r.x+5,y+1,r.w-10,item,i==state ? WHITE : INK);
+                if (runtime) control_hit(r.x+2,y,r.w-4,18,BUTTON,id | ((i+1)<<16),1);
+            }
+        }
+        if (kind == LIST275) return;
+    }
+    else if (kind >= SESSION275)
+    {
+        box(r.x,r.y,r.w,r.h,PAPER,1);
+        folder(r.x+4,r.y+max(2,(r.h-13)/2));
+        label(r.x+25,r.y+(r.h-16)/2,r.w-28,text,NAVY);
+    }
+    else
+    {
+        tv_button242 b;
+        TButtonCreate242(&b,r.x,r.y,r.w,r.h,length(text),down275);
+        box(r.x,r.y,r.w,r.h,FACE,b.bevel);
+        label(b.labelX,b.labelY,r.w-5,text,INK);
+    }
+    if (runtime) control_hit(r.x,r.y,r.w,r.h,BUTTON,id,1);
+}
