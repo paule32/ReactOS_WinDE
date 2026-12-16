@@ -10,6 +10,9 @@ _Static_assert(offsetof(editor159_wire,styles215)-offsetof(editor159_wire,view)=
 typedef struct graph_slot159
 {
     struct graph_slot159 *runtime[2];
+#ifdef REDE_RDP278
+    remote_slot278 *remote;
+#endif
     void *pixels247;
     unsigned origin247,pid247;
     char catalog247[96];
@@ -660,6 +663,11 @@ static int boot_graph_tick160(const ul32 *unused)
     if (!s || !s->env->ticks)
         return 0;
     unsigned now = *s->env->ticks;
+#ifdef REDE_RDP278
+    unsigned command=(uintptr_t)unused;
+    if(command>=278 && command<=284)
+        return (int)(uintptr_t)remote_control279(s,now,command);
+#endif
     if ((int)(now - graph_due160) < 0)
         return 0;
     graph_due160 = now + 1;

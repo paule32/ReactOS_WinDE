@@ -23,7 +23,7 @@ class Dirty239(unittest.TestCase):
         s = s.replace('panel_call159: ret', 'panel_call159: mov eax,OFFSET FLAT:snapshot239\n ret')
         s = s.replace('comp_publish: ret\n', '')
         code = 'PN_LINES equ 228\n' + (WM / 'apps168.asm').read_text() + '\n'
-        code += (WM / 'dirty239.asm').read_text() + '\n'
+        code += stage30((WM / 'dirty239.asm').read_text(), shell=True) + '\n'
         code += stage30(between((WM / 'compositor.asm').read_text(), 'comp_publish:', '; Raised classic'), shell=True)
         code += '''
 gfx_cursor_origin: ret

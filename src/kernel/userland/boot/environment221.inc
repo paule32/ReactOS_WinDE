@@ -56,6 +56,9 @@ static void environment_retire_target221(shell_state54 *s)
 }
 static void environment_commit221(shell_state54 *s,unsigned target)
 {
+#ifdef REDE_RDP278
+    remote_stop278(s);
+#endif
     gui_policy_abort219(s);
     desktop153=0;
     pending160=0;

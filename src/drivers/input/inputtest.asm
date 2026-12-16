@@ -134,6 +134,10 @@ input_idle:
 %ifdef NATIVE28
 %if STAGE >= 30
 %ifdef SHELL54
+%ifdef RDP_TRAY280
+ call rdp_key279
+ jc .key_log
+%endif
  call desk_key237
  jc .key_log
  ; A keyboard action can close/change a dialog or move focus.
@@ -314,6 +318,13 @@ input_idle:
  je .cursor
 %if STAGE >= 30
 %ifdef SHELL54
+%ifdef RDP_TRAY280
+ ; Background paints must preserve the open flyout.
+ cmp dword [rdp_page279],0
+ je .no_rdp279
+ mov byte [comp_dirty],1
+.no_rdp279:
+%endif
  cmp byte [comp_dirty],14
  jne .not_mdi242
  mov byte [comp_dirty],0

@@ -2,13 +2,16 @@
 #python build.py --stage 30 --native && python build_iso.py --stage 30 
 
 
-FTP_FORWARD_1="hostfwd=tcp:127.0.0.1:8021-10.0.2.15:2121"
+FTP_FORWARD="hostfwd=tcp:127.0.0.1:8021-10.0.2.15:2121"
+RDP_FORWARD="hostfwd=tcp:127.0.0.1:13389-10.0.2.15:3389"
+
 for ((p=2122; p<=2153; p++)); do
     FTP_FORWARD_1+=",hostfwd=tcp:127.0.0.1:${p}-10.0.2.15:${p}"
 done
 
 /ucrt64/bin/qemu-system-i386 \
     -m 128 \
+    -cpu max \
     \
     -cdrom dist/reactos-de-stage30.iso \
     -boot d \
@@ -22,7 +25,7 @@ done
     -audiodev sdl,id=audio0,in.voices=0,out.voices=1,out.frequency=48000,out.channels=2,out.format=s16 \
     -device AC97,audiodev=audio0 \
     \
-    -netdev user,id=net0,net=10.0.2.0/24,${FTP_FORWARD_1} \
+    -netdev user,id=net0,net=10.0.2.0/24,${FTP_FORWARD},${RDP_FORWARD} \
     -device rtl8139,netdev=net0,mac=52:54:00:12:34:56 \
     \
     -netdev tap,id=net1,ifname="QEMU-TAP" \

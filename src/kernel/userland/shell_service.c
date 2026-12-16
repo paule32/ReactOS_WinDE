@@ -590,6 +590,7 @@ static int usb_request69(ul_shell54 *s, ul_platform43 *p, ul32 space, rede_reque
  * Record TCP resources by address space. A foreground cleanup must not
  * abort sockets owned by the resident service. Legacy host callers may
  * leave tracking disabled; the real boot supervisor always enables it. */
+#include "remote_files278.inc"
 static int deny_net117(rede_net70 *r)
 {
     r->result = N70_ERROR;

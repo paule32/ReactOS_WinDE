@@ -13,6 +13,10 @@ CUR_HOT_Y equ 9
 wm_cursor_update:
  pushad
  xor esi,esi
+%ifdef RDP_TRAY280
+ cmp dword [rdp_page279],0
+ jne .apply
+%endif
  cmp byte [gfx_active],1
  jne .apply
  cmp byte [comp_ready],1

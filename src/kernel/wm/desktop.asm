@@ -189,6 +189,9 @@ wm_paint:
 .no_menu_snapshot157:
 %endif
  call sh_paint
+%ifdef RDP_TRAY280
+ call rdp_paint279
+%endif
 %if STAGE >= 30
  call wm_switch_draw154
 %ifdef SHELL54
@@ -269,6 +272,10 @@ wm_input:
 %ifdef SHELL54
  call scroll_capture166
  jc .done
+%ifdef RDP_TRAY280
+ call rdp_mouse279
+ jc .done
+%endif
  call ed_hover166
  call dlg_combo_hover168
  call mdi_right241

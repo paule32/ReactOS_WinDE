@@ -24,6 +24,12 @@ static void mdi_run240(shell_state54 *s, graph_slot159 *host)
             goto fail;
         message(r->target==DIRECT267 ? "DBRUN267 GUI DIRECT\n" : "DBASEW RING3 LOADED\n");
     }
+#ifdef REDE_RDP278
+    if (*ref && host->remote) {
+        (*ref)->app.invoke.service.extension=remote_call278;
+        (*ref)->app.invoke.service.extension_ctx=host->remote;
+    }
+#endif
     if (!*ref)
         goto fail;
     graph_slot159 *g = *ref;
@@ -47,6 +53,12 @@ dispatch267:
             release(s->env,child);
             goto fail;
         }
+#ifdef REDE_RDP278
+        if(host->remote){
+            child->app.invoke.service.extension=remote_call278;
+            child->app.invoke.service.extension_ctx=host->remote;
+        }
+#endif
         ul_process *runtime=ul_process_find(&s->processes,child->app.pid);
         if(!db_transfer267(s,p,result,&child->app,runtime)){
             graph_release159(s,child);
@@ -83,6 +95,34 @@ fail:
     r->title[0] = 0;
     message("DBASEW LOAD OR CALL FAILED\n");
 }
+
+#ifdef REDE_RDP278
+/* The desktop yields before entering DBASEW. Its two private runtime slots
+ * follow the same compiler/bytecode lifecycle as a local Project Manager. */
+static int remote_run278(shell_state54 *s,remote_slot278 *w,ul32 va)
+{
+    if(!w->project){
+        w->project=allocate(s->env,sizeof *w->project);
+        if(!w->project)return 0;
+        zero(w->project,sizeof *w->project);
+        w->project->remote=w;
+    }
+    run240 *r=&w->project->mdi.run;
+    if(!ul_user_range(&s->shared.platform,w->space,va,sizeof *r,1)||
+       !ul_copy46(&s->shared.platform,w->space,va,r,sizeof *r,0)||
+       r->file>1||!r->action||(r->action>RUN_STOP&&r->action!=RUN_ABORT263))return 0;
+    mdi_run240(s,w->project);
+    return ul_copy46(&s->shared.platform,w->space,va,r,sizeof *r,1);
+}
+static void remote_free278(shell_state54 *s,remote_slot278 *w)
+{
+    if(w->project){
+        graph_release159(s,w->project);
+        release(s->env,w->project);
+        w->project=0;
+    }
+}
+#endif
 
 /* The launch slot carries values only. A Paint save can notify the
    originating live project, never a reused window handle. */

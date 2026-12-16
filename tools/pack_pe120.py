@@ -9,7 +9,7 @@ except ImportError:
     from pack_kernel import pack_kernel_image, unpack_kernel_image
 MAGIC=0x30325043
 HEADER=48
-MAX_CODE=196608
+MAX_CODE=393216
 MAX_DATA=320*1024
 DATA_HEADER=16
 DATA_NAMES=(b".data", b".rdata", b".idata")

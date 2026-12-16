@@ -3,6 +3,7 @@ bits 32
 %define STAGE 30
 %endif
 %ifdef SHELL54
+ %define RDP_TRAY280 1 ; local status is independent of the optional server
  %define USERLAND_TEST50 1 ; reuse the ring-3 fault bridge, not the fixture test
 %endif
 %include "bootinfo.inc"
@@ -381,6 +382,13 @@ idle:
 %if STAGE >= 30
  call pcm_idle187
  call net30_idle
+%ifdef RDP278
+ ; Independent of local window dragging. Keep offset 44 for the existing API.
+ pushad
+ mov edx,278
+ call rdp_call279
+ popad
+%endif
  %ifdef SHELL54
  call textui30_idle70
  %endif
@@ -971,6 +979,9 @@ page_b dd 0
 %include "menubar30.asm"
 %include "taskswitch154.asm"
 %include "start155.asm"
+%ifdef RDP_TRAY280
+%include "rdptray279.asm"
+%endif
 %include "editor158.asm"
 %include "controls158.asm"
 %ifdef SHELL54

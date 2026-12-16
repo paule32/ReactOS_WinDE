@@ -1814,19 +1814,35 @@ sh_tasks_paint239:
 
 sh_clock_paint239:
  pushad
+%ifdef RDP_TRAY280
+ ; The clock and the RDP button own disjoint rectangles.
+ mov eax,746
+ mov ecx,50
+%else
  mov eax,698
- mov ebx,571
  mov ecx,98
+%endif
+ mov ebx,571
  mov esi,24
  mov dx,WIN95_FACE
  call gfx_fillrect
  call wm_sunken
+%ifdef RDP_TRAY280
+ mov eax,751
+ mov ecx,793
+ add ebx,4
+%else
  add eax,12
  add ebx,4
  mov ecx,790
+%endif
  mov esi,sm_clock155
  xor edx,edx
  call ui_menu_normal
+%ifdef RDP_TRAY280
+ ; Last element in both the full and the partial taskbar paths.
+ call rdp_icon279
+%endif
  popad
  ret
 
@@ -1884,6 +1900,9 @@ sh_menu_paint157:
 ; changes, and never invalidate a cached drag frame during a capture.
 sh_clock_tick155:
  pushad
+%ifdef RDP_TRAY280
+ call rdp_check280
+%endif
  cmp byte [gfx_active],1
  jne .done
  cmp dword [wm_drag],0

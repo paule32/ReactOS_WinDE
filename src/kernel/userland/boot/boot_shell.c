@@ -33,6 +33,20 @@ typedef struct
     ul32 pid, owner141;
     int background;
 } app_slot117;
+#ifdef REDE_RDP278
+typedef struct {
+    app_slot117 app;
+    ul_shell54 *svc;
+    struct graph_slot159 *project;
+    ul32 space, socket, account, stepped;
+} remote_slot278;
+/* Kernel-only snapshot, copied by the taskbar before the next shell call. */
+typedef struct {
+    ul32 state, accounts, active, pending, limit, capacity, paused;
+} remote_view279;
+_Static_assert(sizeof(remote_view279)==28, "rdptray279.asm");
+
+#endif
 typedef struct gui_slot
 {
     struct gui_slot *runner267;
@@ -58,6 +72,12 @@ typedef struct
     boot_env50 *env;
     ul32 pid, gate_lo, gate_hi;
     app_slot117 app70, ftp117;
+#ifdef REDE_RDP278
+    remote_slot278 remote[16];
+    ul32 listener278,due278,first278;
+    ul32 stopped279, retry279;
+    remote_view279 tray279;
+#endif
     gui_slot gui[GUI_LIMIT];
     ul32 gui_next;
     ul_pagefile144 pagefile144;
@@ -192,6 +212,7 @@ static int mount_atapi235(shell_state54 *s)
     return 0;
 }
 #include "netapps.inc"
+#include "remote278.inc"
 #include "dbbridge267.inc"
 #include "gui_apps.inc"
 static shell_state54 *active;

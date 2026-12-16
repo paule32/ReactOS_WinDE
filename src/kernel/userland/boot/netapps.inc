@@ -62,6 +62,9 @@ static int app_image70(void *ctx, const char *path, const ul_backend *b, ul8 **o
     int text267 = app_equal70(path,"DBASE      /APPS       /DBASEC  EXE") ||
                   app_equal70(path,"DBASE      /APPS       /DBRUN   EXE");
     if (text267) packed=path+24;
+#ifdef REDE_RDP278
+    if(app_equal70(path,"WIN32      /APPS       /RDPSRV  EXE"))packed=path+24;
+#endif
     if (!packed)
         packed = fileImage261(path, 1);
     if (app_equal70(path, FORMAT_ISO_PATH197))
@@ -164,6 +167,12 @@ static void app_release117(shell_state54 *s, app_slot117 *slot)
                 s->service.format_owner141 = 0;
             }
         }
+#ifdef REDE_RDP278
+        for(unsigned k=0;k<16;k++)if(slot==&s->remote[k].app && s->remote[k].socket && s->service.net_call70){
+            rede_net70 q={.version=REDE_NET70_ABI,.op=N70_TCP_CLOSE,.handle=s->remote[k].socket};
+            (void)s->service.net_call70(&q);
+        }
+#endif
         ul_net_release117(&s->service, p->space);
         if(s->service.pcm_call187) {
             rede_pcm187 audio={0}; audio.version=PCM187_ABI; audio.op=PCM189_CLOSE; audio.queued=p->space;
@@ -269,6 +278,9 @@ static int app_start_slot160(shell_state54 *s, app_slot117 *slot, const char *na
     if (environment > NET_AMIGA232 || (!tool && environment == NET_AMIGA232))
         return 0;
     const char *netpath = tool ? 0
+#ifdef REDE_RDP278
+                          : graphical && app_equal70(name,"RDPSRV  EXE") ? "WIN32      /APPS       /RDPSRV  EXE"
+#endif
                           : graphical && app_equal70(name, "FORMAT  EXE") ? FORMAT_ISO_PATH197
                           : graphical && app_equal70(name, "DISKINFOEXE") ? DISKINFO_ISO_PATH197
                           : graphical && app_equal70(name, "CHKDSK  EXE") ? CHKDSK_ISO_PATH197

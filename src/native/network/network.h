@@ -56,13 +56,15 @@ enum
 };
 #define NET_TCP_EXTRA71 68u
 #define NET_TCP_LISTEN71 35u
+#define NET_RDP_WINDOW282 (4u * NET_UDP_MAX)
 typedef struct
 {
     u32 peer, una, next, rcv, deadline, linger;
     u16 local, remote, tx_len, rx_len, window;
     u8 state, flags, retries, ack_needed, rx_pending, accept_pending;
     u8 local127, pair127; /* local channel, reciprocal slot+1; legacy slot=69 */
-    u8 tx_data[NET_UDP_MAX], rx_data[NET_UDP_MAX];
+    u8 stream282, recovering282;
+    u8 tx_data[NET_RDP_WINDOW282], rx_data[NET_UDP_MAX];
 } net_tcp;
 typedef struct
 {

@@ -33,6 +33,8 @@ def stage_win32_apps(tree, shell_files):
     from tools.build_shell54 import GRAPH_APPS, NET_IMAGES232, NET_DIRS232
     for internal,name,_,_ in GRAPH_APPS:
         (apps/name).write_bytes(shell_files.pop(internal))
+    if 'RDPSRV.EXE' in shell_files:
+        (apps/'RDPSRV.EXE').write_bytes(shell_files.pop('RDPSRV.EXE'))
     text_apps=tree/'DBASE/APPS'
     text_apps.mkdir(parents=True,exist_ok=True)
     for name in ('DBASEC.EXE','DBRUN.EXE'):
@@ -63,6 +65,26 @@ def stage_win32_apps(tree, shell_files):
         (apps/'AUDIOTST.EXE').write_bytes(shell_files['AUDIOTST.EXE'])
 
 
+def rdp_rebuild280(root, image, requested):
+    """Reuse only a verified build of this exact image. Never use a stray PE
+    or a stale access file to decide whether to enable the service."""
+    if requested is not None:
+        return requested
+    try:
+        count = verify(root, image).get('rdp_accounts', 0)
+    except ValueError:
+        return 0
+    if type(count) is not int or not 1 <= count <= 16:
+        return 0
+    at = KERNEL_LBA * SECTOR_BYTES
+    blob = image.read_bytes()[at:at + kernel_disk_bytes(30)]
+    kernel = unpack_kernel_image(blob[:packed_info(blob).packed_size])
+    if b'RDP278 LISTEN 3389' not in kernel:
+        return 0
+    print(f'RDP280: retaining --rdp {count} from verified boot image. Use --rdp 0 to disable.', flush=True)
+    return count
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--version", action="version", version=RELEASE)
@@ -74,6 +96,8 @@ def main():
     parser.add_argument('--iso-only', action='store_true')
     parser.add_argument('--legacy-textui', action='store_true')
     parser.add_argument('--output', type=Path)
+    parser.add_argument('--rdp',type=int,choices=range(17),metavar='N',
+                        help='Stage 30: forward N accounts to --rebuild, or verify an existing build (0 disables RDP)')
     parser.add_argument('--rebuild', action='store_true', help='Build the matching boot image from current sources first')
     parser.add_argument('--pack-pe', action='store_true', help='Enable PE compression when using --rebuild')
     parser.add_argument('--pack-kernel', type=str.lower, choices=METHODS, default=None, help='Kernel compression for --rebuild')
@@ -82,6 +106,8 @@ def main():
     if args.legacy_textui and (args.stage!=30 or args.userland_test or args.test_fault or args.test_pagefault):
         parser.error('--legacy-textui requires Stage 30 and excludes test variants')
     shell_mode=args.stage==30 and not (args.legacy_textui or args.userland_test or args.test_fault or args.test_pagefault)
+    if args.rdp is not None and not shell_mode:
+        parser.error('--rdp requires the normal Stage 30 shell')
     if args.iso_only and not shell_mode:
         parser.error('--iso-only requires the normal Stage 30 shell build')
     shell_files=None
@@ -105,6 +131,9 @@ def main():
             ('--test-fault', args.test_fault), ('--test-pagefault', args.test_pagefault),
             ('--userland-test', args.userland_test), ('--iso-only', args.iso_only),
             ('--legacy-textui', args.legacy_textui), ('--pack-pe', args.pack_pe)) if enabled]
+        if shell_mode:
+            args.rdp = rdp_rebuild280(ROOT, image, args.rdp)
+            flags += ['--rdp', str(args.rdp)]
         if args.pack_kernel is not None: flags += ['--pack-kernel', args.pack_kernel]
         if args.pack_native is not None: flags += ['--pack-native', args.pack_native]
         subprocess.run([sys.executable, str(ROOT/'build.py'), '--stage', str(args.stage), *flags], cwd=ROOT, check=True)
@@ -196,6 +225,15 @@ def main():
                     if shell_files[name] != verified[name]:
                         raise ValueError(f'Boot bundle and ISO disagree on {name}')
                 shell_files.update(verified)
+                count = record.get('rdp_accounts', 0)
+                if args.rdp is not None and count != args.rdp:
+                    raise ValueError(f'Boot image has {count} RDP accounts. Use --rebuild --rdp {args.rdp}.')
+                if b'RDP280 TRAY PIXEL OK' not in kernel_image:
+                    raise ValueError('Missing Project 280 taskbar code. Check the kernel sources.')
+                if bool(count) != (b'RDP278 LISTEN 3389' in kernel_image) or bool(count) != ('RDPSRV.EXE' in verified):
+                    raise ValueError('RDP mismatch between boot image, build stamp and server PE.')
+                if count and int((ROOT/'dist/shell54/rdp278.on').read_text()) != count:
+                    raise ValueError('RDP account count differs between boot image and server build.')
             except (ValueError,OSError) as exc: raise SystemExit(f'Network PE images invalid: {exc}') from exc
             from tools.kmod_manifest91 import verify_kernel as verify_kmods
             try: modules=verify_kmods(ROOT/'dist/kmods',kernel_image)
@@ -283,6 +321,9 @@ def main():
         verify(ROOT, image)
         iso_hash = hashlib.sha256(candidate.read_bytes()).hexdigest()
         os.replace(candidate, output)
+    if shell_mode:
+        print(f'RDP280 ISO: TRAY ON, SERVER ON, ACCOUNTS {count}' if count else
+              'RDP280 ISO: TRAY ON, SERVER OFF')
     print(f'ISO VERIFIED: {output}\n{RELEASE}\nISO SHA256={iso_hash}', flush=True)
 
 

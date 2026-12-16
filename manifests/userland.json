@@ -18,6 +18,8 @@
       "src/userland/netapps/format197.c",
       "src/userland/netapps/ftp.c",
       "src/userland/netapps/ftpsrv.c",
+      "src/userland/rdp278/server.c",
+      "src/userland/rdp278/crt.c",
       "src/userland/netapps/ipconfig.c",
       "src/userland/netapps/mem.c",
       "src/userland/netapps/music190.c",

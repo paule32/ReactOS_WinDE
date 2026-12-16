@@ -40,7 +40,11 @@ NET_IMAGES232 = {
 }
 NET_VARIANTS232 = tuple(n for row in NET_IMAGES232.values() for n in row[1:])
 NET_NAMES=(*AMIGA_APPS,'WS2_32.DLL','WINSPOOL.DRV','WINMM.DLL','DSOUND.DLL','CRYPTO.DLL','CABINET.DLL',*NET_APPS,*NET_VARIANTS232,GRAPH_FORMAT,*FILE_TOOLS261,*GUI_NAMES,*DESKTOP_NAMES,*(a[0] for a in GRAPH_APPS))
-def build(cc=None,link=None,out=None,pack=False):
+def build(cc=None,link=None,out=None,pack=False,rdp=0):
+    # Resolve TLS prerequisites before compiling the PE applications.
+    if rdp:
+        from tools.build_rdp278 import build as build_endpoint, identity281
+        identity = identity281()
     cc,link=pe_tools(cc,link)
     out=Path(out or ROOT/'dist/shell54').resolve();out.mkdir(parents=True,exist_ok=True)
     src=ROOT/'src';tv=src/'userland/tvision';shell=src/'userland/shell32'
@@ -153,12 +157,17 @@ def build(cc=None,link=None,out=None,pack=False):
         amiga_exe(name,'app_entry',(0x67600000+(i-3)*0x100000 if i>=3 else 0x67200000+i*0x100000),[compile(amiga/'tools.c','amiga_tool174_'+str(i),'-DAMIGA_TOOL_ROLE='+str(i+1)),adf,rt,str(out/'KERNEL32.lib')])
     for i,name in enumerate(('ACLOCK.EXE','ACALC.EXE')):
         amiga_exe(name,'amiga_utility_entry',0x67800000+i*0x100000,[compile(amiga/'util181.c','amiga_utility181_'+str(i),'-DAMIGA_UTIL_ROLE='+str(i+1)),rt])
+    marker=out/'rdp278.on'
+    marker.unlink(missing_ok=True)
+    if rdp:
+        build_endpoint(out,cc,link,rdp,identity)
+        marker.write_text(str(rdp))
     if pack:
         try:
             from .pack_pe120 import pack_directory
         except ImportError:
             from pack_pe120 import pack_directory
-        pack_directory(out,(*NAMES,*NET_NAMES))
+        pack_directory(out,(*NAMES,*NET_NAMES,*(('RDPSRV.EXE',) if rdp else ())))
     return out
 if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__);p.add_argument('--cc');p.add_argument('--link');p.add_argument('--output',type=Path);p.add_argument('--pack-pe',action='store_true');a=p.parse_args();print(build(a.cc,a.link,a.output,a.pack_pe))

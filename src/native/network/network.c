@@ -873,7 +873,7 @@ int net_udp_recv(net_state *s, int h, u32 *ip, u16 *port, void *p, u32 cap)
     return q->len;
 }
 
-/* TCP stop-and-wait prototype. Per connection one outstanding segment,
+/* Bounded TCP. One outstanding segment (up to four segments worth of bytes for RDP),
  * one receive segment. TCP checksums and sequence/window accounting are
  * enforced; this is not a general RFC 9293 implementation. */
 #define TF_FIN 1u
@@ -1021,7 +1021,14 @@ static void tcp_tick(net_state *s, net_tcp *t)
             return;
         }
         u32 seq = t->next - t->tx_len - ((t->flags & (TF_SYN | TF_FIN)) ? 1u : 0u);
-        int r = tcp_packet(s, t, t->flags, seq, t->tx_data, t->tx_len);
+        /* RDP retains a contiguous unacknowledged prefix. Recover lost
+         * bytes in order, never emit a packet larger than one segment. */
+        u32 count = t->tx_len;
+        if (count > NET_UDP_MAX)
+            count = NET_UDP_MAX;
+        if (t->stream282 && count && t->retries > 1)
+            t->recovering282 = 1;
+        int r = tcp_packet(s, t, t->flags, seq, t->tx_data, count);
         t->deadline = s->now + (r ? 100 : 200);
         if (!r && (t->flags & TF_ACK))
             t->ack_needed = 0;
@@ -1068,6 +1075,31 @@ static int send71(net_state *s, net_tcp *t, const void *p, u32 n)
         cp(d->rx_data, p, n);
         d->rx_len = (u16)n;
         d->rx_pending = 1;
+        return (int)n;
+    }
+    if (t->stream282)
+    {
+        /* Only append after a successful NIC submission. Do not restart
+         * the oldest segment's retransmission deadline on each write. */
+        if (t->recovering282 || (t->flags && t->flags != (TF_PSH | TF_ACK)))
+            return -2;
+        u32 room = t->window < NET_RDP_WINDOW282 ? t->window : NET_RDP_WINDOW282;
+        if (room <= t->tx_len)
+            return -2;
+        if (n > room - t->tx_len)
+            n = room - t->tx_len;
+        if (tcp_packet(s, t, TF_PSH | TF_ACK, t->next, p, n))
+            return -2;
+        if (!t->tx_len)
+        {
+            t->deadline = s->now + 50;
+            t->retries = 1;
+        }
+        cp(t->tx_data + t->tx_len, p, n);
+        t->tx_len += (u16)n;
+        t->next += n;
+        t->flags = TF_PSH | TF_ACK;
+        t->ack_needed = 0;
         return (int)n;
     }
     if (t->flags || n > t->window)
@@ -1195,6 +1227,7 @@ static int tcp_input(net_state *s, const u8 *p, u32 n, u32 src)
         t->window = r16(p + 14);
         t->una = t->next = s->xid ^ s->now ^ src ^ (++s->sequence71 * 0x9e3779b9u);
         t->state = TCP_SYN_RECEIVED;
+        t->stream282 = local == 3389; /* Only inbound RDP sockets opt in. */
         t->accept_pending = 1;
         tcp_pending(s, t, TF_SYN | TF_ACK, 0);
         tcp_tick(s, t);
@@ -1249,8 +1282,20 @@ static int tcp_input(net_state *s, const u8 *p, u32 n, u32 src)
         t->state = TCP_ERROR;
         return 0;
     }
-    if ((flags & TF_SYN) || !(flags & TF_ACK) || (ack != t->una && ack != t->next))
+    if ((flags & TF_SYN) || !(flags & TF_ACK))
         return -1;
+    if (ack != t->una && ack != t->next)
+    {
+        /* Unsigned subtraction also covers a sequence number wrap. */
+        u32 consumed = ack - t->una;
+        if (!t->stream282 || consumed >= t->tx_len)
+            return -1;
+        t->tx_len -= (u16)consumed;
+        cp(t->tx_data, t->tx_data + consumed, t->tx_len);
+        t->una = ack;
+        t->retries = 1;
+        t->deadline = s->now + (t->recovering282 ? 0u : 50u);
+    }
     t->window = r16(p + 14);
     if (t->flags && ack == t->next)
     {
@@ -1258,6 +1303,7 @@ static int tcp_input(net_state *s, const u8 *p, u32 n, u32 src)
         t->una = ack;
         t->flags = 0;
         t->tx_len = 0;
+        t->recovering282 = 0;
         if (was & TF_FIN)
         {
             if (t->state == TCP_LAST_ACK)

@@ -197,7 +197,11 @@ task_fast239:
  call sh_clock_paint239
  cmp dword [task_pending239],2
  jne .both
+%ifdef RDP_TRAY280
+ mov dword [exp_pub_x0238],RDP_X280
+%else
  mov dword [exp_pub_x0238],698
+%endif
 .both:
  mov dword [exp_pub_x1238],796
 .publish:

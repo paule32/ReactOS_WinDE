@@ -1,8 +1,8 @@
 Format: KCM3 LZMA
 Unpacked bytes: 327680
-Packed bytes: 141831
-Saved bytes: 185849
+Packed bytes: 145459
+Saved bytes: 182221
 Load address: 0x100000
 Disk LBA: 17
-Read sectors: 278
-FNV-1a: 7F54419A
+Read sectors: 285
+FNV-1a: E280CF6D

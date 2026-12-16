@@ -38,6 +38,7 @@ parser.add_argument('--legacy-textui', action='store_true', help='Stage 30: reco
 parser.add_argument('--userland-test', action='store_true', help='Stage 30: opt-in real Ring-3 boot selftest using a dedicated fixture disk')
 parser.add_argument('--usb-storage', action='store_true', help='Experimental exclusive USB mass storage (PS/2 input)')
 parser.add_argument('--usb-boot', action='store_true', help='Stage 30 BIOS EDD boot payload for USB HDD image')
+parser.add_argument('--rdp',type=int,default=0,choices=range(17),metavar='N',help='Stage 30: enable 1..16 native TLS RDP accounts')
 parser.add_argument('--pack-pe', action='store_true', help='Stage 244: compress PE32 .text, initialized .data, .rdata and .idata with the ReactOS DE loader')
 parser.add_argument('--pack-kernel', type=str.lower, choices=METHODS, default=None, help='Kernel compression (Stage 30 shell default: deflate)')
 parser.add_argument('--pack-native', type=str.lower, choices=('none', *METHODS), default='none', help='Stage 30 native kernel module compression (default: none)')
@@ -110,12 +111,15 @@ if args.usb_storage and not shell_mode:
     parser.error('--usb-storage requires normal Stage 30 shell build')
 if args.iso_only and not shell_mode:
     parser.error('--iso-only requires the normal Stage 30 shell build')
+if args.rdp and not shell_mode: parser.error('--rdp requires Stage 30 shell')
 if args.pack_pe and not shell_mode:
     parser.error('--pack-pe requires normal Stage 30 shell build')
 if shell_mode:
     from tools.build_shell54 import build as build_shell
     from tools.shell_bundle54 import build_bundle
-    shell_dir = build_shell(pack=args.pack_pe)
+    print(f'RDP280: tray enabled, server configured for {args.rdp} accounts' if args.rdp else
+          'RDP280: tray enabled, server disabled (build.py --rdp 1..16 to enable)',flush=True)
+    shell_dir = build_shell(pack=args.pack_pe,rdp=args.rdp)
     if args.iso_only:
         from tools.iso_manifest55 import build_manifest
         shell_bundle = build_manifest(shell_dir)
@@ -162,7 +166,7 @@ parts = []
 for name, source, size in modules:
     output = root / f'{name}.bin'
     measure_kernel = name == 'kernel' and args.stage >= 30
-    subprocess.run(['nasm', '-f', 'bin', f'-DSTAGE={args.stage}', *(['-DPACK223=1'] if codec223 and name == 'loader' else []), *(['-DUSB_BOOT68=1'] if args.usb_boot and name != 'kernel' else []), *(['-DUSB_STORAGE69=1'] if (args.usb_boot or args.usb_storage) and name == 'kernel' else []), *(['-DKERNEL_UNPADDED=1'] if measure_kernel else []), *(['-DUSERLAND_TEST50=1'] if measure_kernel and args.userland_test else []), *(['-DSHELL54=1'] if shell_mode and name != 'boot' else []), *(['-DSHELL55_ISO_ONLY=1'] if args.iso_only and name != 'boot' else []), *(['-DNATIVE28=1'] if args.native else []), *(['-DTEST_FAULT=1'] if args.test_fault else []), *(['-DTEST_PAGEFAULT=1'] if args.test_pagefault else []), '-I', str(root / 'src/kernel/wm') + '/', '-I', str(root / 'src/drivers/video') + '/', '-I', str(root / 'src/drivers/input') + '/', '-I', str(root / 'src/hal') + '/', '-I', str(root / 'src/kernel/ke') + '/', '-I', str(root / 'src/include') + '/', '-I', str(root / 'src/kernel/mm') + '/', '-I', str(root / 'src/drivers/storage') + '/', '-I', str(root / 'src/kernel/io') + '/', '-I', str(root / 'src/filesystem') + '/', '-I', str(root / 'src/kernel/ldr') + '/', '-I', str(root / 'src/kernel/ob') + '/', '-I', str(root / 'src/kernel/nt') + '/', '-I', str(root / 'src/kernel/pnp') + '/', '-I', str(root / 'src/kernel/ps') + '/', '-I', str(root / 'src/kernel/po') + '/', '-I', str(root / 'src/kernel/cm') + '/', str(root / source), '-o', str(output)], check=True)
+    subprocess.run(['nasm', '-f', 'bin', f'-DSTAGE={args.stage}', *(['-DRDP278=1'] if args.rdp and name=='kernel' else []), *(['-DPACK223=1'] if codec223 and name == 'loader' else []), *(['-DUSB_BOOT68=1'] if args.usb_boot and name != 'kernel' else []), *(['-DUSB_STORAGE69=1'] if (args.usb_boot or args.usb_storage) and name == 'kernel' else []), *(['-DKERNEL_UNPADDED=1'] if measure_kernel else []), *(['-DUSERLAND_TEST50=1'] if measure_kernel and args.userland_test else []), *(['-DSHELL54=1'] if shell_mode and name != 'boot' else []), *(['-DSHELL55_ISO_ONLY=1'] if args.iso_only and name != 'boot' else []), *(['-DNATIVE28=1'] if args.native else []), *(['-DTEST_FAULT=1'] if args.test_fault else []), *(['-DTEST_PAGEFAULT=1'] if args.test_pagefault else []), '-I', str(root / 'src/kernel/wm') + '/', '-I', str(root / 'src/drivers/video') + '/', '-I', str(root / 'src/drivers/input') + '/', '-I', str(root / 'src/hal') + '/', '-I', str(root / 'src/kernel/ke') + '/', '-I', str(root / 'src/include') + '/', '-I', str(root / 'src/kernel/mm') + '/', '-I', str(root / 'src/drivers/storage') + '/', '-I', str(root / 'src/kernel/io') + '/', '-I', str(root / 'src/filesystem') + '/', '-I', str(root / 'src/kernel/ldr') + '/', '-I', str(root / 'src/kernel/ob') + '/', '-I', str(root / 'src/kernel/nt') + '/', '-I', str(root / 'src/kernel/pnp') + '/', '-I', str(root / 'src/kernel/ps') + '/', '-I', str(root / 'src/kernel/po') + '/', '-I', str(root / 'src/kernel/cm') + '/', str(root / source), '-o', str(output)], check=True)
     data = output.read_bytes()
     if measure_kernel:
         used = len(data)
@@ -323,7 +327,7 @@ if args.stage >= 8:
     for filename in export_fixtures(image.read_bytes(), args.stage, output):
         print(output / filename)
 
-record = finish(root, image, build_source)
+record = finish(root, image, build_source, rdp_accounts=args.rdp)
 print(f"BOOT IMAGE VERIFIED: {record['release']} SHA256={record['image_sha256']}", flush=True)
 
 if report227 is not None: report227['status']='success'

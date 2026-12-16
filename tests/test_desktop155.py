@@ -33,6 +33,10 @@ def stage30(source, shell=False):
             else:
                 parent,taken=stack[-1];active=parent and not taken and yes
                 stack[-1]=(parent,taken or yes)
+        elif line=='%ifdef RDP_TRAY280':
+            # This host bridge does not load the supervisor or the RDP tray.
+            # Both real tray profiles are exercised in QEMU by test_stage279.
+            stack.append((active,False));active=False
         elif line=='%ifdef SHELL54':
             stack.append((active,shell));active=active and shell
         elif line=='%ifndef SHELL54':

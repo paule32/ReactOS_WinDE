@@ -257,6 +257,7 @@
     "src/kernel/wm/netfields222.asm",
     "src/kernel/wm/network30.asm",
     "src/kernel/wm/panel159.asm",
+    "src/kernel/wm/rdptray279.asm",
     "src/kernel/wm/retro30.asm",
     "src/kernel/wm/retro_pm32.asm",
     "src/kernel/wm/shell28.asm",

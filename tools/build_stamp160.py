@@ -76,11 +76,12 @@ def invalidate(image):
     stamp_path(image).unlink(missing_ok=True)
 
 
-def finish(root, image, expected_source):
+def finish(root, image, expected_source, *, rdp_accounts=0):
     current = source_digest(root)
     if current != expected_source:
         raise ValueError('Build inputs changed during compilation; rebuild required')
     record = {'format': 1, 'release': RELEASE, 'image': Path(image).name,
+              'rdp_accounts': rdp_accounts,
               'source_sha256': current, 'image_sha256': digest(image),
               'built_utc': datetime.now(timezone.utc).isoformat()}
     atomic_write(stamp_path(image), (json.dumps(record, indent=2, sort_keys=True) + '\n').encode('ascii'))
