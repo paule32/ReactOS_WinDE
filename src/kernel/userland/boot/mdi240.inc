@@ -3,7 +3,7 @@
 static void mdi_run240(shell_state54 *s, graph_slot159 *host)
 {
     run240 *r = &host->mdi.run;
-    if (r->file > 1 || !r->action || (r->action > RUN_STOP && r->action != RUN_ABORT263))
+    if (r->file > 1 || !r->action || (r->action > RUN_STOP && r->action != RUN_ABORT263 && r->action != RUN_LOG285))
         return;
     graph_slot159 **ref = &host->runtime[r->file];
     if (*ref && (r->action == RUN_OPEN || r->action == RUN_STOP))
@@ -41,7 +41,7 @@ dispatch267:
     g->panel.kind = RUN240;
     g->mdi.run = *r;
     if (r->action == RUN_OPEN && r->target!=DIRECT267) g->mdi.run.target = clock_read152();
-    g->mdi.run.path[sizeof g->mdi.run.path - 1] = 0;
+    if(r->action!=RUN_LOG285) g->mdi.run.path[sizeof g->mdi.run.path - 1] = 0;
     if (!p || !ul_copy46(&s->shared.platform, p->space, va, &g->mdi, offsetof(mdi240, count), 1) ||
         !ul_call_entry50(&g->app.invoke, p->pid, p->entry, &va, 1, 0, &result))
         goto fail;
@@ -72,15 +72,20 @@ dispatch267:
         message("DBRUN267 GUI RING3 LOADED\n");
         goto dispatch267;
     }
+    unsigned log_request285=r->action==RUN_LOG285;
     if(result || !ul_copy46(&s->shared.platform, p->space, va + offsetof(mdi240, run), &g->mdi.run,
                    sizeof *r, 0) ||
         g->mdi.run.file != r->file || (unsigned)g->mdi.run.lines > 12 ||
         (unsigned)g->mdi.run.count > 16)
         goto fail;
+    if(g->mdi.run.position.log_total>COMMAND_MAX285 ||
+       (log_request285 && (g->mdi.run.action!=RUN_LOG285 ||
+         g->mdi.run.target!=r->target || (unsigned)g->mdi.run.lines>COMMAND_PAGE285))) goto fail;
     *r = g->mdi.run;
     r->title[63] = 0;
     for (int i = 0; i < r->lines; i++)
-        r->output[i][79] = 0;
+        if(log_request285) ((char *)r->output)[(i+1)*COMMAND_LINE285-1]=0;
+        else r->output[i][79] = 0;
     for (int i = 0; i < r->count; i++)
         r->buttons[i].text[47] = 0;
     return;
@@ -92,6 +97,8 @@ fail:
         *ref = 0;
     }
     r->failed = 1;
+    r->lines = r->count = 0;
+    r->position.log_total=0;
     r->title[0] = 0;
     message("DBASEW LOAD OR CALL FAILED\n");
 }
@@ -110,7 +117,7 @@ static int remote_run278(shell_state54 *s,remote_slot278 *w,ul32 va)
     run240 *r=&w->project->mdi.run;
     if(!ul_user_range(&s->shared.platform,w->space,va,sizeof *r,1)||
        !ul_copy46(&s->shared.platform,w->space,va,r,sizeof *r,0)||
-       r->file>1||!r->action||(r->action>RUN_STOP&&r->action!=RUN_ABORT263))return 0;
+       r->file>1||!r->action||(r->action>RUN_STOP&&r->action!=RUN_ABORT263&&r->action!=RUN_LOG285))return 0;
     mdi_run240(s,w->project);
     return ul_copy46(&s->shared.platform,w->space,va,r,sizeof *r,1);
 }
@@ -191,7 +198,7 @@ static panel159_wire *mdi_panel240(shell_state54 *s, graph_slot159 *g, ul_proces
         }
         m->panel.adapter = 0;
     }
-    for (unsigned pass = 0; pass < 2; pass++)
+    for (unsigned pass = 0; pass < 2 + COMMAND_MAX285 / COMMAND_PAGE285 + 2; pass++)
     {
         ul32 result;
         if (!p || !ul_copy46(&s->shared.platform, p->space, va, m, offsetof(mdi240, count), 1) ||
@@ -259,7 +266,7 @@ static panel159_wire *mdi_panel240(shell_state54 *s, graph_slot159 *g, ul_proces
             m->panel.mode = 3;
             m->run.action = 0;
         }
-        if (!pass && (g->kind == IDE240 || g->kind == RUN240) && m->run.action && op != MDI_LINK247)
+        if ((!pass || m->run.action==RUN_LOG285) && (g->kind == IDE240 || g->kind == RUN240) && m->run.action && op != MDI_LINK247)
         {
             mdi_run240(s, g);
             if (m->run.action != RUN_STOP)

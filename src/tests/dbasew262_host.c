@@ -102,6 +102,14 @@ int main(void)
     shortRead = 0;
     start(0, 0);
     assert(!strcmp(call.output[0],"1"));
+    files262[0] = "? 'Hallo Welt'\n? 'zweite Zeile'\n? 'dritte Zeile'\n? 'vierte Zeile'";
+    start(0,0);
+    assert(call.position.log_total==4);
+    call=(run240){.action=RUN_LOG285,.file=1,.target=0};interpret(&call);
+    assert(!call.failed && call.lines==3 && !strcmp((char *)call.output,"Hallo Welt"));
+    assert(!strcmp((char *)call.output+2*COMMAND_LINE285,"dritte Zeile"));
+    call=(run240){.action=RUN_LOG285,.file=1,.target=3};interpret(&call);
+    assert(call.lines==1 && !strcmp((char *)call.output,"vierte Zeile"));
     db_dispose262(&vm);
     pp_dispose262(&project_pp248);
     free(big);

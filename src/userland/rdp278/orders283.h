@@ -245,6 +245,7 @@ static void tiles283(void)
                 *p++=32;*p++=16;*p++=16;
                 put(p,size);put(p+2,k);p+=4;
             }
+            payload284(1024,size);
             memcpy(p,encoded,size);p+=size;
             memcpy(view283->tile[k].data,stripe282,1024);
             view283->tile[k].hash=hash;

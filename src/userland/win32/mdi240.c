@@ -611,6 +611,83 @@ static void create(int id)
     }
     reveal(id);
 }
+#if APP160_ROLE == 17
+#define COMMAND_HISTORY285 512u
+static struct { unsigned file, generation, index; char text[COMMAND_LINE285]; } command285[COMMAND_HISTORY285];
+static unsigned command_head285, command_count285, command_seen285[2], command_gen285[2];
+static int command_top285=-1, command_left285, command_rows285=1, command_columns285=1;
+static Axis command_axis286[2];
+static int command_origin286[2];
+static int command_maxcol286(void)
+{
+    int n=0;
+    for(unsigned i=0;i<command_count285;i++)
+        n=max(n,(int)length(command285[(command_head285+i)%COMMAND_HISTORY285].text));
+    return max(0,n-command_columns285);
+}
+static void command_pos286(int v,int pos)
+{
+    int last=v?max(0,(int)command_count285-command_rows285):command_maxcol286();
+    pos=limit(pos,0,last);
+    if(v)command_top285=pos==last?-1:pos;else command_left285=pos;
+}
+static void command_bar286(int v,int x,int y,int n,int page,int last,int pos)
+{
+    Axis *s=command_axis286+v;
+    s->max=last;s->pos=pos;s->travel=0;
+    if(n<36)return;
+    fill(x,y,v?18:n,v?n:18,PAPER);
+    arrow243(x,y,COMMAND_SCROLL285,v?0:2,!v,-1);
+    arrow243(x+(v?0:n-18),y+(v?n-18:0),COMMAND_SCROLL285,v?1:3,!v,1);
+    int track=n-36;
+    int size=last?min(track,max(12,track*page/(page+last))):track;
+    s->travel=track-size;
+    command_origin286[v]=(v?y:x)+18;
+    int offset=last?pos*s->travel/last:0;
+    s->thumb=command_origin286[v]+offset;
+    hit(x+(v?0:18),y+(v?18:0),v?18:track,v?track:18,COMMAND_SCROLL285,4+v);
+    int a=x+(v?0:18+offset),b=y+(v?18+offset:0);
+    box(a,b,v?18:size,v?size:18,FACE,1);
+    if(last&&s->travel)hit(a,b,v?18:size,v?size:18,COMMAND_THUMB286,v);
+}
+static void command_add285(unsigned file,unsigned index,const char *text)
+{
+    for(unsigned i=0;i<command_count285;i++){
+        unsigned at=(command_head285+i)%COMMAND_HISTORY285;
+        if(command285[at].file==file && command285[at].generation==command_gen285[file] && command285[at].index==index){
+            copy(command285[at].text,COMMAND_LINE285,text); return;
+        }
+    }
+    if(index<command_seen285[file])return; /* Cleared/evicted lines stay cleared. */
+    unsigned at=(command_head285+command_count285)%COMMAND_HISTORY285;
+    if(command_count285==COMMAND_HISTORY285){command_head285=(command_head285+1)%COMMAND_HISTORY285;if(command_top285>0)command_top285--;}
+    else command_count285++;
+    command285[at].file=file;command285[at].generation=command_gen285[file];command285[at].index=index;
+    copy(command285[at].text,COMMAND_LINE285,text);
+}
+static void command_scroll285(int rows,int cols)
+{
+    int last=max(0,(int)command_count285-command_rows285);
+    if(rows){command_top285=limit((command_top285<0?last:command_top285)+rows,0,last);if(command_top285==last)command_top285=-1;}
+    command_left285=limit(command_left285+cols,0,command_maxcol286());
+}
+static void command_fetch285(unsigned file,unsigned start,unsigned total)
+{
+    if(start>=total || total>COMMAND_MAX285)return;
+    out->run=(run240){.action=RUN_LOG285,.file=file,.target=start,.form=-1};
+}
+static void command_reply285(run240 *r)
+{
+    unsigned file=r->file, total=r->position.log_total, start=r->target;
+    if(file>1||r->failed||total>COMMAND_MAX285||start>total||r->lines<1||
+       (unsigned)r->lines>COMMAND_PAGE285||(unsigned)r->lines>total-start)return;
+    for(unsigned i=0;i<(unsigned)r->lines;i++)
+        command_add285(file,start+i,(const char *)r->output+i*COMMAND_LINE285);
+    unsigned end=start+(unsigned)r->lines;
+    if(end>command_seen285[file])command_seen285[file]=end;
+    command_fetch285(file,end,total);
+}
+#endif
 static void received(run240 *r)
 {
     int file = r->file;
@@ -648,11 +725,21 @@ static void received(run240 *r)
            : v->failed      ? "Interpreter error"
            : v->form >= 0 ? "DBRUN.EXE   |   Form running"
                           : "DBRUN.EXE   |   Program finished");
+#if APP160_ROLE == 17
+    if(v->position.log_total && v->position.log_total<=COMMAND_MAX285){
+        unsigned first=command_seen285[file]?command_seen285[file]-1:0;
+        command_fetch285(file,first,v->position.log_total);
+    }
+#endif
 }
 static void request(unsigned file, unsigned action, unsigned target)
 {
-    if (action == RUN_OPEN)
+    if (action == RUN_OPEN){
         runs[file].form = -1; /* A restarted VM can reuse object generations. */
+#if APP160_ROLE == 17
+        command_gen285[file]++; command_seen285[file]=0;
+#endif
+    }
     out->run = (run240){.action = action, .file = file, .target = target, .form = -1};
     copy(out->run.path, sizeof out->run.path, opened241[file].path);
 #if APP160_ROLE == 18 && (!defined(REDE_BC267) || defined(REDE_DBRUN267))
@@ -814,6 +901,7 @@ static void close_child(int id)
 }
 static const char *caption(int id)
 {
+    if (id == COMMAND285) return "Command Window";
     if (id == PROJECT)
         return projectTitle247;
     if (document246(id))
@@ -866,6 +954,30 @@ static void draw_child(int id, Rect a)
         bind246(id);
         draw_edit241(a.x, a.y, a.w, a.h);
     }
+#if APP160_ROLE == 17
+    else if (id == COMMAND285)
+    {
+        int tw=max(1,w-28),th=max(1,h-57);
+        box(x+5,y+5,tw,th,WHITE,2);
+        command_rows285=max(1,(th-8)/17);
+        command_columns285=max(1,(tw-12)/7);
+        int last=max(0,(int)command_count285-command_rows285);
+        int top=command_top285<0?last:limit(command_top285,0,last);
+        command_left285=limit(command_left285,0,command_maxcol286());
+        Rect saved=clip;
+        clip=intersect(clip,(Rect){x+8,y+7,tw-6,th-4});
+        for(int i=0;i<command_rows285 && top+i<(int)command_count285;i++){
+            const char *s=command285[(command_head285+top+i)%COMMAND_HISTORY285].text;
+            label(x+11,y+9+i*17,tw-12,s+min(command_left285,(int)length(s)),INK);
+        }
+        if(!command_count285)label(x+11,y+9,tw-12,"Program output appears here.",SHADOW);
+        clip=saved;
+        command_bar286(0,x+5,y+5+th,tw,command_columns285,command_maxcol286(),command_left285);
+        command_bar286(1,x+5+tw,y+5,th,command_rows285,last,top);
+        box(x+5+tw,y+5+th,18,18,FACE,1);
+        button(x+6,y+h-30,55,24,"Clear",COMMAND_CLEAR285,0);
+    }
+#endif
     else if (id == PROJECT)
         project(x, y, w, h);
     else if (id == VIEWER)
@@ -1376,6 +1488,18 @@ static void dispatch(int action, int arg, int x, int y, unsigned tick)
         drag = CHILDREN + arg;
         dx = (arg ? y : x) - axis[arg].thumb;
         break;
+#if APP160_ROLE == 17
+    case COMMAND_CLEAR285:
+        command_head285=command_count285=0;command_top285=-1;command_left285=0;break;
+    case COMMAND_SCROLL285:
+        if(arg<4)command_scroll285(arg==0?-1:arg==1?1:0,arg==2?-1:arg==3?1:0);
+        else if(arg<6){int v=arg-4;Axis *s=command_axis286+v;
+            command_pos286(v,s->pos+((v?y:x)<s->thumb?-1:1)*(v?command_rows285:command_columns285));}
+        break;
+    case COMMAND_THUMB286:
+        if(arg>=0&&arg<2){drag=CHILDREN+2+arg;dx=(arg?y:x)-command_axis286[arg].thumb;}
+        break;
+#endif
     case FOCUS:
         create(arg);
         break;
@@ -1696,6 +1820,19 @@ static void key(unsigned c, unsigned sc)
         }
     }
 #endif
+#if APP160_ROLE == 17
+    if(active==COMMAND285 && children[active].state!=2 && c!=27){
+        if(sc==0x48)command_scroll285(-1,0);
+        else if(sc==0x50)command_scroll285(1,0);
+        else if(sc==0x49)command_scroll285(-command_rows285,0);
+        else if(sc==0x51)command_scroll285(command_rows285,0);
+        else if(sc==0x4b)command_scroll285(0,-8);
+        else if(sc==0x4d)command_scroll285(0,8);
+        else if(sc==0x47){command_top285=0;command_left285=0;}
+        else if(sc==0x4f)command_top285=-1;
+        return;
+    }
+#endif
     if (c == 27)
     {
         close_child(active);
@@ -1979,6 +2116,9 @@ uint32_t panel_entry159(panel159_wire *p)
             adjust245(MDI_UP, -32768, -32768);
             break;
         }
+#if APP160_ROLE == 17
+        if(drag>=CHILDREN+2&&drag<CHILDREN+4&&p->a==27){drag=-1;break;}
+#endif
         if (drag >= 0 && drag < CHILDREN && p->a == 27)
         {
             children[drag].normal = moveOrigin246;
@@ -2034,6 +2174,17 @@ uint32_t panel_entry159(panel159_wire *p)
             out->used = priorFrame242.used;
             return 0;
         }
+#if APP160_ROLE == 17
+        if(drag>=CHILDREN+2 && drag<CHILDREN+4){
+            int v=drag-CHILDREN-2;Axis *s=command_axis286+v;
+            if(!(p->op==MDI_UP&&x==-32768&&y==-32768)&&s->travel>0){
+                int at=limit((v?y:x)-command_origin286[v]-dx,0,s->travel);
+                command_pos286(v,(at*s->max+s->travel/2)/s->travel);
+            }
+            if(p->op==MDI_UP)drag=-1;
+            break;
+        }
+#endif
         if (drag >= CHILDREN)
         {
             int v = drag - CHILDREN;
@@ -2078,6 +2229,11 @@ uint32_t panel_entry159(panel159_wire *p)
                                             0, typeCombo.count - 1);
             break;
         }
+#if APP160_ROLE == 17
+        if(!dialog241 && !pending_close && active==COMMAND285 && children[active].state!=2){
+            command_scroll285(-3*limit((int)p->a,-127,127),0);break;
+        }
+#endif
         if (!dialog241 && !pending_close && (active == DESIGN || active == VIEWER) &&
             children[active].state != 2)
         {
@@ -2121,8 +2277,13 @@ uint32_t panel_entry159(panel159_wire *p)
             status("Picture saved. Use Add to include it in this project.");
         break;
     case MDI_REPLY:
+#if APP160_ROLE == 17
+        if(out->run.action==RUN_LOG285){
+            run240 reply=out->run;out->run.action=0;command_reply285(&reply);break;
+        }
+#endif
+        out->run.action=0;
         received(&out->run);
-        out->run.action = 0;
         break;
     default:
         return 1;

@@ -61,6 +61,18 @@ int main(void)
     result("Arithmetic error");
     seq("C999999");
     result("999999");
+#ifdef REDE_GMP285
+    seq("C2147483647+1="); result("2147483648");
+    seq("CN2147483648-1="); result("-2147483649");
+    seq("C2000000000*2000000000="); result("4000000000000000000");
+    seq("C123456789012345678901234567890+1="); result("123456789012345678901234567891");
+    seq("C1/3=*3="); result("1");
+    seq("C0.00000000000000000000000001*100000000000000000000000000="); result("1");
+    seq("C2Q"); assert(!strncmp(w.lines[0],"1.4142135623730950488",21));
+    seq("C1000000000000000000000000000000000000000000000000000000000000000000000*2=");
+    assert(strchr(w.lines[0],'e'));
+    seq("/2="); assert(mpz_sizeinbase(mpq_numref(cal_value285),10)>60 && mpz_cmp_ui(mpq_denref(cal_value285),1)==0);
+#else
     seq("C2147483647"); result("2147483647");
     seq("+1="); result("Arithmetic error");
     seq("CN2147483648"); result("-2147483648");
@@ -78,6 +90,7 @@ int main(void)
     key(8); result("2147483646.999");
     seq("C2000000000-50%="); result("1000000000");
     seq("C2147483647S C1m"); result("Arithmetic error");
+#endif
     key('C');
     result("0");
     w.op = 2;

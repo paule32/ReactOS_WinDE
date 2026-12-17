@@ -40,11 +40,14 @@ typedef struct {
     struct graph_slot159 *project;
     ul32 space, socket, account, stepped;
 } remote_slot278;
+/* Only numeric per-account counters cross the console boundary. */
+typedef struct { ul32 fps10,lo,hi,rate,saved10,limit; } remote_stats284;
 /* Kernel-only snapshot, copied by the taskbar before the next shell call. */
 typedef struct {
     ul32 state, accounts, active, pending, limit, capacity, paused;
+    remote_stats284 rows[16];
 } remote_view279;
-_Static_assert(sizeof(remote_view279)==28, "rdptray279.asm");
+_Static_assert(sizeof(remote_view279)==28+16*24, "rdptray279.asm");
 
 #endif
 typedef struct gui_slot

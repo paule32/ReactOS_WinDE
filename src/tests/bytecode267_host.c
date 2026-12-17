@@ -241,6 +241,22 @@ int main(int argc, char **argv)
     assert(run267() == DB_DONE && runner.output_count == 1 &&
            !strcmp(runner.output[0], "123456789012345"));
 #endif
+#ifdef REDE_GMP285
+    path = "C:/GMP.PRG";
+    compile267("a=BigInteger('123456789012345678901234567890')\n"
+               "b=a\na+=1\n? b\n? a\n? BigPow(BigInteger('2'),1000)\n"
+               "? BigFloat('1',512)/8\n? BigPrecision(BigFloat('1',512))\n"
+               "? a>b\nTRY\n? a/0\nCATCH (Exception e)\n? 'caught'\nENDTRY", 0);
+    assert(run267()==DB_DONE && runner.output_count==8);
+    assert(!strcmp(runner.output[0],"123456789012345678901234567890"));
+    assert(!strcmp(runner.output[1],"123456789012345678901234567891"));
+    const char *pow1000="10715086071862673209484250490600018105614048117055336074437503883703510511249361224931983788156958581275946729175531468251871452856923140435984577574698574803934567774824230985421074605062371141877954182153046474983581941267398767559165543946077062914571196477686542167660429831652624386837205668069376";
+    assert(strlen(runner.output[2])==255 && !strncmp(runner.output[2],pow1000,255) && !strcmp(runner.output[3],pow1000+255));
+    assert(!strcmp(runner.output[4],"0.125") && !strcmp(runner.output[5],"512"));
+    assert(!strcmp(runner.output[6],"1") && !strcmp(runner.output[7],"caught"));
+    db_cancel(&runner);assert(!runner.big285);
+    puts("GMP bytecode: exact 1000-bit integer, 512-bit float, alias, compare and exception OK");
+#endif
     clear267(&runner, &rpp);
     clear267(&compiler, &cpp);
     reset_image267();

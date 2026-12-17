@@ -98,6 +98,7 @@ def main():
     parser.add_argument('--output', type=Path)
     parser.add_argument('--rdp',type=int,choices=range(17),metavar='N',
                         help='Stage 30: forward N accounts to --rebuild, or verify an existing build (0 disables RDP)')
+    parser.add_argument('--gmp',action=argparse.BooleanOptionalAction,default=None,help='Enable/disable GMP32 for --rebuild, or verify existing mode')
     parser.add_argument('--rebuild', action='store_true', help='Build the matching boot image from current sources first')
     parser.add_argument('--pack-pe', action='store_true', help='Enable PE compression when using --rebuild')
     parser.add_argument('--pack-kernel', type=str.lower, choices=METHODS, default=None, help='Kernel compression for --rebuild')
@@ -108,6 +109,7 @@ def main():
     shell_mode=args.stage==30 and not (args.legacy_textui or args.userland_test or args.test_fault or args.test_pagefault)
     if args.rdp is not None and not shell_mode:
         parser.error('--rdp requires the normal Stage 30 shell')
+    if args.gmp and not shell_mode:parser.error('--gmp requires the normal Stage 30 shell')
     if args.iso_only and not shell_mode:
         parser.error('--iso-only requires the normal Stage 30 shell build')
     shell_files=None
@@ -134,6 +136,7 @@ def main():
         if shell_mode:
             args.rdp = rdp_rebuild280(ROOT, image, args.rdp)
             flags += ['--rdp', str(args.rdp)]
+        if args.gmp is not None:flags += ['--gmp' if args.gmp else '--no-gmp']
         if args.pack_kernel is not None: flags += ['--pack-kernel', args.pack_kernel]
         if args.pack_native is not None: flags += ['--pack-native', args.pack_native]
         subprocess.run([sys.executable, str(ROOT/'build.py'), '--stage', str(args.stage), *flags], cwd=ROOT, check=True)
@@ -225,6 +228,11 @@ def main():
                     if shell_files[name] != verified[name]:
                         raise ValueError(f'Boot bundle and ISO disagree on {name}')
                 shell_files.update(verified)
+                gmp_enabled=record.get('gmp32',False)
+                if bool(gmp_enabled)!=('GMP32.DLL' in verified):
+                    raise ValueError('GMP32 DLL/build stamp mismatch')
+                if args.gmp is not None and args.gmp!=bool(gmp_enabled):
+                    raise ValueError('GMP32 build option mismatch; use --rebuild')
                 count = record.get('rdp_accounts', 0)
                 if args.rdp is not None and count != args.rdp:
                     raise ValueError(f'Boot image has {count} RDP accounts. Use --rebuild --rdp {args.rdp}.')
@@ -283,7 +291,7 @@ def main():
                    '-extract', '/BUILD.ID', check_id.relative_to(output.parent).as_posix()]
         if shell_files:
             from tools.shell_bundle54 import RECOVERY235
-            for name in RECOVERY235:
+            for name in (*RECOVERY235,*(('GMP32.DLL',) if 'GMP32.DLL' in shell_files else ())):
                 extract += ['-extract', '/DBASE/'+name, (workspace/name).relative_to(output.parent).as_posix()]
             check_apps = workspace / 'verified-apps'
             check_amiga = workspace / 'verified-amiga'
@@ -296,7 +304,7 @@ def main():
         if check_id.read_bytes() != (tree / 'BUILD.ID').read_bytes():
             raise SystemExit('ISO build identity differs; ISO was not updated.')
         if shell_files:
-            for name in RECOVERY235:
+            for name in (*RECOVERY235,*(('GMP32.DLL',) if 'GMP32.DLL' in shell_files else ())):
                 if (workspace/name).read_bytes() != shell_files[name]:
                     raise SystemExit(f'Incorrect DBASE/{name} on ISO')
             print(f'SH235 verified {len(RECOVERY235)} dBASE boot and settings files')

@@ -14,12 +14,19 @@ rdp_call279:
  mov ecx,7
  cld
  repe cmpsd
+ jne .copy
+ mov ecx,16*6
+ repe cmpsd
  je .refresh
+ cmp dword [rdp_page279],7
+ jne .silent
+.copy:
+ mov byte [rdp_changed279],1
+.silent:
  mov esi,eax
  mov edi,rdp_view279
- mov ecx,7
+ mov ecx,7+16*6
  rep movsd
- mov byte [rdp_changed279],1
 .refresh:
  cmp byte [rdp_changed279],0
  je .done
@@ -109,7 +116,7 @@ rdp_icon279:
  ret
 
 ; Shared button descriptors: page, action, x, y, width, caption.
-; Action 1 back, 2 sessions, 3 settings, 4/5 confirmations, 6 close.
+; Action 1 back, 2 sessions, 3 settings, 4/5 confirmations, 6 close, 7 statistics.
 ; Action 279..284 goes to the supervisor. All buttons are 24 px high.
 align 4
 rdp_buttons279:
@@ -118,7 +125,8 @@ rdp_buttons279:
  dd 1,279,532,424,252,rdp_start279
  dd 1,4,532,450,252,rdp_stop279
  dd 1,5,532,476,252,rdp_restart279
- dd 1,2,532,505,252,rdp_sessions279
+ dd 1,2,532,505,137,rdp_sessions279
+ dd 1,7,672,505,112,stats_label284
  dd 1,3,532,531,252,rdp_settings279
  dd 2,1,532,531,252,rdp_back279
  dd 3,284,532,425,252,rdp_toggle279
@@ -171,6 +179,10 @@ rdp_disabled279:
  jmp .ok
 
 rdp_paint279:
+%ifdef RDP278
+ cmp dword [rdp_page279],7
+ je stats_paint284
+%endif
  cmp dword [rdp_page279],0
  je .return
  pushad
@@ -376,6 +388,10 @@ rdp_mouse279:
  mov eax,1
  jmp .page
 .open:
+%ifdef RDP278
+ cmp dword [rdp_page279],7
+ je stats_mouse284
+%endif
  mov ebp,rdp_buttons279
 .scan:
  mov esi,[ebp]
@@ -499,6 +515,9 @@ rdp_pending279 dd 0
 rdp_limit279 dd 0
 rdp_capacity279 dd 0
 rdp_paused279 dd 0
+%ifdef RDP278
+stats_rows284 times 16*6 dd 0
+%endif
 rdp_page279 dd 0
 rdp_prev279 dd 0
 rdp_armed279 dd 0
@@ -626,3 +645,7 @@ rdp_checked280 dd 0
 rdp_logged280 dd -1
 rdp_visible280 db 'RDP280 TRAY PIXEL OK',10,0
 rdp_repair280 db 'RDP280 TRAY REDRAW',10,0
+
+%ifdef RDP278
+%include "rdpstats284.asm"
+%endif

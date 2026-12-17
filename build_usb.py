@@ -15,7 +15,8 @@ def assemble(payload, output, mib=512, shell_dir=None):
         part=pathlib.Path(d)/'fat.img';create(part,mib)
         if shell_dir:
             from tools.build_shell54 import NET_NAMES
-            for name in ('SHELL32.EXE','KERNEL32.DLL','TVISION.DLL',*NET_NAMES):
+            extra=('GMP32.DLL',) if (pathlib.Path(shell_dir)/'gmp286.on').is_file() else ()
+            for name in ('SHELL32.EXE','KERNEL32.DLL','TVISION.DLL',*NET_NAMES,*extra):
                 source=pathlib.Path(shell_dir)/name
                 if name in NET_NAMES and not source.is_file():continue # old fixture or standalone assembly
                 import_root(part,source,name)

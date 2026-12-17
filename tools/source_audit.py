@@ -32,6 +32,7 @@ def profile_roots(root, options):
         roots.update(('tools/build_start_icons155.py','tools/pack_kernel.py','tools/build_ping.py'));roots.update(get('modules','ping'))
         if shell:
             roots.update(p.relative_to(root).as_posix() for p in shell_sources(root));roots.update(('tools/build_shell54.py','tools/build_help.py','tools/pe_toolchain52.py'))
+            if options.get('gmp',True):roots.update(('tools/build_gmp32.py','src/userland/gmp32/gmp32.asm','src/userland/gmp32/gmp32.def','src/userland/gmp32/gmp.h'))
             for g in ('peloader','subsystems','audio','rtl8139'):roots.update(get('modules',g))
             roots.update('tools/'+n+'.py' for n in ('build_peloader91','build_subsystems91','build_audio189','build_driver105','build_reloc_kmod91','kmod_manifest91','net_manifest70','shell_bundle54'))
         else:roots.update(get('dbase','legacy_textui'));roots.update(('tools/build_textui.py','tools/build_help.py'))

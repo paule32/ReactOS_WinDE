@@ -20,7 +20,7 @@ static void event278(unsigned op,unsigned a,unsigned b)
     p->version=PANEL159_ABI;p->kind=IDE240;p->op=op;p->a=a;p->b=b;
     if(panel_entry159(p)){stopping=1;return;}
     if(desk.run.action){
-        if(desk.run.action<=RUN_STOP||desk.run.action==RUN_ABORT263){
+        if(desk.run.action<=RUN_STOP||desk.run.action==RUN_ABORT263||desk.run.action==RUN_LOG285){
             runPending=(byte)desk.run.action;
             return;
         }

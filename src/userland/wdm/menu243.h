@@ -150,6 +150,7 @@ WDM242 void WdmMenuBuild243(WdmMenu243 *m, const WdmContext243 *c, int kind, int
         {
             wdmAdd243(m, "Tile", "", TILE246, 0, 1);
             wdmAdd243(m, 0, 0, 0, 0, 0);
+            wdmAdd243(m, "Command Window", "", FOCUS, COMMAND285, 1);
         }
         else
         {
@@ -162,7 +163,7 @@ WDM242 void WdmMenuBuild243(WdmMenu243 *m, const WdmContext243 *c, int kind, int
         }
         if(c->first)wdmAdd243(m,"Previous windows","PgUp",WINDOWS_PAGE247,-1,1);
         for(int i=c->first;i<c->count && i<CHILDREN && i<c->first+c->page;i++)
-            wdmAdd243(m,c->name[i],"",FOCUS,c->id[i],1);
+            if(c->id[i]!=COMMAND285) wdmAdd243(m,c->name[i],"",FOCUS,c->id[i],1);
         if(c->first+c->page<c->count)wdmAdd243(m,"More windows","PgDn",WINDOWS_PAGE247,1,1);
         break;
     case WM_HELP243:

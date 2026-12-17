@@ -39,6 +39,7 @@ parser.add_argument('--userland-test', action='store_true', help='Stage 30: opt-
 parser.add_argument('--usb-storage', action='store_true', help='Experimental exclusive USB mass storage (PS/2 input)')
 parser.add_argument('--usb-boot', action='store_true', help='Stage 30 BIOS EDD boot payload for USB HDD image')
 parser.add_argument('--rdp',type=int,default=0,choices=range(17),metavar='N',help='Stage 30: enable 1..16 native TLS RDP accounts')
+parser.add_argument('--gmp', action=argparse.BooleanOptionalAction, default=None, help='Enable NASM GMP32 in text and GUI dBASE and CALC (default: normal Stage 30 shell)')
 parser.add_argument('--pack-pe', action='store_true', help='Stage 244: compress PE32 .text, initialized .data, .rdata and .idata with the ReactOS DE loader')
 parser.add_argument('--pack-kernel', type=str.lower, choices=METHODS, default=None, help='Kernel compression (Stage 30 shell default: deflate)')
 parser.add_argument('--pack-native', type=str.lower, choices=('none', *METHODS), default='none', help='Stage 30 native kernel module compression (default: none)')
@@ -55,6 +56,8 @@ for flag,help_text in (
     parser.add_argument('--'+flag,action='store_true',help=help_text)
 args = parser.parse_args()
 shell_mode = args.stage == 30 and not (args.legacy_textui or args.userland_test or args.test_fault or args.test_pagefault)
+if args.gmp and not shell_mode: parser.error('--gmp requires Stage 30 shell')
+if args.gmp is None:args.gmp=shell_mode
 # The GUI kernel now exceeds the fixed BIOS staging slot with LZSS.
 # Retain the old loader for earlier stages and diagnostic boot profiles.
 if args.pack_kernel is None:
@@ -62,7 +65,7 @@ if args.pack_kernel is None:
 if args.stage != 30 and (args.pack_kernel != 'lzss' or args.pack_native != 'none'):
     parser.error('new kernel/native compression methods require Stage 30')
 codec223 = args.stage == 30 and (args.pack_kernel != 'lzss' or args.pack_native != 'none')
-profile={k:getattr(args,k) for k in ('stage','native','legacy_textui','userland_test','test_fault','test_pagefault','usb_boot','usb_storage','iso_only','pack_pe','pack_kernel','pack_native')}
+profile={k:getattr(args,k) for k in ('stage','native','legacy_textui','userland_test','test_fault','test_pagefault','usb_boot','usb_storage','iso_only','pack_pe','pack_kernel','pack_native','gmp')}
 if args.list_sources or args.list_unused or args.list_dependencies or args.audit_sources or args.strict_sources:
     from tools.source_audit import audit, render, reports
     result=audit(root,profile)
@@ -119,7 +122,7 @@ if shell_mode:
     from tools.shell_bundle54 import build_bundle
     print(f'RDP280: tray enabled, server configured for {args.rdp} accounts' if args.rdp else
           'RDP280: tray enabled, server disabled (build.py --rdp 1..16 to enable)',flush=True)
-    shell_dir = build_shell(pack=args.pack_pe,rdp=args.rdp)
+    shell_dir = build_shell(pack=args.pack_pe,rdp=args.rdp,gmp=args.gmp)
     if args.iso_only:
         from tools.iso_manifest55 import build_manifest
         shell_bundle = build_manifest(shell_dir)
@@ -327,7 +330,7 @@ if args.stage >= 8:
     for filename in export_fixtures(image.read_bytes(), args.stage, output):
         print(output / filename)
 
-record = finish(root, image, build_source, rdp_accounts=args.rdp)
+record = finish(root, image, build_source, rdp_accounts=args.rdp, gmp32=args.gmp)
 print(f"BOOT IMAGE VERIFIED: {record['release']} SHA256={record['image_sha256']}", flush=True)
 
 if report227 is not None: report227['status']='success'

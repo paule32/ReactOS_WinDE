@@ -31,6 +31,7 @@ static int append(const void *p,unsigned n)
     return 1;
 }
 #define PACKET(x) append((x),sizeof(x))
+#include "flow284.h"
 #include "desktop.h"
 
 static int tls_init(void)
@@ -261,10 +262,16 @@ static int pump(void)
         }
         unsigned state=br_ssl_engine_current_state(eng);
         if(state&BR_SSL_CLOSED)return 0;
+        /* Only count the frame once BearSSL has drained its last record. */
+        if(!outlen && !(state&BR_SSL_SENDREC))complete284(tick);
         if(state&BR_SSL_SENDREC){
             buf=br_ssl_engine_sendrec_buf(eng,&size);
             n=RedeSocketSend(sock,buf,smaller(512,(unsigned)size));
-            if(n>0){br_ssl_engine_sendrec_ack(eng,(size_t)n);last_io=tick;continue;}
+            if(n>0){
+                progress284(tick,(unsigned)n);
+                br_ssl_engine_sendrec_ack(eng,(size_t)n);last_io=tick;continue;
+            }
+            if(n==N70_AGAIN)blocked284(tick);
             if(n!=N70_AGAIN)return 0;
         }
         if(outlen && (state&BR_SSL_SENDAPP)){
@@ -294,7 +301,8 @@ static int pump(void)
             if(n>0){br_ssl_engine_recvrec_ack(eng,n);last_io=tick;continue;}
             if(n!=N70_AGAIN)return 0;
         }
-        if(phase==ACTIVE&&!paused&&!outlen&&(state&BR_SSL_SENDAPP)&&draw278())continue;
+        if(phase==ACTIVE&&!paused&&!outlen&&!(state&BR_SSL_SENDREC)&&
+           (state&BR_SSL_SENDAPP)&&draw278())continue;
         break;
     }
     return !stopping;
@@ -311,6 +319,7 @@ uint32_t app_entry(rede_app70 *r)
     if(claim && r->input[8]){
         if((byte)r->input[8]!=claim)return 1;
         account=claim;claim=0;
+        start284(tick);
         login278();
     }
     if(runPending){
@@ -325,6 +334,11 @@ uint32_t app_entry(rede_app70 *r)
        (account&&tick-activity>360000u) || ((outlen||phase<ACTIVE)&&tick-last_io>6000u) || !pump())
         r->status=APP70_DONE;
     r->length=1;r->output[0]=(byte)claim;
+    if(account){
+        sample284(tick);
+        r->length=4+sizeof flow.report;
+        memcpy(r->output+4,&flow.report,sizeof flow.report);
+    }
     if(runPending){
         r->length=5;
         for(unsigned j=0;j<4;j++)r->output[j+1]=(byte)((uintptr_t)&desk.run>>(8*j));

@@ -42,6 +42,7 @@ static int tcp278(shell_state54 *s,unsigned op,unsigned handle)
 }
 static void remote_end278(shell_state54 *s,remote_slot278 *w)
 {
+    if(w->account)zero(&s->tray279.rows[w->account-1],sizeof(remote_stats284));
     app_release117(s,&w->app);
     remote_free278(s,w);
     zero(w,sizeof *w);
@@ -121,6 +122,11 @@ static void remote_tick278(shell_state54 *s,unsigned now)
         r.input[8]=(char)w->account;
         app_run117(s,&w->app,&r);
         if(!w->app.pid){remote_end278(s,w);message("RDP278 END\n");continue;}
+        if(w->account && r.length==4+sizeof(remote_stats284)){
+            remote_stats284 *row=&s->tray279.rows[w->account-1];
+            for(unsigned k=0;k<sizeof *row;k++)((ul8*)row)[k]=r.output[4+k];
+            continue;
+        }
         if(w->account && r.length==5){
             ul32 va=0;
             for(unsigned k=0;k<4;k++)va|=(ul32)r.output[1+k]<<(k*8);

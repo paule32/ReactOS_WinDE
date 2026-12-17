@@ -7,6 +7,10 @@ from tools.build_shell54 import NET_APPS,NET_NAMES,GRAPH_APPS,NET_IMAGES232
 def files(directory):
     out={}
     extra=('RDPSRV.EXE',) if (Path(directory)/'rdp278.on').is_file() else ()
+    marker=Path(directory)/'gmp286.on'
+    if marker.is_file():
+        if marker.read_text().strip()!='286':raise ValueError('Invalid GMP32 build marker')
+        extra+=('GMP32.DLL',)
     for name in ('KERNEL32.DLL','TVISION.DLL',*NET_NAMES,*extra):
         data=(Path(directory)/name).read_bytes()
         if not 64<=len(data)<=1024*1024 or data[:2]!=b'MZ':
@@ -44,4 +48,4 @@ def verify_kernel(directory,kernel):
     for name,data in result.items():
         if hashlib.sha256(data).digest() not in kernel:
             raise ValueError(f'Stale network image: {name}; rebuild with build.py')
-    return {name:data for name,data in result.items() if name in NET_NAMES or name=='RDPSRV.EXE'}
+    return {name:data for name,data in result.items() if name in NET_NAMES or name in ('RDPSRV.EXE','GMP32.DLL')}

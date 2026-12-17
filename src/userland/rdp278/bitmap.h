@@ -87,6 +87,7 @@ static int stripe278(byte *packet)
         size=w*16;flags=0;
         memcpy(packet+55,stripe282,size);
     }
+    payload284(w*16,size);
     unsigned length=55+size;
     static const byte header[]={3,0,0,0,2,240,128,104,0,1,3,235,112,0,0,
         0,0,23,0,234,3,234,3,1,0,0,1,0,0,2,0,0,0,1,0,1,0};
@@ -98,13 +99,16 @@ static int stripe278(byte *packet)
     return (int)length;
 }
 
+static unsigned frameData284;
 static int draw278(void)
 {
     if(!screen){
         screen=VirtualAlloc(0,800*600*2,MEM_COMMIT|MEM_RESERVE,PAGE_READWRITE);
         if(!screen){stopping=1;return 0;}
     }
-    if(!drawing283 && redraw){
+    if(!drawing283 && !flow.busy && redraw){
+        if(!ready284(tick))return 0;
+        if(flow.on)begin284(tick);
         if(account && (caps283.scr || caps283.tiles || caps283.glyphs)){
             if(!view283)view283=VirtualAlloc(0,sizeof(*view283),MEM_COMMIT|MEM_RESERVE,PAGE_READWRITE);
             if(!view283)memset(&caps283,0,sizeof caps283);
@@ -112,14 +116,16 @@ static int draw278(void)
         if(view283)prepare283();
         else damage278();
     }
+    if(flow.on && !flow.busy)return 0;
     if(drawing283 && before283){
+        frameData284=1;
         outlen=before283;
         before283=0;
         return 1;
     }
     /* Keep TPKT and MCS framing intact. Batch small stripes before a TLS
      * flush, always reserving room for one uncompressed rectangle. */
-    for(unsigned i=0;i<24 && sizeof tx-outlen>=55+800*16;i++){
+    for(unsigned i=0;i<batch284() && sizeof tx-outlen>=55+800*16;i++){
         int n=stripe278(tx+outlen);
         if(!n){
             if(drawing283){
@@ -129,11 +135,17 @@ static int draw278(void)
                     append(orders283,orderBytes283);
                 }
                 drawing283=0;
-                if(redraw && !outlen)return draw278();
+            }
+            if(flow.busy){
+                if(!outlen && !frameData284)flow.busy=0;
+                else flow.sealed=1;
+                frameData284=0;
             }
             break;
         }
         outlen+=(unsigned)n;
     }
+    if(outlen && flow.busy && !flow.sealed)frameData284=1;
+    if(!outlen && flow.sealed)complete284(tick);
     return outlen!=0;
 }

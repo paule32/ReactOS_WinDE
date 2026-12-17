@@ -40,13 +40,28 @@ NET_IMAGES232 = {
 }
 NET_VARIANTS232 = tuple(n for row in NET_IMAGES232.values() for n in row[1:])
 NET_NAMES=(*AMIGA_APPS,'WS2_32.DLL','WINSPOOL.DRV','WINMM.DLL','DSOUND.DLL','CRYPTO.DLL','CABINET.DLL',*NET_APPS,*NET_VARIANTS232,GRAPH_FORMAT,*FILE_TOOLS261,*GUI_NAMES,*DESKTOP_NAMES,*(a[0] for a in GRAPH_APPS))
-def build(cc=None,link=None,out=None,pack=False,rdp=0):
+def build(cc=None,link=None,out=None,pack=False,rdp=0,gmp=False):
     # Resolve TLS prerequisites before compiling the PE applications.
     if rdp:
         from tools.build_rdp278 import build as build_endpoint, identity281
         identity = identity281()
     cc,link=pe_tools(cc,link)
     out=Path(out or ROOT/'dist/shell54').resolve();out.mkdir(parents=True,exist_ok=True)
+    gmpdir=ROOT/'src/userland/gmp32'
+    gmpflags=[]; gmplibs=[]
+    gmp_marker=out/'gmp286.on'
+    gmp_marker.unlink(missing_ok=True)
+    if gmp:
+        try:
+            from .build_gmp32 import build as build_gmp32
+        except ImportError:
+            from build_gmp32 import build as build_gmp32
+        build_gmp32(out,link=link)
+        gmpflags=['-DREDE_GMP285=1','-I'+str(gmpdir)]
+        gmplibs=[str(out/'GMP32.lib')]
+    else:
+        for name in ('GMP32.DLL','GMP32.lib','gmp32.obj'):
+            (out/name).unlink(missing_ok=True)
     src=ROOT/'src';tv=src/'userland/tvision';shell=src/'userland/shell32'
     embed(DEFAULT,out/'help_catalog.inc')
     try:
@@ -113,12 +128,12 @@ def build(cc=None,link=None,out=None,pack=False,rdp=0):
             continue
         if role in (9,11):
             unit='dbasec' if role==9 else 'dbrun'
-            bc=['-DREDE_BC267','-ffunction-sections','-fdata-sections']
+            bc=['-DREDE_BC267','-ffunction-sections','-fdata-sections',*gmpflags]
             if role==11: bc.append('-DREDE_DBRUN267')
             app=compile(src/'userland/dbasec/main.c',unit+'_main','-DREDE_PP218=1','-Wno-unused-function','-Wno-unused-variable',*bc)
             pp=compile(src/'userland/dbasec/preproc218.c',unit+'_pp218',*bc)
             parser=compile(src/'userland/dbasec/parser.c',unit+'_parser','-DREDE_PRINT207','-DREDE_SCRIPT_WIN32218',*bc)
-            subprocess.run([*link,'/entry:gui_entry','/subsystem:console','/machine:x86','/nodefaultlib','/safeseh:no','/dynamicbase:no','/opt:ref','/base:'+hex(0x65000000+i*0x100000),'/stack:2097152,2097152','/out:'+str(out/name),app,parser,pp,rt,str(out/'KERNEL32.lib'),str(out/'TVISION.lib'),str(out/'WINSPOOL.lib')],check=True)
+            subprocess.run([*link,'/entry:gui_entry','/subsystem:console','/machine:x86','/nodefaultlib','/safeseh:no','/dynamicbase:no','/opt:ref','/base:'+hex(0x65000000+i*0x100000),'/stack:2097152,2097152','/out:'+str(out/name),app,parser,pp,rt,*gmplibs,str(out/'KERNEL32.lib'),str(out/'TVISION.lib'),str(out/'WINSPOOL.lib')],check=True)
             continue
         app=compile(src/'userland/edit/main.c' if role==8 else src/'native/textui/textui.c','gui_'+name.split('.')[0],*defs,*(['-DREDE_PRINT207=1'] if role in (7,8) else []),'-DREDE_GUI_CHILD=1','-DGUI_ROLE='+str(role),'-ffunction-sections','-fdata-sections','-Wno-unused-function','-Wno-unused-variable','-Wno-unused-parameter')
         subprocess.run([*link,'/entry:gui_entry','/subsystem:console','/machine:x86','/nodefaultlib','/safeseh:no','/dynamicbase:no','/opt:ref','/base:'+hex(0x65000000+i*0x100000),'/stack:65536,65536','/out:'+str(out/name),app,*objs[1:],str(out/'KERNEL32.lib'),str(out/'TVISION.lib'),*([str(out/'WINSPOOL.lib')] if role==8 else [])],check=True)
@@ -129,7 +144,7 @@ def build(cc=None,link=None,out=None,pack=False,rdp=0):
         subprocess.run([*link,'/entry:panel_entry159','/subsystem:windows','/machine:x86','/nodefaultlib','/safeseh:no','/dynamicbase:no','/base:0x66000000','/stack:65536,65536','/out:'+str(out/name),obj,rt,*([share_hash] if name=='GSET.EXE' else []),str(out/'KERNEL32.lib')],check=True)
     for internal,name,role,title in GRAPH_APPS:
         if role<6: continue
-        bc=['-DREDE_DBASEW262','-DREDE_BC267'] if role in (18,21) else []
+        bc=['-DREDE_DBASEW262','-DREDE_BC267',*gmpflags] if role in (18,21) else (gmpflags[:] if role==9 else [])
         if role==21: bc.append('-DREDE_DBRUN267')
         obj=compile(src/'userland/win32'/('help254.c' if role==20 else 'paint247.c' if role==19 else 'mdi240.c' if role in (17,18,21) else 'printmgr207.c' if role==16 else 'sndvol190.c' if role==15 else 'apps160.c'),'graph_app160_'+str(role),*defs,'-DAPP160_ROLE='+str(18 if role==21 else role),*bc,'-Wno-unused-function','-Wno-unused-variable','-ffunction-sections','-fdata-sections')
         extra=[]
@@ -140,7 +155,7 @@ def build(cc=None,link=None,out=None,pack=False,rdp=0):
                    compile(src/'userland/dbasec/parser.c',unit+'_parser',*bc,'-DREDE_SCRIPT_WIN32218')]
         if role==8:
             extra=[compile(src/'native'/file, 'graph_font160_'+Path(file).stem,*defs) for file in ('ttf.c','raster.c')]
-        subprocess.run([*link,'/entry:panel_entry159','/subsystem:windows','/machine:x86','/nodefaultlib','/safeseh:no','/dynamicbase:no','/opt:ref','/base:0x66000000',('/stack:2097152,2097152' if role in (18,19,20,21) else '/stack:65536,65536'),'/out:'+str(out/internal),obj,rt,*extra,*([str(out/'TVISION.lib'),str(out/'WDM.lib')] if role in (17,18,19,20,21) else []),*([objs[1]] if role==7 else []),*([str(out/'USER32.lib')] if role==16 else []),str(out/'KERNEL32.lib')],check=True)
+        subprocess.run([*link,'/entry:panel_entry159','/subsystem:windows','/machine:x86','/nodefaultlib','/safeseh:no','/dynamicbase:no','/opt:ref','/base:0x66000000',('/stack:2097152,2097152' if role in (18,19,20,21) else '/stack:65536,65536'),'/out:'+str(out/internal),obj,rt,*extra,*(gmplibs if role in (9,18,21) else []),*([str(out/'TVISION.lib'),str(out/'WDM.lib')] if role in (17,18,19,20,21) else []),*([objs[1]] if role==7 else []),*([str(out/'USER32.lib')] if role==16 else []),str(out/'KERNEL32.lib')],check=True)
     amiga=src/'userland/amiga'
     compile(amiga/'wdm.c','amiga_wdm174','-DAMIGA_WDM_BUILD')
     # The import name must match the published DLL, not the build filename.
@@ -167,7 +182,10 @@ def build(cc=None,link=None,out=None,pack=False,rdp=0):
             from .pack_pe120 import pack_directory
         except ImportError:
             from pack_pe120 import pack_directory
-        pack_directory(out,(*NAMES,*NET_NAMES,*(('RDPSRV.EXE',) if rdp else ())))
+        # GMP32 is linked plain above; pack exactly once before manifest hashing.
+        pack_directory(out,(*NAMES,*NET_NAMES,*(('RDPSRV.EXE',) if rdp else ()),
+                            *(('GMP32.DLL',) if gmp else ())))
+    if gmp:gmp_marker.write_text('286\n',encoding='ascii')
     return out
 if __name__=='__main__':
-    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--cc');p.add_argument('--link');p.add_argument('--output',type=Path);p.add_argument('--pack-pe',action='store_true');a=p.parse_args();print(build(a.cc,a.link,a.output,a.pack_pe))
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--cc');p.add_argument('--link');p.add_argument('--output',type=Path);p.add_argument('--pack-pe',action='store_true');p.add_argument('--gmp',action='store_true');a=p.parse_args();print(build(a.cc,a.link,a.output,a.pack_pe,gmp=a.gmp))

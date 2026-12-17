@@ -15,10 +15,11 @@ static int document246(int id)
 }
 static int resizable246(int id)
 {
-    return id == PROJECT || id == DESIGN || id == VIEWER || document246(id);
+    return id == PROJECT || id == DESIGN || id == VIEWER || id == COMMAND285 || document246(id);
 }
 static int min_width246(int id)
 {
+    if (id == COMMAND285) return 260;
     if (id == DESIGN)
         return 486;
     if (id == VIEWER)
@@ -28,6 +29,7 @@ static int min_width246(int id)
 static int doc_height246(int id);
 static int min_height246(int id)
 {
+    if (id == COMMAND285) return 130;
     if (id == DESIGN)
         return 243;
     if (id == VIEWER)

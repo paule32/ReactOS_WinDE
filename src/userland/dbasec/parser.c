@@ -1215,8 +1215,11 @@ enum
     VAL_NONE,
     VAL_INT,
     VAL_STRING,
-    VAL_OBJECT
+    VAL_OBJECT, VAL_BIGINT285, VAL_BIGFLOAT285
 };
+#ifdef REDE_GMP285
+#include "big285.h"
+#endif
 static db_variable *local_var(db_program *p, const char *name)
 {
     db_runtime *r = &p->exec;
@@ -1508,6 +1511,9 @@ static db_member *member_local(db_program *p, int object, int declaring, unsigne
 static void assign_member(db_member *m, const db_value *v)
 {
     m->kind = v->kind;
+#ifdef REDE_GMP285
+    m->big=big_kind285(v->kind)?v->big:0;
+#endif
     m->number = v->kind == VAL_INT || v->kind == VAL_OBJECT ? v->number : 0;
     if (v->kind == VAL_STRING)
         copy(m->text, v->text);
@@ -1548,6 +1554,9 @@ static int read_member(db_program *p,db_member *m,db_value *v,db_exception *e,un
     }
     if(m->kind==VAL_NONE) return raise_at(e,line,"Uninitialized member");
     v->kind=m->kind; v->number=m->number;
+#ifdef REDE_GMP285
+    v->big=big_kind285(m->kind)?m->big:0;
+#endif
     if(v->kind==VAL_STRING) copy(v->text,m->text);
     return 1;
 }
@@ -1717,17 +1726,24 @@ static int alloc_object(db_program *p, int cls, int owner)
     copy(o->text, button ? "Button" : cls < 0 ? "FORM" : p->classes[cls].name);
     return (int)j;
 }
-static void value_text(const db_value *v, char *out)
+static int value_text(const db_value *v, char *out)
 {
+#ifdef REDE_GMP285
+    if(big_kind285(v->kind)){
+        char *s=big_text285(v);if(!s)return 0;
+        if(gmp285_len(s)>=DB_TEXT_CAP){gmp285_free(s);return 0;}
+        copy(out,s);gmp285_free(s);return 1;
+    }
+#endif
     if (v->kind == VAL_STRING)
     {
         copy(out, v->text);
-        return;
+        return 1;
     }
     if (v->kind == VAL_OBJECT)
     {
         copy(out, "Object");
-        return;
+        return 1;
     }
     unsigned n = (unsigned)v->number;
     char buf[10];
@@ -1745,6 +1761,7 @@ static void value_text(const db_value *v, char *out)
     while (i)
         *out++ = buf[--i];
     *out = 0;
+    return 1;
 }
 static int invoke(db_program *, unsigned, int, unsigned, const db_value *, db_value *, db_exception *, unsigned);
 static int eval_many(db_program *p, unsigned start, unsigned end, db_value *out, unsigned count, db_exception *e)
@@ -1776,6 +1793,13 @@ static int eval_many(db_program *p, unsigned start, unsigned end, db_value *out,
         if (i->op >= OP_NOT && i->op <= OP_OR)
         {
             unsigned need = i->op == OP_NOT ? 1 : 2;
+#ifdef REDE_GMP285
+            if(n>=need && big_numeric285(&stack[n-1]) && big_numeric285(&stack[n-need]) &&
+               (big_kind285(stack[n-1].kind)||big_kind285(stack[n-need].kind))){
+                int a=big_truth285(&stack[n-need]),b=big_truth285(&stack[n-1]);n-=need-1;
+                stack[n-1]=(db_value){.kind=VAL_INT,.number=i->op==OP_NOT?!a:i->op==OP_AND?a&&b:i->op==OP_XOR?a!=b:a||b};continue;
+            }
+#endif
             if (n < need || stack[n-1].kind != VAL_INT || stack[n-need].kind != VAL_INT)
                 return raise_type(e, i->line, DB_TYPE_ERROR, "Logical operand required");
             int a = !!stack[n-need].number, b = !!stack[n-1].number;
@@ -1786,6 +1810,12 @@ static int eval_many(db_program *p, unsigned start, unsigned end, db_value *out,
         }
         if (i->op == OP_NEG)
         {
+#ifdef REDE_GMP285
+            if(n && big_kind285(stack[n-1].kind)){
+                db_value zero={.kind=VAL_INT};if(!big_binary285(p,&zero,&stack[n-1],OP_SUB,e,i->line))return 0;
+                stack[n-1]=zero;continue;
+            }
+#endif
             if (!n || stack[n - 1].kind != VAL_INT)
                 return raise_type(e, i->line, DB_TYPE_ERROR, "Numeric operand required");
             if (stack[n - 1].number == (-2147483647 - 1))
@@ -1797,6 +1827,13 @@ static int eval_many(db_program *p, unsigned start, unsigned end, db_value *out,
         {
             if (n < 2) return raise_at(e, i->line, "Invalid comparison");
             db_value *b = &stack[--n], *a = &stack[n-1];
+#ifdef REDE_GMP285
+            if(big_kind285(a->kind)||big_kind285(b->kind)){
+                if(!big_numeric285(a)||!big_numeric285(b))return raise_type(e,i->line,DB_TYPE_ERROR,"Numeric comparison required");
+                int x=big_compare285(a,b);
+                *a=(db_value){.kind=VAL_INT,.number=i->op==OP_EQ?x==0:i->op==OP_NE?x!=0:i->op==OP_LT?x<0:i->op==OP_LE?x<=0:i->op==OP_GT?x>0:x>=0};continue;
+            }
+#endif
             if (a->kind == VAL_STRING && b->kind == VAL_STRING)
             {
                 unsigned k = 0;
@@ -1818,6 +1855,12 @@ static int eval_many(db_program *p, unsigned start, unsigned end, db_value *out,
             if (n < 2)
                 return raise_at(e, i->line, "Invalid expression");
             db_value *b = &stack[--n], *a = &stack[n - 1];
+#ifdef REDE_GMP285
+            if(big_kind285(a->kind)||big_kind285(b->kind)){
+                if(!big_binary285(p,a,b,i->op,e,i->line))return 0;
+                continue;
+            }
+#endif
             if (i->op == OP_ADD && a->kind == VAL_STRING && b->kind == VAL_STRING)
             {
                 unsigned len = length(a->text);
@@ -1875,6 +1918,10 @@ static int eval_many(db_program *p, unsigned start, unsigned end, db_value *out,
                 if (src && src->kind != VAL_NONE)
                 {
                     v->kind = src->kind;
+#ifdef REDE_GMP285
+                    if(big_kind285(v->kind))v->big=src->big;
+                    else
+#endif
                     if (v->kind == VAL_INT)
                         v->number = src->number;
                     else
@@ -2087,7 +2134,7 @@ static int printer_call(db_program *p,int object,const char *name,unsigned argc,
         if(!id){ClosePrinter(h);return raise_at(e,line,"Cannot create print job on C:");}
         o->printer_handle=(unsigned)(uintptr_t)h;o->printer_job=id;return 1;
     }
-    if((equal(name,"WRITE")||equal(name,"WRITELN"))&&argc==1&&h){char buf[DB_TEXT_CAP];unsigned n,w;value_text(args,buf);n=length(buf);
+    if((equal(name,"WRITE")||equal(name,"WRITELN"))&&argc==1&&h){char buf[DB_TEXT_CAP];unsigned n,w;if(!value_text(args,buf))return raise_at(e,line,"Numeric output too long");n=length(buf);
         if(!WritePrinter(h,buf,n,&w)||w!=n)return raise_at(e,line,"Print spool write failed");
         if(equal(name,"WRITELN")&&(!WritePrinter(h,"\r\n",2,&w)||w!=2))return raise_at(e,line,"Print spool write failed");return 1;}
     if(equal(name,"ENDDOC")&&!argc&&h){if(!EndDocPrinter(h))return raise_at(e,line,"Cannot publish print job");ClosePrinter(h);o->printer_handle=0;return 1;}
@@ -2110,6 +2157,13 @@ static int invoke(db_program *p, unsigned name, int want_value, unsigned argc,
                   const db_value *args, db_value *out, db_exception *e, unsigned line)
 {
     const char *path = DB_STR262(p, name), *method_name=path;
+    if(equal(path,"BIGINTEGER")||equal(path,"BIGFLOAT")||equal(path,"BIGPOW")||equal(path,"BIGPRECISION")){
+#ifdef REDE_GMP285
+        return big_builtin285(p,path,want_value,argc,args,out,e,line);
+#else
+        return raise_at(e,line,"GMP support is not enabled in this build");
+#endif
+    }
     if (equal(path,"GetLastError") || equal(path,"GetExitCode")) {
         if(argc || !want_value) return raise_at(e,line,"Expected a parameterless function");
         *out=(db_value){.kind=VAL_INT,.number=(int)(equal(path,"GetLastError")?db_get_error218(p):p->last_child_exit)};
@@ -2297,6 +2351,9 @@ static int execute(db_program *p)
         unsigned at = r->pc++;
         db_instruction *i = &DB_INS262(p, at);
         prune_locals(p, i->lex);
+#ifdef REDE_GMP285
+        big_collect285(p);
+#endif
         switch (i->op)
         {
         case OP_CLASS:
@@ -2312,6 +2369,9 @@ static int execute(db_program *p)
         {
             db_value v;
             if (!eval(p, r->pc, i->b, &v, &e)) break;
+#ifdef REDE_GMP285
+            if(big_kind285(v.kind)){r->pc=big_truth285(&v)?i->b:i->a;continue;}
+#endif
             if (v.kind != VAL_INT) { raise_type(&e, i->line, DB_TYPE_ERROR, "IF requires numeric condition"); break; }
             r->pc = v.number ? i->b : i->a;
             continue;
@@ -2620,14 +2680,26 @@ static int execute(db_program *p)
                     v->object = value.number;
                     v->kind = VAL_NONE;
                 }
+#ifdef REDE_GMP285
+                else if(big_kind285(value.kind))v->big=value.big;
+#endif
                 else if (value.kind == VAL_INT)
                     v->number = value.number;
                 else
                     copy(v->text, value.text);
                 continue;
             }
+#ifdef REDE_GMP285
+            if(big_kind285(value.kind)&&(i->op==OP_PRINT||i->op==OP_PRINT_MORE)){
+#ifdef REDE_PRINT207
+                if(p->print_handle){char *s=big_text285(&value);int ok=s&&printer_output(p,s,i->op==OP_PRINT);gmp285_free(s);if(ok)continue;raise_at(&e,i->line,"Print spool write failed");break;}
+#endif
+                if(big_log285(p,&value,i->op==OP_PRINT_MORE,&e,i->line))continue;
+                break;
+            }
+#endif
             if(value.kind==VAL_OBJECT && valid_object(p,value.number) && is_a(p,p->objects[value.number].class_id,DB_BASE_STRING)) copy(text,p->objects[value.number].text);
-            else value_text(&value, text);
+            else if(!value_text(&value,text)){raise_at(&e,i->line,"Numeric output too long");break;}
             if (i->op == OP_THROW)
             {
                 raise_type(&e, i->line, i->a ? (int)i->d - DB_CLASS_BIAS : DB_BASE_EXCEPTION, text);
@@ -2679,6 +2751,9 @@ static int execute(db_program *p)
 }
 void db_cancel(db_program *p)
 {
+#ifdef REDE_GMP285
+    big_clear285(p);
+#endif
 #ifdef REDE_PRINT207
     if(p->print_handle)ClosePrinter((void*)(uintptr_t)p->print_handle);
     p->print_handle=p->print_started=0;

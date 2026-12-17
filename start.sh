@@ -1,6 +1,14 @@
 #!/bin/bash
-#python build.py --stage 30 --native && python build_iso.py --stage 30 
 
+#python tools/build_gmp32.py --pack-pe
+#python build.py     --stage 30  \
+#    --native                    \
+#    --pack-pe --gmp
+#python build_iso.py --stage 30  \
+#    --pack-pe                   \
+#    --pack-kernel=lzma          \
+#    --pack-native=lzma          \
+#    --rebuild --rdp 16
 
 FTP_FORWARD="hostfwd=tcp:127.0.0.1:8021-10.0.2.15:2121"
 RDP_FORWARD="hostfwd=tcp:127.0.0.1:13389-10.0.2.15:3389"

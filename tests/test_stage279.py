@@ -7,10 +7,11 @@ Extra QEMU firmware paths via repeated --firmware.
 import argparse
 import asyncio
 from pathlib import Path
+import struct
 import subprocess
 import tempfile
 from PIL import Image
-from test_stage278 import exercise, frame, join, keys, wrap
+from test_stage278 import command, exercise, frame, join, keys, wrap
 
 
 async def run(vm, work, args):
@@ -133,6 +134,42 @@ async def run(vm, work, args):
     await wait_for('RDP278 LOGIN',3)
     blue = await screenshot('connected')
     assert blue.getpixel((707,582))[2]>220
+    await click(722,517)
+    await asyncio.sleep(2.2)
+    idle = await screenshot('idle284')
+    for i in range(16):
+        r,g,b = idle.getpixel((110,151+20*i))
+        assert (g>r+70) == (i in [0,5,15]), (i,r,g,b)
+    # Force different rates of complete bitmap refreshes for two users.
+    # User 16 stays idle, the fourth connection has no account yet.
+    stop = asyncio.Event()
+    async def animate(peer,delay):
+        r,w = peer
+        refresh = command(33,struct.pack('<B3x4H',1,0,0,799,599))
+        while not stop.is_set():
+            w.write(refresh)
+            await asyncio.wait_for(frame(r),12)
+            await asyncio.sleep(delay)
+    jobs = [asyncio.create_task(animate(peers[0],.02)),
+            asyncio.create_task(animate(peers[1],.35))]
+    try:
+        await asyncio.sleep(2.2)
+        live = await screenshot('stats284')
+    finally:
+        stop.set()
+        await asyncio.gather(*jobs)
+    for i in (0,5,15):
+        for x1,x2 in [(200,266),(266,434),(434,534)]:
+            box = (x1,142+20*i,x2,162+20*i)
+            assert (live.crop(box).tobytes()!=idle.crop(box).tobytes()) == (i!=15), (i,x1)
+    await move(190,76)
+    await send('mouse_button 1')
+    await send('mouse_move 42 23',.2)
+    await send('mouse_button 0',.2)
+    moved = await screenshot('moved284')
+    assert moved.getpixel((152,174))[1]>100 and moved.getpixel((152,174))[0]<50
+    await click(690,502)
+    print('OK: statistics, independent FPS, totals and rates, idle, drag and back',flush=True)
     await click(602,517)
     grid = await screenshot('sessions')
     for i in range(16):
@@ -175,6 +212,22 @@ async def run(vm, work, args):
     await send('sendkey esc',.3)
     await click(711,583)
     assert (await screenshot('restarted')).getpixel((537,378))[1]>170
+    await click(722,517)
+    empty = await screenshot('cleared284')
+    for i in range(16):
+        r,g,b = empty.getpixel((152,174+20*i))
+        assert r==g or abs(r-g)<12, (i,r,g,b)
+    # Check that every numeric column was cleared using an offline row
+    # of matching parity as a reference.
+    for i in (0,5,15):
+        j=2+i%2
+        def numbers(row):
+            return empty.crop((243,165+20*row,742,185+20*row)).tobytes()
+        assert numbers(i)==numbers(j), i
+    await click(738,99)
+    closed = await screenshot('closed284')
+    box=(129,83,755,525)
+    assert closed.crop(box).tobytes()==visible.crop(box).tobytes()
     print('OK: limit enforcement, pause, refusal, resume, restart and reconnect readiness',flush=True)
     if args.stress:
         await exercise(args.port,args.access,True)

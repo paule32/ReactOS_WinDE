@@ -786,7 +786,7 @@ uint32_t panel_entry159(panel159_wire *w)
     if (op == 0)
     {
         cal_reset168();
-        cal_memory168 = 0;
+        cal_clear_memory168();
     }
     else if (op == 3)
         cal_input168(a);

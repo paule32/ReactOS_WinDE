@@ -18,8 +18,8 @@ static void new246(int cat)
 static void switch246(int id)
 {
     tap242(HEADER, 2, 0);
-    assert(popup243.count == count + 3 && !popup243.rows[2].name);
-    for (int k = 3; k < popup243.count; k++)
+    assert(popup243.count == count + 4 - !!children[COMMAND285].state && !popup243.rows[2].name && popup243.rows[3].arg == COMMAND285);
+    for (int k = 4; k < popup243.count; k++)
     {
         if (popup243.rows[k].arg == id)
         {
@@ -235,8 +235,11 @@ int main(void)
     for (int i = 0; i < 12; i++)
         send(MDI_KEY, 0, 0x51);
     assert(first247 > 0);
-    int target = popup243.rows[4].arg;
-    tap242(MENUITEM, 4, 0);
+    int row = 0;
+    while (row < popup243.count && !(popup243.rows[row].action == FOCUS && document246(popup243.rows[row].arg))) row++;
+    assert(row < popup243.count);
+    int target = popup243.rows[row].arg;
+    tap242(MENUITEM, row, 0);
     assert(active == target && document246(target));
     menu246(2, 0);
     for (int i = 128; i >= 0; i--)
@@ -247,5 +250,49 @@ int main(void)
         close_child(id);
     }
     assert(!count);
+    menu246(2, 3);
+    assert(active == COMMAND285 && count == 1);
+    request(1, RUN_OPEN, 0);
+    run240 initial={.file=1,.form=-1,.position.log_total=4};
+    received(&initial);
+    assert(out->run.action==RUN_LOG285 && out->run.target==0);
+    run240 page={.action=RUN_LOG285,.file=1,.target=0,.lines=3,.position.log_total=4};
+    strcpy((char *)page.output,"Hallo Welt");
+    strcpy((char *)page.output+COMMAND_LINE285,"second");
+    strcpy((char *)page.output+2*COMMAND_LINE285,"third");
+    command_reply285(&page);
+    assert(command_count285==3 && out->run.target==3);
+    page.target=3;page.lines=1;strcpy((char *)page.output,"fourth");
+    out->run.action=0;command_reply285(&page);
+    assert(command_count285==4 && !out->run.action && !strcmp(command285[command_head285].text,"Hallo Welt"));
+    close_child(COMMAND285);menu246(2,3);
+    assert(command_count285==4 && active==COMMAND285);
+    /* Both inner scrollbar thumbs must be distinct from desktop panning. */
+    char longline[COMMAND_LINE285];
+    memset(longline,'A',sizeof longline-1);longline[sizeof longline-1]=0;
+    for(unsigned i=4;i<90;i++)command_add285(1,i,longline);
+    send(1,748,522);
+    assert(command_axis286[0].max>0 && command_axis286[1].max>0);
+    assert(command_left285==0 && command_top285==-1);
+    Hit hx=find242(COMMAND_THUMB286,0),hy=find242(COMMAND_THUMB286,1);
+    int hx0=hx.area.x+3,hy0=hx.area.y+3;
+    at242(MDI_DOWN,hx0,hy0);assert(drag==CHILDREN+2);
+    at242(MDI_MOVE,hx0+command_axis286[0].travel,hy0);
+    at242(MDI_UP,hx0,hy0); /* release at a new position is normally applied */
+    assert(drag==-1);
+    hx=find242(COMMAND_THUMB286,0);hx0=hx.area.x+3;hy0=hx.area.y+3;
+    at242(MDI_DOWN,hx0,hy0);at242(MDI_MOVE,hx0+command_axis286[0].travel,hy0);
+    at242(MDI_UP,hx0+command_axis286[0].travel,hy0);
+    assert(command_left285==command_maxcol286());
+    int vx=hy.area.x+3,vy=hy.area.y+3;
+    at242(MDI_DOWN,vx,vy);assert(drag==CHILDREN+3);
+    at242(MDI_MOVE,vx,vy-command_axis286[1].travel);at242(MDI_UP,vx,vy-command_axis286[1].travel);
+    assert(command_top285==0&&drag==-1);
+    tap242(COMMAND_SCROLL285,1,0);assert(command_top285==1);
+    tap242(COMMAND_CLEAR285,0,0);
+    assert(!command_count285&&command_top285==-1&&!command_left285);
+    command_reply285(&page);assert(!command_count285);
+    close_child(COMMAND285);
+    puts("Command Window: menu, paged history, reopen and clear OK");
     puts("Stage 247: 128 editors, paged menu, Paint, project switching, rollback and close OK");
 }

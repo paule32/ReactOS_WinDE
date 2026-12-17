@@ -1,7 +1,7 @@
 static int first247;
 static int page247(void)
 {
-    return limit((height - 164) / 22, 1, 18);
+    return limit((height - (APP160_ROLE == 17 ? 186 : 164)) / 22, 1, 18);
 }
 static void windows247(int delta)
 {

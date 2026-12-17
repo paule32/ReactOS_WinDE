@@ -112,6 +112,9 @@ static void bind_value248(db_variable *v, const db_value *arg)
         v->object = arg->number;
         v->kind = VAL_NONE;
     }
+#ifdef REDE_GMP285
+    else if(big_kind285(arg->kind))v->big=arg->big;
+#endif
     else if (arg->kind == VAL_INT)
         v->number = arg->number;
     else if (arg->kind == VAL_STRING)

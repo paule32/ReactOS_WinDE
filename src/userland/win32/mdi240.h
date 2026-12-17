@@ -28,8 +28,14 @@ enum
     RUN_LINK247,
     RUN_HELP254,
     RUN_ABORT263,
+    RUN_LOG285,
     ABORTED_FORM263 = -2
 };
+/* RUN_LOG285 uses three 256-byte strings in the existing 960-byte output
+ * payload, addressed by target (first line). Normal replies keep 12 x 80. */
+#define COMMAND_LINE285 256u
+#define COMMAND_PAGE285 3u
+#define COMMAND_MAX285 128u
 /* Value-only messages. No shared pointers between the two processes. */
 typedef struct
 {
@@ -39,7 +45,7 @@ typedef struct
     union
     {
         char path[96]; /* Packed FAT source or absolute path for COMMAND268. */
-        struct { int left, top; unsigned generation; } position;
+        struct { int left, top; unsigned generation, log_total; } position;
     };
     int form, width, height, count, lines;
     char title[64], output[12][80];

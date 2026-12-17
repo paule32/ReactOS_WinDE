@@ -13,6 +13,9 @@
 #define DB_SCOPE_LIMIT 4096
 #endif
 #define DB_TEXT_CAP 256
+#ifdef REDE_GMP285
+struct db_big285;
+#endif
 #define DB_LOG_LIMIT 128
 #define DB_TRY_LIMIT 16
 #define DB_GLOBAL_LIMIT 2048
@@ -68,6 +71,9 @@ typedef struct
 typedef struct
 {
     int owner, declaring, visibility, kind, number;
+#ifdef REDE_GMP285
+    struct db_big285 *big;
+#endif
     unsigned name, reader, writer;
     char text[DB_TEXT_CAP];
 } db_member;
@@ -88,6 +94,9 @@ typedef struct
 {
     unsigned name, lex, call;
     int object, kind, number;
+#ifdef REDE_GMP285
+    struct db_big285 *big;
+#endif
     char text[DB_TEXT_CAP];
 } db_variable;
 typedef struct
@@ -104,6 +113,9 @@ typedef struct
 typedef struct
 {
     int kind, number;
+#ifdef REDE_GMP285
+    struct db_big285 *big;
+#endif
     char text[DB_TEXT_CAP];
 } db_value;
 typedef struct
@@ -132,6 +144,9 @@ typedef struct {
 } db_do_frame248;
 typedef struct db_program
 {
+#ifdef REDE_GMP285
+    struct db_big285 *big285;
+#endif
     db_module248 modules[DB_MODULE_LIMIT];
     db_do_frame248 do_frames[DB_DO_LIMIT];
     unsigned module_count, do_depth;

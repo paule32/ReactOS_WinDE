@@ -228,20 +228,38 @@ static void execute_request263(run240 *r)
         copy(r->output[r->lines++], 80, vm.output[i]);
 }
 
+static unsigned log_total285;
 static void interpret(run240 *r)
 {
+    if (r->action == RUN_LOG285)
+    {
+        unsigned start = r->target, file = r->file;
+        *r = (run240){.action=RUN_LOG285,.file=file,.target=start,.form=-1};
+        r->position.log_total=log_total285;
+        if(start>log_total285){r->failed=1;return;}
+        for(unsigned i=start;i<log_total285 && i-start<COMMAND_PAGE285;i++)
+        {
+            copy((char *)r->output+(i-start)*COMMAND_LINE285,COMMAND_LINE285,vm.output[i]);
+            r->lines++;
+        }
+        return;
+    }
     unsigned file = r->file;
     if (file > 1) return;
     interrupted263 = r->action == RUN_ABORT263;
     int entered = !db_break263();
+    unsigned action=r->action;
+    if(action==RUN_OPEN) log_total285=0;
     if (entered) execute_request263(r);
+    if(entered && (!r->failed || vm.output_count)) log_total285=vm.output_count;
+    r->position.log_total=log_total285;
     /* Finish a cancelled read even if no instruction was reached. */
     if (!interrupted263 && r->failed) db_break263();
     if (!interrupted263) return;
 #ifdef REDE_BC267
     reset_image267();
 #endif
-    unsigned lines = (!entered && r->action == RUN_OPEN) ? 0 : vm.output_count;
+    unsigned lines = (!entered && action == RUN_OPEN) ? 0 : vm.output_count;
     *r = (run240){.file = file, .form = ABORTED_FORM263};
     if (interrupted263 != 1)
         source_failure262(r, "Keyboard interrupt service unavailable");
@@ -252,6 +270,8 @@ static void interpret(run240 *r)
         for (unsigned k = first; k < lines; ++k)
             copy(r->output[r->lines++], 80, vm.output[k]);
     }
+    log_total285=lines;
+    r->position.log_total=lines;
     db_dispose262(&vm);
     pp_dispose262(&project_pp248);
     interrupted263 = 0;

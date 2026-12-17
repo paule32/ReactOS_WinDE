@@ -1,3 +1,6 @@
+#ifdef REDE_GMP285
+#include "calculator285.h"
+#else
 /* Signed 32-bit numeric range with four decimal places in a 64-bit
  * fixed-point accumulator. No floating-point or compiler divide helpers. */
 #define CAL_SCALE168 10000u
@@ -89,6 +92,10 @@ static void cal_reset168(void)
 static unsigned cal_keys168[30] = {0,   0,   0,   8,   'E', 'C', 'M', '7', '8', '9',
                                    '/', 'Q', 'R', '4', '5', '6', '*', '%', 'S', '1',
                                    '2', '3', '-', 'I', 'm', '0', 'N', '.', '+', '='};
+static void cal_clear_memory168(void)
+{
+    cal_memory168 = 0;
+}
 static void cal_input168(unsigned ch)
 {
     if (ch == 'C' || ch == 'c')
@@ -98,7 +105,7 @@ static void cal_input168(unsigned ch)
     }
     if (ch == 'M')
     {
-        cal_memory168 = 0;
+        cal_clear_memory168();
         return;
     }
     if (ch == 'E')
@@ -278,3 +285,5 @@ static void cal_view168(panel159_wire *w)
         *d = 0;
     }
 }
+
+#endif
