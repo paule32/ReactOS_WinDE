@@ -145,6 +145,7 @@ static void brequire(char c)
 }
 static double bexpr(int depth);
 #include "c64_values186.inc"
+#include "c64_cpu301.inc"
 static int32_t bpeek(int32_t a) { return c64_mem_read((unsigned)a); }
 static void bpoke(int32_t a, int32_t v)
 {
@@ -351,6 +352,8 @@ static void bfail(void)
                     : basic_error == 12 ? "?FILE EXISTS ERROR"
                     : basic_error == 13 ? "?FILE DATA ERROR"
                     : basic_error == 14 ? "?DISK ERROR"
+                    : basic_error == 15 ? "?UNSUPPORTED CPU OPCODE"
+                    : basic_error == 16 ? "?CPU INSTRUCTION LIMIT"
                                        : "?SYNTAX ERROR";
     if (c64_cx)
         c64_newline();
@@ -671,6 +674,13 @@ static int bstatement(int depth)
         }
         return bstatement(depth + 1);
     }
+    if (bmatch("SYS"))
+    {
+        int32_t address=binteger(bexpr(0),0,65535);
+        bspace(); if(*bp && *bp!=':') basic_error=1;
+        if(!basic_error) basic_error=cpu301_sys((u16)address);
+        return 0;
+    }
     if (bmatch("POKE"))
     {
         int32_t a = binteger(bexpr(0),0,65535);
@@ -949,6 +959,7 @@ int retro_c64_draw(const u8 *rom, u16 *surface, volatile u16 *fb, u32 pitch)
     basic_count = basic_running = basic_pc = basic_offset = basic_error = 0;
     breset_vars();
     c64_chip_reset(surface);
+    cpu301_reset();
     c64_boot_text();
     c64_mouse_reset191();
     c64_present();

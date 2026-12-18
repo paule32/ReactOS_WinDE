@@ -79,9 +79,9 @@ static void bfile(int save)
 {
     if(basic_running) { basic_error=1; return; }
     BString name; bstring(&name,0);
-    int overwrite=0; unsigned at=0;
+    int overwrite=0, absolute=0; unsigned at=0;
     if(name.len>=3 && name.data[0]=='@' && name.data[1]=='0' && name.data[2]==':') { overwrite=1; at=3; }
-    if(bchar(',')) { int d=binteger(bexpr(0),0,255); if(d!=8) basic_error=11; if(bchar(',')) { int a=binteger(bexpr(0),0,255); if(a!=0) basic_error=4; } }
+    if(bchar(',')) { int d=binteger(bexpr(0),0,255); if(d!=8) basic_error=11; if(bchar(',')) { int a=binteger(bexpr(0),0,255); if(a!=0 && (save || a!=1)) basic_error=4; else absolute=a; } }
     bspace(); if(*bp && *bp!=':') basic_error=1;
     char path[24]="C64        /           "; unsigned n=0;
     while(at<name.len && name.data[at]!='.')
@@ -100,6 +100,16 @@ static void bfile(int save)
     if(result) { basic_error=result; return; }
     if(!save)
     {
+        if(absolute)
+        {
+            /* Machine-code PRG: little-endian load address, no BASIC decode.
+             * Limit to ordinary RAM; no wrapping or device writes while loading. */
+            if(size<3 || size>PRG_CAP) { basic_error=13; return; }
+            unsigned start=prg_word(0), length=size-2;
+            if(start<0x0800u || start>=0xd000u || length>0xd000u-start) { basic_error=13; return; }
+            for(unsigned i=0;i<length;i++) c64_mem_write(start+i,prg_bytes[i+2]);
+            return;
+        }
         if(size>PRG_CAP || prg_decode(size,0)) { basic_error=13; return; }
         (void)prg_decode(size,1); breset_vars();
     }

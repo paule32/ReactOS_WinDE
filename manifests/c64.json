@@ -6,6 +6,7 @@
       "src/kernel/wm/retro30.asm",
       "src/native/retro/c64_basic185.inc",
       "src/native/retro/c64_chips186.inc",
+      "src/native/retro/c64_cpu301.inc",
       "src/native/retro/c64_editor185.inc",
       "src/native/retro/c64_input186.inc",
       "src/native/retro/c64_mouse191.inc",
