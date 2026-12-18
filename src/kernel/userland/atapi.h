@@ -10,4 +10,7 @@ typedef struct
 } atapi55;
 int atapi_probe55(atapi55 *);
 int atapi_read55(void *, ul32, void *);
+int atapi_read295(void *,ul32,void *,ul32);
+typedef struct {ul32 reads,blocks,failed_reads;} atapi_stats295;
+atapi_stats295 atapi_snapshot295(void);
 #endif

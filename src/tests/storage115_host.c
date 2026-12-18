@@ -192,6 +192,24 @@ int main(void)
     rede_request54 r;
     expect(&r, R54_MOUNT, D115_OK);
     assert(service.mounted && r.writable && r.capacity == SECTORS);
+    unsigned initial_reads = reads, initial_probes = probes, initial_epoch = service.dos_epoch288;
+    op(&r, R54_MOUNT);
+    r.flags = REDE290_MOUNT_REUSE;
+    assert(!call(&r) && !r.result && r.writable && reads == initial_reads && probes == initial_probes);
+    assert(service.dos_epoch288 == initial_epoch);
+    /* Reuse cannot bypass a read-only lock or an outstanding format ticket. */
+    service.fs.write = 0;
+    service.locked = 1;
+    op(&r, R54_MOUNT); r.flags = REDE290_MOUNT_REUSE;
+    assert(!call(&r) && !r.writable && reads == initial_reads);
+    service.locked = 0; service.fs.write = wr;
+    service.format_pending = 1;
+    op(&r, R54_MOUNT); r.flags = REDE290_MOUNT_REUSE;
+    assert(call(&r) == REDE54_ERR && r.result == D115_PENDING && reads == initial_reads);
+    service.format_pending = 0;
+    expect(&r, R54_MOUNT, D115_OK);
+    assert(reads - initial_reads == 2 + 2 * SPF && probes == initial_probes + 1);
+    printf("Project290: cached mount 0 reads; explicit mount %u reads\n", reads-initial_reads);
     expect(&r, R54_DISKINFO115, D115_OK);
     assert(r.offset == SECTORS && r.length == 1 && r.attr == 2 && r.writable && service.mounted);
     expect(&r, R54_CHECK115, D115_OK);

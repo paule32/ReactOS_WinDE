@@ -1,6 +1,9 @@
 /* Grow document storage on demand. Saving an ISO sample creates its C: override. */
 #include "../dbasec/branches265.h"
 typedef struct Form273 Form273;
+#if APP160_ROLE == 17
+static void free_form293(Form273 *);
+#endif
 typedef struct
 {
     includes266 sources;
@@ -10,6 +13,7 @@ typedef struct
         Rect source, designer;
         int side[3], roll[3], x[3], y[3], front, top[2], tab, page;
         int height[3], treeTop, propTop[2], paletteTop[3];
+        unsigned collapsed292;
         char selected[64];
     } dock;
 #endif

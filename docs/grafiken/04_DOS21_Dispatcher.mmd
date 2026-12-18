@@ -1,0 +1,13 @@
+flowchart TD
+  subgraph U[Ring 3]
+    A["dBASE Text · DOS32"] --> C["INT 21h / INT 60h–67h"]
+    B["ReactOS DE GUI · WIN32"] --> C
+  end
+  subgraph K[Ring 0]
+    D["DOS21 Dispatcher · Register · CF · Pointer Validation"]
+    D --> E["Dateisystem · FAT32 / ISO9660"]
+    D --> F["Speicherverwaltung · Virtual Memory"]
+    D --> G["PE32 Loader · EXEC / Process"]
+    D --> H["TSR Manager · Virtual Interrupts"]
+  end
+  C --> D

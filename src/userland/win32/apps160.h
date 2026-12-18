@@ -44,6 +44,8 @@ typedef struct
     exp168_row pane[2][EXP168_ROWS];
 } explorer168_wire;
 _Static_assert(sizeof(explorer168_wire) == 5844, "Explorer wire");
+#define NC296_MODE 6u
+#define NC296_NESTED 0x4e433332u
 #define DOS164_ROWS 64u
 #define DOS164_COLS 128u
 typedef struct

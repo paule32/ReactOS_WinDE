@@ -39,10 +39,10 @@ def ping_iso(tamper=False):
 
 class Fix160_2(unittest.TestCase):
     def test_expanded_kernel_disk_slot_unchanged(self):
-        self.assertEqual(kernel_bytes(30),327680);self.assertEqual(kernel_disk_bytes(30),196608)
+        self.assertEqual(kernel_bytes(30),458752);self.assertEqual(kernel_disk_bytes(30),196608)
         self.assertEqual((fat_lba(30),native_lba(30)),(401,465))
         self.assertEqual(KERNEL_STAGE_BASE+kernel_disk_bytes(30),0x40000)
-        self.assertEqual(KERNEL_BASE_30+kernel_bytes(30),0x150000)
+        self.assertEqual(KERNEL_BASE_30+kernel_bytes(30),0x170000)
         loader=(ROOT/'src/loader.asm').read_text()
         self.assertIn('mov edi,KERNEL_STAGE_BASE\n mov ecx,KERNEL_DISK_BYTES/4',loader)
         self.assertEqual(loader.count('cmp eax,KERNEL_DISK_BYTES'),2)

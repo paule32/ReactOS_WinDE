@@ -1,3 +1,12 @@
+#ifdef REDE_SHELL54
+#include "../../common/dos21_288.h"
+#include "../../userland/shell32/nc296.h"
+#include "../../userland/shell32/gui.h"
+static nc_state296 nc_text296_state;
+static unsigned nc_text_cols296=78,nc_text_rows296=22;
+static void nc_text_put296(void *ctx,unsigned x,unsigned y,char c,unsigned a)
+{int *o=ctx;cell(o[0]+(int)x,o[1]+(int)y,(u8)c,(u8)a);}
+#endif
 /* DOS command console, separate from editor documents. FORMAT targets only
  * the primary IDE slave C:. Removable volumes are routed via KERNEL32. */
 #include "format.h"
@@ -119,6 +128,9 @@ static void dos_line(const char *p)
     dos_print(p);
     dos_nl();
 }
+#ifdef REDE_SHELL54
+static void dos21_text_line288(void *ctx,const char *p){(void)ctx;dos_line(p);}
+#endif
 static void dos_uint(u32 v)
 {
     char b[10];
@@ -413,9 +425,10 @@ static void disk_error115(u32 code)
     dos_print("C: ");
     dos_line(code < sizeof text / sizeof *text ? text[code] : "Filesystem service failed");
 }
-static int dos_mount(void)
+static int dos_mount290(int explicit_mount)
 {
-    if (shell_mount54(&dos_fs, &dos.capacity))
+    if (explicit_mount ? shell_mount_drive69(&dos_fs, &dos.capacity, 'C') :
+                         shell_mount54(&dos_fs, &dos.capacity))
     {
         disk_error115(shell_mount_error115());
         return -1;
@@ -424,6 +437,7 @@ static int dos_mount(void)
         dos_fs.write = 0;
     return 0;
 }
+static int dos_mount(void) { return dos_mount290(0); }
 #else
 static int dos_mount(void)
 {
@@ -896,6 +910,19 @@ static void dos_command(char *line)
 
     if (!*cmd)
         return;
+#ifdef REDE_SHELL54
+    if(nc_command296(cmd,3)){
+        if(*arg||pipe_in>=0||pipe_out>=0)dos_line("Usage: NC32 (without pipes)");
+        else {
+#if defined(REDE_GUI_CHILD) && GUI_ROLE==7 && !defined(REDE_NC296_START)
+            console_edit142=GUI_NC296;console_edit_drive142=cd_active56?'D':'C';console_edit_media142=0;console_edit_path142[0]=0;
+#else
+            nc_start296(&nc_text296_state,dos.cwd,cd_cwd56,cd_active56?'D':'C');
+#endif
+        }
+        return;
+    }
+#endif
 #if defined(REDE_GUI_CHILD) && GUI_ROLE==7
     if (dos_eq(cmd, "EDIT") || dos_eq(cmd, "EDIT.EXE"))
     {
@@ -927,6 +954,19 @@ static void dos_command(char *line)
         arg = cmd + 2;
         cmd = (char *)"CD";
     }
+#ifdef REDE_SHELL54
+    if(dos_eq(cmd,"DOS21")){
+        unsigned env=dos21_environment287();
+        if(!env){dos_line("INT 21h service unavailable.");return;}
+        dos_line(env==DOS21_TEXT287?"ReactOS DE / INT 21h resident / DOS32":"ReactOS DE / INT 21h resident");
+        if(dos21_command288(arg,0,dos21_text_line288))return;
+        if(*arg){
+            unsigned sub=dos21_probe287(arg);
+            dos_line(sub==DOS21_WIN32_PE287?"PE32: WIN32 graphical application":sub==DOS21_DOS32_PE287?"PE32: DOS32/console application":"PE32: not found or unsupported");
+        }
+        return;
+    }
+#endif
     if (dos_eq(cmd, "EXIT"))
     {
         dos.open = 0;
@@ -947,6 +987,7 @@ static void dos_command(char *line)
         dos_line("^ + Enter: continue input. &&: run commands in sequence.");
         dos_line("|: pipe output to next command. CAT or TYPE reads pipe input.");
 #ifdef REDE_SHELL54
+        dos_line("DOS21 [EXE] | RUN EXE | CALL [n] | UNLOAD pid");
         dos_line("MOUNT C:  DISKINFO C:  CHKDSK C: (read-only check)");
         dos_line("C: / D: / E: switch drive. EJECT E: safely removes USB media.");
 #ifdef REDE_NETWORK70
@@ -996,7 +1037,7 @@ static void dos_command(char *line)
         }
         if (dos_eq(cmd, "MOUNT"))
         {
-            if (!dos_mount())
+            if (!dos_mount290(1))
             {
                 dos.cwd[0] = 0;
                 dos_usb_active69 = cd_active56 = 0;
@@ -1194,6 +1235,34 @@ static void dos_command(char *line)
         attr = dos_eq(cmd, "ATTRIB"), type = dos_eq(cmd, "TYPE");
     if (!(cd || dir || mkdir || rmdir || del || attr || type))
     {
+#if defined(REDE_SHELL54)
+        if(dos21_environment287()==DOS21_TEXT287){
+            char full[DOS_LINE+16],local[DOS_LINE];
+            const char *target=cmd;
+            unsigned eligible=0,sub=0;
+            if(!dos_usb_active69){
+                dos_prompt_string(full);
+                if(dos21_local_path289(local,sizeof local,full,cmd)){
+                    eligible=dos21_catalog288(local);
+                    if(eligible)target=local;
+                    else sub=dos21_probe287(local);
+                }
+            }
+            if(!eligible&&!sub)eligible=dos21_catalog288(cmd);
+            if(eligible==DOS21_DOS32_PE287&&!*arg){dos21_run_report288(target,0,dos21_text_line288);return;}
+            if(eligible)sub=eligible;
+            if(!sub)sub=dos21_probe287(cmd);
+            if(sub==DOS21_WIN32_PE287){
+                dos_line("ReactOS DE detected: WIN32 application.");
+                dos_line("Start the GUI Desktop to run this program.");
+                return;
+            }
+            if(sub==DOS21_DOS32_PE287){
+                dos_line("DOS32 application detected; unsupported standalone format or arguments.");
+                return;
+            }
+        }
+#endif
         dos_line("Bad command or file name.");
         return;
     }
@@ -1725,6 +1794,15 @@ static void dos_show(void)
 }
 static void dos_key(u32 scan, u32 ch)
 {
+#ifdef REDE_SHELL54
+    if(nc_text296_state.active){
+        nc_key296(&nc_text296_state,scan,ch,nc_text_cols296,nc_text_rows296);
+#ifdef REDE_NC296_START
+        if(!nc_text296_state.active)dos.open=0;
+#endif
+        return;
+    }
+#endif
 #ifdef REDE_NETWORK70
     if (dos_app_status70 && (ch == 27 || ch == 3 || scan == 1))
     {
@@ -1838,6 +1916,9 @@ static void dos_key(u32 scan, u32 ch)
 }
 static void dos_draw(void)
 {
+#ifdef REDE_SHELL54
+    if(nc_text296_state.active){int o[2]={1,2};nc_text_cols296=DOS_COLS;nc_text_rows296=DOS_VIEW;nc_draw296(&nc_text296_state,nc_text_cols296,nc_text_rows296,nc_text_put296,o);s.caret=NONE;return;}
+#endif
     fill(0, 1, W, H-2, ' ', 0x07);
 #ifdef REDE_SHELL54
     text(1, 1,

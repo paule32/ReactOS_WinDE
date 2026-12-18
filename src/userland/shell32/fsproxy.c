@@ -74,7 +74,7 @@ int shell_diskinfo115(rede_request54 *r, int check)
         r->result = 0xffffffffu;
     return rc;
 }
-int shell_mount_drive69(fat32 *fs, u32 *capacity, char drive)
+static int mount290(fat32 *fs, u32 *capacity, char drive, int reuse)
 {
     rede_request54 r;
     request(&r, R54_MOUNT, 0);
@@ -84,6 +84,8 @@ int shell_mount_drive69(fat32 *fs, u32 *capacity, char drive)
     if (!volume_path69(&r, fs))
         return -1;
     r.result = 0xffffffffu;
+    if (drive == 'C' && reuse)
+        r.flags = REDE290_MOUNT_REUSE;
     u32 rc = RedeFsCall(&r);
     if (drive == 'C')
         mount_error115 = rc ? (r.result ? r.result : 0xffffffffu) : 0;
@@ -95,9 +97,13 @@ int shell_mount_drive69(fat32 *fs, u32 *capacity, char drive)
     fs->write = !rc && r.writable ? marker : 0;
     return rc == 0 ? 0 : -1;
 }
+int shell_mount_drive69(fat32 *fs, u32 *capacity, char drive)
+{
+    return mount290(fs, capacity, drive, 0);
+}
 int shell_mount54(fat32 *fs, u32 *capacity)
 {
-    return shell_mount_drive69(fs, capacity, 'C');
+    return mount290(fs, capacity, 'C', 1);
 }
 int shell_eject69(fat32 *fs)
 {

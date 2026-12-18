@@ -7,7 +7,8 @@
 %define RAMDISK_SECTORS 64
 %if STAGE >= 30
  %define KERNEL_SECTORS 384
- %define KERNEL_BYTES 0x50000
+ ; Project 294 boot fix: 448 KiB, ends at 0x170000, before RTL DMA.
+ %define KERNEL_BYTES 0x70000
  %define KERNEL_BASE 0x100000
  %define TEXTUI_BASE 0x120000
  %define TEXTUI_STATE_BASE 0x55000000

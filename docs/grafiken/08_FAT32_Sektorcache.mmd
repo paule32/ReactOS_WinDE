@@ -1,0 +1,12 @@
+flowchart TD
+  subgraph A["Bisher – wiederholte Datenträgerzugriffe"]
+    direction LR
+    C1[Cluster 1] --> R1[Disk Read]
+    C2[Cluster 2] --> R2[Disk Read]
+    C3[Cluster 3] --> R3[Disk Read]
+    C4[Cluster 4] --> R4[Disk Read]
+    C5[Cluster 5] --> R5[Disk Read]
+  end
+  subgraph B["Jetzt – FAT-Sektor im RAM"]
+    D["Disk Read · 512 Bytes"] --> S["FAT-Sektor im RAM: 1 | 2 | 3 | 4 | 5"]
+  end

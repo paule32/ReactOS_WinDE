@@ -43,6 +43,9 @@ int fat_check115(fat32 *, u32 *, u32 *);
 int fat_dos_directory(fat32 *, const char *);
 int fat_rename117(fat32 *, const char *, const char *, int replace);
 void fat_dos_date(u16);
+void fat_dos_time296(u16);
+int fat_touch296(fatfile *);
+int fat_stat296(fat32 *,const char *,u32 *,u32 *);
 #endif
 int fat_read(fatfile *, void *, u32, u32 *);
 int fat_write(fatfile *, const void *, u32, u32 *);
@@ -121,9 +124,21 @@ int ata_pio_identify(ata_disk *);
 int ata_pio_flush(ata_disk *);
 int ata_pio_read(void *, u32, void *);
 enum { ATA_READ253, ATA_COMMIT253, ATA_STAGE253 };
+#define ATA_BATCH295 64u /* maximum 32 KiB, within LBA28 sector count */
+typedef struct {u32 reads,writes,flushes,read_sectors,write_sectors,errors;} ata_stats295;
+ata_stats295 ata_snapshot295(void);
 int ata_batch253(ata_disk *, u32, void *, u32, unsigned);
 int ata_stage250(void *, u32, void *);
+int ata_zero295(ata_disk *,u32,u32);
 int ata_pio_write(void *, u32, void *);
+#ifdef REDE_DISKCACHE291
+int ata_read_uncached291(void *,u32,void *);
+int ata_batch_uncached291(ata_disk *,u32,void *,u32,unsigned);
+void ata_forget291(void *);
+#endif
+#if defined(REDE_FREESTANDING) && defined(REDE_RETRO30)
+void ata_cache_bind291(void (*)(void *,u32));
+#endif
 #define RASTER_POINTS 512
 #define RASTER_CONTOURS 64
 #define RASTER_EDGES 4096

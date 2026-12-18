@@ -12,7 +12,7 @@ static void tool273(Form273 *d, int add)
 {
     if (add && d->count >= MAX_BUTTONS273)
     {
-        status("This form already has 16 components, the designer limit.");
+        status("This form already has 8192 components, the designer limit.");
         return;
     }
     d->type=PUSH275;
@@ -35,7 +35,7 @@ static void begin273(int action, int arg, int x, int y)
             return;
         op = CREATE273;
         r.w = min(d->type==GRID275?186:d->type==PUSH275?106:124,d->client.w);
-        r.h = min(d->type==LIST275||d->type==GRID275?80:26,d->client.h);
+        r.h = min(d->type==LIST275||d->type==GRID275||d->type==EDITOR292||d->type==RICHEDIT292||d->type==TREEVIEW292||d->type==NOTEBOOK292||d->type==BROWSE292?80:26,d->client.h);
         r.x = limit(x - d->client.x, 0, d->client.w - r.w);
         r.y = limit(y - d->client.y, 0, d->client.h - r.h);
     }
@@ -43,11 +43,13 @@ static void begin273(int action, int arg, int x, int y)
     {
         if (action == CANVAS273)
         {
+            if(d->selected>=0) edit241.dock.propTop[0]=0;
             d->selected = -1;
             return;
         }
         if (action == WIDGET273)
         {
+            if(d->selected<0) edit241.dock.propTop[0]=0;
             d->selected = arg;
             d->collapsed=0;
             if (arg<edit241.dock.treeTop || arg>=edit241.dock.treeTop+d->rows276[0])
@@ -171,6 +173,7 @@ static void draw_widget273(Rect r, const char *caption, int index)
 {
     Rect saved = clip;
     clip = intersect(saved, r);
+    if(clip.w<=0 || clip.h<=0){clip=saved;return;}
     Form273 *d=edit241.design;
     widget_face275(r,index<0 ? d->type : d->buttons[index].kind,caption,
                    index<0 ? 0 : d->buttons[index].state,0,0,index);

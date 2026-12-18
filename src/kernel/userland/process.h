@@ -22,17 +22,20 @@ typedef struct
 {
     ul32 pid, space, state, entry, stack, exit_code, base, size, last_error;
 } ul_process;
+struct ul_dos_state288;
 typedef struct
 {
     ul_backend ops;
     ul32 next_pid;
     ul_process slots[UL_PROCESS_LIMIT];
+    struct ul_dos_state288 *dos288[UL_PROCESS_LIMIT];
 } ul_processes;
 enum
 {
     UL_READY = 1,
     UL_RUNNING = 2,
-    UL_EXITED = 3
+    UL_EXITED = 3,
+    UL_RESIDENT = 4
 };
 int ul_process_init(ul_processes *, const ul_backend *);
 ul_process *ul_process_create(ul_processes *, const ul8 *, ul32, ul32);

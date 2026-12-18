@@ -69,7 +69,7 @@ static int layout267(db_header267 *h)
     if ((!gui && h->target != 1) || h->count > (gui ? 16777216u : 16384u) || !h->strings ||
         h->strings > (gui ? 536870912u : 262144u) || !h->scopes ||
         h->scopes > (gui ? 16777216u : 4096u) || h->classes > DB_CLASS_LIMIT ||
-        h->methods > DB_METHOD_LIMIT || !h->modules || h->modules > DB_MODULE_LIMIT || !h->files ||
+        h->methods > (gui ? DB_GUI_METHODS293 : DB_TEXT_METHODS293) || !h->modules || h->modules > DB_MODULE_LIMIT || !h->files ||
         h->files > PP218_FILES || h->inputs > PP218_FILES || h->maps > h->lines ||
         h->messages > PP218_MESSAGES || (!gui && (h->lines > 16384u || h->maps != h->lines)))
         return 0;
@@ -233,7 +233,7 @@ int db_encode267(db_program *p, pp218 *pp, const db_inputs267 *deps, db_blob267 
             c.base_name[j] = 0;
         WRITE267(&c, sizeof c);
     }
-    WRITE267(p->methods, h.methods * sizeof(db_method));
+    for(unsigned i=0;i<h.methods;i++) WRITE267(&DB_METHOD293(p,i),sizeof(db_method));
     for (unsigned i = 0; i < h.modules; i++)
     {
         db_module248 m = p->modules[i];
@@ -325,7 +325,7 @@ static int validate267(db_program *p, unsigned at, unsigned first, unsigned end)
 #ifdef REDE_DBASEW262
         if (b > NEW275 && b < NEW275 + TYPES275)
             return STR267(a) && RANGE267(d) &&
-                   (b < NEW275 + SESSION275 ? c == 1 || c == 2 : c <= 1);
+                   (!nonvisual292((int)b - NEW275) ? c == 1 || c == 2 : c <= 1);
 #endif
         return STR267(a) && TYPE267(b) && c <= 2 && RANGE267(d);
     case OP_CALL:
@@ -439,8 +439,15 @@ int db_decode267(db_program *p, pp218 *pp, const unsigned char *s, unsigned size
     }
     READ267(p->classes, h.classes * sizeof(db_class));
     p->count = h.classes;
-    READ267(p->methods, h.methods * sizeof(db_method));
-    p->method_count = h.methods;
+    if(h.methods>DB_METHOD_LIMIT)return 0;
+    p->method_count=0;
+    while(p->method_count<h.methods){
+#ifdef REDE_DBASEW262
+        if(!room_method293(p))return 0;
+#endif
+        READ267(&DB_METHOD293(p,p->method_count),sizeof(db_method));
+        p->method_count++;
+    }
     READ267(p->modules, h.modules * sizeof(db_module248));
     p->module_count = h.modules;
     unsigned first = 0;
@@ -486,7 +493,7 @@ int db_decode267(db_program *p, pp218 *pp, const unsigned char *s, unsigned size
     }
     for (unsigned i = 0; i < h.methods; i++)
     {
-        db_method *m = p->methods + i;
+        db_method *m = &DB_METHOD293(p,i);
         if (m->declaring < -1 || m->declaring >= (int)h.classes || m->argc > DB_PARAM_LIMIT ||
             !string267(p, m->name) || !string267(p, m->param) || !m->start || m->start >= m->end ||
             m->end > h.count ||

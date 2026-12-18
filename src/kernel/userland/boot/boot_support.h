@@ -61,6 +61,20 @@ static void zero(void *p, ul32 n)
     while (n--)
         *b++ = 0;
 }
+#ifdef REDE_DISKCACHE291
+#include "../disk_cache291.h"
+/* Reclaim clean cache pages before user or supervisor allocations reach
+ * the PMM reserve. Cache fill uses the raw PMM callback instead. */
+static ul32 boot_page291(void *ctx)
+{
+    boot_env50 *e=ctx;dc291_pressure();return e->pa(e);
+}
+#define BOOT_PA291(e) boot_page291(e)
+#define BOOT_PA_FN291(e) boot_page291
+#else
+#define BOOT_PA291(e) ((e)->pa(e))
+#define BOOT_PA_FN291(e) ((e)->pa)
+#endif
 /* Page tables stay installed even when their last backing page is trimmed. */
 static ul32 *arena_pte229(boot_env50 *e, ul32 page)
 {
@@ -77,7 +91,7 @@ static int arena_commit178(boot_env50 *e, ul32 end)
     for (;i<end/4096u;i++) {
         ul32 *entry=arena_pte229(e,i);
         if (!entry || *entry) goto fail;
-        ul32 a=e->pa(e);
+        ul32 a=BOOT_PA291(e);
         if (!a) goto fail;
         void *p=phys(e,a);
         if (!p || (a&4095u)) {e->pf(e,a);goto fail;}
@@ -108,7 +122,7 @@ static int arena_start(boot_env50 *e)
     if(arena_committed178) return 0;
     for(ul32 j=0;j<ARENA_TABLES229;j++) if(e->directory[(ARENA>>22)+j]) return 0;
     for(ul32 j=0;j<ARENA_TABLES229;j++) {
-        ul32 table=e->pa(e);
+        ul32 table=BOOT_PA291(e);
         if(!table) goto fail;
         ul32 *pt=phys(e,table);
         if(!pt || (table&4095u)){e->pf(e,table);goto fail;}

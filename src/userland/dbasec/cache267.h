@@ -131,6 +131,47 @@ static int launch267(db_program *vm267, pp218 *pp)
 static db_blob267 previous267;
 static char output_path267[256];
 static int owned267;
+#if defined(_WIN32) || defined(REDE_CACHE296_TEST)
+/* R54_DATE193 offset=1: FAT write date/time + size. Zero date or ambiguous
+ * equal timestamps fall back to content hashes. Only fixed C: is cached. */
+static unsigned stamp_file296(const char *path,unsigned *size)
+{
+    rede_request54 r={.version=REDE54_ABI,.op=R54_DATE193,.offset=1};
+    if(path[0]!='C'||path[1]!=':'||path[2]!='/'||!pp_pack218(path,r.path,0)||RedeFsCall(&r))return 0;
+    *size=r.size;return r.result>>16?r.result:0;
+}
+static unsigned decimal296(const char *s,unsigned n)
+{
+    unsigned v=0;while(n--){if(*s<'0'||*s>'9')return ~0u;v=v*10+(unsigned)(*s++-'0');}return v;
+}
+static unsigned header_stamp296(const db_header267 *h)
+{
+    unsigned y=decimal296(h->date,4),m=decimal296(h->date+5,2),d=decimal296(h->date+8,2);
+    unsigned a=decimal296(h->time,2),b=decimal296(h->time+3,2),c=decimal296(h->time+6,2);
+    if(y<1980||y>2107||!m||m>12||!d||d>31||a>23||b>59||c>59||h->date[4]!='-'||h->date[7]!='-'||h->time[2]!=':'||h->time[5]!=':')return 0;
+    return (((y-1980)*512+m*32+d)<<16)|(a<<11)|(b<<5)|(c/2);
+}
+/* -1 stale, 0 require hashes, 1 all input timestamps strictly older. */
+static int age296(unsigned off,const db_header267 *h,const char *root)
+{
+    unsigned size=0,stamp=stamp_file296(output_path267,&size),built=header_stamp296(h);
+    if(!stamp||!built||size!=previous267.size||!h->inputs||h->flags)return 0;
+    if(built<stamp)stamp=built;
+    int certain=1;
+    for(unsigned i=0;i<h->inputs;i++){
+        db_input267 v;move267(&v,previous267.data+off+h->dependencies+i*sizeof v,sizeof v);
+        if(v.path[255]||!v.path[0]||(!i&&!same267(root,v.path)))return -1;
+        unsigned n=0,t=stamp_file296(v.path,&n);
+        if(!t){certain=0;continue;}
+        if(n!=v.size)return -1;
+        if((t>>16)>(stamp>>16))return -1;
+        if((t>>16)==(stamp>>16) && (!(t&65535u)||!(stamp&65535u))){certain=0;continue;}
+        if(t>stamp)return -1;
+        if(t==stamp)certain=0;
+    }
+    return certain;
+}
+#endif
 static int fresh267(unsigned offset, db_header267 *h, const char *root, const unsigned char *src,
                     unsigned n)
 {
@@ -196,8 +237,18 @@ static int probe267(const char *root, const unsigned char *src, unsigned n, int 
         move267(&v, previous267.data + offset + h.dependencies, sizeof v);
         owned267 = !v.path[255] && same267(v.path, root);
     }
-    if (!owned267 || selected != 1 || (!direct && !fresh267(offset, &h, root, src, n)))
-        return 0;
+    if (!owned267 || selected != 1) return 0;
+    if(!direct){
+#if defined(_WIN32) || defined(REDE_CACHE296_TEST)
+        int age=age296(offset,&h,root);
+        if(age<0)return 0;
+        /* An unsaved editor buffer must always be compared with its contents. */
+        if(!src){if(age!=1)return 0;}
+        else if(!fresh267(offset,&h,root,src,n))return 0;
+#else
+        if(!src || !fresh267(offset,&h,root,src,n))return 0;
+#endif
+    }
     tracking267 = 0;
     image267 = previous267;
     previous267 = (db_blob267){0};

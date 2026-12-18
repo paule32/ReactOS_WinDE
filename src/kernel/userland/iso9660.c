@@ -1,6 +1,9 @@
 /* ISO 9660 / ECMA-119, Joliet UCS-2BE and read-only RRIP names, single extent.
  * No write path. Fail closed on unsupported or malformed directory records. */
 #include "iso9660.h"
+#ifdef REDE_DISKCACHE291
+#include "disk_cache291.h"
+#endif
 static ul32 le(const ul8 *p)
 {
     return (ul32)p[0] | (ul32)p[1] << 8 | (ul32)p[2] << 16 | (ul32)p[3] << 24;
@@ -30,8 +33,22 @@ static int block(iso_fs55 *f, ul32 lba)
     if (f->cache_valid && f->cached_lba == lba)
         return 1;
     f->cache_valid = 0;
-    if (f->read(f->ctx, lba, f->buf))
-        return 0;
+#ifdef REDE_DISKCACHE291
+    /* D: is the mounted boot ISO, not hot-plug media. The mount object
+       identifies this read-only device and is invalidated on every remount. */
+    u32 device=(u32)(uintptr_t)f;
+    if(!f->capacity || !dc291_get(DC291_BOOT_ISO,device,lba,1,ISO_BLOCK,f->buf)){
+#endif
+        if (f->read(f->ctx, lba, f->buf)){
+#ifdef REDE_DISKCACHE291
+            dc291_forget(DC291_BOOT_ISO,device);
+#endif
+            return 0;
+        }
+#ifdef REDE_DISKCACHE291
+        if(f->capacity)dc291_put(DC291_BOOT_ISO,device,lba,1,ISO_BLOCK,f->buf);
+    }
+#endif
     f->cached_lba = lba;
     f->cache_valid = 1;
     return 1;
@@ -177,7 +194,11 @@ int iso_mount_capacity55(iso_fs55 *f, void *c, iso_sector55 read, ul32 capacity)
 {
     if (!f)
         return 0;
+#ifdef REDE_DISKCACHE291
+    dc291_forget(DC291_BOOT_ISO,(u32)(uintptr_t)f);
+#endif
     f->mounted = f->cache_valid = f->joliet = f->rock = f->skip = 0;
+    f->read_batch295=0;
     if (!read)
         return 0;
     f->ctx = c;
@@ -422,6 +443,27 @@ int iso_read55(iso_fs55 *f, const iso_node55 *n, ul32 off, void *out, ul32 len)
     while (len)
     {
         ul32 at = off % ISO_BLOCK, k = ISO_BLOCK - at;
+        if(!at && len>=2*ISO_BLOCK && f->read_batch295 && f->capacity){
+            ul32 blocks=len/ISO_BLOCK,lba=n->lba+off/ISO_BLOCK;
+            if(blocks>ISO_BATCH295)blocks=ISO_BATCH295;
+            if(lba>=f->capacity || blocks>f->capacity-lba)return 0;
+#ifdef REDE_DISKCACHE291
+            u32 device=(u32)(uintptr_t)f;
+            if(!dc291_get(DC291_BOOT_ISO,device,lba,blocks,ISO_BLOCK,d)){
+#endif
+                if(f->read_batch295(f->ctx,lba,d,blocks)){
+                    f->cache_valid=0;
+#ifdef REDE_DISKCACHE291
+                    dc291_forget(DC291_BOOT_ISO,device);
+#endif
+                    return 0;
+                }
+#ifdef REDE_DISKCACHE291
+                dc291_put(DC291_BOOT_ISO,device,lba,blocks,ISO_BLOCK,d);
+            }
+#endif
+            k=blocks*ISO_BLOCK;d+=k;off+=k;len-=k;continue;
+        }
         if (k > len)
             k = len;
         if (!block(f, n->lba + off / ISO_BLOCK))

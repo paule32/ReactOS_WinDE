@@ -8,13 +8,15 @@ typedef struct
     ul8 *buf;
     ul_shell54 *reader263;
     unsigned read_blocks263;
+    unsigned buffer_bytes295;
 } input250;
 static int extent250(void *opaque, u32 lba, u32 sectors)
 {
     input250 *a = opaque;
     while (sectors)
     {
-        unsigned batch = sectors > REDE54_IO / 512 ? REDE54_IO / 512 : sectors;
+        unsigned cap = a->buffer_bytes295 / 512;
+        unsigned batch = sectors > cap ? cap : sectors;
         unsigned n = batch * 512;
         if (n > a->left)
             n = a->left;
@@ -54,21 +56,29 @@ static int read_extent253(void *opaque, u32 lba, u32 sectors)
     input250 *a = out->io;
     while (sectors)
     {
-        unsigned batch = sectors > REDE54_IO / 512 ? REDE54_IO / 512 : sectors;
+        unsigned cap = a->buffer_bytes295 / 512;
+        unsigned batch = sectors > cap ? cap : sectors;
         unsigned n = batch * 512;
         /* Poll between completed reads, never during a write or commit. */
-        if (a->reader263 && (++a->read_blocks263 & 15u) == 0 &&
+        if (a->reader263 && a->read_blocks263 >= 128 &&
             a->reader263->poll_read263())
         {
             a->reader263->read_break263 = 1;
             return -1;
         }
+        if (a->read_blocks263 >= 128) a->read_blocks263=0;
+        a->read_blocks263 += batch;
         if (n > out->left)
             n = out->left;
 #if defined(REDE_KMOD91) && defined(REDE_FREESTANDING)
         if (a->fs->read == ata_pio_read)
         {
+#ifdef REDE_DISKCACHE291
+            /* Verified STORE must read the device, not a RAM copy. */
+            if ((out->compare ? ata_batch_uncached291 : ata_batch253)(a->fs->ctx, lba, a->buf, batch, ATA_READ253))
+#else
             if (ata_batch253(a->fs->ctx, lba, a->buf, batch, ATA_READ253))
+#endif
                 return -1;
         }
         else
@@ -109,12 +119,12 @@ static int read250(input250 *a, const char *path, ul32 data, ul32 size, int comp
         return -1;
     return 0;
 }
-static int stream250(ul_shell54 *s, ul_platform43 *p, ul32 space, rede_request54 *r, ul8 *buf)
+static int stream_inner295(ul_shell54 *s, ul_platform43 *p, ul32 space, rede_request54 *r, ul8 *buf, unsigned bytes)
 {
     /* Transfers run in REDE54_IO blocks. Validate against process VM,
        not the old Paint-specific 2 MiB buffer size. */
     const unsigned max = UL_VM_HIGH - UL_VM_LOW;
-    input250 a = {&s->fs, p, space, 0, 0, buf, 0, 0};
+    input250 a = {&s->fs, p, space, 0, 0, buf, 0, 0, bytes};
     fatfile f;
     if (r->length > max)
         return -1;
@@ -159,6 +169,9 @@ static int stream250(ul_shell54 *s, ul_platform43 *p, ul32 space, rede_request54
         leaf[i] = "PNT00000TMP"[i];
     r->result = STORE250_CREATE;
     fat_dos_date(s->date ? s->date(s->ui) : 0);
+#ifdef REDE_FREESTANDING
+    fat_dos_time296(s->time296 ? s->time296(s->ui) : 0);
+#endif
     for (unsigned k = 0;; k++)
     {
         if (k >= 100)
@@ -192,4 +205,21 @@ fail:
     if (a.fs->write)
         fat_delete(a.fs, tmp);
     return -1;
+}
+
+/* Allocate a larger supervisor buffer only for fixed ATA, not on the kernel
+ * stack. The original 4-KiB path remains available on allocation failure. */
+static int stream250(ul_shell54 *s, ul_platform43 *p, ul32 space, rede_request54 *r, ul8 *buf)
+{
+#if defined(REDE_KMOD91) && defined(REDE_FREESTANDING)
+    if(p && p->alloc && p->release && s->fs.read==ata_pio_read && r->length>REDE54_IO){
+        ul8 *large=p->alloc(p->ctx,ATA_BATCH295*512u);
+        if(large){
+            int rc=stream_inner295(s,p,space,r,large,ATA_BATCH295*512u);
+            p->release(p->ctx,large);
+            return rc;
+        }
+    }
+#endif
+    return stream_inner295(s,p,space,r,buf,REDE54_IO);
 }

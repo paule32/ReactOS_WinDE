@@ -188,7 +188,7 @@ for name, source, size in modules:
         except ValueError as exc:
             raise SystemExit(str(exc)) from exc
         if shell_mode:
-            print(f'Kernel including supervisor shell service: {used} / {size} bytes; no embedded dBASE UI')
+            print(f'Kernel including supervisor shell service: {used} / {size} bytes; reserve {size-used} bytes; no embedded dBASE UI')
         else:
             print(f'NASM kernel: {used} / {TEXTUI_OFFSET} bytes, {TEXTUI_OFFSET-used} bytes before text UI')
             print(f'Text UI payload: {len(tui)} bytes; combined kernel image: {size} bytes')

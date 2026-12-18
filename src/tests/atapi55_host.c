@@ -2,7 +2,7 @@
 #include <assert.h>
 #include <string.h>
 #include <stdio.h>
-static ul8 status = 0x40, reason = 3, cmd[16], data[2048];
+static ul8 status = 0x40, reason = 3, cmd[16], data[ISO_BATCH295*ISO_BLOCK];
 static unsigned count, pos, packet_bytes, packet_size = 12, commands, senses, capacity_calls,
                                           phase_size, phase_pos, kind;
 static int badphase, oversize, absent, transient;
@@ -107,10 +107,10 @@ void out16(ul16 port, ul16 value)
             kind = 0;
             return;
         }
-        assert(!cmd[2] && !cmd[3] && !cmd[4] && cmd[5] == 42 && cmd[9] == 1);
-        for (unsigned i = 0; i < 2048; i++)
+        assert(!cmd[2] && !cmd[3] && !cmd[4] && cmd[5] == 42 && cmd[9]>=1 && cmd[9]<=ISO_BATCH295);
+        for (unsigned i = 0; i < cmd[9]*ISO_BLOCK; i++)
             data[i] = (ul8)(i * 17u + 9u);
-        start_data(2048, 1024);
+        start_data(cmd[9]*ISO_BLOCK, 1024);
         busy_polls = delayed_read;
         delayed_read = 0;
         if (badphase)
@@ -172,7 +172,16 @@ int main(void)
     assert(!atapi_read55(&d, 42, b));
     delayed_read = 2500000;
     assert(!atapi_read55(&d, 42, b));
-    unsigned n = commands;
+    static ul8 big[ISO_BATCH295*ISO_BLOCK];
+    unsigned n=commands;
+    atapi_stats295 prev=atapi_snapshot295();
+    assert(!atapi_read295(&d,42,big,ISO_BATCH295) && commands==n+1);
+    for(unsigned i=0;i<sizeof big;i++)assert(big[i]==(ul8)(i*17u+9u));
+    atapi_stats295 now=atapi_snapshot295();
+    assert(now.reads-prev.reads==1 && now.blocks-prev.blocks==ISO_BATCH295);
+    n=commands;
+    assert(atapi_read295(&d,90,big,ISO_BATCH295)<0 && commands==n);
+    assert(atapi_read295(&d,42,big,ISO_BATCH295+1)<0 && commands==n);
     assert(atapi_read55(&d, 100, b) < 0 && commands == n);
     status = 0x80;
     assert(atapi_read55(&d, 42, b) < 0 && commands == n);

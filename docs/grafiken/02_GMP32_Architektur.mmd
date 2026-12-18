@@ -1,0 +1,7 @@
+flowchart TD
+  A[DBASEC.EXE] --> F[GMP32.DLL]
+  B[DBRUN.EXE] --> F
+  C[DBASEW.EXE] --> F
+  D[GDBRUN.EXE] --> F
+  E[CALC.EXE] --> F
+  F["GMP32.DLL: BigInteger · BigFloat · Rational"] --> G["HeapAlloc / HeapReAlloc / HeapFree"]

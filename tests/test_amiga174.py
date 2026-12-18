@@ -26,7 +26,7 @@ class Adf174(unittest.TestCase):
 static unsigned char disk[ADF_BYTES];static int fail_after=-1;
 static int rd(void*c,unsigned n,unsigned char*b){(void)c;if(n>=ADF_BLOCKS)return 0;memcpy(b,disk+n*512,512);return 1;}
 static int wr(void*c,unsigned n,const unsigned char*b){(void)c;if(n>=ADF_BLOCKS||fail_after==0)return 0;if(fail_after>0)fail_after--;memcpy(disk+n*512,b,512);return 1;}
-static adf174 d={0,rd,wr};
+static adf174 d={0,rd,wr,0};
 int format(void){fail_after=-1;return adf_format(&d,"Empty");}
 int mkdir_adf(const char*p){return adf_mkdir(&d,p);}
 unsigned char*bytes(void){return disk;}

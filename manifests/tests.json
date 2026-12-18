@@ -46,6 +46,7 @@
       "src/tests/dbasec201_host.c",
       "src/tests/dbasec217_host.c",
       "src/tests/dbasec218_host.c",
+      "src/tests/designer292_host.c",
       "src/tests/desktop141_host.c",
       "src/tests/desktop154_host.S",
       "src/tests/desktop155_host.S",
@@ -57,6 +58,8 @@
       "src/tests/document143_host.c",
       "src/tests/dos164_host.c",
       "src/tests/dos165_host.c",
+      "src/tests/dos21_287_host.c",
+      "src/tests/dos21_288_host.c",
       "src/tests/dsound190_host.c",
       "src/tests/editor143_host.c",
       "src/tests/editor159_host.c",
@@ -97,6 +100,7 @@
       "src/tests/registry214_host.c",
       "src/tests/resize_cursor_host.S",
       "src/tests/rich215_host.c",
+      "src/tests/runtime292_host.c",
       "src/tests/search140_host.c",
       "src/tests/settings159_host.c",
       "src/tests/shell30_host.S",
@@ -280,7 +284,21 @@
       "test_window_frame.py",
       "test_workbench172.py",
       "test_workbench173.py",
-      "test_workbench_menu30.py"
+      "test_workbench_menu30.py",
+      "src/tests/designer293_host.c",
+      "src/tests/pages293_host.c",
+      "src/tests/runtime293_host.c",
+      "src/tests/delta294_vm_host.c",
+      "src/tests/delta294_mdi_host.c",
+      "test_project294.py",
+      "src/tests/storage295_host.c",
+      "src/tests/nc296_host.c",
+      "test_project295.py",
+      "test_project296.py",
+      "src/tests/adf297_host.c",
+      "src/tests/amiga297_host.c",
+      "src/tests/nc297_host.c",
+      "test_project297.py"
     ]
   }
 }

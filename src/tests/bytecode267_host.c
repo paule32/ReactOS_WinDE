@@ -12,6 +12,10 @@ static unsigned char store[2000000];
 static unsigned stored;
 static const char *value = "#define VALUE 1979";
 static int offline;
+#ifdef REDE_CACHE296_TEST
+static int meta296;
+static unsigned input_stamp296,cache_stamp296,source_reads296;
+#endif
 #ifdef REDE_DBASEW262
 int db_break263(void)
 {
@@ -35,6 +39,18 @@ uint32_t RedeFsCall(rede_request54 *r)
     const unsigned char *p;
     const char *ext = r->path + 8;
     int cache = !strcmp(ext, "PRO") || !strcmp(ext, "WFO");
+#ifdef REDE_CACHE296_TEST
+    if(r->op==R54_DATE193){
+        if(!meta296||!stored)return 1;
+        if(cache){r->size=stored;r->result=cache_stamp296;return 0;}
+        db_header267 h;assert(db_header_ok267(store,stored,&h));
+        for(unsigned i=0;i<h.inputs;i++){
+            db_input267 v;char packed[256];memcpy(&v,store+h.dependencies+i*sizeof v,sizeof v);
+            if(pp_pack218(v.path,packed,0)&&!strcmp(packed,r->path)){r->size=v.size;r->result=input_stamp296;return 0;}
+        }return 1;
+    }
+    if(!cache&&r->op!=R54_OPEN)source_reads296++;
+#endif
     if (cache)
     {
         if (r->op == R54_STORE250)
@@ -184,6 +200,19 @@ int main(int argc, char **argv)
     assert(h.inputs == 4 && h.files == 3 && h.entry > h.code && store[h.entry] == OP_PRINT &&
            h.modules == 2);
     assert(wire267.mode == DB_SAVED267);
+#ifdef REDE_CACHE296_TEST
+    meta296=1;cache_stamp296=header_stamp296(&h);assert(cache_stamp296);
+    input_stamp296=cache_stamp296-1;source_reads296=0;
+    assert(probe267(path,0,0,0));assert(!source_reads296);
+    assert(wire267.mode==DB_HIT267);check267(1979);
+    input_stamp296=cache_stamp296+1;
+    assert(!probe267(path,(const unsigned char *)text,strlen(text),0));
+    input_stamp296=cache_stamp296;assert(!probe267(path,0,0,0));
+    assert(probe267(path,(const unsigned char *)text,strlen(text),0));
+    input_stamp296=cache_stamp296&0xffff0000u;assert(!probe267(path,0,0,0));
+    meta296=0;
+    assert(probe267(path,(const unsigned char *)text,strlen(text),0));
+#endif
     check267(1979);
     assert(probe267(path, (const unsigned char *)text, strlen(text), 0));
     assert(wire267.mode == DB_HIT267);

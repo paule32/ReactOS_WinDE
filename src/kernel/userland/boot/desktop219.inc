@@ -34,7 +34,7 @@ static int gui_idle219(shell_state54 *s)
     if(!old || old->state!=UL_READY)return 0;
     for(unsigned i=0;i<GUI_LIMIT;i++)if(s->gui[i].id || s->gui[i].app.pid ||
         s->gui[i].command141.pid)return 0;
-    for(unsigned i=0;i<UL_PROCESS_LIMIT;i++)if(s->processes.slots[i].pid &&
+    for(unsigned i=0;i<UL_PROCESS_LIMIT;i++)if(s->processes.slots[i].pid && s->processes.slots[i].state!=UL_RESIDENT &&
         s->processes.slots[i].pid!=s->pid)return 0;
     return 1;
 }

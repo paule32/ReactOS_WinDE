@@ -12,7 +12,18 @@
 FAT_CALL91(mount_detail115, fat_mount115,
            (fat32 * f, void *c, sector_io r, sector_io w, u32 n, u32 *lba), (f, c, r, w, n, lba))
 FAT_CALL91(open, fat_open, (fat32 * f, const char *p, fatfile *out), (f, p, out))
-FAT_CALL91(read, fat_read, (fatfile * f, void *b, u32 n, u32 *d), (f, b, n, d))
+static int read91(fatfile *f, void *b, u32 n, u32 *d)
+{
+    /* The local ATA path can submit several adjacent sectors at once. */
+    if (f->fs->read == ata_pio_read)
+        return fat_read(f, b, n, d);
+    const fat_service91 *s = fat_dispatch91_acquire();
+    if (!s)
+        return fat_read(f, b, n, d);
+    int rc = s->read(f, b, n, d);
+    fat_dispatch91_release();
+    return rc;
+}
 FAT_CALL91(seek, fat_seek, (fatfile * f, u32 n), (f, n))
 #undef FAT_CALL91
 #define fat_mount115 mount_detail11591
@@ -22,6 +33,16 @@ FAT_CALL91(seek, fat_seek, (fatfile * f, u32 n), (f, n))
 #endif
 extern int fat_dos_attr(fat32 *, const char *, u8, u8, u8 *);
 extern int fat_date193(fat32 *, const char *, int, u16, u16 *);
+#ifdef REDE_FREESTANDING
+extern void fat_dos_time296(u16);
+#endif
+static void stamp296(ul_shell54 *s)
+{
+    fat_dos_date(s->date ? s->date(s->ui) : 0);
+#ifdef REDE_FREESTANDING
+    fat_dos_time296(s->time296 ? s->time296(s->ui) : 0);
+#endif
+}
 _Static_assert(sizeof(rede_request54) == 304, "ABI size");
 _Static_assert(sizeof(rede_dirent54) == 20, "ABI dirent size");
 _Static_assert(sizeof(rede_cd56) == 544, "CD ABI size");
@@ -114,11 +135,21 @@ static int mount(ul_shell54 *s, rede_request54 *r)
         r->result = D115_PENDING;
         return -1;
     }
+    if (r->flags == REDE290_MOUNT_REUSE && s->mounted && s->capacity &&
+        s->fs.read == s->read && s->fs.ctx == s->disk)
+    {
+        /* C: is the fixed IDE disk. Keep the existing write lock and DOS
+           handle epoch. Explicit mount and CHKDSK still validate both FATs. */
+        r->flags = r->buffer = r->attr = 0;
+        r->result = D115_OK;
+        return 0;
+    }
     if (s->swap_active144)
     {
         r->result = s->mounted ? D115_OK : D115_READ;
         return s->mounted ? 0 : -1;
     }
+    s->dos_epoch288++;
     s->mounted = 0;
     s->fs = (fat32){0};
     r->flags = r->buffer = r->attr = 0;
@@ -158,6 +189,9 @@ static int diagnose115(ul_shell54 *s, rede_request54 *r)
         r->result = s->mounted ? D115_OK : D115_READ;
         if (!r->result && r->op == R54_CHECK115)
         {
+#ifdef REDE_DISKCACHE291
+            if(s->fs.read==ata_pio_read)ata_forget291(s->fs.ctx);
+#endif
             int rc = fat_check115(&s->fs, &r->size, &r->buffer);
             if (rc)
                 r->result = rc == FAT_MOUNT_IO     ? D115_FATIO
@@ -217,6 +251,7 @@ static int format(ul_shell54 *s, ul32 op)
     if (!s->format_pending)
         return -1;
     s->format_pending = 0;
+    s->dos_epoch288++;
     if (!s->write || probe(s) || s->capacity != s->format_capacity || s->read(s->disk, 0, b) ||
         !fmt_same(b, s->format_sector))
     {
@@ -274,6 +309,16 @@ static int regpath160(const char *p)
            fmt_equal((const u8 *)p, "WIN32      /HIVES   R32", 24) ||
            fmt_equal((const u8 *)p, "WIN32      /PRINT   R32", 24) ||
            fmt_equal((const u8 *)p, "WIN32      /DISPLAY R32", 24);
+}
+/* DOS handles use exactly the same mounted C: and protected-file policy. */
+fat32 *ul_shell_dos_volume288(ul_shell54 *s,const char *path,int write,ul32 *epoch)
+{
+    if(!s||!epoch||!validpath(path,0)||s->format_pending||ul_swap_path144(path)||
+       (write&&regpath160(path)))return 0;
+    if(!s->mounted){rede_request54 r={0};if(mount(s,&r))return 0;}
+    if(write&&!s->fs.write)return 0;
+    if(write)stamp296(s);
+    *epoch=s->dos_epoch288;return &s->fs;
 }
 static int regdir160(const char *p)
 {
@@ -346,7 +391,7 @@ static int fileop(ul_shell54 *s, ul_platform43 *p, ul32 space, rede_request54 *r
     case R54_CREATE:
         if (s->fs.write)
         {
-            fat_dos_date(s->date ? s->date(s->ui) : 0);
+            stamp296(s);
             if (!fat_create(&s->fs, r->path, &f))
             {
                 r->size = f.size;
@@ -369,6 +414,10 @@ static int fileop(ul_shell54 *s, ul_platform43 *p, ul32 space, rede_request54 *r
         }
         else if (writable(s, r->path) && ul_copy46(p, space, r->buffer, b, r->length, 0))
         {
+#ifdef REDE_FREESTANDING
+            stamp296(s);
+            if(fat_touch296(&f))break;
+#endif
             if (r->op == R54_WRITE)
             {
                 if (r->length > f.size - f.pos)
@@ -384,6 +433,10 @@ static int fileop(ul_shell54 *s, ul_platform43 *p, ul32 space, rede_request54 *r
     case R54_TRUNCATE:
         if (writable(s, r->path) && !fat_open(&s->fs, r->path, &f))
         {
+#ifdef REDE_FREESTANDING
+            stamp296(s);
+            if(fat_touch296(&f))break;
+#endif
             rc = fat_truncate(&f, r->length);
             r->size = f.size;
         }
@@ -435,7 +488,7 @@ static int fileop(ul_shell54 *s, ul_platform43 *p, ul32 space, rede_request54 *r
     case R54_MKDIR:
         if (s->fs.write)
         {
-            fat_dos_date(s->date ? s->date(s->ui) : 0);
+            stamp296(s);
             rc = fat_mkdir(&s->fs, r->path);
         }
         break;
@@ -459,8 +512,17 @@ static int fileop(ul_shell54 *s, ul_platform43 *p, ul32 space, rede_request54 *r
     {
         u16 date=0;
         if (r->length<=1 && r->offset<=65535u && !r->flags && (!r->length || !regdir160(r->path))) {
-            rc=fat_date193(&s->fs,r->path,(int)r->length,(u16)r->offset,&date);
-            r->result=date;
+            if(!r->length && r->offset==1){
+#ifdef REDE_FREESTANDING
+                rc=fat_stat296(&s->fs,r->path,&r->result,&r->size);
+#else
+                u16 time=0;
+                rc=fat_date193(&s->fs,r->path,0,0,&date);
+                if(!rc)rc=fat_date193(&s->fs,r->path,2,0,&time);
+                if(!rc&&!fat_open(&s->fs,r->path,&f)){r->result=((u32)date<<16)|time;r->size=f.size;}
+                else rc=-1;
+#endif
+            }else{rc=fat_date193(&s->fs,r->path,(int)r->length,(u16)r->offset,&date);r->result=date;}
         }
         break;
     }
@@ -574,6 +636,7 @@ static int usb_request69(ul_shell54 *s, ul_platform43 *p, ul32 space, rede_reque
     v.mounted = 1;
     v.capacity = f->total;
     v.date = s->date;
+    v.time296 = s->time296;
     v.ui = s->ui;
     int rc = r->op == R54_MOUNT ? 0 : fileop(&v, p, space, &inner);
     f->write = v.fs.write;

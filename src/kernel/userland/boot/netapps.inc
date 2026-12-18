@@ -62,6 +62,8 @@ static int app_image70(void *ctx, const char *path, const ul_backend *b, ul8 **o
     int text267 = app_equal70(path,"DBASE      /APPS       /DBASEC  EXE") ||
                   app_equal70(path,"DBASE      /APPS       /DBRUN   EXE");
     if (text267) packed=path+24;
+    int textnc296=app_equal70(path,"DBASE      /APPS       /NC32    EXE");
+    if(textnc296)packed="NCT32   EXE";
 #ifdef REDE_RDP278
     if(app_equal70(path,"WIN32      /APPS       /RDPSRV  EXE"))packed=path+24;
 #endif
@@ -111,7 +113,7 @@ static int app_image70(void *ctx, const char *path, const ul_backend *b, ul8 **o
                 fat32 *f = usb_media_lookup69(usb_media, 'E', 0, &generation);
                 if (f && generation == boot_generation69)
                     ok = ul_fat_image(f,
-                                      (text267 || network_image232(path) || fileImage261(path, 1) || app_equal70(packed,"AUDIOTSTEXE"))
+                                      (text267 || textnc296 || network_image232(path) || fileImage261(path, 1) || app_equal70(packed,"AUDIOTSTEXE"))
                                           ? packed
                                           : path + 12,
                                       b, out, n);

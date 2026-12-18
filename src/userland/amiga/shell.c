@@ -72,11 +72,11 @@ static int cat(char *d, unsigned n, const char *s)
     cp(d + a, n - a, s);
     return 1;
 }
+static int drive_arg(const char *s);
 static int path(char *d, const char *s, int drive)
 {
     d[0] = 0;
-    if (len(s) >= 4 && upper(s[0]) == 'D' && upper(s[1]) == 'F' && s[2] >= '0' &&
-        s[2] < '0' + A177_DRIVES && s[3] == ':')
+    if (drive_arg(s)>=0)
         s += 4;
     else if (*s != '/')
         cp(d, 128, directories[drive]);
@@ -121,10 +121,13 @@ static void sync_mounts(amiga174 *r)
 }
 static int drive_arg(const char *s)
 {
-    return len(s) >= 4 && upper(s[0]) == 'D' && upper(s[1]) == 'F' && s[2] >= '0' &&
-                   s[2] < '0' + A177_DRIVES && s[3] == ':'
-               ? s[2] - '0'
-               : -1;
+    if(len(s)<4||s[2]<'0'||s[2]>'9'||s[3]!=':')return -1;
+    if(upper(s[0])=='D'&&upper(s[1])=='F')return s[2]-'0';
+    if(upper(s[0])=='H'&&upper(s[1])=='D')return 10+s[2]-'0';
+    return -1;
+}
+static int prefix297(const char *s,const char *prefix){
+    while(*prefix){if(!*s)return 0;int a=upper(*s++),b=upper(*prefix++);if(a=='\\')a='/';if(a!=b)return 0;}return 1;
 }
 static void history_save179(amiga174 *r)
 {
@@ -598,7 +601,7 @@ int amiga_entry(amiga174 *r)
             {
                 if (target >= 0)
                 {
-                    if (!eq(drives[target], pending))
+                    if (pending_kind==4||!eq(drives[target], pending))
                         directories[target][0] = 0;
                     cp(image, sizeof image, pending);
                     cp(drives[target], 13, pending);
@@ -607,7 +610,7 @@ int amiga_entry(amiga174 *r)
                     sync_mounts(r);
                 }
                 else
-                    append(r, "Image created; all DF0-DF9 mountpoints occupied.");
+                    append(r, "Image created; no free drive slot.");
             }
             else if (pending_kind == 2)
             {
@@ -741,9 +744,8 @@ execute:;
     char line[A174_INPUT + 9] = "1.SYS:> ";
     if (mounted)
     {
-        line[2] = 'D';
-        line[3] = 'F';
-        line[4] = (char)('0' + active);
+        const char *name=amiga_disk_name178(active);
+        for(unsigned i=0;i<3;i++)line[2+i]=name[i];
     }
     cat(line, sizeof line, r->input);
     append(r, line);
@@ -783,7 +785,7 @@ execute:;
     else if (eq(s, "HELP"))
         append(
             r,
-            "SYS:, DF0:-DF9:, CLOCK, CALC, PAULA [OFF], FORMAT, MOUNT, UNMOUNT, CD, MKDIR, DIR, ECHO, CLEAR, VERSION, EXIT\n"
+            "SYS:, DF0:-DF9:, HD0:-HD9:, CLOCK, CALC, PAULA [OFF], FORMAT, MOUNT, UNMOUNT, CD, MKDIR, DIR, IMPORT, EXPORT, COPY, MOVE, DELETE, ECHO, CLEAR, VERSION, EXIT\n"
             "SYS:NET/ PING IPCONFIG NETSTAT TELNET FTP FTPSRV FTPSET TRACERT ARP ROUTE NSLOOKUP NETDUMP\n"
             "Esc or Ctrl+C cancels the foreground command.");
 #ifdef _WIN32
@@ -859,42 +861,36 @@ execute:;
     }
     else if (eq(s, "FORMAT") || eq(s, "MOUNT"))
     {
-        const char *f = *arg ? arg : "DF0.ADF";
-        if (upper(f[0]) == 'C' && f[1] == ':')
-        {
-            f += 2;
-            if (*f == '/' || *f == '\\')
-                f++;
+        int formatting=eq(s,"FORMAT");
+        char *option=arg;while(*option&&*option!=' ')option++;
+        if(*option)*option++=0;
+        while(*option==' ')option++;
+        const char *f=*arg?arg:"DF0.ADF";char leaf[13];
+        int requested=drive_arg(f);
+        if(requested>=0){
+            if(len(f)!=4){append(r,"Use a drive name without an internal path");goto end;}
+            if(drives[requested][0])f=drives[requested];
+            else{cp(leaf,sizeof leaf,requested<10?"DF0.ADF":"HD0.HDF");leaf[2]=(char)('0'+requested%10);f=leaf;}
+        }else{
+            /* Legacy C: spelling is only an alias for the image namespace.
+             * No FAT32 root file or raw volume is selected. */
+            if(upper(f[0])=='C'&&f[1]==':'){f+=2;if(*f=='/'||*f=='\\')f++;}
+            if(prefix297(f,"/AMIGA/ADF/"))f+=11;
+            else if(prefix297(f,"AMIGA/ADF/"))f+=10;
         }
-        if (len(f) >= sizeof image)
-            append(r, "Invalid ADF filename (8.3)");
-        else
-        {
-            target = -1;
-            for (int i = 0; i < A177_DRIVES; i++)
-                if (eq(f, drives[i]))
-                {
-                    target = i;
-                    break;
-                }
-            if (target < 0)
-                for (int i = 0; i < A177_DRIVES; i++)
-                    if (!drives[i][0])
-                    {
-                        target = i;
-                        break;
-                    }
-            if (target < 0 && eq(s, "MOUNT"))
-            {
-                append(r, "DF0: through DF9: are already mounted.");
-                goto end;
-            }
-            cp(pending, sizeof pending, f);
-            pending_kind = eq(s, "FORMAT") ? 4 : 1;
-            cp(r->program, sizeof r->program, eq(s, "FORMAT") ? "FORMAT.EXE" : "MOUNT.EXE");
-            cp(r->argument, sizeof r->argument, f);
-            cat(r->argument, sizeof r->argument, eq(s, "FORMAT") ? "|" : "|:MOUNT");
-        }
+        unsigned n=len(f);int hard=n>=4&&eq(f+n-4,".HDF");
+        if(n<5||n>=sizeof image||(!hard&&!eq(f+n-4,".ADF"))||(requested>=0&&hard!=(requested>=10))){append(r,"Invalid ADF/HDF filename (8.3)");goto end;}
+        for(unsigned i=0;i<n;i++)if(f[i]=='/'||f[i]=='\\'||f[i]==':'||f[i]=='|'){append(r,"Use /AMIGA/ADF/<image> only");goto end;}
+        int lo=hard?10:0,hi=lo+10;target=requested;
+        if(target<0)for(int i=lo;i<hi;i++)if(eq(f,drives[i])){target=i;break;}
+        if(target<0)for(int i=lo;i<hi;i++)if(!drives[i][0]){target=i;break;}
+        if(requested>=0)for(int i=lo;i<hi;i++)if(i!=requested&&eq(f,drives[i])){append(r,"Image already mounted on another drive");goto end;}
+        if(target<0&&!formatting){append(r,"All drive slots of this type are already mounted.");goto end;}
+        if(!formatting&&*option){append(r,"Usage: MOUNT image or drive:");goto end;}
+        cp(pending,sizeof pending,f);pending_kind=formatting?4:1;
+        cp(r->program,sizeof r->program,formatting?"FORMAT.EXE":"MOUNT.EXE");
+        cp(r->argument,sizeof r->argument,f);cat(r->argument,sizeof r->argument,formatting?"|":"|:MOUNT");
+        if(formatting&&!cat(r->argument,sizeof r->argument,option)){r->program[0]=0;pending_kind=0;append(r,"Invalid format option");}
     }
     else if (drive_arg(s) >= 0 && len(s) == 4 && !*arg)
     {
@@ -907,7 +903,7 @@ execute:;
             mounted = 1;
             cp(image, sizeof image, drives[d]);
             char current[140] = "DF0:/";
-            current[2] = (char)('0' + d);
+            const char *name=amiga_disk_name178(d);for(unsigned i=0;i<3;i++)current[i]=name[i];
             cat(current, sizeof current, cwd);
             append(r, current);
             cp(r->program, sizeof r->program, "DIR.EXE");
@@ -915,6 +911,28 @@ execute:;
             cat(r->argument, sizeof r->argument, "|");
             cat(r->argument, sizeof r->argument, cwd);
         }
+    }
+    else if(eq(s,"IMPORT")||eq(s,"EXPORT")||eq(s,"COPY")||eq(s,"MOVE")||eq(s,"DELETE")){
+        int importing=eq(s,"IMPORT"),exporting=eq(s,"EXPORT"),deleting=eq(s,"DELETE");
+        char *second=arg;while(*second&&*second!=' ')second++;
+        if(*second)*second++=0;
+        while(*second==' ')second++;
+        if(!*arg||(!deleting&&!*second)||(deleting&&*second)){append(r,"Usage: IMPORT C:file DF0:file | EXPORT DF0:file C:file | COPY/MOVE source target-directory | DELETE path");goto end;}
+        const char *amiga=importing?second:arg,*other=importing?arg:second;
+        int d=drive_arg(amiga);if(d<0)d=mounted?active:-1;
+        char path1[128],path2[128];
+        if(d<0||!drives[d][0]||!path(path1,amiga,d)||!*path1){append(r,"Invalid Amiga source/destination path");goto end;}
+        cp(r->argument,sizeof r->argument,drives[d]);
+        char sep[2]={31,0};char mode[3]={'|',importing?'I':exporting?'E':deleting?'D':eq(s,"MOVE")?'M':'C',0};
+        int ok=cat(r->argument,sizeof r->argument,mode)&&cat(r->argument,sizeof r->argument,path1);
+        if(importing||exporting)ok=ok&&cat(r->argument,sizeof r->argument,sep)&&cat(r->argument,sizeof r->argument,other);
+        else if(!deleting){
+            int to=drive_arg(other);if(to<0)to=mounted?active:-1;
+            if(to<0||!drives[to][0]||!path(path2,other,to)){append(r,"Invalid Amiga target directory");goto end;}
+            ok=ok&&cat(r->argument,sizeof r->argument,sep)&&cat(r->argument,sizeof r->argument,drives[to])&&cat(r->argument,sizeof r->argument,sep)&&cat(r->argument,sizeof r->argument,path2);
+        }
+        if(!ok){append(r,"File operation path too long");goto end;}
+        cp(r->program,sizeof r->program,"FILEOP.EXE");pending_kind=3;target=d;
     }
     else if (eq(s, "DIR") || eq(s, "MKDIR") || eq(s, "CD"))
     {

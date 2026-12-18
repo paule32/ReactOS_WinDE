@@ -1,0 +1,7 @@
+flowchart TD
+  A["dBASE Text · DOS Prompt"] --> C["INT 21h / AH = 4Bh · EXEC"]
+  B["ReactOS DE GUI · DOS Prompt"] --> C
+  C --> D["Datei laden · FAT32 / ISO9660"]
+  D --> E["PE32-Validierung · Header, Sektionen, Subsystem"]
+  E --> F["Privater Prozessadressraum · Relokationen und Speicherzuordnung"]
+  F --> G["EntryPoint ausführen · Ring 3"]

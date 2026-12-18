@@ -17,7 +17,7 @@ HEADER_SIZE = 16
 MAX_LITERAL = 128
 MAX_RUN = 130
 MAX_DISTANCE = 65535
-MAX_OUTPUT = 320 * 1024
+MAX_OUTPUT = 448 * 1024  # Match boot_layout.py and bootcodec/decode223.c.
 
 @dataclass(frozen=True)
 class PackedKernelInfo:

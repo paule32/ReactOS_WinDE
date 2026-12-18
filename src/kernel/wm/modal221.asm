@@ -409,7 +409,7 @@ launch_modal160 db 0
 launch_pressed160 db 0
 modal_drag221 db 0
 launch_title160 db 'Cannot start application',0
-launch_line1_160 db 'This application cannot run in the graphical environment.',0
+launch_line1_160 db 'This DOS32 application cannot run under WIN32.',0
 launch_line2_160 db 'It is intended for the text-mode dBASE environment.',0
 launch_line3_160 db 'Please start it from the dBASE environment.',0
 launch_ok160 db 'OK',0

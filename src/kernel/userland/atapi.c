@@ -26,6 +26,8 @@ static ul16 in16(ul16 p)
     return v;
 }
 #endif
+static atapi_stats295 stats295;
+atapi_stats295 atapi_snapshot295(void){return stats295;}
 #define BSY 0x80
 #define DRQ 0x08
 #define ERR 0x01
@@ -81,11 +83,12 @@ static ul32 be32(const ul8 *p)
 static int packet(atapi55 *d, const ul8 *cmd, ul8 *out, ul32 expected)
 {
     if (!select_cd(d) || (d->packet_size != 12 && d->packet_size != 16) || !expected ||
-        expected > ISO_BLOCK)
+        expected > ISO_BLOCK*ISO_BATCH295)
         return 0;
     out8(d->io + 1, 0); /* PIO, not DMA */
     out8(d->io + 4, (ul8)expected);
     out8(d->io + 5, (ul8)(expected >> 8));
+    if(cmd[0]==0xa8){stats295.reads++;stats295.blocks+=expected/ISO_BLOCK;}
     out8(d->io + 7, 0xa0);
     delay(d);
     int s = wait(d);
@@ -108,6 +111,12 @@ static int packet(atapi55 *d, const ul8 *cmd, ul8 *out, ul32 expected)
         ul32 n = (ul32)in8(d->io + 4) | ((ul32)in8(d->io + 5) << 8);
         if (!n || n > expected - done)
             return 0;
+#if defined(REDE_FREESTANDING) && defined(__i386__) && !defined(REDE_ATAPI55_HOST)
+        ul8 *dst=out+done;
+        ul32 words=n/2u;
+        __asm__ volatile("cld; rep insw" : "+D"(dst), "+c"(words) : "d"(d->io) : "memory");
+        if(n&1u)*dst=(ul8)in16(d->io);
+#else
         for (ul32 i = 0; i < n; i += 2)
         {
             ul16 w = in16(d->io);
@@ -115,6 +124,7 @@ static int packet(atapi55 *d, const ul8 *cmd, ul8 *out, ul32 expected)
             if (i + 1 < n)
                 out[done + i + 1] = (ul8)(w >> 8);
         }
+#endif
         done += n;
         delay(d);
     }
@@ -162,20 +172,21 @@ int atapi_probe55(atapi55 *d)
     }
     return 0;
 }
-int atapi_read55(void *c, ul32 lba, void *out)
+int atapi_read295(void *c, ul32 lba, void *out, ul32 blocks)
 {
     atapi55 *d = c;
-    if (!d || !out || lba >= d->blocks)
+    if (!d || !out || !blocks || blocks>ISO_BATCH295 || lba >= d->blocks || blocks>d->blocks-lba)
         return -1;
     ul8 cmd[16] = {0xa8, 0, (ul8)(lba >> 24), (ul8)(lba >> 16), (ul8)(lba >> 8), (ul8)lba, 0, 0,
-                   0,    1};
+                   0,    (ul8)blocks};
     /* A completed CHECK CONDITION can be cleared with REQUEST SENSE.
      * If a failed transfer left DRQ asserted, reset only the selected
      * packet device, not the entire IDE channel. Never issue into BSY. */
     for (unsigned attempt = 0; attempt < 3; attempt++)
     {
-        if (packet(d, cmd, out, ISO_BLOCK))
+        if (packet(d, cmd, out, blocks*ISO_BLOCK))
             return 0;
+        stats295.failed_reads++;
         int status = wait(d);
         if (status <= 0)
             return -1;
@@ -192,4 +203,9 @@ int atapi_read55(void *c, ul32 lba, void *out)
         sense(d);
     }
     return -1;
+}
+
+int atapi_read55(void *c, ul32 lba, void *out)
+{
+    return atapi_read295(c,lba,out,1);
 }

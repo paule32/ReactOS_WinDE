@@ -22,6 +22,8 @@ typedef struct ul_context46_tag
 #if defined(__i386__)
 int ul_cpu_enter46(void *, ul32, ul32, ul32, ul32 *);
 void ul_cpu_gate46(void);
+void ul_cpu_dos21_287(void);
+extern const ul32 ul_cpu_dosvectors288[8];
 /* Called by a ring0 exception dispatcher after checking saved CS.RPL=3. */
 void ul_cpu_abort46(ul32) __attribute__((noreturn));
 extern ul_context46 *ul_cpu_current46;

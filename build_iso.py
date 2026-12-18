@@ -30,16 +30,21 @@ ROOT = Path(__file__).resolve().parent
 def stage_win32_apps(tree, shell_files):
     """Place trusted graphical applications and the graphical console network tools."""
     apps=tree/'WIN32/APPS'; apps.mkdir(parents=True,exist_ok=True)
-    from tools.build_shell54 import GRAPH_APPS, NET_IMAGES232, NET_DIRS232
+    from tools.build_shell54 import GRAPH_APPS, NET_IMAGES232, NET_DIRS232, DOS21_APPS288
     for internal,name,_,_ in GRAPH_APPS:
         (apps/name).write_bytes(shell_files.pop(internal))
     if 'RDPSRV.EXE' in shell_files:
         (apps/'RDPSRV.EXE').write_bytes(shell_files.pop('RDPSRV.EXE'))
+    for name,(sub,_) in DOS21_APPS288.items():
+        if sub==2 and name in shell_files:
+            (apps/name).write_bytes(shell_files.pop(name))
     text_apps=tree/'DBASE/APPS'
     text_apps.mkdir(parents=True,exist_ok=True)
     for name in ('DBASEC.EXE','DBRUN.EXE'):
         if name in shell_files:
             (text_apps/name).write_bytes(shell_files[name])
+    if 'NCT32.EXE' in shell_files:
+        (text_apps/'NC32.EXE').write_bytes(shell_files.pop('NCT32.EXE'))
     project=tree/'WIN32/PROJECT'
     project.mkdir(parents=True,exist_ok=True)
     for item in (ROOT/'data/project').iterdir():
@@ -293,6 +298,12 @@ def main():
             from tools.shell_bundle54 import RECOVERY235
             for name in (*RECOVERY235,*(('GMP32.DLL',) if 'GMP32.DLL' in shell_files else ())):
                 extract += ['-extract', '/DBASE/'+name, (workspace/name).relative_to(output.parent).as_posix()]
+            from tools.build_shell54 import DOS21_APPS288
+            for name,(sub,_) in DOS21_APPS288.items():
+                if sub==3:
+                    extract += ['-extract','/DBASE/'+name,(workspace/name).relative_to(output.parent).as_posix()]
+            if (tree/'DBASE/APPS/NC32.EXE').is_file():
+                extract += ['-extract','/DBASE/APPS/NC32.EXE',(workspace/'NC32-text.EXE').relative_to(output.parent).as_posix()]
             check_apps = workspace / 'verified-apps'
             check_amiga = workspace / 'verified-amiga'
             from tools.build_shell54 import NET_DIRS232, NETWORK232
@@ -307,6 +318,12 @@ def main():
             for name in (*RECOVERY235,*(('GMP32.DLL',) if 'GMP32.DLL' in shell_files else ())):
                 if (workspace/name).read_bytes() != shell_files[name]:
                     raise SystemExit(f'Incorrect DBASE/{name} on ISO')
+            from tools.build_shell54 import DOS21_APPS288
+            for name,(sub,_) in DOS21_APPS288.items():
+                if sub==3 and (workspace/name).read_bytes()!=shell_files[name]:
+                    raise SystemExit(f'Incorrect DBASE/{name} on ISO')
+            if (tree/'DBASE/APPS/NC32.EXE').is_file() and (workspace/'NC32-text.EXE').read_bytes()!=(tree/'DBASE/APPS/NC32.EXE').read_bytes():
+                raise SystemExit('Incorrect DBASE/APPS/NC32.EXE on ISO')
             print(f'SH235 verified {len(RECOVERY235)} dBASE boot and settings files')
             for name in NETWORK232:
                 blobs=[]

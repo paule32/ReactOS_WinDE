@@ -1,5 +1,8 @@
 #!/bin/bash
 
+# in Megabyte
+export REDE_DISKCACHE_MIB=16
+
 #python tools/build_gmp32.py --pack-pe
 #python build.py     --stage 30  \
 #    --native                    \

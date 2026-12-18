@@ -1,7 +1,10 @@
 /* Keep the existing graphical/native module within its fixed load region.
  * The DOS text module and ATA host test use the extended PIO diagnostics. */
-#if defined(REDE_TEXTUI_MODULE) || defined(REDE_ATA_HOST_TEST)
+#if defined(REDE_TEXTUI_MODULE) || (defined(REDE_ATA_HOST_TEST) && !defined(REDE_ATA_LEGACY_HOST291))
 #include "native.h"
+#ifdef REDE_DISKCACHE291
+#include "../kernel/userland/disk_cache291.h"
+#endif
 /* Explicit primary/secondary, master/slave selection. Ring 0 only, serialized by caller. */
 #ifdef REDE_ATA_HOST_TEST
 /* Test only: inject task-file registers, data port and status transitions. */
@@ -43,12 +46,15 @@ enum
     WAIT_SELECT
 };
 static ata_diagnostic diag;
+static ata_stats295 stats295;
+ata_stats295 ata_snapshot295(void){return stats295;}
 const ata_diagnostic *ata_pio_diagnostic(void)
 {
     return &diag;
 }
 static int ata_fail(ata_disk *d, u8 status, u8 reason)
 {
+    stats295.errors++;
     diag.status = status;
     diag.reason = reason;
     diag.error =
@@ -128,6 +134,9 @@ static struct { u16 io, ctrl; u8 slave, block; } multi253;
 int ata_pio_identify(ata_disk *d)
 {
     u16 w[256];
+#ifdef REDE_DISKCACHE291
+    dc291_forget(dc291_ata_domain(d),dc291_ata_device(d));
+#endif
     multi253.block = 0;
     ata_begin(0xec, 0);
     d->sectors = 0;
@@ -168,20 +177,27 @@ static int flush_at(ata_disk *d, u32 lba)
         return ata_fail(d, 0, 5);
     if (select_disk(d, 0))
         return -1;
+    stats295.flushes++;
     out8(d->io + 7, 0xe7);
     delay(d);
     return wait(d, WAIT_DONE);
 }
 int ata_pio_flush(ata_disk *d)
 {
-    return flush_at(d, 0);
+    int rc=flush_at(d,0);
+#ifdef REDE_DISKCACHE291
+    if(rc)dc291_forget(dc291_ata_domain(d),dc291_ata_device(d));
+#endif
+    return rc;
 }
-static int io_block253(ata_disk *d, u32 l, void *buf, int wr, u32 sectors)
+static int io_block_raw291(ata_disk *d, u32 l, void *buf, int wr, u32 sectors)
 {
     u8 *p = buf;
-    u8 cmd = sectors == 1 ? (wr ? 0x30 : 0x20) : (wr ? 0xc5 : 0xc4);
+    int multiple = sectors > 1 && multi253.block >= sectors && d->io == multi253.io &&
+                   d->ctrl == multi253.ctrl && d->slave == multi253.slave;
+    u8 cmd = multiple ? (wr ? 0xc5 : 0xc4) : (wr ? 0x30 : 0x20);
     ata_begin(cmd, l);
-    if (l >= d->sectors || sectors > d->sectors - l || (wr && !d->writable))
+    if (!sectors || l >= d->sectors || sectors > d->sectors - l || (wr && !d->writable))
         return ata_fail(d, 0, 5);
     if (select_disk(d, l))
         return -1;
@@ -189,34 +205,56 @@ static int io_block253(ata_disk *d, u32 l, void *buf, int wr, u32 sectors)
     out8(d->io + 3, (u8)l);
     out8(d->io + 4, (u8)(l >> 8));
     out8(d->io + 5, (u8)(l >> 16));
+    if(wr){stats295.writes++;stats295.write_sectors+=sectors;}
+    else{stats295.reads++;stats295.read_sectors+=sectors;}
     out8(d->io + 7, cmd);
-    delay(d);
-    if (wait(d, WAIT_DATA))
-        return -1;
-#if defined(REDE_KMOD91) && defined(__i386__) && !defined(REDE_ATA_HOST_TEST)
-    unsigned words = sectors * 256;
-    if (wr)
-        __asm__ volatile("cld; rep outsw" : "+S"(p), "+c"(words) : "d"(d->io) : "memory");
-    else
-        __asm__ volatile("cld; rep insw" : "+D"(p), "+c"(words) : "d"(d->io) : "memory");
-#else
-    for (u32 i = 0; i < sectors * 512; i += 2)
+    /* Ordinary READ/WRITE SECTORS uses a separate DRQ phase per sector.
+       MULTIPLE transfers the entire enabled block in one DRQ phase. */
+    u32 step = multiple ? sectors : 1;
+    for (u32 left = sectors; left; left -= step)
     {
+        delay(d);
+        if (wait(d, WAIT_DATA))
+            return -1;
+#if defined(REDE_KMOD91) && defined(__i386__) && !defined(REDE_ATA_HOST_TEST)
+        unsigned words = step * 256;
         if (wr)
-            out16(d->io, (u16)(p[i] | (u16)p[i + 1] << 8));
+            __asm__ volatile("cld; rep outsw" : "+S"(p), "+c"(words) : "d"(d->io) : "memory");
         else
+            __asm__ volatile("cld; rep insw" : "+D"(p), "+c"(words) : "d"(d->io) : "memory");
+#else
+        for (u32 i = 0; i < step * 512; i += 2)
         {
-            u16 w = in16(d->io);
-            p[i] = (u8)w;
-            p[i + 1] = (u8)(w >> 8);
+            if (wr)
+                out16(d->io, (u16)(p[i] | (u16)p[i + 1] << 8));
+            else
+            {
+                u16 w = in16(d->io);
+                p[i] = (u8)w;
+                p[i + 1] = (u8)(w >> 8);
+            }
         }
-    }
+        p += step * 512;
 #endif
+    }
     delay(d);
     if (wait(d, WAIT_DONE))
         return -1;
     return wr == 1 ? flush_at(d, l) : 0;
 }
+
+static int io_block253(ata_disk *d, u32 l, void *buf, int wr, u32 sectors)
+{
+#ifdef REDE_DISKCACHE291
+    if(wr)dc291_invalidate(dc291_ata_domain(d),dc291_ata_device(d),l,sectors,512);
+#endif
+    int rc=io_block_raw291(d,l,buf,wr,sectors);
+#ifdef REDE_DISKCACHE291
+    if(rc)dc291_forget(dc291_ata_domain(d),dc291_ata_device(d));
+#endif
+    return rc;
+}
+
 static int io_sector(ata_disk *d, u32 l, void *buf, int wr)
 {
     return io_block253(d, l, buf, wr, 1);
@@ -227,7 +265,7 @@ int ata_stage250(void *d, u32 l, void *b)
 {
     return io_sector(d, l, b, 2);
 }
-int ata_pio_read(void *d, u32 l, void *b)
+static int ata_read_raw291(void *d, u32 l, void *b)
 {
     ata_disk *disk = d;
     int rc = io_sector(disk, l, b, 0);
@@ -240,31 +278,89 @@ int ata_pio_read(void *d, u32 l, void *b)
         return rc;
     return io_sector(disk, l, b, 0);
 }
+#ifdef REDE_DISKCACHE291
+int ata_read_uncached291(void *d,u32 l,void *b)
+{
+    return ata_read_raw291(d,l,b);
+}
+void ata_forget291(void *d)
+{
+    ata_disk *disk=d;
+    dc291_forget(dc291_ata_domain(disk),dc291_ata_device(disk));
+}
+#endif
+int ata_pio_read(void *d,u32 l,void *b)
+{
+#ifdef REDE_DISKCACHE291
+    ata_disk *disk=d;
+    if(l<disk->sectors && b && dc291_get(dc291_ata_domain(disk),dc291_ata_device(disk),l,1,512,b)){
+        ata_begin(0x20,l);return 0;
+    }
+#endif
+    int rc=ata_read_raw291(d,l,b);
+#ifdef REDE_DISKCACHE291
+    if(!rc)dc291_put(dc291_ata_domain(disk),dc291_ata_device(disk),l,1,512,b);
+#endif
+    return rc;
+}
+
 int ata_pio_write(void *d, u32 l, void *b)
 {
     return io_sector(d, l, b, 1);
 }
 
-/* One DRQ block per MULTIPLE command, including a short final block.
-   Preserve the single-sector path on disks with multiple mode disabled.
+/* Batch ordinary sector commands when MULTIPLE mode is disabled.
    A failed write or cache flush is never retried. */
-int ata_batch253(ata_disk *d, u32 l, void *buf, u32 n, unsigned mode)
+static int ata_batch_raw291(ata_disk *d, u32 l, void *buf, u32 n, unsigned mode)
 {
-    if (!n || n > 8 || mode > ATA_STAGE253 || l >= d->sectors || n > d->sectors - l)
+    if (!n || n > ATA_BATCH295 || mode > ATA_STAGE253 || l >= d->sectors || n > d->sectors - l)
         return -1;
     u32 block = multi253.block && d->io == multi253.io && d->ctrl == multi253.ctrl &&
-                        d->slave == multi253.slave ? multi253.block : 1;
+                        d->slave == multi253.slave ? multi253.block : ATA_BATCH295;
     u8 *p = buf;
     while (n)
     {
         u32 take = n < block ? n : block;
         unsigned wr = mode == ATA_COMMIT253 && take < n ? ATA_STAGE253 : mode;
-        int rc = !wr && take == 1 ? ata_pio_read(d, l, p) : io_block253(d, l, p, wr, take);
+        int rc = !wr && take == 1 ? ata_read_raw291(d, l, p) : io_block253(d, l, p, wr, take);
         if (rc)
             return -1;
         p += take * 512;
         l += take;
         n -= take;
+    }
+    return 0;
+}
+
+#ifdef REDE_DISKCACHE291
+int ata_batch_uncached291(ata_disk *d,u32 l,void *buf,u32 n,unsigned mode)
+{
+    return ata_batch_raw291(d,l,buf,n,mode);
+}
+#endif
+int ata_batch253(ata_disk *d,u32 l,void *buf,u32 n,unsigned mode)
+{
+#ifdef REDE_DISKCACHE291
+    if(mode==ATA_READ253 && n && n<=ATA_BATCH295 && l<d->sectors && n<=d->sectors-l && buf &&
+       dc291_get(dc291_ata_domain(d),dc291_ata_device(d),l,n,512,buf)){
+        ata_begin(0x20,l);return 0;
+    }
+#endif
+    int rc=ata_batch_raw291(d,l,buf,n,mode);
+#ifdef REDE_DISKCACHE291
+    if(!rc && mode==ATA_READ253)dc291_put(dc291_ata_domain(d),dc291_ata_device(d),l,n,512,buf);
+#endif
+    return rc;
+}
+
+int ata_zero295(ata_disk *d,u32 l,u32 n)
+{
+    u8 zero[4096]={0};
+    if (!n || l>=d->sectors || n>d->sectors-l) return -1;
+    while(n){
+        u32 take=n>8?8:n;
+        if(ata_batch253(d,l,zero,take,take==n?ATA_COMMIT253:ATA_STAGE253)) return -1;
+        l+=take;n-=take;
     }
     return 0;
 }
@@ -289,7 +385,7 @@ static u8 in8(u16 p)
     __asm__ volatile("inb %1,%0" : "=a"(v) : "Nd"(p));
     return v;
 }
-static void out16(u16 p, u16 v)
+static __attribute__((unused)) void out16(u16 p, u16 v)
 {
     __asm__ volatile("outw %0,%1" ::"a"(v), "Nd"(p));
 }
@@ -391,6 +487,13 @@ static int io_sector(ata_disk *d, u32 l, void *buf, int wr)
     delay(d);
     if (wait(d, WAIT_DATA))
         return -1;
+#if defined(REDE_FREESTANDING) && defined(__i386__) && !defined(REDE_ATA_HOST_TEST)
+    unsigned words=256;
+    if(wr)
+        __asm__ volatile("cld; rep outsw" : "+S"(p), "+c"(words) : "d"(d->io) : "memory");
+    else
+        __asm__ volatile("cld; rep insw" : "+D"(p), "+c"(words) : "d"(d->io) : "memory");
+#else
     for (u32 i = 0; i < 512; i += 2)
     {
         if (wr)
@@ -402,6 +505,7 @@ static int io_sector(ata_disk *d, u32 l, void *buf, int wr)
             p[i + 1] = (u8)(w >> 8);
         }
     }
+#endif
     delay(d);
     if (wait(d, WAIT_DONE))
         return -1;
@@ -411,8 +515,30 @@ int ata_pio_read(void *d, u32 l, void *b)
 {
     return io_sector(d, l, b, 0);
 }
+#if defined(REDE_FREESTANDING) && defined(REDE_RETRO30)
+/* The legacy native registry/font module can also write C:. Notify the
+ * supervisor before the physical write, including unsuccessful writes. */
+static void (*invalidate291)(void *,u32);
+void ata_cache_bind291(void (*fn)(void *,u32)){invalidate291=fn;}
+#endif
 int ata_pio_write(void *d, u32 l, void *b)
 {
+#if defined(REDE_FREESTANDING) && defined(REDE_RETRO30)
+    if(invalidate291){
+        /* The native idle path can run with IF=1. Keep invalidation and
+         * the physical write serialized with all supervisor disk I/O. */
+#ifndef REDE_ATA_HOST_TEST
+        u32 flags;
+        __asm__ volatile("pushfl; popl %0; cli" : "=r"(flags) :: "memory", "cc");
+#endif
+        invalidate291(d,l);
+        int rc=io_sector(d,l,b,1);
+#ifndef REDE_ATA_HOST_TEST
+        __asm__ volatile("pushl %0; popfl" :: "r"(flags) : "memory", "cc");
+#endif
+        return rc;
+    }
+#endif
     return io_sector(d, l, b, 1);
 }
 

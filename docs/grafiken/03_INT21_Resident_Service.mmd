@@ -1,0 +1,12 @@
+flowchart TD
+  subgraph U[User Mode]
+    A["dBASE Text · DOS32"] --> C["INT 0x21 · Ring 3"]
+    B["ReactOS DE GUI · WIN32"] --> C
+  end
+  subgraph K[Kernel Mode]
+    D["DOS21 Resident Service · Ring 0 · Environment Detection"]
+    D --> E["OS Detection · REDE / DOS32 / GUI"]
+    D --> F["PE32 Loader · Subsystem Check"]
+    D --> G["DOS Services · Version / Exit"]
+  end
+  C --> D

@@ -99,6 +99,7 @@ KERNEL_BASE: .space KERNEL_BYTES
 '''
             # GNU Intel syntax treats bare symbols as memory, not immediates.
             import re
+            source = source.replace(".equ KERNEL_BYTES,327680", f".equ KERNEL_BYTES,{kernel_bytes(30)}")
             source = re.sub(r'(mov (?:esi|edi),)(KERNEL_(?:STAGE_)?BASE(?:\+PACKED_KERNEL_HEADER)?)(\n)',r'\1OFFSET FLAT:\2\3',source)
             source = source.replace('add ebp,KERNEL_STAGE_BASE','add ebp,OFFSET FLAT:KERNEL_STAGE_BASE').replace('sub edx,KERNEL_BASE','sub edx,OFFSET FLAT:KERNEL_BASE').replace('sub eax,KERNEL_BASE','sub eax,OFFSET FLAT:KERNEL_BASE').replace('cmp edx,KERNEL_END','cmp edx,OFFSET FLAT:KERNEL_END').replace('cmp edi,KERNEL_END','cmp edi,OFFSET FLAT:KERNEL_END')
             regs = ('rax','rcx','rdx','rbx','rbp','rsi','rdi')

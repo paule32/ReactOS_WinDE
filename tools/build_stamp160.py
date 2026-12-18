@@ -50,6 +50,8 @@ def source_digest(root):
             files.extend((env + '/' + p.name, p) for p in base.iterdir()
                          if p.is_file() and (p.suffix.lower() in ('.ttf', '.ico') or p.name == 'icons.json'))
     h = hashlib.sha256()
+    # The cache budget is a compile-time input, even with an unchanged tree.
+    h.update(b'REDE_DISKCACHE_MIB\0'+os.environ.get('REDE_DISKCACHE_MIB','auto').encode('ascii')+b'\0')
     for name, path in sorted(files):
         h.update(name.encode('utf-8') + b'\0' + bytes.fromhex(digest(path)))
     return h.hexdigest()

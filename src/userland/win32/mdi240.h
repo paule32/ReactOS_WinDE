@@ -1,6 +1,7 @@
 #ifndef REDE_MDI240_H
 #define REDE_MDI240_H
 #include "panel159.h"
+#include "../dbasec/formlimits293.h"
 enum
 {
     IDE240 = 17,
@@ -29,6 +30,7 @@ enum
     RUN_HELP254,
     RUN_ABORT263,
     RUN_LOG285,
+    RUN_PAGE293,
     ABORTED_FORM263 = -2
 };
 /* RUN_LOG285 uses three 256-byte strings in the existing 960-byte output
@@ -37,6 +39,12 @@ enum
 #define COMMAND_PAGE285 3u
 #define COMMAND_MAX285 128u
 /* Value-only messages. No shared pointers between the two processes. */
+typedef struct {
+    uint16_t id;
+    uint8_t kind, state;
+    int x,y,w,h;
+    char text[48];
+} run_control293;
 typedef struct
 {
     unsigned action, file, target, failed;
@@ -45,18 +53,12 @@ typedef struct
     union
     {
         char path[96]; /* Packed FAT source or absolute path for COMMAND268. */
-        struct { int left, top; unsigned generation, log_total; } position;
+        struct { int left, top; unsigned generation, log_total, control_total293, control_next293;
+                 unsigned revision294, base294, delta294, changes294; } position;
     };
     int form, width, height, count, lines;
     char title[64], output[12][80];
-    struct
-    {
-        /* Same four-byte slot as the original 32-bit button number. */
-        uint16_t id;
-        uint8_t kind, state;
-        int x, y, w, h;
-        char text[48];
-    } buttons[16];
+    run_control293 buttons[RUN_PAGE_SIZE293];
 } run240;
 typedef struct
 {

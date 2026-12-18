@@ -1,0 +1,5 @@
+flowchart TD
+  A[UL_READY] --> B[UL_RUNNING]
+  B -->|AH=4Ch| C[UL_EXITED]
+  B -->|AH=31h| D[UL_RESIDENT]
+  D -->|Unload| E[Freigegeben]

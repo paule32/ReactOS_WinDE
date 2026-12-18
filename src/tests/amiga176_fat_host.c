@@ -75,7 +75,7 @@ static ul32 space;
 uint32_t RedeFsCall(rede_request54 *r)
 {
     rede_request54 q = *r;
-    unsigned io = q.op == R54_READ || q.op == R54_WRITE;
+    unsigned io = q.op == R54_READ || q.op == R54_WRITE || q.op == R54_EXTEND || q.op == R54_RENAME117 || q.op == R54_REPLACE117;
     /* The production ABI carries a 32-bit pointer. This host test recovers the
   * upper bits of a nearby stack address, then copies into simulated pages. */
     void *host = 0;
@@ -85,8 +85,8 @@ uint32_t RedeFsCall(rede_request54 *r)
         assert(a > b ? a - b < 65536 : b - a < 65536);
         host = (void *)b;
         q.buffer = BUF;
-        assert(q.length == 512);
-        if (q.op == R54_WRITE)
+        assert(q.length <= 4096);
+        if (q.op != R54_READ)
             assert(ul_copy46(&p, space, BUF, host, q.length, 1));
     }
     assert(ul_copy46(&p, space, REQ, &q, sizeof q, 1));
@@ -94,7 +94,7 @@ uint32_t RedeFsCall(rede_request54 *r)
     assert(ul_copy46(&p, space, REQ, &q, sizeof q, 0));
     if (io && q.op == R54_READ && !rc)
     {
-        assert(q.result <= 512);
+        assert(q.result <= 4096);
         assert(ul_copy46(&p, space, BUF, host, q.result, 0));
     }
     *r = q;
@@ -129,7 +129,7 @@ static void expect(const char *n, const char *a, unsigned status, const char *ms
         abort();
     }
 }
-static const char name[] = "TEST    ADF";
+static const char name[] = "AMIGA      /ADF        /TEST    ADF";
 static int image_read(void *c, unsigned n, unsigned char *b)
 {
     fatfile f;
@@ -200,7 +200,7 @@ int main(void)
     fatfile f;
     assert(!fat_open(&service.fs, name, &f) && f.size == ADF_BYTES);
     assert(fat_dos_directory(&service.fs, "TOOLS      "));
-    adf174 d = {&service.fs, image_read, image_write};
+    adf174 d = {&service.fs, image_read, image_write,0};
     assert(adf_probe(&d));
     unsigned char r[512], h[512] = {0};
     assert(image_read(&service.fs, ADF_ROOT, r));

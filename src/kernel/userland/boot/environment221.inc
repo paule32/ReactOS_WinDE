@@ -17,7 +17,7 @@ static int gui_switch_idle221(shell_state54 *s)
         return 0;
     for(unsigned i=0;i<GRAPH_LIMIT238;i++)if(graph159[i])return 0;
     for(unsigned i=0;i<GUI_LIMIT;i++)if(s->gui[i].id || s->gui[i].app.pid || s->gui[i].command141.pid)return 0;
-    for(unsigned i=0;i<UL_PROCESS_LIMIT;i++)if(s->processes.slots[i].pid &&
+    for(unsigned i=0;i<UL_PROCESS_LIMIT;i++)if(s->processes.slots[i].pid && s->processes.slots[i].state!=UL_RESIDENT &&
         s->processes.slots[i].pid!=desktop_policy219.pid)return 0;
     return 1;
 }
@@ -174,6 +174,7 @@ static int power_prepare228(shell_state54 *s)
         if(usb_storage_sync69(usb_media->device)||!usb_media_stop69(usb_media))return 0;
     }
 #endif
+    cache_report291();
     message("POWER228 REGISTRY AND STORAGE SYNC OK\n");
     return (int)port;
 }

@@ -3,11 +3,49 @@
 #define layout275 (edit241.dock)
 enum { DOCK_W275=222, HEAD275=21 };
 #include "dockscroll276.h"
-static const char *const titles275[]={"Object Inspector","Properties / Events","Objects Palette"};
+static const int standard292[]={RECTANGLE292,BROWSE292,PUSH275,CHECK275,COMBOBOX292,DATETIMEPICKER292,ENTRYFIELD292,GRID275,IMAGE292,TEXTLABEL292,LINE292,LIST275,LISTVIEW292,EDITOR292,NOTEBOOK292,PAINTBOX292,CONTAINER292,PROGRESS292,RADIO275,REPORTVIEWER292,RICHEDIT292,VSCROLLBAR292,HSCROLLBAR292,SHAPE292,TEXT292,SLIDER292,SPINBOX292,TABBOX292,TREEVIEW292};
+static const int database292[]={QUERY275,TABLE275,SOURCE275,DATABASE292,SESSION275};
+static const char *const categories292[]={"Display","Window","Help","Menu","Position","Font","Misc","Access"};
+static const int formRows292[]={
+    -1, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17,
+    -2, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30,
+    -3, 31, 32, 33, 34, 35,
+    -4, 36, 37, 38,
+    -5, 3, 0, 1, 2,
+    -6, 39, 40, 41,
+    -7, 42, 4,
+    -8, 43, 44
+};
+static int rows292(Form273 *d,int *rows)
+{
+    int n=0;
+    if(d->selected>=0) {
+        for(int i=0;i<5;i++) rows[n++]=i;
+        if(has_state275(current275(d))) rows[n++]=STATE275;
+        return n;
+    }
+    int hide=0;
+    for(unsigned i=0;i<sizeof formRows292/sizeof *formRows292;i++) {
+        int k=formRows292[i];
+        if(k<0) { hide=(layout275.collapsed292 & (1u<<(-k-1)))!=0; rows[n++]=k; }
+        else if(!hide) rows[n++]=k;
+    }
+    return n;
+}
+static int next_property292(Form273 *d,int field,int reverse)
+{
+    int rows[64], n=rows292(d,rows), at=0;
+    for(int i=0;i<n;i++) if(rows[i]==field) at=i;
+    for(int i=0;i<n;i++) { at=(at+(reverse?n-1:1))%n; if(rows[at]>=0) return rows[at]; }
+    return -1;
+}
+static void open_property_dialog292(Form273 *d,int field);
+static const char *const titles275[]={"Object Inspector","Properties / Events","Object Palette"};
 static struct { int id, pane, side, x, y, startX, startY, moved; } grip275;
 static void select275(Form273 *d,int index)
 {
     d->adding=0;
+    if((d->selected<0)!=(index<0)) layout275.propTop[0]=0;
     d->selected=index;
     if (index<0) return;
     d->collapsed=0;
@@ -99,11 +137,15 @@ static void dock_action275(int action,int arg,int x,int y,int dbl,int tag,unsign
         {
             d->type=arg;
             status(names275[arg]);
-            append(message,sizeof message,arg>=SESSION275 ?
+            append(message,sizeof message,nonvisual292(arg) ?
                    "  |  Click on the form to place a nonvisual object." :
                    "  |  Click or draw on the form. Esc cancels placement.");
         }
         break;
+    case CATEGORY292:
+        layout275.collapsed292^=1u<<arg; break;
+    case FIELD_DIALOG292:
+        open_property_dialog292(d,arg); break;
     case FIELD275_EDIT:
         dbl=dbl && d->field==arg;
         if (!dbl) { last=tag; last_tick=tick; }
@@ -148,7 +190,7 @@ static void tree275(Form273 *d,Rect a)
         fill(x+9,y+8,12,1,SHADOW);
         if (i+1<d->count) fill(x+9,y+8,1,6,SHADOW);
         if (d->selected==i) fill(x+22,y,w-25,17,NAVY);
-        box(x+25,y+3,12,11,b->kind>=SESSION275?GOLD:FACE,1);
+        box(x+25,y+3,12,11,nonvisual292(b->kind)?GOLD:FACE,1);
         label(x+41,y,w-45,name273(b),d->selected==i?WHITE:INK);
         hit(x+18,y,w-20,17,TREE275,i);
     }
@@ -162,11 +204,13 @@ static void inspector275(Form273 *d,Rect a)
     int event=layout275.tab;
     Widget273 *b=current275(d);
     int body=a.h-HEAD275-GRIP276-21;
-    int rows=event ? (b->kind>=SESSION275 ? 1 : 3) : 5+has_state275(b);
-    int step=rows==6?17:20, visible=max(1,body/step);
+    int fields[64];
+    int rows=event ? (nonvisual292(b->kind) ? 1 : 3) : rows292(d,fields);
+    int step=event?20:17, visible=max(1,body/step);
     if (d->revealField276)
     {
-        int row=event?0:d->field==STATE275?5:d->field;
+        int row=event && d->field>=0?0:-1;
+        if(!event && d->field>=0) for(int k=0;k<rows;k++) if(fields[k]==d->field) row=k;
         int *top=first276(1);
         if (row>=0) *top=limit(*top,max(0,row-visible+1),row);
         d->revealField276=0;
@@ -175,28 +219,46 @@ static void inspector275(Form273 *d,Rect a)
     int first=*first276(1);
     for (int j=first;j<min(rows,first+visible);++j,y+=step)
     {
-        if (event && (j || b->kind>=SESSION275))
+        if (event && (j || nonvisual292(b->kind)))
         {
             label(x+5,y+2,w-9,!j?"No visual events":j==1?"Double-click the value":"to edit the procedure.",j?NAVY:SHADOW);
             continue;
         }
-        int i=event?CLICK275:j==5?STATE275:j;
-        int split=rows==6?82:72, right=w-split;
+        int i=event?CLICK275:fields[j];
+        if(i<0) {
+            int k=-i-1, closed=(layout275.collapsed292>>k)&1;
+            box(x,y,w,step,FACE,0);
+            for(int p=0;p<4;p++)
+                if(closed) fill(x+5+p,y+5+p,1,7-2*p,INK);
+                else fill(x+5+p,y+5+p,9-2*p,1,INK);
+            unsigned before=out->count;
+            label(x+20,y,w-23,categories292[k],INK);
+            if(out->count>before) out->items[before].style|=0xc000;
+            hit(x,y,w,step,CATEGORY292,k);
+            continue;
+        }
+        int split=d->selected<0?120:82, right=w-split-18;
         box(x,y,split,step,PAPER,0);
-        label(x+5,y+(step-16)/2,split-6,key275(b,i),INK);
+        const char *name=key275(b,i);
+        if(!event && d->selected<0 && i<5) {
+            static const char *const exact[]={"left","top","width","height","text"};
+            name=exact[i];
+        }
+        label(x+5,y+(step-16)/2,split-6,name,INK);
         fill(x,y+step-1,split,1,SHADOW);
         int start=x+split;
         box(start,y,right,step,WHITE,2);
         char value[64];
         int focus=d->field==i;
         if (focus) copy(value,sizeof value,d->input);
-        else value275(b,i,value);
-        int offset=focus ? max(0,d->caret-(right-10)/8) : 0;
+        else value292(d,i,value);
+        int offset=focus ? max(0,d->caret-max(1,(right-12)/8)) : 0;
         int all=focus && d->all && *value;
         if (all) fill(start+2,y+1,right-4,step-2,NAVY);
         label(start+5,y+(step-16)/2,right-9,value+offset,all?WHITE:INK);
         if (focus && !all) fill(start+5+(d->caret-offset)*8,y+3,1,14,INK);
         hit(start,y,right,step,FIELD275_EDIT,i);
+        button(start+right,y,18,step,"+",FIELD_DIALOG292,i);
     }
 
 }
@@ -209,17 +271,19 @@ static void palette275(Form273 *d,Rect a)
     tool_tab275(x+144,y,w-144,"Custom",PALETTE275,2,page);
     y+=22;
     int visible=max(1,(a.h-HEAD275-GRIP276-22)/22);
-    dock_bar276(d,2,3-page,visible);
+    int count=page==0?(int)(sizeof standard292/sizeof *standard292):page==1?(int)(sizeof database292/sizeof *database292):0;
+    dock_bar276(d,2,(count+1)/2,visible);
     if (page==2)
     {
         label(x+6,y+2,w-12,"No custom components",SHADOW);
         return;
     }
-    int start=page ? SESSION275 : PUSH275, end=page ? TYPES275 : SESSION275;
+    const int *items=page?database292:standard292;
     int first=*first276(2);
-    for (int i=start+2*first; i<min(end,start+2*(first+visible)); ++i)
+    for (int k=2*first;k<min(count,2*(first+visible));++k)
     {
-        int col=(i-start)%2, t=y+((i-start)/2-first)*22, l=x+col*(w/2);
+        int i=items[k];
+        int col=k%2, t=y+(k/2-first)*22, l=x+col*(w/2);
         int on=d->adding && d->type==i;
         box(l,t,w/2-1,21,on ? WHITE : FACE,on?2:1);
         if (on) fill(l+2,t+2,3,17,BLUE);

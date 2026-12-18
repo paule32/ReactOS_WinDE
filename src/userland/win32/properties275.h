@@ -12,6 +12,7 @@ static int has_state275(Widget273 *w)
 }
 static const char *key275(Widget273 *w,int field)
 {
+    if(field>=PROP_FIRST292 && field<PROP_FIRST292+PROP_COUNT292) return prop_keys292[field-PROP_FIRST292];
     return field==STATE275 ? (w->kind==LIST275 ? "ItemIndex" : "Checked") : keys275[field];
 }
 static void value275(Widget273 *w, int field, char *s)
@@ -26,6 +27,12 @@ static void value275(Widget273 *w, int field, char *s)
         if (v[field] < 0) *s++ = '-';
         digits(s,v[field] < 0 ? -v[field] : v[field]);
     }
+}
+static void value292(Form273 *d,int field,char *s)
+{
+    if(field>=PROP_FIRST292 && field<PROP_FIRST292+PROP_COUNT292)
+        copy(s,64,d->prop292[field-PROP_FIRST292]);
+    else value275(current275(d),field,s);
 }
 static int identifier275(const char *s)
 {
@@ -86,7 +93,7 @@ static int change275(Form273 *d, int field, const char *value, int jump)
     const char *nl=newline273();
     int at=d->insert, end=at, selected=d->selected;
     char original[64], literal[150], block[BLOCK273], stub[256];
-    value275(w,field,original);
+    value292(d,field,original);
     int event=field==CLICK275, same=equal(original,value);
     int found=event && *value ? method275(d,value) : -1;
     if (same && (!event || !*value || found>=0))
@@ -134,6 +141,27 @@ static int change275(Form273 *d, int field, const char *value, int jump)
             copy(literal,sizeof literal,*value ? "class::" : "0");
             append(literal,sizeof literal,value);
         }
+    }
+    else if (field>=PROP_FIRST292 && field<PROP_FIRST292+PROP_COUNT292)
+    {
+        /* Store explicit WFM literals. Empty means unset; don't generate invalid code. */
+        int j=field-PROP_FIRST292, n=length(value);
+        if (d->selected>=0 || !n) { status("Enter a WFM literal, e.g. .T., 12 or \"Arial\"."); return 0; }
+        int ok=same273(value,".T.") || same273(value,".F.");
+        if(value[0]=='\"' || value[0]=='\'')
+        {
+            int quote=value[0]; ok=n>=2 && value[n-1]==quote;
+            for(int i=1;ok && i<n-1;i++)
+                if(value[i]==quote && (i+1>=n-1 || value[++i]!=quote)) ok=0;
+        }
+        else if(!ok)
+        {
+            int i=value[0]=='-'; ok=i<n;
+            for(;ok && i<n;i++) if(value[i]<'0' || value[i]>'9') ok=0;
+        }
+        if(!ok) { status("Use a quoted string, integer, .T. or .F."); return 0; }
+        if(d->propStart292[j]) { at=d->propStart292[j]; end=d->propEnd292[j]; }
+        copy(literal,sizeof literal,value);
     }
     else if (field==TEXT275)
     {
@@ -258,7 +286,7 @@ static void edit_field275(Form273 *d,int field,int dbl)
     {
         d->field=field;
         d->revealField276=1;
-        value275(current275(d),field,d->input);
+        value292(d,field,d->input);
         d->caret=length(d->input);
         d->changed=0;
         d->all=1;
@@ -279,6 +307,7 @@ static void edit_field275(Form273 *d,int field,int dbl)
     status(field==CLICK275 ? "Enter a method name or double-click to open the procedure." :
            "Enter applies the value. Esc cancels. Tab moves to the next property.");
 }
+static int next_property292(Form273 *d,int field,int reverse);
 static int field_key275(Form273 *d,unsigned c,unsigned sc)
 {
     int n=length(d->input), field=d->field;
@@ -290,9 +319,8 @@ static int field_key275(Form273 *d,unsigned c,unsigned sc)
         if (!finish275(d)) return 1;
         if (c==9 && field!=CLICK275)
         {
-            int count275=has_state275(current275(d))?6:5;
-            int next=((field==STATE275?5:field)+((cursorFlags&8)?count275-1:1))%count275;
-            edit_field275(d,next==5?STATE275:next,0);
+            int next=next_property292(d,field,(cursorFlags&8)!=0);
+            if(next>=0) edit_field275(d,next,0);
         }
         return c==13 || c==9;
     }

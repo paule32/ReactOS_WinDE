@@ -56,7 +56,11 @@ static void release247(int i)
     if (!d)
         return;
     clear_includes266(&d->editor.sources);
+#if APP160_ROLE == 17
+    free_form293(d->editor.design);
+#else
     free261(d->editor.design);
+#endif
     free261(d->editor.data);
     free261(d->editor.before);
     free261(d->editor.attrs);

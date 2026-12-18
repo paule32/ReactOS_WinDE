@@ -16,6 +16,18 @@ class Shell179(Cursor176):
         self.command(b'mkdir child');self.assertEqual(self.lib.argument(),b'two.adf|test/child');self.lib.result(1)
         self.command(b'DF0:');self.assertEqual(self.lib.argument(),b'one.adf|first');self.lib.result(1)
         self.command(b'DF9:');self.assertEqual(self.lib.active_drive179(),0);self.assertIn(b'not mounted',self.lib.line(self.lib.count()-1))
+    def test_virtual_image_namespace297(self):
+        self.open_shell()
+        self.command(b'format DF0:');self.assertEqual(self.lib.argument(),b'DF0.ADF|');self.lib.result(1)
+        self.command(b'format HD0: 16 FFS');self.assertEqual(self.lib.argument(),b'HD0.HDF|16 FFS');self.lib.result(1)
+        self.assertEqual(self.lib.active_drive179(),10)
+        self.command(b'format DF0: ERASE');self.assertEqual(self.lib.argument(),b'DF0.ADF|ERASE');self.lib.result(1)
+        self.command(b'mount /AMIGA/ADF/other.hdf');self.assertEqual(self.lib.argument(),b'other.hdf|:MOUNT');self.lib.result(1)
+        self.assertEqual(self.lib.active_drive179(),11)
+        self.command(b'format C:');self.assertEqual(self.lib.program(),b'')
+        self.command(b'format ../bad.adf');self.assertEqual(self.lib.program(),b'')
+        self.command(b'import C:\\INPUT.BIN DF0:/Hello');self.assertEqual(self.lib.argument(),b'DF0.ADF|IHello\x1fC:\\INPUT.BIN');self.lib.result(1)
+        self.command(b'export DF0:/Hello C:\\OUT.BIN');self.assertEqual(self.lib.argument(),b'DF0.ADF|EHello\x1fC:\\OUT.BIN');self.lib.result(1)
     def test_history_and_draft(self):
         self.open_shell();self.command(b'echo First');self.command(b'echo second');self.type(b'draft')
         self.key(0x48);self.assertEqual(self.lib.input(),b'echo second');self.key(0x48);self.assertEqual(self.lib.input(),b'echo First')

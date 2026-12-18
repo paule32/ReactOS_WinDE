@@ -363,8 +363,31 @@ static unsigned gui_drive164(void);
 static char *gui_prompt164(con_state *, char *);
 static int gui_command164(con_state *, fat32 *, const char *, const char *);
 static int gui_dbrun268(con_state *, const char *);
+static int gui_nc296(con_state *,const char *,const char *);
 #include "../../native/console.c"
 #include "dos164.inc"
+#include "../shell32/nc296.h"
+static nc_state296 nc_gui296;
+static unsigned nc_request296;
+#ifdef REDE_NC296_START
+static unsigned nc_nested296;
+static char nc_init_c296[256],nc_init_d296[256];
+#endif
+static int gui_nc296(con_state *s,const char *cmd,const char *arg)
+{
+    if(!nc_command296(cmd,2))return 0;
+    if(*arg)con_output(s,"Usage: NC32");
+    else {
+#ifdef REDE_NC296_START
+        nc_start296(&nc_gui296,s->path,dos_cd164,dos_drive164);
+#else
+        nc_request296=1;
+#endif
+    }
+    return 1;
+}
+static void nc_gui_put296(void *ctx,unsigned x,unsigned y,char ch,unsigned a)
+{(void)a;dos164_wire *w=ctx;w->cells[y][x]=ch;}
 static unsigned gui_drive164(void)
 {
     return dos_drive164;
@@ -523,6 +546,16 @@ uint32_t panel_entry159(panel159_wire *w)
         net_receive169(w, a, b);
     }
 #endif
+#if APP160_ROLE==7 && defined(REDE_NC296_START)
+    if(op==0){
+        nc_nested296=a==NC296_NESTED;
+        if(nc_nested296){
+            ((char *)w->lines)[255]=((char *)w->lines)[511]=0;
+            cp(nc_init_c296,256,(const char *)w->lines);
+            cp(nc_init_d296,256,(const char *)w->lines+256);
+        }
+    }
+#endif
     reset_view(w);
 #if APP160_ROLE==6
     explorer_entry168((explorer168_wire *)w, op, a, b);
@@ -658,14 +691,28 @@ uint32_t panel_entry159(panel159_wire *w)
         net_status169 = net_program169 = net_partial_used169 = 0;
         gui_network_prompt169[0] = 0;
         net_clear_input169();
+        nc_gui296.active=nc_request296=0;
+#ifdef REDE_NC296_START
+        if(nc_nested296){cp(state.path,sizeof state.path,nc_init_c296);cp(dos_cd164,sizeof dos_cd164,nc_init_d296);dos_drive164=b?'D':'C';}
+        nc_start296(&nc_gui296,state.path,dos_cd164,dos_drive164);
+#endif
     }
     if (op == 1 && a && b)
     {
         dos_cols164 = a < CON_LINE ? a : CON_LINE - 1;
         dos_rows164 = b <= CON_ROWS ? b : CON_ROWS;
     }
+    if(nc_gui296.active){
+        if(op==3)nc_key296(&nc_gui296,b&255,a,dos_cols164,dos_rows164);
+#ifdef REDE_NC296_START
+        if(!nc_gui296.active&&nc_nested296)w->mode=1;
+#endif
+        else if(op==2&&(a==1||a==2))nc_key296(&nc_gui296,a==1?0x49:0x51,0,dos_cols164,dos_rows164);
+        goto nc_view296;
+    }
     if (op == 5)
         dos_step164(&state);
+    if(op==2&&a==98)con_output(&state,"Cannot load NC32.EXE");
     if (op == 2 && a == 99)
         con_output(&state, "Program not found in WIN32/APPS catalog");
     else if (op == 2 && (a == 1 || a == 2))
@@ -757,17 +804,28 @@ uint32_t panel_entry159(panel159_wire *w)
             }
         }
     }
+nc_view296:;
     dos164_wire *dw = (dos164_wire *)w;
     u32 meta[4];
     dw->cols = dos_cols164;
     dw->rows = dos_rows164;
     zero160(dw->cells, sizeof dw->cells);
+    if(nc_gui296.active){
+        nc_draw296(&nc_gui296,dw->cols,dw->rows,nc_gui_put296,dw);
+        dw->scroll=dw->max_scroll=dw->caret_col=0;dw->caret_row=~0u;
+        w->automatic=1;cp(w->status,96,"NC32 | F3: View | F10: Exit | Tab: Panel");return 0;
+    }
     con_view(&state, dw->cols, dw->rows, (char *)dw->cells, meta);
     dw->scroll = meta[0];
     dw->max_scroll = meta[1];
     dw->caret_col = meta[2];
     dw->caret_row = meta[3];
     w->available = (dos_job164.kind || net_status169) ? 1u : 0u;
+    if(nc_request296){
+        nc_request296=0;w->mode=NC296_MODE;w->adapter=dos_drive164=='D';
+        cp((char *)w->lines,256,state.path);cp((char *)w->lines+256,256,dos_cd164);
+        return 0;
+    }
     if (w->mode == 0)
     {
         if (net_status169)

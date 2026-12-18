@@ -77,11 +77,44 @@ ul_cpu_enter46:
     jmp .Lrestore
 .size ul_cpu_enter46,.-ul_cpu_enter46
 
+.globl ul_cpu_dos21_287
+.type ul_cpu_dos21_287,@function
+ul_cpu_dos21_287:
+    cli
+    cld
+    pushad
+    mov DWORD PTR [esp+12],0x21373238
+    jmp .Lgate_common
+.size ul_cpu_dos21_287,.-ul_cpu_dos21_287
+/* DPL3 virtual software interrupts 60h..67h. The kernel IDT is never
+ * writable by a DOS process; every gate uses the existing checked dispatcher. */
+.macro DOS288_GATE n
+.globl ul_cpu_dosvec288_\n
+ul_cpu_dosvec288_\n:
+    cli
+    cld
+    pushad
+    mov DWORD PTR [esp+12],(0x21373360+\n)
+    jmp .Lgate_common
+.endm
+.irp i,0,1,2,3,4,5,6,7
+DOS288_GATE \i
+.endr
+.section .rodata
+.balign 4
+.globl ul_cpu_dosvectors288
+ul_cpu_dosvectors288:
+.irp i,0,1,2,3,4,5,6,7
+    .long ul_cpu_dosvec288_\i
+.endr
+.text
 .type ul_cpu_gate46,@function
 ul_cpu_gate46:
     cli
     cld
     pushad
+    mov DWORD PTR [esp+12],0
+.Lgate_common:
     mov ax,0x10
     mov ds,ax
     mov es,ax
@@ -119,7 +152,14 @@ ul_cpu_gate46:
 .Lstray:
     test BYTE PTR [esp+36],3
     jnz .Lhalt
+    cmp DWORD PTR [esp+12],0x21373238
+    jne .Lstray_native
+    or DWORD PTR [esp+40],1
+    mov DWORD PTR [esp+28],1
+    jmp .Lstray_done
+.Lstray_native:
     mov DWORD PTR [esp+28],0xffffffff
+.Lstray_done:
     popad
     iretd
 .size ul_cpu_gate46,.-ul_cpu_gate46

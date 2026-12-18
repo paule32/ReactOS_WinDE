@@ -2,6 +2,7 @@
 /* One boot-owned, persistent PE32 shell. The kernel owns device I/O; no
  * application code is linked into this image. Serialized ring-3 event calls. */
 #include "../shell_service.h"
+#include "../dos21_288.h"
 #include "../memory_info.h"
 #include "pagefile.h"
 #include "../atapi.h"
@@ -12,6 +13,7 @@
 #include "net_hashes70.h"
 #define ARENA_SIZE REDE_ARENA_MAX229
 #include "boot_support.h"
+#include "disk_cache_boot291.h"
 #include "ahci_boot.h"
 #ifdef REDE_USB_KERNEL69
 #include "../../../drivers/usb/bulk.h"
@@ -73,7 +75,8 @@ typedef struct
     int recovery235;
     ahci56 sata;
     boot_env50 *env;
-    ul32 pid, gate_lo, gate_hi;
+    ul32 pid, gate_lo, gate_hi, dos21_lo287, dos21_hi287;
+    ul32 dosvectors288[16], dos_depth288;
     app_slot117 app70, ftp117;
 #ifdef REDE_RDP278
     remote_slot278 remote[16];
@@ -205,6 +208,7 @@ static int mount_atapi235(shell_state54 *s)
             continue;
         if (iso_mount_capacity55(&s->iso, &s->cd, atapi_read55, s->cd.blocks))
         {
+            s->iso.read_batch295=atapi_read295;
             s->service.cd = &s->iso;
             if (attempt)
                 message("SH235 ATAPI MOUNT RETRY OK\n");
@@ -249,6 +253,13 @@ static ul32 clock_read152(void)
         (rtc(10) & 128))
         return 0;
     return clock_decode152(sec, min, hour, mode);
+}
+static ul16 fat_time296(void *ctx)
+{
+    (void)ctx;
+    unsigned t=clock_read152();
+    if(!t)return 0;
+    --t;return (ul16)(((t/3600u)<<11)|(((t/60u)%60u)<<5)|((t%60u)/2u));
 }
 static ul32 clock_last152, clock_next152;
 static ul16 date(void *c)
@@ -449,6 +460,21 @@ static int valid_env(boot_env50 *e)
     return e && e->directory && e->esp0 && e->idt && e->pa && e->pf && e->free_pages &&
            tr == 0x28 && cr3() == (ul32)e->directory;
 }
+static ul32 boot_dos21_287(void *, const char *);
+static fat32 *boot_dos_volume288(void *,const char *,int,ul32 *);
+static int boot_dos_output288(void *,const char *,ul32);
+static unsigned boot_dos_exec288(void *,ul_process *,const char *,ul32 *,ul32 *);
+static int boot_dos_callback288(void *,ul_process *,ul32,const ul32 *,ul32 *);
+static int boot_dos_control288(void *,ul_process *);
+static unsigned boot_dos_catalog288(void *,const char *);
+static void boot_dos_cleanup288(shell_state54 *s)
+{
+    for(unsigned i=0;i<UL_PROCESS_LIMIT;i++){
+        ul_process *p=&s->processes.slots[i];
+        if(p->state==UL_RESIDENT){(void)ul_process_exit(&s->processes,p->pid,0);(void)ul_process_reap(&s->processes,p->pid);}
+    }
+    for(unsigned i=0;i<16;i++)s->env->idt[0x60*2+i]=s->dosvectors288[i];
+}
 static void install_gate(shell_state54 *s)
 {
     ul32 *idt = s->env->idt, handler = (ul32)ul_cpu_gate46;
@@ -456,6 +482,25 @@ static void install_gate(shell_state54 *s)
     s->gate_hi = idt[0x80 * 2 + 1];
     idt[0x80 * 2] = (handler & 65535u) | (8u << 16);
     idt[0x80 * 2 + 1] = (handler & 0xffff0000u) | 0xee00u;
+    s->dos21_lo287=idt[0x21*2];s->dos21_hi287=idt[0x21*2+1];
+    handler=(ul32)ul_cpu_dos21_287;
+    idt[0x21*2]=(handler&65535u)|(8u<<16);
+    idt[0x21*2+1]=(handler&0xffff0000u)|0xee00u;
+    s->invoke.service.dos21=boot_dos21_287;
+    s->invoke.service.dos21_ctx=s;
+    for(unsigned i=0;i<16;i++)s->dosvectors288[i]=idt[0x60*2+i];
+    for(unsigned i=0;i<DOS288_VECTORS;i++){
+        handler=ul_cpu_dosvectors288[i];
+        idt[(0x60+i)*2]=(handler&65535u)|(8u<<16);
+        idt[(0x60+i)*2+1]=(handler&0xffff0000u)|0xee00u;
+    }
+    s->invoke.service.dos_volume288=boot_dos_volume288;
+    s->invoke.service.dos_output288=boot_dos_output288;
+    s->invoke.service.dos_exec288=boot_dos_exec288;
+    s->invoke.service.dos_callback288=boot_dos_callback288;
+    s->invoke.service.dos_control288=boot_dos_control288;
+    s->invoke.service.dos_catalog288=boot_dos_catalog288;
+    s->invoke.service.dos_iso288=&s->iso;
 }
 static void cleanup(shell_state54 *s)
 {
@@ -498,9 +543,12 @@ static void cleanup(shell_state54 *s)
     font59_restore(&s->font);
     e->idt[0x80 * 2] = s->gate_lo;
     e->idt[0x80 * 2 + 1] = s->gate_hi;
+    e->idt[0x21*2]=s->dos21_lo287;e->idt[0x21*2+1]=s->dos21_hi287;
+    boot_dos_cleanup288(s);
     active = 0;
     if (s->sata.pa)
         ahci_release56(e, &s->sata);
+    cache_stop291();
     release(e, s);
     if (kmods_cleanup91(e))
         arena_stop(e);
@@ -552,9 +600,10 @@ static int boot_main(boot_env50 *e)
     }
     zero(s, sizeof(*s));
     s->env = e;
+    cache_start291(e);
     install_gate(s);
     kmods_boot91(e);
-    ul_platform43 raw = {e, e->directory, e->pa, e->pf, phys, allocate, release};
+    ul_platform43 raw = {e, e->directory, BOOT_PA_FN291(e), e->pf, phys, allocate, release};
     if (!ul_shared_init50(&s->shared, &raw) || !ul_process_init(&s->processes, &s->shared.backend))
         goto fail;
     network_bindings231(s);
@@ -588,6 +637,7 @@ static int boot_main(boot_env50 *e)
     s->service.dma_audit115 = dma115;
     s->service.dma_ctx115 = s;
     s->service.date = date;
+    s->service.time296 = fat_time296;
     s->service.present = present;
     s->service.present50 = present50;
     s->service.present60 = present60;
@@ -741,6 +791,17 @@ static int boot_event(const ul32 *e)
 #include "editor159.inc"
 #include "amiga174.inc"
 #include "environment221.inc"
+#include "../../../common/dos21_287.h"
+static ul32 boot_dos21_287(void *ctx,const char *name)
+{
+    shell_state54 *s=ctx;
+    unsigned env=desktop153==s?DOS21_GUI287:active==s?DOS21_TEXT287:DOS21_OTHER287;
+    if(!name)return env;
+    if(env==DOS21_OTHER287)return 0;
+    unsigned sub=boot_probe287(s,name,env==DOS21_GUI287);
+    return sub==2||sub==3?sub:0;
+}
+#include "dos21_boot288.inc"
 /* Preserve existing v3 offsets; append the graphical host entry points. */
 __attribute__((section(".ul_api"), used)) const struct
 {

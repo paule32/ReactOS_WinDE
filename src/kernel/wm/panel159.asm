@@ -360,6 +360,10 @@ panel_draw159:
  sub esi,66
  jbe .status
  xor edx,edx
+ cmp dword [edi+PN_AUTO],1
+ jne .dos_bg296
+ mov dx,0x0010
+.dos_bg296:
  call gfx_fillrect
  xor ecx,ecx
 .dosline160:

@@ -24,10 +24,10 @@ typedef struct
 {
     int l, t, r, b;
 } amiga_rect183;
-#define A177_DRIVES 10
+#define A177_DRIVES 20
 #define A177_ENTRIES 24
 #define A177_DISK_ID 16
-#define A177_ENTRY_ID 32
+#define A177_ENTRY_ID 64
 #define A178_OFFSET_COUNT (A177_DISK_ID+A177_DRIVES)
 #define A177_DRAWER 16
 typedef struct
@@ -150,7 +150,8 @@ static inline int amiga_disk_y178(int i)
 static inline const char *amiga_disk_name178(int i)
 {
     static const char names[A177_DRIVES][5] = {
-        "DF0:", "DF1:", "DF2:", "DF3:", "DF4:", "DF5:", "DF6:", "DF7:", "DF8:", "DF9:"};
+        "DF0:", "DF1:", "DF2:", "DF3:", "DF4:", "DF5:", "DF6:", "DF7:", "DF8:", "DF9:",
+        "HD0:", "HD1:", "HD2:", "HD3:", "HD4:", "HD5:", "HD6:", "HD7:", "HD8:", "HD9:"};
     return i >= 0 && i < A177_DRIVES ? names[i] : "DF?:";
 }
 AWDM void AmigaGeometry174(amiga174 *r);

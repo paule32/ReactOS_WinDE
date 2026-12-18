@@ -219,6 +219,7 @@ static inline int pp_read_path266(unsigned pp_drive218, unsigned pp_media218, co
         rede_request54 r = {0}, m = {0};
         r.version = m.version = REDE54_ABI;
         m.op = R54_MOUNT;
+        if(drive=='C')m.flags=REDE290_MOUNT_REUSE;
         if (drive != 'C')
         {
             m.path[0] = (char)drive;

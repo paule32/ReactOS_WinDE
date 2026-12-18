@@ -19,7 +19,7 @@ class Stage220(unittest.TestCase):
         self.assertGreaterEqual(KERNEL_BASE_30 + kernel_bytes(30) - base, 133973)
         self.assertLessEqual(KERNEL_BASE_30 + kernel_bytes(30), 0x180000)
         self.assertEqual(kernel_disk_bytes(30), 192 * 1024)
-        self.assertEqual(kernel_bytes(30), 320 * 1024)
+        self.assertEqual(kernel_bytes(30), 448 * 1024)
 
     @unittest.skipUnless(platform.system() == 'Linux' and platform.machine() == 'x86_64' and shutil.which('gcc'), 'Linux x86-64 GCC required')
     def test_early_bios_query(self):

@@ -19,6 +19,7 @@ static int menu_clock_dirty152;
 #endif
 #ifdef REDE_SHELL54
 #include "../../userland/shell32/fsproxy.h"
+#include "../../common/dos21_288.h"
 #include "../../userland/tvision/tvision.h"
 #endif
 #ifdef REDE_EMBEDDED_HELP

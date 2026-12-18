@@ -248,7 +248,7 @@ int main(void)
     create_file177();
     /* A real multi-block OFS file and its metadata survive self-copy. */
     expect("FILEOP.EXE", "test.adf|CFOO\037test.adf\037FOO", APP70_DONE, "Copied");
-    adf174 d = {&service.fs, image_read, image_write};
+    adf174 d = {&service.fs, image_read, image_write,0};
     assert(adf_probe(&d));
     assert(adf_isdir(&d, "FOO/FOO/Tools"));
     assert(!adf_isdir(&d, "FOO/FOO/FOO"));

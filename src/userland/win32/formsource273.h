@@ -1,9 +1,11 @@
 /* The WFM buffer is authoritative. Never run constructors or event handlers
    while designing. The editor lexer has already marked comments and inactive
    preprocessor lines. Store offsets, never pointers into a movable buffer. */
-enum { MAX_BUTTONS273 = 16, FIELD273 = 64 };
-static const char *const names275[] = {"PushButton","CheckBox","RadioButton","ListBox","Table",
-                                       "Session","DataSource","Table","Query"};
+#include "../dbasec/formprops292.h"
+enum { MAX_BUTTONS273 = DB_FORM_COMPONENTS293, FIELD273 = 64 };
+static const char *const names275[] = {"PushButton","CheckBox","RadioButton","ListBox","Grid",
+                                       "Session","DataSource","Table","Query",
+                                       "Rectangle", "Browse", "ComboBox", "DateTimePicker", "Entryfield", "Image", "TextLabel", "Line", "ListView", "Editor", "NoteBook", "PaintBox", "Container", "Progress", "ReportViewer", "RichEdit", "VScrollBar", "HScrollBar", "Shape", "Text", "Slider", "SpinBox", "TabBox", "TreeView", "Database"};
 typedef struct
 {
     Rect bounds;
@@ -14,7 +16,8 @@ typedef struct
 } Widget273;
 struct Form273
 {
-    Widget273 form, buttons[MAX_BUTTONS273];
+    Widget273 form, *buttons;
+    int capacity293;
     int count, insert, selected, adding, scroll[2];
     int legacy, blank, line;
     const char *error;
@@ -23,8 +26,14 @@ struct Form273
     Bar242 bar276[3];
     int rows276[3], revealField276;
     int field, caret, all, changed;
+    char prop292[PROP_COUNT292][64];
+    int propStart292[PROP_COUNT292], propEnd292[PROP_COUNT292];
     char input[64];
 };
+static void free_form293(Form273 *d)
+{
+    if (d) { free261(d->buttons); free261(d); }
+}
 typedef struct
 {
     int a, b;
@@ -45,6 +54,7 @@ static int token273(Token273 t, const char *s)
 static int type275(Token273 t)
 {
     if (token273(t,"TBUTTON")) return PUSH275;
+    if (token273(t,"GRID")) return GRID275;
     for (int k = 0; k < TYPES275; k++)
         if (token273(t,classes275[k])) return k;
     return -1;
@@ -124,6 +134,19 @@ static int property273(Form273 *d, Widget273 *context, Token273 *t, int n, int g
     }
     if (!context)
         return 1;
+    if (context == &d->form)
+        for (int j=0;j<PROP_COUNT292;j++) if (same273(key,prop_keys292[j]))
+        {
+            int a=t[2].a,b=t[n-1].b;
+            /* Preserve a single literal/expression verbatim; source is authoritative. */
+            int len=b-a;
+            if (len>=64) len=63;
+            for(int i=0;i<len;i++) d->prop292[j][i]=edit241.data[a+i];
+            d->prop292[j][len]=0;
+            d->propStart292[j]=gui?a:0;
+            d->propEnd292[j]=b;
+            return 1;
+        }
     if (same273(key, "Text") && n == 3 &&
         (edit241.data[t[2].a] == 34 || edit241.data[t[2].a] == 39))
     {
@@ -237,6 +260,17 @@ static int parse_form273(Form273 *d)
     d->line = 0;
     d->error = "Unsupported FORM statement.";
     d->count = 0;
+    /* Each constructor needs an assignment. Reserve an upper bound before
+       parsing so WITH contexts remain stable even for semicolon statements. */
+    int need293=0;
+    for(int i=0;i<edit241.n && need293<MAX_BUTTONS273;i++)
+        if(edit241.data[i]=='=') need293++;
+    if(need293>d->capacity293) {
+        Widget273 *next=resize261(d->buttons,(unsigned)need293*sizeof *next);
+        if(!next){d->error="Not enough memory for form components.";return 0;}
+        d->buttons=next; d->capacity293=need293;
+    }
+    for(int j=0;j<PROP_COUNT292;j++) { d->prop292[j][0]=0; d->propStart292[j]=d->propEnd292[j]=0; }
     d->insert = -1;
     d->form = (Widget273){.bounds = {50, 50, 354, 226}, .text = "FORM"};
     int first = 0;
@@ -388,7 +422,7 @@ static int parse_form273(Form273 *d)
                 if (d->count == MAX_BUTTONS273 || (n != 7 && n != 9) ||
                     !token273(t[5], d->form.path) || !token273(t[n-1], ")"))
                 {
-                    d->error = "Use up to 16 components with a FORM owner.";
+                    d->error = "Use up to 8192 components with a FORM owner.";
                     return 0;
                 }
                 Widget273 *w = d->buttons + d->count;
@@ -403,7 +437,7 @@ static int parse_form273(Form273 *d)
                     w->textEnd = t[7].b;
                     read273(t[7], w->text, sizeof w->text);
                 }
-                else if (w->kind >= SESSION275)
+                else if (nonvisual292(w->kind))
                     copy(w->text,sizeof w->text,w->path);
                 d->count++;
             }
@@ -472,7 +506,7 @@ static int referenced273(const char *name, int skip, int end)
 static void new_button273(Form273 *d, Widget273 *w)
 {
     *w = (Widget273){.kind=d->type};
-    for (int i = 1;; i++)
+    for (int i = d->count>128 ? d->count+1 : 1;; i++)
     {
         copy(w->text, sizeof w->text, names275[w->kind]);
         digits(w->text + length(w->text), i);
@@ -512,7 +546,7 @@ static int block273(char *s, Form273 *d, const Widget273 *w, int create)
         append(s, BLOCK273, classes275[w->kind]);
         append(s, BLOCK273, "(");
         append(s, BLOCK273, d->form.path);
-        if (w->kind < SESSION275)
+        if (!nonvisual292(w->kind))
         {
             append(s, BLOCK273, ", \"");
             for (const char *p=w->text; *p; ++p)
@@ -540,7 +574,7 @@ static int block273(char *s, Form273 *d, const Widget273 *w, int create)
         digits(s + length(s), v[i]);
         append(s, BLOCK273, nl);
     }
-    if (create && w->kind >= SESSION275)
+    if (create && nonvisual292(w->kind))
     {
         append(s, BLOCK273, "    Text = '");
         append(s, BLOCK273, name273(w));
@@ -564,7 +598,7 @@ static void leave273(void)
         axis[1].pos = max(0,frame->y+min(frame->h,view.h)-view.h);
         edit241.dock.source = (Rect){0};
     }
-    free261(edit241.design);
+    free_form293(edit241.design);
     edit241.design = 0;
     code243.show = 1;
 }

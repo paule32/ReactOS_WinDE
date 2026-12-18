@@ -44,6 +44,9 @@ static Hit hits[512];
 static int nhits;
 static mdi240 *out;
 static run240 runs[2];
+static run_control293 *run_controls293[2];
+static unsigned run_capacity293[2], run_loaded293[2], run_total293[2];
+static unsigned delta_last294[2]; /* last changed ID + 1, across pages */
 static unsigned char previews[4][4097];
 static int sizes[4];
 static const char *const groups[] = {"Forms",   "Programs", "Tables", "Queries",
@@ -479,12 +482,14 @@ static void runtime_view(int x, int y, int w, int h, int id)
         int showClose = w >= 88 && h >= 35, showLog = r->lines && h >= 30;
         Rect client = clip;
         control_hit(x,y,w,h,BUTTON,r->form,1);
-        for (int i = 0; i < r->count; i++)
+        unsigned n=run_total293[id]>RUN_PAGE_SIZE293 ? run_loaded293[id] : (unsigned)r->count;
+        const run_control293 *controls=run_total293[id]>RUN_PAGE_SIZE293 ? run_controls293[id] : r->buttons;
+        for (unsigned i = 0; i < n; i++)
         {
-            Rect b = {x + limit(r->buttons[i].x, 0, DB_PIXEL_MAX272),
-                      y + limit(r->buttons[i].y, 0, DB_PIXEL_MAX272),
-                      limit(r->buttons[i].w, 1, DB_PIXEL_MAX272),
-                      limit(r->buttons[i].h, 1, DB_PIXEL_MAX272)};
+            Rect b = {x + limit(controls[i].x, 0, DB_PIXEL_MAX272),
+                      y + limit(controls[i].y, 0, DB_PIXEL_MAX272),
+                      limit(controls[i].w, 1, DB_PIXEL_MAX272),
+                      limit(controls[i].h, 1, DB_PIXEL_MAX272)};
             Rect overlap = intersect(b, close);
             if (overlap.w > 0 && overlap.h > 0)
                 showClose = 0;
@@ -492,8 +497,9 @@ static void runtime_view(int x, int y, int w, int h, int id)
             if (overlap.w > 0 && overlap.h > 0)
                 showLog = 0;
             clip = intersect(client, b);
-            widget_face275(b,r->buttons[i].kind,r->buttons[i].text,r->buttons[i].state,
-                           pressed(BUTTON,r->buttons[i].id),1,r->buttons[i].id);
+            if(clip.w<=0 || clip.h<=0) continue;
+            widget_face275(b,controls[i].kind,controls[i].text,controls[i].state,
+                           pressed(BUTTON,controls[i].id),1,controls[i].id);
         }
         clip = client;
         if (showClose)
@@ -688,6 +694,109 @@ static void command_reply285(run240 *r)
     command_fetch285(file,end,total);
 }
 #endif
+static void page_fetch293(unsigned file,unsigned next)
+{
+    out->run=(run240){.action=RUN_PAGE293,.file=file,.target=next,.form=runs[file].form};
+    out->run.position.generation=runs[file].position.generation;
+    out->run.position.revision294=runs[file].position.revision294;
+    out->run.position.base294=runs[file].position.base294;
+    out->run.position.delta294=runs[file].position.delta294;
+}
+static void finish_fetch293(unsigned file)
+{
+#if APP160_ROLE == 17
+    run240 *v=runs+file;
+    if(v->position.log_total && v->position.log_total<=COMMAND_MAX285){
+        unsigned first=command_seen285[file]?command_seen285[file]-1:0;
+        command_fetch285(file,first,v->position.log_total);
+    }
+#else
+    (void)file;
+#endif
+}
+static void clear_controls293(unsigned file)
+{
+    free261(run_controls293[file]);run_controls293[file]=0;
+    run_capacity293[file]=run_loaded293[file]=run_total293[file]=0;
+    delta_last294[file]=0;
+    runs[file].position.revision294=0;
+}
+static void page_error293(unsigned file)
+{
+    clear_controls293(file);
+    runs[file].failed=1;runs[file].count=0;
+    copy(runs[file].title,64,"Cannot load all form components");
+    status(runs[file].title);
+}
+/* A delta only replaces existing IDs. Topology changes use a full snapshot.
+ * Check all records before writing; no intermediate page is painted. */
+static int apply_delta294(unsigned f,const run240 *r)
+{
+    run240 *v=runs+f;
+    unsigned total=v->position.control_total293;
+    run_control293 *controls=total>RUN_PAGE_SIZE293?run_controls293[f]:v->buttons;
+    unsigned positions[RUN_PAGE_SIZE293],last=delta_last294[f];
+    if((total>RUN_PAGE_SIZE293 && (!controls || run_loaded293[f]!=total)) ||
+       (total<=RUN_PAGE_SIZE293 && (unsigned)v->count!=total) ||
+       (unsigned)r->count>RUN_PAGE_SIZE293)return 0;
+    for(int i=0;i<r->count;i++){
+        unsigned id=r->buttons[i].id,lo=0,hi=total;
+        if(id<last || id>=DB_GUI_OBJECTS293 || r->buttons[i].kind>=TYPES275)return 0;
+        while(lo<hi){unsigned mid=lo+(hi-lo)/2;if(controls[mid].id<id)lo=mid+1;else hi=mid;}
+        if(lo==total || controls[lo].id!=id)return 0;
+        positions[i]=lo;last=id+1;
+    }
+    for(int i=0;i<r->count;i++){controls[positions[i]]=r->buttons[i];controls[positions[i]].text[47]=0;}
+    delta_last294[f]=last;
+    return 1;
+}
+static int delta_header294(const run240 *r,unsigned start)
+{
+    unsigned changes=r->position.changes294;
+    return r->position.delta294==1 && r->position.revision294 && r->position.base294 &&
+        r->position.revision294!=r->position.base294 && changes<=r->position.control_total293 &&
+        r->position.control_total293<=DB_FORM_COMPONENTS293 && start<=changes &&
+        (unsigned)r->count==(unsigned)min(RUN_PAGE_SIZE293,changes-start) &&
+        r->position.control_next293==start+(unsigned)r->count;
+}
+static void page_reply293(const run240 *r)
+{
+    unsigned f=r->file;
+    if(f>1)return;
+    run240 *v=runs+f;
+    if(v->position.delta294 || r->position.delta294){
+        unsigned start=v->position.control_next293;
+        if(r->failed || v->failed || !v->position.delta294 || r->form!=v->form ||
+           r->position.generation!=v->position.generation || r->position.revision294!=v->position.revision294 ||
+           r->position.base294!=v->position.base294 || r->position.changes294!=v->position.changes294 ||
+           r->position.control_total293!=v->position.control_total293 || r->target!=start ||
+           start>=v->position.changes294 || !delta_header294(r,start) || !apply_delta294(f,r)){
+            page_error293(f);return;
+        }
+        v->position.control_next293=r->position.control_next293;
+        if(v->position.control_next293<v->position.changes294)page_fetch293(f,v->position.control_next293);
+        else finish_fetch293(f);
+        return;
+    }
+    if(r->failed || r->form!=v->form || r->position.generation!=v->position.generation ||
+       r->position.control_total293!=run_total293[f] || r->target!=v->position.control_next293 ||
+       r->position.revision294!=v->position.revision294 || r->position.base294 || r->position.changes294 ||
+       !run_controls293[f] || run_loaded293[f]>=run_total293[f] ||
+       r->count<=0 || (unsigned)r->count!= (unsigned)min(RUN_PAGE_SIZE293,run_total293[f]-run_loaded293[f]) ||
+       r->position.control_next293<=r->target || r->position.control_next293>DB_GUI_OBJECTS293) {
+        page_error293(f);return;
+    }
+    for(int i=0;i<r->count;i++) {
+        unsigned id=r->buttons[i].id;
+        if(id<r->target || id>=r->position.control_next293 || (i && id<=r->buttons[i-1].id) || r->buttons[i].kind>=TYPES275) {
+            page_error293(f);return;
+        }
+    }
+    for(int i=0;i<r->count;i++)run_controls293[f][run_loaded293[f]++]=r->buttons[i];
+    v->position.control_next293=r->position.control_next293;
+    if(run_loaded293[f]<run_total293[f])page_fetch293(f,v->position.control_next293);
+    else finish_fetch293(f);
+}
 static void received(run240 *r)
 {
     int file = r->file;
@@ -698,7 +807,19 @@ static void received(run240 *r)
                 v->position.generation != r->position.generation;
     int setLeft = fresh || v->position.left != r->position.left;
     int setTop = fresh || v->position.top != r->position.top;
-    *v = *r;
+    if(r->position.delta294){
+        delta_last294[file]=0;
+        if(fresh || r->failed || r->form<0 || r->position.base294!=v->position.revision294 ||
+           r->position.control_total293!=v->position.control_total293 || !delta_header294(r,0) ||
+           (v->position.delta294 && v->position.control_next293!=v->position.changes294) ||
+           !apply_delta294(file,r)) {page_error293(file);return;}
+        /* Keep the complete small-form model instead of replacing it by a patch. */
+        run_control293 saved[RUN_PAGE_SIZE293];
+        int oldcount=v->count;
+        for(int i=0;i<oldcount;i++)saved[i]=v->buttons[i];
+        *v=*r;v->count=oldcount;
+        for(int i=0;i<oldcount;i++)v->buttons[i]=saved[i];
+    }else *v = *r;
     if (v->failed && !v->title[0])
         copy(v->title, 64, "Cannot start compiler or DBRUN.EXE");
     int id = FORM + file;
@@ -725,15 +846,45 @@ static void received(run240 *r)
            : v->failed      ? "Interpreter error"
            : v->form >= 0 ? "DBRUN.EXE   |   Form running"
                           : "DBRUN.EXE   |   Program finished");
-#if APP160_ROLE == 17
-    if(v->position.log_total && v->position.log_total<=COMMAND_MAX285){
-        unsigned first=command_seen285[file]?command_seen285[file]-1:0;
-        command_fetch285(file,first,v->position.log_total);
+    if(v->position.delta294){
+        if(v->position.control_next293<v->position.changes294)page_fetch293(file,v->position.control_next293);
+        else finish_fetch293(file);
+        return;
     }
-#endif
+    unsigned total=v->position.control_total293;
+    if(!total && v->count>0)total=(unsigned)v->count; /* older small replies */
+    if(v->failed || v->form<0) {clear_controls293(file);finish_fetch293(file);return;}
+    if(v->count<0 || (unsigned)v->count>RUN_PAGE_SIZE293 || total>DB_FORM_COMPONENTS293 || total<(unsigned)v->count) {
+        page_error293(file);return;
+    }
+    if(v->position.base294 || v->position.changes294){page_error293(file);return;}
+    for(int i=0;i<v->count;i++){
+        unsigned id=v->buttons[i].id;
+        if(id>=DB_GUI_OBJECTS293 || v->buttons[i].kind>=TYPES275 ||
+           (i && id<=v->buttons[i-1].id) ||
+           (total>RUN_PAGE_SIZE293 && id>=v->position.control_next293)){
+            page_error293(file);return;
+        }
+        v->buttons[i].text[47]=0;
+    }
+    if(total<=RUN_PAGE_SIZE293) {
+        if(total!=(unsigned)v->count){page_error293(file);return;}
+        unsigned rev=v->position.revision294;
+        clear_controls293(file);v->position.revision294=rev;finish_fetch293(file);return;
+    }
+    if((unsigned)v->count!=RUN_PAGE_SIZE293 || !v->position.control_next293 || v->position.control_next293>DB_GUI_OBJECTS293) {page_error293(file);return;}
+    if(total>run_capacity293[file]) {
+        run_control293 *a=resize261(run_controls293[file],total*sizeof *a);
+        if(!a){page_error293(file);return;}
+        run_controls293[file]=a;run_capacity293[file]=total;
+    }
+    run_total293[file]=total;run_loaded293[file]=0;
+    for(int i=0;i<v->count;i++)run_controls293[file][run_loaded293[file]++]=v->buttons[i];
+    page_fetch293(file,v->position.control_next293);
 }
 static void request(unsigned file, unsigned action, unsigned target)
 {
+    if (action == RUN_STOP || action == RUN_OPEN) clear_controls293(file);
     if (action == RUN_OPEN){
         runs[file].form = -1; /* A restarted VM can reuse object generations. */
 #if APP160_ROLE == 17
@@ -741,12 +892,22 @@ static void request(unsigned file, unsigned action, unsigned target)
 #endif
     }
     out->run = (run240){.action = action, .file = file, .target = target, .form = -1};
-    copy(out->run.path, sizeof out->run.path, opened241[file].path);
+    if(action==RUN_OPEN)copy(out->run.path, sizeof out->run.path, opened241[file].path);
+    else if(action==RUN_CLICK || action==RUN_RESUME){
+        run240 *v=runs+file;
+        if(!v->failed && (run_total293[file]<=RUN_PAGE_SIZE293 || run_loaded293[file]==run_total293[file]) &&
+           (!v->position.delta294 || v->position.control_next293==v->position.changes294))
+            out->run.position.revision294=v->position.revision294;
+    }
 #if APP160_ROLE == 18 && (!defined(REDE_BC267) || defined(REDE_DBRUN267))
     if (action != RUN_STOP)
     {
         interpret(&out->run);
         received(&out->run);
+        while(out->run.action==RUN_PAGE293){
+            interpret(&out->run);
+            run240 reply=out->run;out->run.action=0;page_reply293(&reply);
+        }
     }
     out->run.action = 0;
 #endif
@@ -1186,7 +1347,7 @@ static void dispatch(int action, int arg, int x, int y, unsigned tick)
     case DOCK_SIZE276: case DOCK_ARROW276: case DOCK_PAGE276: case DOCK_THUMB276:
     case DOCK275: case ROLL275: case TREE275: case EXPAND275: case TREESTEP275:
     case INSPECT275: case PALETTE275: case CHOOSE275: case FIELD275_EDIT:
-    case PANEL275: case DOCKSTEP275:
+    case PANEL275: case DOCKSTEP275: case CATEGORY292: case FIELD_DIALOG292:
         dock_action275(action,arg,x,y,dbl,tag,tick);
         break;
     case DESIGN_FORM273:
@@ -2008,7 +2169,7 @@ uint32_t panel_entry159(panel159_wire *p)
         if (!dialog241 && document246(active) && edit241.design && edit241.design->field>=0)
         {
             Hit *dest=target242(x,y);
-            if ((!dest || dest->owner!=active || dest->action!=FIELD275_EDIT ||
+            if ((!dest || dest->owner!=active || (dest->action!=FIELD275_EDIT && dest->action!=FIELD_DIALOG292) ||
                  dest->arg!=edit241.design->field) && !finish275(edit241.design))
                 break;
         }
@@ -2277,6 +2438,11 @@ uint32_t panel_entry159(panel159_wire *p)
             status("Picture saved. Use Add to include it in this project.");
         break;
     case MDI_REPLY:
+        if(out->run.action==RUN_PAGE293){
+            run240 reply=out->run;out->run.action=0;page_reply293(&reply);
+            if(out->run.action==RUN_PAGE293){p->mode=2;return 0;}
+            break;
+        }
 #if APP160_ROLE == 17
         if(out->run.action==RUN_LOG285){
             run240 reply=out->run;out->run.action=0;command_reply285(&reply);break;
@@ -2284,6 +2450,7 @@ uint32_t panel_entry159(panel159_wire *p)
 #endif
         out->run.action=0;
         received(&out->run);
+        if(out->run.action==RUN_PAGE293){p->mode=2;return 0;}
         break;
     default:
         return 1;

@@ -54,6 +54,7 @@ static int fat_call(unsigned op, const char *path, unsigned off, void *buf, unsi
     rede_request54 r = {0};
     r.version = REDE54_ABI;
     r.op = op;
+    if(op==R54_MOUNT)r.flags=REDE290_MOUNT_REUSE;
     r.offset = off;
     r.length = n;
     r.buffer = (uint32_t)(uintptr_t)buf;

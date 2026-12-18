@@ -233,12 +233,19 @@ idt_stubs:
  %assign n n+1
 %endrep
  %if STAGE >= 4
+%ifdef SHELL54
+ times 16 dd isr_unexpected ; 20h..2Fh reserved for software
+%endif
 %assign n 0
 %rep 16
  dd irq_%+n
  %assign n n+1
 %endrep
+%ifdef SHELL54
+ times 192 dd isr_unexpected
+%else
  times 208 dd isr_unexpected
+%endif
 %else
  times 224 dd isr_unexpected
 %endif

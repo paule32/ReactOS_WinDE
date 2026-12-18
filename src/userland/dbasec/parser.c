@@ -312,6 +312,7 @@ static int find_class(const db_program *p, const char *s)
     if (equal(s, "PUSHBUTTON") || equal(s, "TBUTTON"))
         return DB_BASE_BUTTON;
 #ifdef REDE_DBASEW262
+    if (equal(s,"GRID")) return class275(GRID275);
     for (int k = 1; k < TYPES275; k++)
         if (equal(s, classes275[k]))
             return class275(k);
@@ -906,7 +907,10 @@ static int procedure_body(parser *q, int cid, int vis)
     if (!identifier(q, &method, "Expected method name")) return 0;
     if (p->method_count == DB_METHOD_LIMIT)
         return fail(q, method.line, "Method limit reached");
-    db_method *m = &p->methods[p->method_count++];
+#ifdef REDE_DBASEW262
+    if(!room_method293(p))return fail(q,method.line,"Not enough memory for methods");
+#endif
+    db_method *m = &DB_METHOD293(p,p->method_count++);
     *m = (db_method){.declaring=cid, .visibility=vis, .function=function};
     if (!save(q, method, &m->name)) return 0;
     db_instruction *jump = emit(q, cid < 0 ? OP_PROC : OP_METHOD, method.line);
@@ -937,7 +941,7 @@ static int procedure_body(parser *q, int cid, int vis)
         if (!need(q, ')', "Expected )")) return 0;
     }
     for(unsigned k=0;k+1<p->method_count;k++)
-        if(p->methods[k].start >= q->first && p->methods[k].declaring==cid && p->methods[k].argc==m->argc && equal(DB_STR262(p, p->methods[k].name),method.name))
+        if(DB_METHOD293(p,k).start >= q->first && DB_METHOD293(p,k).declaring==cid && DB_METHOD293(p,k).argc==m->argc && equal(DB_STR262(p, DB_METHOD293(p,k).name),method.name))
             return fail(q,method.line,"Duplicate overload signature");
     if (m->argc) m->param = m->params[0];
     while (q->t.kind && !keyword(q->t, "RETURN") && !keyword(q->t, "ENDCLASS"))
@@ -1035,7 +1039,7 @@ static int parent_type(const db_program *p, int c)
     if (c >= 0)
         return p->classes[c].parent;
     if (kind275(c))
-        return kind275(c) < SESSION275 ? DB_BASE_BUTTON : DB_BASE_OBJECT;
+        return !nonvisual292(kind275(c)) ? DB_BASE_BUTTON : DB_BASE_OBJECT;
     if (c == DB_DIV_ZERO || c == DB_OVERFLOW || c == DB_TYPE_ERROR)
         return DB_BASE_EXCEPTION;
     if (c == DB_BASE_EXCEPTION || c == DB_BASE_FORM || c == DB_BASE_BUTTON || c == DB_BASE_STRING || c == DB_BASE_PRINTER)
@@ -1288,6 +1292,14 @@ int db_button_class(const db_program *p, int c)
 {
     return is_a(p, c, DB_BASE_BUTTON);
 }
+#ifdef REDE_DBASEW262
+#include "formprops292.h"
+static int form_property292(const char *name)
+{
+    for(int k=0;k<PROP_COUNT292;k++) if(equal(name,prop_keys292[k])) return 1;
+    return 0;
+}
+#endif
 static int form_class(db_program *p, int c)
 {
     return c == DB_BASE_FORM || (c >= 0 && p->classes[c].form);
@@ -1303,7 +1315,7 @@ static int method_find(db_program *p, int cls, const char *name, int lexical, in
     if (lexical >= 0 && is_a(p, cls, lexical))
         for (unsigned k = 0; k < p->method_count; k++)
         {
-            db_method *m = &p->methods[k];
+            db_method *m = &DB_METHOD293(p,k);
             if (m->declaring == lexical && m->visibility == DB_PRIVATE &&
                 equal(name, DB_STR262(p, m->name)) && (argc<0 || m->argc==(unsigned)argc))
                 return (int)k;
@@ -1311,7 +1323,7 @@ static int method_find(db_program *p, int cls, const char *name, int lexical, in
     for (int c = cls; c >= 0; c = p->classes[c].parent)
         for (unsigned k = 0; k < p->method_count; k++)
         {
-            db_method *m = &p->methods[k];
+            db_method *m = &DB_METHOD293(p,k);
             if (m->declaring == c && equal(name, DB_STR262(p, m->name)) && (argc<0 || m->argc==(unsigned)argc))
             {
                 if (m->visibility == DB_PRIVATE && c != cls && c != lexical)
@@ -1352,6 +1364,13 @@ static db_member *member_find_from(db_program *p, int object, const char *name, 
                 return m;
             }
         }
+#ifdef REDE_DBASEW262
+    if(!super && !*denied && form_class(p,p->objects[object].class_id) && form_property292(name))
+        for(unsigned k=0;k<p->member_count;k++) {
+            db_member *m=&p->members[k];
+            if(m->owner==object && m->declaring==DB_BASE_FORM && equal(name,DB_STR262(p,m->name))) return m;
+        }
+#endif
     return 0;
 }
 static db_member *member_find(db_program *p,int object,const char *name,int *denied)
@@ -1488,7 +1507,11 @@ static db_member *member_create(db_program *p, int object, unsigned name, int vi
 {
     if (p->member_count == DB_MEMBER_LIMIT)
         return 0;
+#ifdef REDE_DBASEW262
+    if (!room_members293(p)) return 0;
+#endif
     db_member *m = &p->members[p->member_count++];
+    *m = (db_member){0};
     m->owner = object;
     m->declaring = p->exec.scope;
     m->visibility = vis;
@@ -1547,8 +1570,8 @@ static int read_member(db_program *p,db_member *m,db_value *v,db_exception *e,un
         if(f) m=f;
         else {
             int idx=accessor_method(p,m,m->reader,0);
-            if(idx<0 || !p->methods[idx].function) return raise_at(e,line,"Invalid property reader");
-            db_method *a=&p->methods[idx];
+            if(idx<0 || !DB_METHOD293(p,idx).function) return raise_at(e,line,"Invalid property reader");
+            db_method *a=&DB_METHOD293(p,idx);
             return run_range(p,m->owner,a->declaring,-1,a,a->start,a->end,0,v,e);
         }
     }
@@ -1568,8 +1591,8 @@ static int write_member(db_program *p,db_member *m,const db_value *v,db_exceptio
         if(f) m=f;
         else {
             int idx=accessor_method(p,m,m->writer,1);
-            if(idx<0 || p->methods[idx].function) return raise_at(e,line,"Invalid property writer");
-            db_method *a=&p->methods[idx];
+            if(idx<0 || DB_METHOD293(p,idx).function) return raise_at(e,line,"Invalid property writer");
+            db_method *a=&DB_METHOD293(p,idx);
             return run_range(p,m->owner,a->declaring,-1,a,a->start,a->end,v,0,e);
         }
     }
@@ -1640,6 +1663,17 @@ static int store_member(db_program *p, unsigned offset, const db_value *v, db_ex
         copy(o->text, v->text);
         return 1;
     }
+#ifdef REDE_DBASEW262
+    if(!m && !super && !denied && form_class(p,o->class_id) && form_property292(name))
+    {
+        unsigned cut=0;
+        for(unsigned i=0;path[i];i++) if(path[i]=='.') cut=i;
+        m=member_create(p,object,offset+cut+1,DB_PUBLIC);
+        if(!m) return raise_at(e,line,"Member limit reached");
+        m->declaring=DB_BASE_FORM;
+        return write_member(p,m,v,e,line);
+    }
+#endif
     if (!m)
     {
         if (super || denied || p->exec.scope < 0 || object != p->exec.self)
@@ -1665,6 +1699,11 @@ static void release_object(db_program *p, int object)
     if(p->objects[object].printer_handle) (void)ClosePrinter((void*)(uintptr_t)p->objects[object].printer_handle);
 #endif
     p->objects[object].printer_handle=p->objects[object].printer_job=0;
+#ifdef REDE_DBASEW262
+    int owner293=p->objects[object].owner;
+    if (valid_object(p,owner293) && p->objects[owner293].child_count293)
+        p->objects[owner293].child_count293--;
+#endif
     p->objects[object].active = p->objects[object].open = 0;
     for (unsigned i = 0; i < p->member_count;)
     {
@@ -1711,8 +1750,15 @@ static int alloc_object(db_program *p, int cls, int owner)
     unsigned j = 0;
     while (j < p->object_count && p->objects[j].active)
         j++;
-    if (j == DB_CLASS_LIMIT)
+    if (j == DB_OBJECT_LIMIT)
         return -1;
+#ifdef REDE_DBASEW262
+    if (valid_object(p,owner) && form_class(p,p->objects[owner].class_id) &&
+        p->objects[owner].child_count293 >= DB_FORM_COMPONENTS293) return -1;
+    if (!room_objects293(p,j+1)) return -1;
+    if (valid_object(p,owner) && form_class(p,p->objects[owner].class_id))
+        p->objects[owner].child_count293++;
+#endif
     if (j == p->object_count)
         p->object_count++;
     db_object *o = &p->objects[j];
@@ -2207,17 +2253,17 @@ static int invoke(db_program *p, unsigned name, int want_value, unsigned argc,
         {
             object=-1;
             for(unsigned k=0;k<p->method_count;k++)
-                if(p->methods[k].declaring==-1 && db_module_at248(p,p->methods[k].start)==module && equal(DB_STR262(p, p->methods[k].name),method_name) && p->methods[k].argc==argc) { index=(int)k; break; }
+                if(DB_METHOD293(p,k).declaring==-1 && db_module_at248(p,DB_METHOD293(p,k).start)==module && equal(DB_STR262(p, DB_METHOD293(p,k).name),method_name) && DB_METHOD293(p,k).argc==argc) { index=(int)k; break; }
         }
     }
     if(index==-1 && object>=0) { int b=printer_call(p,object,method_name,argc,args,want_value?out:0,e,line); if(b>=0)return b; }
     if(index==-1 && object>=0) { int b=string_call(p,object,method_name,argc,args,want_value?out:0,e,line); if(b>=0) return b; }
     if(index==-1) {
         if(object>=0 && method_find(p,p->objects[object].class_id,method_name,p->exec.scope,-1)>=0) return raise_at(e,line,"Procedure or function parameter mismatch");
-        if(object<0) for(unsigned k=0;k<p->method_count;k++) if(p->methods[k].declaring==-1 && db_module_at248(p,p->methods[k].start)==module && equal(DB_STR262(p, p->methods[k].name),method_name)) return raise_at(e,line,"Procedure or function parameter mismatch");
+        if(object<0) for(unsigned k=0;k<p->method_count;k++) if(DB_METHOD293(p,k).declaring==-1 && db_module_at248(p,DB_METHOD293(p,k).start)==module && equal(DB_STR262(p, DB_METHOD293(p,k).name),method_name)) return raise_at(e,line,"Procedure or function parameter mismatch");
     }
     if(index<0) return raise_at(e,line,index==-2?"Method is not accessible":"Unknown procedure or function");
-    db_method *m=&p->methods[index];
+    db_method *m=&DB_METHOD293(p,index);
     if(argc!=m->argc) return raise_at(e,line,"Procedure or function parameter mismatch");
     if(want_value && !m->function) return raise_at(e,line,"Procedure has no return value");
     return run_range(p,object,m->declaring,-1,m,m->start,m->end,args,out,e);
@@ -2494,7 +2540,7 @@ static int execute(db_program *p)
             {
                 for (unsigned j = 0; j < p->method_count; ++j)
                 {
-                    db_method *m = p->methods + j;
+                    db_method *m = &DB_METHOD293(p,j);
                     if (m->declaring < 0 && m->argc <= 1 &&
                         equal(DB_STR262(p,m->name), DB_STR262(p,i->b)))
                     {
@@ -2535,6 +2581,8 @@ static int execute(db_program *p)
                 db_value v;
                 if (!eval(p, r->pc, i->b, &v, &e))
                     break;
+                m=member_local(p,r->self,r->scope,i->a);
+                if (!m) {raise_at(&e,i->line,"Member removed during initialization");break;}
                 assign_member(m, &v);
             }
             r->pc = i->b;
@@ -2602,7 +2650,7 @@ static int execute(db_program *p)
             if(method==-1 && method_find(p,cls,b,r->scope,-1)>=0) { raise_at(&e,i->line,"Method parameter mismatch"); break; }
             if (method >= 0)
             {
-                db_method *m = &p->methods[method];
+                db_method *m = &DB_METHOD293(p,method);
                 if (has != m->argc)
                 {
                     raise_at(&e, i->line, "Method parameter mismatch");
@@ -2786,6 +2834,12 @@ int db_execute(db_program *p)
     if (at == p->exec.stop)
     { /* Legacy declaration-only preview. */
         db_exception e;
+#ifdef REDE_DBASEW262
+        if (!room_objects293(p,p->count)) {
+            p->runtime_error="Not enough memory for form objects";
+            return DB_FAILED;
+        }
+#endif
         p->object_count = p->count;
         for (unsigned i = 0; i < p->count; i++)
         {
@@ -2842,7 +2896,7 @@ int db_click(db_program *p, int button)
                 p->objects[j].state275 = (int)j == button;
     if (o->handler < 0)
         return kind != 0;
-    db_method *m = &p->methods[o->handler];
+    db_method *m = &DB_METHOD293(p,o->handler);
     db_exception e;
     db_value sender_value = {.kind=VAL_OBJECT, .number=button};
     p->exec.steps = 0;

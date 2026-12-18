@@ -1,6 +1,30 @@
 #define FIXTURE_ONLY243
 #include "dbf242_host.c"
 
+/* Project 292 adds scrollable categories and more palette entries. Locate
+   the former test targets through the new viewport before exercising them. */
+static void tap_visible292(int action,int arg,int cancel)
+{
+    Form273 *d=edit241.design;
+    if(d && action==FIELD275_EDIT && !edit241.dock.tab) {
+        int rows[64], n=rows292(d,rows), i=0;
+        while(i<n && rows[i]!=arg) i++;
+        assert(i<n);
+        *first276(1)=min(i,d->bar276[1].range);
+        send(MDI_WHEEL,0,0);
+    }
+    if(d && action==CHOOSE275) {
+        int page=edit241.dock.page;
+        const int *items=page?database292:standard292;
+        int n=page?5:29, i=0;
+        while(i<n && items[i]!=arg) i++;
+        assert(i<n);
+        *first276(2)=min(i/2,d->bar276[2].range);
+        send(MDI_WHEEL,0,0);
+    }
+    tap242(action,arg,cancel);
+}
+#define tap242 tap_visible292
 static void field275(int key,const char *s)
 {
     tap242(FIELD275_EDIT,key,0);

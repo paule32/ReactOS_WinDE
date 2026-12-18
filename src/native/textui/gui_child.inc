@@ -147,6 +147,13 @@ static int child_open(rede_gui *r)
     cw141.x = 4 + (int)((r->id - 1) % 5) * 2;
     cw141.y = 2 + (int)((r->id - 1) % 5);
     dos_show();
+#ifdef REDE_NC296_START
+    if((unsigned)r->field==GUI_NC_OPEN296){
+        cw141.w=clamp(r->pressed,24,W);cw141.h=clamp(r->held,5,H-2);
+        cw141.x=clamp(r->x,2-cw141.w,W-2);cw141.y=clamp(r->y,1,H-2);
+    }
+    nc_start296(&nc_text296_state,dos.cwd,cd_cwd56,cd_active56?'D':'C');
+#endif
 #ifdef REDE_PRINT207
     if (r->path[0])
     {
@@ -483,6 +490,7 @@ int gui_entry(rede_gui *r)
         r->drive = console_edit_drive142;
         r->media = console_edit_media142;
         dos_copy(r->path, console_edit_path142);
+        if(r->console_edit==GUI_NC296){r->x=cw141.x;r->y=cw141.y;r->pressed=cw141.w;r->held=cw141.h;}
     }
 #endif
     r->help = gui_child_topic;

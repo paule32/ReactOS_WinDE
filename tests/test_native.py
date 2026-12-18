@@ -17,7 +17,7 @@ class NativeTests(unittest.TestCase):
     @classmethod
     def tearDownClass(cls): cls.tmp.cleanup()
     def setUp(self):
-        self.disk={}; b=bytearray(512);struct.pack_into('<H',b,11,512);b[13]=1;struct.pack_into('<H',b,14,32);b[16]=2;struct.pack_into('<III',b,32,70000,550,0);struct.pack_into('<I',b,44,2);b[510:]=b'\x55\xaa';self.disk[0]=b
+        self.read_lbas=[];self.disk={}; b=bytearray(512);struct.pack_into('<H',b,11,512);b[13]=1;struct.pack_into('<H',b,14,32);b[16]=2;struct.pack_into('<III',b,32,70000,550,0);struct.pack_into('<I',b,44,2);b[510:]=b'\x55\xaa';self.disk[0]=b
         def chain(a,z):
             for i in range(a,z+1):
                 for base in (32,582):
@@ -28,7 +28,7 @@ class NativeTests(unittest.TestCase):
             b[i*32:i*32+11]=name;struct.pack_into('<H',b,i*32+26,c);struct.pack_into('<I',b,i*32+28,n)
         self.disk[1132]=b
         @IO
-        def read(_,l,p): C.memmove(p,bytes(self.disk.get(l,bytes(512))),512);return 0
+        def read(_,l,p): self.read_lbas.append(l);C.memmove(p,bytes(self.disk.get(l,bytes(512))),512);return 0
         @IO
         def write(_,l,p): self.disk[l]=bytearray(C.string_at(p,512));return 0
         self.r,self.w=read,write;self.fs=FS();self.assertEqual(self.lib.fat_mount(C.byref(self.fs),None,read,write,70000),0)
@@ -36,6 +36,30 @@ class NativeTests(unittest.TestCase):
         f=File();self.assertEqual(self.lib.fat_open(C.byref(self.fs),n,C.byref(f)),0);return f
     def test_large_stream(self):
         f=self.open(b'BIG     BIN'); data=bytes(range(256))*400; d=C.c_uint32();self.assertEqual(self.lib.fat_write(C.byref(f),data,len(data),C.byref(d)),0);self.assertEqual(d.value,len(data));self.assertEqual(self.lib.fat_seek(C.byref(f),70001),0);b=C.create_string_buffer(1000);self.assertEqual(self.lib.fat_read(C.byref(f),b,1000,C.byref(d)),0);self.assertEqual(b.raw,data[70001:71001])
+    def test_project290_chain_cache_and_extents(self):
+        f=self.open(b'BIG     BIN'); d=C.c_uint32(); data=C.create_string_buffer(f.size)
+        self.read_lbas.clear();self.assertEqual(self.lib.fat_read(C.byref(f),data,f.size,C.byref(d)),0)
+        self.assertEqual(d.value,f.size)
+        metadata=[l for l in self.read_lbas if 32<=l<582]
+        self.assertEqual(len(metadata),2) # 199 links in two FAT sectors
+        visit=C.CFUNCTYPE(C.c_int,C.c_void_p,C.c_uint32,C.c_uint32)
+        self.lib.fat_visit253.argtypes=[C.POINTER(File),visit,C.c_void_p]
+        extents=[]
+        @visit
+        def cb(_,l,n): extents.append((l,n));return 0
+        self.assertEqual(self.lib.fat_visit253(C.byref(f),cb,None),0)
+        self.assertEqual(extents,[(1133,128),(1261,72)])
+        # Fragment the chain at cluster 4, stop after exactly four sectors.
+        for base in (32,582):
+            struct.pack_into('<I',self.disk[base],4*4,50)
+            struct.pack_into('<I',self.disk[base],51*4,0xfffffff)
+        f.size=4*512-13;extents.clear()
+        self.assertEqual(self.lib.fat_visit253(C.byref(f),cb,None),0)
+        self.assertEqual(extents,[(1133,2),(1180,2)])
+        # Truncated chain fails rather than reading a non-file extent.
+        f.size=5*512;extents.clear()
+        self.assertNotEqual(self.lib.fat_visit253(C.byref(f),cb,None),0)
+        self.assertEqual(extents,[(1133,2),(1180,2)])
     def test_hive_recovery(self):
         a,b=self.open(b'HIVEA   DAT'),self.open(b'HIVEB   DAT');out=C.create_string_buffer(4736);seq=C.c_uint32();
         for i in (1,2): self.assertEqual(self.lib.hive_save(C.byref(a),C.byref(b),bytes([i])*4736,4736,i),0)

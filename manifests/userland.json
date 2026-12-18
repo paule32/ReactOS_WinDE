@@ -34,7 +34,8 @@
       "src/userland/printing/spool207.c",
       "src/userland/tvision/tvision.c",
       "src/userland/winmm/winmm.c",
-      "src/userland/ws2_32/ws2_32.c"
+      "src/userland/ws2_32/ws2_32.c",
+      "src/userland/dos21/demo288.S"
     ],
     "experimental_apps": [
       "src/userland/apps/dbfdes.c",

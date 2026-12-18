@@ -117,8 +117,10 @@ class RegistryRecovery(unittest.TestCase):
 
     def test_ata_latched_error_and_flush(self):
         exe=Path(self.tmpdir.name)/'ata-test'
-        subprocess.run(['gcc','-O2','-Wall','-Wextra','-Werror','-DREDE_ATA_HOST_TEST',
-                        str(ROOT/'src/native/ata_pio.c'),str(ROOT/'src/tests/ata_pio30_host.c'),'-o',str(exe)],check=True)
+        subprocess.run(['gcc','-O2','-Wall','-Wextra','-Werror','-DREDE_ATA_HOST_TEST','-DREDE_FAT_ATA_TEST',
+                        '-DREDE_TEXTUI_MODULE','-DREDE_KMOD91','-DREDE_FREESTANDING',
+                        str(ROOT/'src/native/ata_pio.c'),str(ROOT/'src/native/fat32.c'),
+                        str(ROOT/'src/tests/ata_pio30_host.c'),'-o',str(exe)],check=True)
         subprocess.run([str(exe)],check=True,timeout=10)
 
 @unittest.skipUnless(platform.system()=='Linux' and platform.machine()=='x86_64' and shutil.which('as') and shutil.which('ld'),'Linux x86-64 GNU tools required')

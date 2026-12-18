@@ -1,0 +1,14 @@
+flowchart TD
+  subgraph R[Leseoperation]
+    A[Read Request] --> B{Cache Lookup}
+    B -->|Hit| C[RAM]
+    B -->|Miss| D[Disk]
+    C --> E[Daten zurückgeben]
+    D --> E
+  end
+  subgraph W[Schreiboperation]
+    F[Write Request] --> G[Cache invalidieren]
+    G --> H[Disk Write]
+    H --> I[Disk Flush]
+    I --> J[Status zurückgeben]
+  end

@@ -1,4 +1,7 @@
 #include "console.h"
+#ifdef REDE_GUI_CONSOLE160
+#include "../common/dos21_288.h"
+#endif
 #ifdef REDE_PING_PE
 #include "ping_pe.h"
 #endif
@@ -66,6 +69,9 @@ static void line(con_state *s, const char *p)
     }
     push(s, p, n);
 }
+#ifdef REDE_GUI_CONSOLE160
+static void dos21_gui_line288(void *ctx,const char *p){line((con_state*)ctx,p);}
+#endif
 void con_output(con_state *s, const char *p)
 {
     line(s, p);
@@ -595,6 +601,15 @@ int con_key(con_state *s, u32 key, const u8 *r, fat32 *fs)
         if (!*c)
             return 0;
 #ifdef REDE_GUI_CONSOLE160
+        if(gui_nc296(s,c,arg))return 0;
+        if(eq(c,"DOS21")){
+            unsigned env=dos21_environment287();
+            if(!env){line(s,"INT 21h service unavailable.");return 0;}
+            line(s,env==DOS21_GUI287?"ReactOS DE / INT 21h resident / WIN32":"ReactOS DE / INT 21h resident");
+            if(dos21_command288(arg,s,dos21_gui_line288))return 0;
+            if(*arg){unsigned sub=dos21_probe287(arg);line(s,sub==DOS21_WIN32_PE287?"PE32: WIN32 graphical application":sub==DOS21_DOS32_PE287?"PE32: DOS32/console application":"PE32: not found or unsupported");}
+            return 0;
+        }
         if (eq(c, "DBRUN") || eq(c, "DBRUN.EXE"))
             return gui_dbrun268(s, arg);
         if (gui_command164(s, fs, c, arg))
@@ -620,6 +635,8 @@ int con_key(con_state *s, u32 key, const u8 *r, fat32 *fs)
 #ifdef REDE_GUI_CONSOLE160
             line(s, "DIR [path]\\*.TXT or DIR FILE?.TXT (C: and D:)");
             line(s, "DBRUN file.pro | DBRUN file.wfo");
+            line(s, "NC32 - dual pane file browser / hex viewer");
+            line(s, "DOS21 [EXE] | RUN EXE | CALL [n] | UNLOAD pid");
             line(s, "MD/MKDIR folder | DEL/DELETE/RM file");
             line(s, "COPY source target | MOVE source target");
             line(s, "DISKINFO C: | CHKDSK C: (read-only)");
@@ -683,10 +700,21 @@ int con_key(con_state *s, u32 key, const u8 *r, fat32 *fs)
                     return net;
                 }
             }
-            if (!*arg && length(c) < 64)
+            if(!*arg&&dos21_environment287()==DOS21_GUI287){
+                char full[CON_PATH+16],local[256];
+                prompt(s,full);
+                if(dos21_local_path289(local,sizeof local,full,c)&&dos21_catalog288(local)){
+                    dos21_run_report288(local,s,dos21_gui_line288);return 0;
+                }
+                if(dos21_catalog288(c)){dos21_run_report288(c,s,dos21_gui_line288);return 0;}
+            }
+            if (length(c) < 64)
             {
-                copystr(s->draft, c);
-                return 5;
+                unsigned sub=dos21_environment287()==DOS21_GUI287?dos21_probe287(c):0;
+                if(!*arg || sub==DOS21_DOS32_PE287){
+                    copystr(s->draft, c);
+                    return 5; /* WDM launches WIN32 or displays DOS32 MessageBox */
+                }
             }
 #elif defined(REDE_GRAPH160)
             /* draft is owned by the kernel console and is valid until the next key.

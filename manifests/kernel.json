@@ -6,6 +6,7 @@
       "src/kernel/userland/apphost.c",
       "src/kernel/userland/atapi.c",
       "src/kernel/userland/dll.c",
+      "src/kernel/userland/dos21_288.c",
       "src/kernel/userland/dma.c",
       "src/kernel/userland/file_service.c",
       "src/kernel/userland/invoke.c",
@@ -42,7 +43,8 @@
       "src/kernel/kmod/module_manager.c",
       "src/kernel/kmod/module_runtime.c",
       "src/kernel/kmod/pe32.c",
-      "src/kernel/kmod/wm_geometry.c"
+      "src/kernel/kmod/wm_geometry.c",
+      "src/kernel/userland/disk_cache291.c"
     ],
     "probe": [
       "src/kernel/userland/boot/boot_probe.c"

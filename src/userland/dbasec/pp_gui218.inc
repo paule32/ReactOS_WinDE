@@ -72,6 +72,11 @@ static void pp_run218(void){
 #else
 #ifdef REDE_BC267
     if(pp_state218!=PP218_PAUSED){
+#ifdef _WIN32
+        if(!source_mode267 && probe267(pp_root218,0,0,0)){
+            ready267=1;free_source();return;
+        }
+#endif
         if(probe267(pp_root218,source,used,source_mode267==2)){
             ready267=1;free_source();return;
         }

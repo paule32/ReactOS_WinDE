@@ -59,15 +59,8 @@ static unsigned boot_fat_subsystem160(shell_state54 *s, const char *name)
     return launch_pe160(dos, pe);
 }
 #define LAUNCH_TEXT160 ((const struct graph_desc160*)(uintptr_t)0xfffffffeu)
-static unsigned boot_subsystem160(shell_state54 *s, const char *dir, const char *file)
+static unsigned boot_iso_probe287(shell_state54 *s,const char *path)
 {
-    char path[64];
-    unsigned n = 0;
-    while (*dir)
-        path[n++] = *dir++;
-    while (*file)
-        path[n++] = *file++;
-    path[n] = 0;
     iso_node55 f;
     ul8 dos[64], pe[94];
     if (!iso_lookup55(&s->iso, path, &f) || (f.flags & 2) || f.size < 64 ||
@@ -78,6 +71,49 @@ static unsigned boot_subsystem160(shell_state54 *s, const char *dir, const char 
         !iso_read55(&s->iso, &f, offset, pe, sizeof pe))
         return 0;
     return launch_pe160(dos, pe);
+}
+static unsigned boot_subsystem160(shell_state54 *s, const char *dir, const char *file)
+{
+    char path[64];unsigned n=0;
+    while(*dir && n<sizeof path-1)path[n++]=*dir++;
+    while(*file && n<sizeof path-1)path[n++]=*file++;
+    if(*dir||*file)return 0;
+    path[n]=0;return boot_iso_probe287(s,path);
+}
+/* Additional explicit ISO paths are diagnostic only. Convert the existing
+ * strict FAT 8.3 path syntax back to a normal absolute ISO name. */
+static unsigned boot_iso_explicit287(shell_state54 *s,const char *name)
+{
+    if((name[0]=='D'||name[0]=='d')&&name[1]==':')name+=2;
+    if(*name!='/'&&*name!='\\')return 0;
+    char path[256]="C:",packed[256];unsigned n=2;
+    while(*name&&n<sizeof path-1)path[n++]=*name++;
+    if(*name)return 0;
+    path[n]=0;
+    if(!launch_fat_path160(path,packed))return 0;
+    n=0;
+    for(const char *p=packed;*p;p+=12){
+        path[n++]='/';
+        for(unsigned j=0;j<8&&p[j]!=' ';j++)path[n++]=p[j];
+        if(p[8]!=' '){path[n++]='.';for(unsigned j=8;j<11&&p[j]!=' ';j++)path[n++]=p[j];}
+        if(!p[11])break;
+    }
+    path[n]=0;return boot_iso_probe287(s,path);
+}
+/* Shared DOS21 classification. Explicit paths never fall back to another
+ * subsystem. Unqualified GUI names prefer WIN32; text names prefer DBASE. */
+static unsigned boot_probe287(shell_state54 *s,const char *name,int gui)
+{
+    if((name[0]=='C'||name[0]=='c')&&name[1]==':')
+        return boot_fat_subsystem160(s,name);
+    char upper[16];unsigned area;
+    if(!launch_name160(name,upper,&area))return boot_iso_explicit287(s,name);
+    if(area==1)return boot_subsystem160(s,"/WIN32/APPS/",upper);
+    if(area==2){unsigned sub=boot_subsystem160(s,"/DBASE/",upper);return sub?sub:boot_subsystem160(s,"/DBASE/APPS/",upper);}
+    unsigned sub=boot_subsystem160(s,gui?"/WIN32/APPS/":"/DBASE/",upper);
+    if(!sub&&!gui)sub=boot_subsystem160(s,"/DBASE/APPS/",upper);
+    if(!sub)sub=boot_subsystem160(s,gui?"/DBASE/":"/WIN32/APPS/",upper);
+    return sub?sub:(gui?boot_subsystem160(s,"/DBASE/APPS/",upper):0);
 }
 /* DBRUN is a separate trusted catalog image. Its standalone view uses
    the same WDM window class and wire layout as the interpreter. */
@@ -121,7 +157,7 @@ static const struct graph_desc160 *boot_launch160(const char *name)
     if ((name[0] == 'C' || name[0] == 'c') && name[1] == ':')
         return boot_fat_subsystem160(desktop153, name) == 3 ? LAUNCH_TEXT160 : 0;
     if (!launch_name160(name, upper, &area))
-        return 0;
+        return boot_probe287(desktop153,name,1)==3?LAUNCH_TEXT160:0;
     if (area != 2)
     {
         for (unsigned i = 0; i < sizeof graph_apps160 / sizeof graph_apps160[0]; i++)
@@ -136,9 +172,7 @@ static const struct graph_desc160 *boot_launch160(const char *name)
                 return pending160;
             }
     }
-    if (area != 1 && boot_subsystem160(desktop153, "/DBASE/", upper) == 3)
-        return LAUNCH_TEXT160;
-    if (area != 2 && boot_subsystem160(desktop153, "/WIN32/APPS/", upper) == 3)
+    if (boot_probe287(desktop153,name,1)==3)
         return LAUNCH_TEXT160;
     return 0;
 }
@@ -404,6 +438,10 @@ static editor158 *boot_editor159(const ul32 *q)
 }
 
 #include "mdi240.inc"
+/* A nested NC32 owns a distinct PE process, but shares its parent DOS
+ * window. The supervisor temporarily routes the same slot to that child.
+ * No foreign pointers or IPC addresses are accepted from the application. */
+static const char *nc_paths296;
 static panel159_wire *boot_panel159(const ul32 *q)
 {
     shell_state54 *s = desktop153;
@@ -411,6 +449,16 @@ static panel159_wire *boot_panel159(const ul32 *q)
         return 0;
     ul32 op = q[0], slot = q[1], kind = q[4];
     graph_slot159 *g = graph159[slot - 4];
+    if(g&&kind==APP160_DOS&&op!=0&&op!=7&&g->runtime[0]){
+        graph_slot159 *child=g->runtime[0];
+        graph159[slot-4]=child;
+        panel159_wire *reply=boot_panel159(q);
+        graph159[slot-4]=g;
+        if(reply&&reply->mode!=1)return reply;
+        graph_release159(s,child);release(s->env,child);g->runtime[0]=0;
+        g->panel.mode=0;
+        return &g->panel;
+    }
     if (op == 7)
     {
         if (g)
@@ -466,6 +514,9 @@ static panel159_wire *boot_panel159(const ul32 *q)
     w->slot = slot;
     w->a = q[2];
     w->b = q[3];
+    if(kind==APP160_DOS&&op==0&&q[2]==NC296_NESTED&&nc_paths296){
+        for(unsigned i=0;i<512;i++)((char *)w->lines)[i]=nc_paths296[i];
+    }
     if(kind>=IDE240)return mdi_panel240(s,g,p,va);
     /* REGEDIT receives a read-only snapshot of the live kernel CM records.
   * The process never gets a kernel pointer or the ability to write them. */
@@ -482,7 +533,8 @@ static panel159_wire *boot_panel159(const ul32 *q)
         w->version != PANEL159_ABI || w->op != op || w->kind != kind || w->slot != slot ||
         w->a != q[2] || w->b != q[3] ||
         (!(kind == 3 && (w->mode == 3 || w->mode == 4)) &&
-         w->mode > (kind == APP160_DOS ? 5u : kind == APP160_EXPLORER ? 2u : 1u)) ||
+         w->mode > (kind == APP160_DOS ? NC296_MODE : kind == APP160_EXPLORER ? 2u : 1u)) ||
+        (kind==APP160_DOS&&w->mode==NC296_MODE&&op!=3) ||
         w->adapter > 1 || w->automatic > 1 || w->focus > 4 || w->help > 1 ||
         w->selected > (kind == 15 ? 10u : (kind == REG160_KIND || kind == APP160_EXPLORER || kind == APP160_FONT || kind == 16) ? 11u
                        : kind == APP160_DOS ? LAST_FILE261
@@ -505,7 +557,7 @@ static panel159_wire *boot_panel159(const ul32 *q)
     for (unsigned i = 0; i < 12; i++)
     {
         /* In a file launch these are two bounded paths, not display rows. */
-        if (!(kind == APP160_DOS && w->mode == 3 && w->selected >= FIRST_FILE261))
+        if (!(kind == APP160_DOS && ((w->mode == 3 && w->selected >= FIRST_FILE261)||w->mode==NC296_MODE)))
             w->lines[i][47] = 0;
         if (kind == REG160_KIND)
             w->lines[i][23] = 0;
@@ -584,6 +636,22 @@ static panel159_wire *boot_panel159(const ul32 *q)
         }
     }
     w->status[95] = 0;
+    if(kind==APP160_DOS&&w->mode==NC296_MODE){
+        const struct graph_desc160 *nc=0;
+        for(unsigned i=0;i<sizeof graph_apps160/sizeof graph_apps160[0];i++)
+            if(graph_apps160[i].kind==APP160_DOS&&app_equal70(graph_apps160[i].name,"NC32.EXE")){nc=&graph_apps160[i];break;}
+        w->mode=0;((char *)w->lines)[255]=((char *)w->lines)[511]=0;
+        if(nc&&!g->runtime[0]){
+            unsigned next[5]={0,slot,NC296_NESTED,w->adapter,kind};
+            pending160=nc;nc_paths296=(const char *)w->lines;graph159[slot-4]=0;
+            panel159_wire *reply=boot_panel159(next);
+            graph_slot159 *child=graph159[slot-4];graph159[slot-4]=g;nc_paths296=0;pending160=0;
+            zero(w->lines,sizeof w->lines);w->adapter=0;
+            if(reply&&child){g->runtime[0]=child;message("NC296 WIN32 NESTED PE LOADED\n");return reply;}
+            if(child){graph_release159(s,child);release(s->env,child);}
+        }
+        unsigned failed[5]={2,slot,98,0,kind};return boot_panel159(failed);
+    }
     if (kind == APP160_DOS && op != 4 &&
         (w->mode == 3 || w->mode == 4 || w->mode == 5 || (op == 5 && (g->network160.pid || ftp_owner232(s, p->space)))))
     {

@@ -7,6 +7,7 @@ static struct
 static u16 cw_surface141[MAX_W213 * MAX_H211];
 static void cw_close141(void)
 {
+    nc_text296_state.active=0;
     if (dos.confirm)
     {
         (void)shell_format54(R54_FORMAT_CANCEL, 0);
@@ -43,6 +44,7 @@ static void cw_mouse141(int x, int y, int pressed, int held, int wheel)
     }
     if (wheel)
     {
+        if(nc_text296_state.active){nc_key296(&nc_text296_state,wheel>0?0x49:0x51,0,cols,rows);return;}
         dos.scroll = clamp(dos.scroll - wheel * 3, 0, limit);
         return;
     }
@@ -92,6 +94,12 @@ static void cw_draw141(void)
     int limit = max(0, dos.count - rows);
     dos.scroll = clamp(dos.scroll, 0, limit);
     cw141.left = clamp(cw141.left, 0, max(0, DOS_COLS - cols));
+    if(nc_text296_state.active){
+        s.caret=NONE;box_frame(x,y,w,h,0x07);text(x+1,y,"[x]",0x0f,x+w-1);
+        text(x+5,y," NC32 - DOS Prompt ",0x0f,x+w-1);
+        int o[2]={x+1,y+1};nc_text_cols296=cols;nc_text_rows296=rows;
+        nc_draw296(&nc_text296_state,cols,rows,nc_text_put296,o);return;
+    }
     dos_draw();
     int caret = s.caret;
     for (int i = 0; i < W * H; i++)

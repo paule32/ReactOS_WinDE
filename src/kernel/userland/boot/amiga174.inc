@@ -94,6 +94,7 @@ static int boot_amiga174(boot_env50 *e)
     }
     zero(s, sizeof(*s));
     s->env = e;
+    cache_start291(e);
     install_gate(s);
     kmods_boot91(e);
     const volatile ul32 *native=(const volatile ul32 *)NATIVE_LOAD_BASE;
@@ -103,7 +104,7 @@ static int boot_amiga174(boot_env50 *e)
         if(entry>=NATIVE_LOAD_BASE&&entry<NATIVE_CODE_END) s->service.pcm_call187=(int (*)(rede_pcm187 *,const int16_t *))entry;
         if(bind>=NATIVE_LOAD_BASE&&bind<NATIVE_CODE_END) audio_bind189=(int (*)(const audio189_service *))bind;
     }
-    ul_platform43 raw = {e, e->directory, e->pa, e->pf, phys, allocate, release};
+    ul_platform43 raw = {e, e->directory, BOOT_PA_FN291(e), e->pf, phys, allocate, release};
     if (!ul_shared_init50(&s->shared, &raw) || !ul_process_init(&s->processes, &s->shared.backend))
         goto fail;
     s->invoke.service.platform = &s->shared.platform;
@@ -122,6 +123,7 @@ static int boot_amiga174(boot_env50 *e)
     s->cd = (atapi55){0x170, 0x376, 0, 0, 0};
     int iso =
         atapi_probe55(&s->cd) && iso_mount_capacity55(&s->iso, &s->cd, atapi_read55, s->cd.blocks);
+    if(iso)s->iso.read_batch295=atapi_read295;
     if (!iso && ahci_boot56(e, &s->sata))
         iso = iso_mount_capacity55(&s->iso, &s->sata, ahci_read56, s->sata.blocks);
     if (!iso)
@@ -414,7 +416,7 @@ static int amiga_snapshot174(amiga174 *r)
     {
         amiga_drawer177 *d = &r->drawers[i];
         if (d->count < 0 || d->count > A177_ENTRIES || d->drive < 0 || d->drive >= A177_DRIVES ||
-            d->total_blocks > 1760 || d->free_blocks > d->total_blocks)
+            d->total_blocks > 65536u || d->free_blocks > d->total_blocks)
             return 0;
         d->path[127] = 0;
         for (int j = 0; j < d->count; j++)
@@ -499,7 +501,7 @@ static int boot_amiga_event174(amiga174 *r)
         rede_app70 q = {0};
         q.version = REDE_APP70_ABI;
         q.op = APP70_STEP;
-        if (++format_steps179 > 16)
+        if (++format_steps179 > 260)
         {
             app_release117(s, &format_slot179);
             app_error70(&q, "ADF format step limit.\n");

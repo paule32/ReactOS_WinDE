@@ -31,7 +31,7 @@ static int app_equal70(const char*a,const char*b){return !strcmp(a,b);}
 static unsigned boot_fat_subsystem160(shell_state54*s,const char*name){(void)s;char path[256];return launch_fat_path160(name,path)&&!strcmp(path,"DBASE      /EDIT    EXE")?3:0;}
 static int iso_lookup55(int*fs,const char*path,iso_node55*f){(void)fs;f->flags=0;f->size=512;
  if(!strcmp(path,"/WIN32/APPS/DBRUN.EXE")||!strcmp(path,"/WIN32/APPS/EDIT.EXE")||!strcmp(path,"/WIN32/APPS/REGEDIT.EXE"))f->sub=2;
- else if(!strcmp(path,"/DBASE/EDIT.EXE")||!strcmp(path,"/DBASE/DBASEC.EXE")||!strcmp(path,"/WIN32/APPS/WRONG.EXE"))f->sub=3;
+ else if(!strcmp(path,"/DBASE/EDIT.EXE")||!strcmp(path,"/DBASE/DBASEC.EXE")||!strcmp(path,"/DBASE/NET/PING.EXE")||!strcmp(path,"/WIN32/APPS/WRONG.EXE"))f->sub=3;
  else if(!strcmp(path,"/DBASE/BAD.EXE")){f->sub=3;f->size=70;}
  else return 0;
  return 1;}
@@ -40,6 +40,10 @@ static int iso_read55(int*fs,const iso_node55*f,unsigned off,void*out,unsigned n
  if(off==128&&n==94){b[0]='P';b[1]='E';b[4]=0x4c;b[5]=1;b[20]=224;b[22]=2;b[24]=0xb;b[25]=1;b[92]=f->sub;return 1;}return 0;}
 '''+code+r'''
 int main(void){
+ assert(boot_probe287(&desktop,"edit",0)==3);assert(boot_probe287(&desktop,"edit",1)==2);
+ assert(boot_probe287(&desktop,"D:/DBASE/NET/PING.EXE",1)==3);
+ assert(boot_launch160("D:/DBASE/NET/PING.EXE")==LAUNCH_TEXT160);
+ assert(boot_probe287(&desktop,"D:/DBASE/../EDIT.EXE",1)==0);
  assert(boot_launch160("edit")==&graph_apps160[0]);assert(pending160==&graph_apps160[0]);
  assert(boot_launch160("D:\\DBASE\\EDIT.EXE")==LAUNCH_TEXT160);assert(!pending160);
  assert(boot_launch160("/DBASE/EDIT")==LAUNCH_TEXT160);

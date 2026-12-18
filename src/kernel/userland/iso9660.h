@@ -2,6 +2,7 @@
 #define REDE_ISO9660_H
 #include "process.h"
 #define ISO_BLOCK 2048u
+#define ISO_BATCH295 16u /* 32 KiB maximum ATAPI packet payload */
 /* Sector callback returns 0 on success. All operations serialized. */
 typedef int (*iso_sector55)(void *, ul32, void *);
 typedef struct
@@ -17,6 +18,7 @@ typedef struct
     iso_node55 root;
     ul8 mounted, cache_valid, joliet, rock, skip;
     ul8 buf[ISO_BLOCK], susp[2 * ISO_BLOCK];
+    int (*read_batch295)(void *,ul32,void *,ul32); /* optional fixed-media driver */
 } iso_fs55;
 int iso_mount_capacity55(iso_fs55 *, void *, iso_sector55, ul32);
 int iso_mount55(iso_fs55 *, void *, iso_sector55);

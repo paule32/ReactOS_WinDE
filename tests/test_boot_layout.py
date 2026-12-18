@@ -28,10 +28,10 @@ class BootLayout(unittest.TestCase):
                 with self.subTest(stage=stage):
                     self.assertEqual(kernel_sectors(stage), sectors)
                     self.assertEqual(kernel_disk_bytes(stage), sectors * 512)
-                    self.assertEqual(kernel_bytes(stage), 327680 if stage == 30 else sectors * 512)
+                    self.assertEqual(kernel_bytes(stage), 458752 if stage == 30 else sectors * 512)
                     self.assertEqual(fat_lba(stage), 17 + sectors)
                     self.assertEqual(native_lba(stage), 17 + sectors + 64)
-                    self.assertLessEqual(kernel_bytes(stage), 327680 if stage == 30 else 65536)
+                    self.assertLessEqual(kernel_bytes(stage), 458752 if stage == 30 else 65536)
                     self.assertLessEqual((native_lba(stage) + native_sectors(stage))*SECTOR_BYTES, FLOPPY_BYTES)
         self.assertEqual((fat_lba(30), native_lba(30), native_lba(30)+NATIVE_SECTORS), (401, 465, 849))
 
@@ -42,6 +42,9 @@ class BootLayout(unittest.TestCase):
         defs = dict((line.split()[1], int(line.split()[2], 0))
                     for line in text.splitlines() if line.strip().startswith('%define '))
         self.assertEqual(defs['KERNEL_SECTORS'], kernel_sectors(30))
+        self.assertEqual(defs['KERNEL_BYTES'], kernel_bytes(30))
+        codec=(ROOT/'src/bootcodec/decode223.c').read_text()
+        self.assertEqual(int(re.search(r'^#define BOOT_MAX_OUTPUT (\d+)u$',codec,re.M).group(1)),kernel_bytes(30))
         ranges = [
             (0x20000, 0x20000+RAMDISK_SECTORS*512, 'FAT12 RAM-disk'),
             (0x28000, 0x30000, 'legacy scratch, PnP and ring-0 stack'),
@@ -83,13 +86,33 @@ class BootLayout(unittest.TestCase):
     def test_padding_and_overflow_diagnostic(self):
         data = bytes([0x41])*67978
         padded = pad_kernel(data,30)
-        self.assertEqual(len(padded),327680)
+        self.assertEqual(len(padded),kernel_bytes(30))
         self.assertEqual(padded[:len(data)],data)
-        self.assertEqual(padded[len(data):],bytes(327680-len(data)))
+        self.assertEqual(padded[len(data):],bytes(kernel_bytes(30)-len(data)))
         with self.assertRaisesRegex(ValueError,'overflow 1 bytes'):
-            pad_kernel(bytes(327681),30)
+            pad_kernel(bytes(kernel_bytes(30)+1),30)
         with self.assertRaisesRegex(ValueError,'empty'):
             pad_kernel(b'',30)
+
+    def test_project294_reported_overflow(self):
+        # User's build: 320 KiB minus 176480 bytes remaining for supervisor.
+        from tools.pack_kernel import MAX_OUTPUT, pack_kernel_image, unpack_kernel_image
+        base = KERNEL_BASE_30 + (320 * 1024 - 176480)
+        module = 180517
+        self.assertEqual(base, 0x124ea0)
+        self.assertEqual(module - 176480, 4037)
+        self.assertEqual(kernel_bytes(30), MAX_OUTPUT)
+        self.assertEqual(KERNEL_BASE_30 + kernel_bytes(30) - base - module, 127035)
+        self.assertEqual(0x180000 - (KERNEL_BASE_30 + kernel_bytes(30)), 65536)
+        # Synthetic payload tests the new size and unchanged BIOS staging slot;
+        # it is not a measurement of the actual compressed guest kernel.
+        raw = pad_kernel((bytes(range(256))*1296)[:base-KERNEL_BASE_30+module], 30)
+        for method in ('lzss','deflate','lz4','lzma'):
+            packed = pack_kernel_image(raw, method)
+            self.assertLessEqual(len(packed), kernel_disk_bytes(30))
+            self.assertEqual(unpack_kernel_image(packed), raw)
+        with self.assertRaises(ValueError):
+            pack_kernel_image(bytes(MAX_OUTPUT+1), 'lzma')
 
     def test_loader_relocation_order(self):
         loader = (ROOT/'src/loader.asm').read_text()

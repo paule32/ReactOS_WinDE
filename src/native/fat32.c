@@ -90,6 +90,8 @@ static int next(fat32 *f, u32 c, u32 *out)
 typedef struct { u32 lba; u8 bytes[512]; } chain253;
 static int link253(fat32 *v, chain253 *cache, u32 c, u32 *out)
 {
+    if (!valid(v, c))
+        return -1;
     u32 lba = v->fat + c / 128;
     if (cache->lba != lba)
     {
@@ -108,15 +110,34 @@ int fat_visit253(fatfile *f, fat_init250 visit, void *ctx)
     chain253 cache;
     cache.lba = ~0u;
     u32 c = f->first, left = f->size / 512 + !!(f->size % 512);
-    for (u32 hops = 0; left; hops++)
+    u32 hops = 0;
+    while (left)
     {
-        if (!valid(v, c) || c == v->root || hops >= v->clusters || !v->spc)
+        if (!valid(v, c) || c == v->root || hops++ >= v->clusters || !v->spc)
             return -1;
+        u32 lba = v->data + (c - 2) * v->spc;
         u32 n = left < v->spc ? left : v->spc;
-        if (visit(ctx, v->data + (c - 2) * v->spc, n))
-            return -1;
         left -= n;
-        if (left && link253(v, &cache, c, &c))
+        /* Combine only verified consecutive links, with a bounded extent.
+           A fragment boundary is retained for the next iteration. */
+        while (left)
+        {
+            u32 successor;
+            if (link253(v, &cache, c, &successor))
+                return -1;
+            if (successor != c + 1 || n >= 128 || !valid(v, successor) || successor == v->root)
+            {
+                c = successor;
+                break;
+            }
+            if (hops++ >= v->clusters)
+                return -1;
+            c = successor;
+            u32 take = left < v->spc ? left : v->spc;
+            n += take;
+            left -= take;
+        }
+        if (visit(ctx, lba, n))
             return -1;
     }
     return 0;
@@ -193,10 +214,12 @@ int fat_chain_map144(fatfile *f, u32 *map, u32 count)
     u32 cb = v->spc * 512, c = f->first;
     if (count != f->size / cb + (f->size % cb != 0) || count > v->clusters)
         return -1;
+    chain253 cache;
+    cache.lba = ~0u;
     for (u32 i = 0; i < count; i++)
     {
         u32 n;
-        if (!valid(v, c) || c == v->root || next(v, c, &n))
+        if (!valid(v, c) || c == v->root || link253(v, &cache, c, &n))
             return -1;
         map[i] = c;
         if (i + 1 == count)
@@ -232,8 +255,10 @@ static int transfer(fatfile *f, void *buf, u32 len, u32 *done, int wr)
         c = f->cursor_cluster;
         from = f->cursor_index;
     }
+    chain253 cache;
+    cache.lba = ~0u;
     for (u32 i = from; i < idx; i++)
-        if (next(v, c, &c))
+        if (link253(v, &cache, c, &c))
             return -1;
     while (len)
     {
@@ -244,9 +269,42 @@ static int transfer(fatfile *f, void *buf, u32 len, u32 *done, int wr)
         u32 in = f->pos % cb, l = v->data + (c - 2) * v->spc + in / 512, o = in % 512, n = 512 - o;
         if (n > len)
             n = len;
-        if (wr && o == 0 && n == 512)
+#if defined(REDE_KMOD91) && defined(REDE_TEXTUI_MODULE) && defined(REDE_FREESTANDING)
+        /* Only the supervisor owns both the ATA and FAT drivers. Other FAT
+           modules and removable media retain the generic sector callbacks. */
+        if (!o && len >= 1024 && (wr ? v->write == ata_pio_write : v->read == ata_pio_read))
         {
-            if (v->write(v->ctx, l, p))
+            u32 want = len / 512;
+            if (want > ATA_BATCH295) want = ATA_BATCH295;
+            u32 sectors = (cb - in) / 512;
+            if (sectors > want) sectors = want;
+            u32 end = c, endidx = idx;
+            /* Only cross a cluster boundary after verifying its actual FAT link.
+               Track the last cluster touched, including a partial final cluster. */
+            while (sectors < want && endidx + 1 < v->clusters)
+            {
+                u32 successor;
+                if (link253(v, &cache, end, &successor)) return -1;
+                if (successor != end + 1 || !valid(v, successor) || successor == v->root) break;
+                end = successor; endidx++;
+                u32 take = want - sectors;
+                if (take > v->spc) take = v->spc;
+                sectors += take;
+            }
+            if (sectors > 1)
+            {
+                n = sectors * 512;
+                if (ata_batch253(v->ctx, l, p, sectors, wr ? ATA_COMMIT253 : ATA_READ253))
+                    return -1;
+                c = end; idx = endidx;
+                f->cursor_cluster = c; f->cursor_index = idx;
+                goto advanced290;
+            }
+        }
+#endif
+        if (o == 0 && n == 512)
+        {
+            if ((wr ? v->write : v->read)(v->ctx, l, p))
                 return -1;
         }
         else
@@ -264,6 +322,9 @@ static int transfer(fatfile *f, void *buf, u32 len, u32 *done, int wr)
                 for (u32 i = 0; i < n; i++)
                     p[i] = b[o + i];
         }
+#if defined(REDE_KMOD91) && defined(REDE_TEXTUI_MODULE) && defined(REDE_FREESTANDING)
+    advanced290:
+#endif
         p += n;
         len -= n;
         f->pos += n;
@@ -271,7 +332,7 @@ static int transfer(fatfile *f, void *buf, u32 len, u32 *done, int wr)
         if (len && f->pos % cb == 0)
         {
             idx++;
-            if (next(v, c, &c))
+            if (link253(v, &cache, c, &c))
                 return -1;
         }
     }
@@ -330,9 +391,11 @@ static int alloc_from(fat32 *f, u32 hint, u32 *out)
     u32 v, c = valid(f, hint) ? hint : 2;
     if (!f->write)
         return -1;
+    chain253 cache;
+    cache.lba = ~0u;
     for (u32 i = 0; i < f->clusters; i++)
     {
-        if (next(f, c, &v))
+        if (link253(f, &cache, c, &v))
             return -1;
         if (!v)
         {
@@ -396,9 +459,18 @@ static int alloc_run179(fat32 *f, u32 hint, u32 limit, u32 *first, u32 *last, u3
                 return -1;
         }
         else
+        {
+#if defined(REDE_KMOD91) && defined(REDE_TEXTUI_MODULE) && defined(REDE_FREESTANDING)
+            if (f->write == ata_pio_write)
+            {
+                /* Unlinked extent: one durability barrier before publication. */
+                if (ata_zero295(f->ctx, lba, run * f->spc)) return -1;
+            }
+            else
+#endif
             for (u32 k = 0; k < run * f->spc; k++)
-                if (f->write(f->ctx, lba + k, z))
-                    return -1;
+                if (f->write(f->ctx, lba + k, z)) return -1;
+        }
         for (u32 j = 0; j < run; j++)
         {
             u8 *p = a + (idx + i + j) * 4;
@@ -558,13 +630,29 @@ static int slot(fat32 *f, u32 c, const char *name, u32 *lba, u32 *off)
     return -1;
 }
 #if defined(REDE_TEXTUI_MODULE) || defined(REDE_DOS_HOST)
-static u16 dos_entry_date;
+static u16 dos_entry_date, dos_entry_time296;
+void fat_dos_time296(u16 time) { dos_entry_time296 = time; }
 void fat_dos_date(u16 date)
 {
     dos_entry_date = date;
+    dos_entry_time296 = 0;
+}
+/* Touch only modification metadata, never creation time or FAT chains. */
+int fat_touch296(fatfile *f)
+{
+    u8 b[512];fat32 *v=f->fs;
+    if(!v->write||f->dir_off>480||v->read(v->ctx,f->dir_lba,b))return -1;
+    u8 *p=b+f->dir_off;
+    if(!p[0]||p[0]==229||(p[11]&17)||entry_cluster(p)!=f->first||le(p+28)!=f->size)return -1;
+    if(s16(p+22)==dos_entry_time296&&s16(p+24)==dos_entry_date)return 0;
+    p[22]=(u8)dos_entry_time296;p[23]=(u8)(dos_entry_time296>>8);
+    p[24]=(u8)dos_entry_date;p[25]=(u8)(dos_entry_date>>8);
+    if(v->write(v->ctx,f->dir_lba,b)){v->write=0;return -1;}return 0;
 }
 static void stamp_entry(u8 *p)
 {
+    p[14] = p[22] = (u8)dos_entry_time296;
+    p[15] = p[23] = (u8)(dos_entry_time296 >> 8);
     p[16] = p[18] = p[24] = (u8)dos_entry_date;
     p[17] = p[19] = p[25] = (u8)(dos_entry_date >> 8);
 }
@@ -715,9 +803,11 @@ static int grow250(fatfile *f, u32 size, fat_init250 init, void *ctx)
         return -1;
     if (size == f->size)
         return 0;
+    chain253 cache;
+    cache.lba = ~0u;
     while (c)
     {
-        if (!valid(v, c) || count++ >= v->clusters || next(v, c, &n))
+        if (!valid(v, c) || count++ >= v->clusters || link253(v, &cache, c, &n))
             return -1;
         last = c;
         if (n >= 0xffffff8)
@@ -1194,6 +1284,13 @@ int fat_dos_attr(fat32 *f, const char *path, u8 set, u8 clear, u8 *out)
     }
     return 0;
 }
+/* Single directory lookup for timestamp and file length. */
+int fat_stat296(fat32 *f,const char *path,u32 *stamp,u32 *size)
+{
+    u8 e[32];u32 dir,l,o;const char *name;
+    if(parent(f,path,&dir,&name)||lookup(f,dir,name,e,&l,&o)||(e[11]&16))return -1;
+    *stamp=(s16(e+24)<<16)|s16(e+22);*size=le(e+28);return 0;
+}
 /* Read or preserve the FAT modification date without changing other metadata. */
 int fat_date193(fat32 *f, const char *path, int set, u16 date, u16 *out)
 {
@@ -1201,9 +1298,10 @@ int fat_date193(fat32 *f, const char *path, int set, u16 date, u16 *out)
     u32 dir, l, o;
     const char *name;
     if (parent(f,path,&dir,&name) || lookup(f,dir,name,e,&l,&o)) return -1;
-    *out=(u16)s16(e+24);
-    if (!set) return 0;
+    *out=(u16)s16(e+(set==2?22:24));
+    if (!set || set==2) return 0;
     if (!f->write || (e[11]&1) || f->read(f->ctx,l,b)) return -1;
+    b[o+22]=b[o+23]=0; /* date-only preservation: exact time unknown */
     b[o+24]=(u8)date; b[o+25]=(u8)(date>>8);
     if (f->write(f->ctx,l,b)) { f->write=0; return -1; }
     *out=date; return 0;

@@ -1,7 +1,7 @@
 """BIOS floppy layout, mirrored by src/include/bootlayout.inc.
 
-Stage 160 Fix 2 keeps the 192 KiB compressed disk/staging slot and
-expands the relocated Stage 30 kernel to 320 KiB in extended RAM. Stages 2-29 keep
+Project 294 boot fix keeps the 192 KiB compressed disk/staging slot and
+expands the relocated Stage 30 kernel to 448 KiB in extended RAM. Stages 2-29 keep
 their original sector positions and physical addresses.
 """
 from native_layout119 import (STAGE_BASE as NATIVE_STAGE_BASE, LOAD_BASE as NATIVE_LOAD_BASE,
@@ -13,6 +13,7 @@ KERNEL_LBA = 17
 RAMDISK_SECTORS = 64
 KERNEL_STAGE_BASE = 0x10000
 KERNEL_BASE_30 = 0x100000
+KERNEL_BYTES_30 = 448 * 1024
 RAMDISK_BASE = 0x20000
 
 
@@ -29,7 +30,7 @@ def kernel_disk_bytes(stage):
 
 
 def kernel_bytes(stage):
-    return 320 * 1024 if stage == 30 else kernel_disk_bytes(stage)
+    return KERNEL_BYTES_30 if stage == 30 else kernel_disk_bytes(stage)
 
 
 def fat_lba(stage):

@@ -1,0 +1,13 @@
+flowchart TD
+  A["dBASE · Textumgebung"] --> D["Dateisystem · FAT32 / ISO9660"]
+  B["ReactOS DE · GUI"] --> D
+  C["AMIGA · Workbench"] --> D
+  D --> E["Global Disk Cache 291 · Ring 0 · LRU · Write-Through"]
+  subgraph P["Dynamische PMM-Speicherseiten"]
+    P1[4 KiB] --- P2[4 KiB] --- P3[4 KiB] --- P4[4 KiB] --- P5[4 KiB] --- P6[4 KiB] --- P7[4 KiB] --- P8[4 KiB]
+  end
+  E --- P
+  E --> F["IDE / ATA · Multi-Sector I/O"]
+  E --> G["ATAPI / AHCI · Optische Datenträger"]
+  F --> H["C: · FAT32"]
+  G --> I["D: · ISO9660"]

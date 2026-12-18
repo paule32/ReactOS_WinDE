@@ -38,7 +38,7 @@ int main(void)
     assert(writes179 < 2100);
     fatfile f;
     assert(!fat_open(&service.fs, name, &f) && f.size == ADF_BYTES);
-    adf174 d = {&service.fs, image_read, image_write};
+    adf174 d = {&service.fs, image_read, image_write,0};
     unsigned free, total;
     assert(adf_space(&d, &free, &total) && free == 1756 && total == 1756);
     unsigned char sector[512];

@@ -5,6 +5,8 @@
 /* Fixed-size wire format, no cross-address-space pointers. Shell is the
  * compositor; each child owns its state. Events execute cooperatively. */
 #define REDE_GUI 0x0147u
+#define GUI_NC296 3u
+#define GUI_NC_OPEN296 0x4e433332u
 #define GUI_ABI 9u
 #define GUI_LIMIT 10u
 #define GUI_CELLS DISPLAY213_MAX_CELLS

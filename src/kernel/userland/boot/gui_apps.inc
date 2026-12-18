@@ -96,6 +96,45 @@ static ul_process *text_runner267(shell_state54 *s,gui_slot *g)
     p->stack=UL_DBASE_STACK_TOP201;
     return p;
 }
+/* Load the DOS32 NC executable as a nested console process. Its screen
+ * replies use the same validated wire/window ID as the suspended parent. */
+static ul_process *text_nc296(shell_state54 *s,gui_slot *g)
+{
+    gui_slot *child=allocate(s->env,sizeof *child);
+    if(!child)return 0;
+    zero(child,sizeof *child);g->runner267=child;child->kind=GUI_CONSOLE;
+    app_slot117 *a=&child->app;
+    a->loader=allocate(s->env,sizeof *a->loader);
+    if(!a->loader)return 0;
+    zero(a->loader,sizeof *a->loader);a->invoke=s->invoke;a->invoke.service.loader=a->loader;
+    ul_process *p=ul_spawn_source50(a->loader,&s->processes,&s->shared.platform,&s->shared,
+        &s->service.fs,"DBASE      /APPS       /NC32    EXE",0,"DBASE      ",ul_dll_invoke50,&a->invoke,app_image70,s);
+    if(p){a->pid=p->pid;child->space141=p->space;}
+    return p;
+}
+static void text_nc_drop296(shell_state54 *s,gui_slot *g)
+{
+    if(g->runner267){gui_release(s,g->runner267);release(s->env,g->runner267);g->runner267=0;}
+}
+static int text_nc_view296(shell_state54 *s,app_slot117 *a,ul_process *p,rede_gui *r,unsigned op,unsigned id,unsigned rows,unsigned cols)
+{
+    if(!p)return 0;
+    ul32 va=UL_STACK_TOP-UL_STACK_SIZE,result=0;
+    r->id=id;r->kind=GUI_CONSOLE;r->version=GUI_ABI;r->op=op;r->cols=cols;r->rows=rows;
+    r->console_edit=0;r->status=GUI_FAILED;r->caret=-1;r->capture=r->help=0;
+    s->service.gui_console_space=p->space;
+    int ok=ul_copy46(&s->shared.platform,p->space,va,r,sizeof *r,1)&&
+        ul_call_entry50(&a->invoke,p->pid,p->entry,&va,1,0,&result)&&!result&&
+        ul_copy46(&s->shared.platform,p->space,va,r,sizeof *r,0);
+    s->service.gui_console_space=0;
+    r->cwd_c[GUI_PATH-1]=r->cwd_d[GUI_PATH-1]=r->cwd_e[GUI_PATH-1]=r->path[GUI_PATH-1]=0;
+    return ok&&r->version==GUI_ABI&&r->id==id&&r->kind==GUI_CONSOLE&&r->op==op&&
+        r->cols==cols&&r->rows==rows&&r->status==GUI_LIVE&&r->caret>=-1&&r->caret<(int)(cols*rows)&&
+        r->console_busy<=1&&r->capture>=0&&r->capture<=1&&!r->console_edit&&r->help>=0&&r->help<=7&&
+        r->field_count>=0&&r->field_count<=128&&r->cliplen<=GUI_CLIP_CAP&&
+        r->search_result>=-1&&r->search_result<=2&&
+        !(r->editor_flags & ~(GUI_EDIT_SELECTED | GUI_EDIT_MODAL | GUI_EDIT_UNDO | GUI_EDIT_REDO | GUI_EDIT_DIRTY220));
+}
 static void gui_cleanup(shell_state54 *s)
 {
     for (unsigned i = 0; i < GUI_LIMIT; i++)
@@ -310,6 +349,24 @@ static int gui_call(void *ctx, rede_gui *r)
         g->save_pending = r->search_result == 3;
     r->cwd_c[GUI_PATH - 1] = r->cwd_d[GUI_PATH - 1] = r->cwd_e[GUI_PATH - 1] = 0;
     r->path[GUI_PATH - 1] = 0;
+    if(g->kind==GUI_CONSOLE&&g->runner267&&r->status==GUI_CLOSED&&op!=GUI_CLOSE){
+        text_nc_drop296(s,g);
+        if(!text_nc_view296(s,&g->app,ul_process_find(&s->processes,g->app.pid),r,GUI_REFRESH,id,rows,cols))
+            return gui_failure(r);
+        r->op=op;
+    }
+    if(g->kind==GUI_CONSOLE&&!g->runner267&&r->console_edit==GUI_NC296&&op==GUI_KEY&&r->status==GUI_LIVE){
+        ul_process *child=text_nc296(s,g);
+        r->path[0]=0;r->field=GUI_NC_OPEN296;
+        if(child&&text_nc_view296(s,&g->runner267->app,child,r,GUI_OPEN,id,rows,cols)){
+            message("NC296 DOS32 NESTED PE LOADED\n");r->op=op;
+        }else{
+            text_nc_drop296(s,g);
+            if(!text_nc_view296(s,&g->app,ul_process_find(&s->processes,g->app.pid),r,GUI_REFRESH,id,rows,cols))
+                return gui_failure(r);
+            r->op=op;
+        }
+    }
     if (r->console_edit && (g->kind != GUI_CONSOLE || (r->console_edit != 1 && r->console_edit != 2) ||
                             (r->drive != 'C' && r->drive != 'D' && r->drive != 'E')))
         return gui_failure(r);

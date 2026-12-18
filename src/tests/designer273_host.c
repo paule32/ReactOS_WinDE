@@ -141,7 +141,9 @@ static void extra273(void)
         layout273(i,x-d->client.x,y-d->client.y,106,26);
     }
     tap242(TOOL273,1,0);
-    assert(!d->adding && d->count == 16);
+    assert(d->adding && d->count == 16);
+    send(MDI_KEY,27,0);
+    assert(!d->adding);
     send(MDI_KEY,9,0);
     assert(!d->selected);
     send(MDI_KEY,9,0x800);

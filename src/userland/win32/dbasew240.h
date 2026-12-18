@@ -35,7 +35,102 @@ static void source_failure262(run240 *r, const char *why)
     r->failed = 1;
     r->form = -1;
     r->lines = r->count = 0;
+    r->position.control_total293=r->position.control_next293=0;
     copy(r->title, sizeof r->title, why);
+}
+static unsigned control_total293(int form)
+{
+    unsigned n=0;
+    for(unsigned i=0;i<vm.object_count;i++) {
+        db_object *o=&vm.objects[i];
+        if(o->active && o->owner==form && db_button_class(&vm,o->class_id)) n++;
+    }
+    return n;
+}
+/* Deterministic wire representation: zero string tails before comparing. */
+static run_control293 control294(unsigned i)
+{
+    db_object *o=&vm.objects[i];
+    run_control293 c={.id=i,.kind=kind275(o->class_id),.state=o->state275,
+        .x=o->x,.y=o->y,.w=o->w,.h=o->h};
+    copy(c.text,sizeof c.text,o->text);
+    return c;
+}
+static void controls_page293(run240 *r,unsigned start)
+{
+    unsigned i=start;
+    for (; i<vm.object_count && (unsigned)r->count<RUN_PAGE_SIZE293; i++) {
+        db_object *o=&vm.objects[i];
+        if (!o->active || o->owner!=r->form || !db_button_class(&vm,o->class_id)) continue;
+        r->buttons[r->count++]=control294(i);
+    }
+    r->position.control_next293=i;
+}
+/* One snapshot per runtime process. Changes use ordered snapshot indices, not
+ * user addresses. Structural changes and unknown revisions use a full reply. */
+static run_control293 *snapshot294;
+static uint16_t *changed294;
+static unsigned capacity294,count294,revision294,serial294,generation294,file294;
+static unsigned changes294,base294,delta294;
+static int form294=-1;
+static void reset294(void)
+{
+    release262(snapshot294);release262(changed294);
+    snapshot294=0;changed294=0;capacity294=count294=revision294=0;
+    changes294=base294=delta294=0;form294=-1;
+}
+static int equal_control294(const run_control293 *a,const run_control293 *b)
+{
+    const unsigned char *x=(const unsigned char *)a,*y=(const unsigned char *)b;
+    for(unsigned i=0;i<sizeof *a;i++)if(x[i]!=y[i])return 0;
+    return 1;
+}
+static void delta_page294(run240 *r,unsigned start)
+{
+    r->position.delta294=1;r->position.base294=base294;
+    r->position.revision294=revision294;r->position.changes294=changes294;
+    r->position.control_total293=count294;
+    r->count=0;
+    for(unsigned i=0;i<RUN_PAGE_SIZE293;i++)r->buttons[i]=(run_control293){0};
+    while(start<changes294 && (unsigned)r->count<RUN_PAGE_SIZE293)
+        r->buttons[r->count++]=snapshot294[changed294[start++]];
+    r->position.control_next293=start;
+}
+static void snapshot_reply294(run240 *r,unsigned acknowledged)
+{
+    r->position.revision294=r->position.base294=r->position.delta294=r->position.changes294=0;
+    if(r->failed || r->form<0){reset294();return;}
+    unsigned total=r->position.control_total293;
+    if(total>DB_FORM_COMPONENTS293){reset294();return;}
+    int same=revision294 && acknowledged==revision294 && form294==r->form &&
+        generation294==r->position.generation && file294==r->file && count294==total;
+    if(total>capacity294){
+        reset294();same=0;
+        unsigned cap=16;
+        while(cap<total)cap*=2;
+        snapshot294=allocate262(cap*sizeof *snapshot294);
+        changed294=allocate262(cap*sizeof *changed294);
+        if(!snapshot294 || !changed294){reset294();return;}
+        capacity294=cap;
+    }
+    unsigned n=0;changes294=0;
+    for(unsigned i=0;i<vm.object_count;i++){
+        db_object *o=&vm.objects[i];
+        if(!o->active || o->owner!=r->form || !db_button_class(&vm,o->class_id))continue;
+        run_control293 c=control294(i);
+        if(same){
+            if(snapshot294[n].id!=c.id)same=0;
+            else if(!equal_control294(&snapshot294[n],&c))changed294[changes294++]=(uint16_t)n;
+        }
+        snapshot294[n++]=c;
+    }
+    base294=same?revision294:0;delta294=(unsigned)same;
+    if(!same)changes294=0;
+    if(++serial294==0)++serial294;
+    revision294=serial294;count294=total;form294=r->form;
+    generation294=r->position.generation;file294=r->file;
+    r->position.revision294=revision294;
+    if(same)delta_page294(r,0);
 }
 static void execute_request263(run240 *r)
 {
@@ -83,6 +178,16 @@ static void execute_request263(run240 *r)
         const char *name = r->path[0] ? r->path : fatnames[file];
         db_dispose262(&vm);
         pp_dispose262(&project_pp248);
+#if defined(REDE_BC267) && defined(_WIN32)
+        /* The project manager saves edited documents before RUN_OPEN. A
+           strictly current disk cache needs no source allocation or read. */
+        if(valid241(file,name) && fat_call(R54_MOUNT,"",0,0,0)>=0){
+            char candidate[256]="C:/";unsigned at=3;
+            if(pp_fat_display218(candidate,&at,name) && probe267(candidate,0,0,0)){
+                short241(running241,name);return;
+            }
+        }
+#endif
         int n = read_named241(file, name, 0, PP218_CAP, &local);
         if (n < 1)
         {
@@ -205,21 +310,8 @@ static void execute_request263(run240 *r)
         r->position.generation = f->generation;
         r->width = f->w;
         r->height = f->h;
-        for (unsigned i = 0; i < vm.object_count && r->count < 16; i++)
-        {
-            db_object *o = &vm.objects[i];
-            if (!o->active || o->owner != r->form || !db_button_class(&vm, o->class_id))
-                continue;
-            int k = r->count++;
-            r->buttons[k].id = i;
-            r->buttons[k].kind = kind275(o->class_id);
-            r->buttons[k].state = o->state275;
-            r->buttons[k].x = o->x;
-            r->buttons[k].y = o->y;
-            r->buttons[k].w = o->w;
-            r->buttons[k].h = o->h;
-            copy(r->buttons[k].text, sizeof r->buttons[k].text, o->text);
-        }
+        r->position.control_total293=control_total293(r->form);
+        controls_page293(r,0);
     }
     else
         copy(r->title, sizeof r->title, running241);
@@ -231,6 +323,25 @@ static void execute_request263(run240 *r)
 static unsigned log_total285;
 static void interpret(run240 *r)
 {
+    if(r->action==RUN_PAGE293) {
+        unsigned start=r->target,file=r->file,gen=r->position.generation;
+        unsigned rev=r->position.revision294,base=r->position.base294,delta=r->position.delta294;
+        int form=r->form;
+        *r=(run240){.action=RUN_PAGE293,.target=start,.file=file,.form=form};
+        r->position.generation=gen;r->position.revision294=rev;
+        r->position.base294=base;r->position.delta294=delta;
+        if(file>1 || form<0 || (unsigned)form>=vm.object_count || !vm.objects[form].active ||
+           !vm.objects[form].open || vm.objects[form].generation!=gen || delta>1 ||
+           (rev && (rev!=revision294 || file!=file294 || form!=form294 || gen!=generation294)) ||
+           delta!=delta294 || (delta && (!rev || base!=base294 || start>=changes294)) ||
+           (!delta && (base || start>=vm.object_count))) {
+            r->failed=1;return;
+        }
+        if(delta){delta_page294(r,start);return;}
+        r->position.control_total293=control_total293(form);
+        controls_page293(r,start);
+        return;
+    }
     if (r->action == RUN_LOG285)
     {
         unsigned start = r->target, file = r->file;
@@ -249,13 +360,15 @@ static void interpret(run240 *r)
     interrupted263 = r->action == RUN_ABORT263;
     int entered = !db_break263();
     unsigned action=r->action;
-    if(action==RUN_OPEN) log_total285=0;
+    unsigned acknowledged=(action==RUN_CLICK || action==RUN_RESUME)?r->position.revision294:0;
+    if(action==RUN_OPEN){log_total285=0;reset294();}
     if (entered) execute_request263(r);
     if(entered && (!r->failed || vm.output_count)) log_total285=vm.output_count;
     r->position.log_total=log_total285;
     /* Finish a cancelled read even if no instruction was reached. */
     if (!interrupted263 && r->failed) db_break263();
-    if (!interrupted263) return;
+    if (!interrupted263) {snapshot_reply294(r,acknowledged);return;}
+    reset294();
 #ifdef REDE_BC267
     reset_image267();
 #endif

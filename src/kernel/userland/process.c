@@ -103,6 +103,10 @@ int ul_process_reap(ul_processes *t, ul32 pid)
     if (!s || s->state != UL_EXITED)
         return 0;
     t->ops.destroy(t->ops.ctx, s->space);
+    if (t->dos288[s-t->slots]) {
+        t->ops.release(t->ops.ctx, t->dos288[s-t->slots]);
+        t->dos288[s-t->slots]=0;
+    }
     zero(s, sizeof(*s));
     return 1;
 }

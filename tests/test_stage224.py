@@ -9,6 +9,7 @@ import unittest
 import zlib
 from pathlib import Path
 from tools.pack_kernel import pack_kernel_image, METHODS
+from boot_layout import kernel_bytes
 from test_stage223 import deflate_variant
 from test_resize_cursor import gas
 
@@ -29,7 +30,7 @@ class Stage224(unittest.TestCase):
             f.restype=ctypes.c_int
             # Highly compressible long LZ4 matches, literals, tiny streams,
             # both real payload sizes, and the three DEFLATE block types.
-            samples=[b'X',bytes(range(256))*257,b'ABCD'*81920,b'Z'*196608]
+            samples=[b'X',bytes(range(256))*257,b'ABCD'*(kernel_bytes(30)//4),b'Z'*196608]
             cases=[(raw,pack_kernel_image(raw,m),m) for raw in samples for m in METHODS[:-1]]
             raw=bytes(range(256))*300
             cases += [(raw,deflate_variant(raw,0,zlib.Z_DEFAULT_STRATEGY),'stored'),
@@ -198,6 +199,12 @@ int main(void){
         if legacy:
             asm=asm.replace('push rdi\n call boot_progress_callback224\n add rsp,8\n ret','mov eax,edi\n jmp boot_progress_update_bytes').replace('mov eax,[boot_progress_total224]\n jmp boot_progress_update_bytes','mov eax,327680\n jmp boot_progress_update_bytes')
             c=c.replace('raw=0;raw<2','raw=1;raw<2').replace('assert(boot_progress_total224==(raw?327680:524288));','boot_progress_total224=327680;').replace('if(p==100)p=99;','').replace('assert(boot_progress_percent==99);','assert(boot_progress_percent==100);')
+        # Exercise the actual current output reservation, including both
+        # legacy progress and combined native-code decompression progress.
+        size = kernel_bytes(30)
+        asm = asm.replace('327680', str(size))
+        c = c.replace('327680', str(size)).replace('524288', str(size+196608))
+        c = c.replace('boot_progress_percent==62', f'boot_progress_percent=={size*100//(size+196608)}')
         with tempfile.TemporaryDirectory() as td:
             p=Path(td);(p/'bar.S').write_text(asm);(p/'bar.c').write_text(c)
             subprocess.run(['gcc','-O2','-fno-pie','-no-pie','-Wall','-Wextra','-Werror',str(p/'bar.S'),str(p/'bar.c'),'-o',str(p/'bar')],check=True)

@@ -15,11 +15,15 @@ def build(base,cc=None,ld=None,objcopy=None,out=None,shell=False,iso_only=False,
     cc=cc or os.getenv('NATIVE_CC','gcc');ld=ld or os.getenv('NATIVE_LD','ld');objcopy=objcopy or os.getenv('NATIVE_OBJCOPY','objcopy')
     out=pathlib.Path(out or ROOT/('dist/shell-kernel54' if shell else 'dist/userland-boot'));out.mkdir(parents=True,exist_ok=True)
     if shell:
+        cache_mib=os.getenv('REDE_DISKCACHE_MIB','auto')
+        if cache_mib not in ('auto','0','1','2','4','8','16'):
+            raise ValueError('REDE_DISKCACHE_MIB must be auto, 0, 1, 2, 4, 8 or 16')
+        cache_define='-DREDE_DISKCACHE_MIB291='+('-1' if cache_mib=='auto' else cache_mib)
         if str(ROOT) not in sys.path:sys.path.insert(0,str(ROOT))
         from tools.net_manifest70 import header
-        from tools.build_shell54 import NET_NAMES,build as build_shell
+        from tools.build_shell54 import NET_NAMES,DOS21_APPS288,build as build_shell
         pe_dir=ROOT/'dist/shell54'
-        if any(not (pe_dir/name).is_file() for name in NET_NAMES):build_shell()
+        if any(not (pe_dir/name).is_file() for name in (*NET_NAMES,*DOS21_APPS288)):build_shell()
         (out/'net_hashes70.h').write_text(header(pe_dir))
         from tools.build_peloader91 import build as build_peloader
         from tools.build_reloc_kmod91 import build_reloc
@@ -54,7 +58,7 @@ def build(base,cc=None,ld=None,objcopy=None,out=None,shell=False,iso_only=False,
     for src in sources:
         obj=out/(src.stem+'.o');objects.append(str(obj));flags=['-m32','-march=i386','-ffreestanding','-fno-pic','-fno-pie','-fno-stack-protector']
         if src.suffix=='.c':flags+=['-DREDE_FREESTANDING=1','-DREDE_TEXTUI_MODULE=1','-I',str(out.resolve()),'-I',str(ROOT/'src/userland/tvision'),'-fno-builtin','-fno-asynchronous-unwind-tables','-fno-unwind-tables','-ffunction-sections','-fdata-sections','-Oz' if 'clang' in cc.lower() else '-Os','-Wall','-Wextra','-Werror']
-        if shell:flags+=['-DREDE_KMOD91=1']
+        if shell:flags+=['-DREDE_KMOD91=1','-DREDE_DISKCACHE291=1',cache_define]
         if iso_only:flags+=['-DREDE_ISO_ONLY55=1']
         if usb_storage:flags+=['-DREDE_USB_STORAGE66=1','-DREDE_USB_KERNEL69=1']
         if usb_boot:flags+=['-DREDE_USB_BOOT69=1']

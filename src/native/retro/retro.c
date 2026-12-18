@@ -636,9 +636,8 @@ static void shell_render(const Win *v)
     char line[A174_INPUT + 9] = "1.SYS:> ";
     if (external174 && request174.active_drive >= 0 && request174.active_drive < A177_DRIVES)
     {
-        line[2] = 'D';
-        line[3] = 'F';
-        line[4] = (char)('0' + request174.active_drive);
+        const char *name=amiga_disk_name178(request174.active_drive);
+        for(unsigned i=0;i<3;i++)line[2+i]=name[i];
     }
     if (external174 && request174.net_status232)
     {
@@ -1528,6 +1527,9 @@ void *retro_wb_exchange174(unsigned op)
     if (op == 10) return (void *)(uintptr_t)pcm189_bind;
     if (op == 11) return (void *)(uintptr_t)pcm190_dma;
     if (op == 12) return (void *)(uintptr_t)pcm190_hda_mmio;
+#if defined(REDE_RETRO30)
+    if (op == 14) return (void *)(uintptr_t)ata_cache_bind291;
+#endif
 #endif
     if (op == 13)
     {

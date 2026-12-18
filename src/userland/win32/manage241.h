@@ -9,10 +9,54 @@ enum
     DELETE241,
     INFO246,
     ASK241,
-    EDITOR_SAVE252
+    EDITOR_SAVE252,
+    PROPERTY_EDIT292
 };
 static int dialog241, menuX241, menuY241, menuChoice241, allowItem241, erase241, canErase241;
 static int opening246, saving246, targetCat246;
+#if APP160_ROLE == 17
+static Rect propertyInput292;
+static void open_property_dialog292(Form273 *d,int field)
+{
+    edit_field275(d,field,0);
+    dialog241=PROPERTY_EDIT292;
+    menu=-1;
+    last=-1;
+}
+static void draw_property_dialog292(Rect full)
+{
+    Form273 *d=edit241.design;
+    if(!d || d->field<0) { dialog241=0; return; }
+    int w=min(550,full.w-12), h=156, x=full.x+(full.w-w)/2, y=full.y+max(0,(full.h-h)/2);
+    box(x+4,y+4,w,h,SHADOW,0);
+    box(x,y,w,h,FACE,1);
+    fill(x+3,y+3,w-6,20,NAVY);
+    label(x+9,y+5,w-18,"Property Editor",WHITE);
+    label(x+12,y+30,w-24,key275(current275(d),d->field),INK);
+    propertyInput292=(Rect){x+12,y+50,w-24,28};
+    Rect r=propertyInput292;
+    box(r.x,r.y,r.w,r.h,WHITE,2);
+    int cols=max(1,(r.w-10)/CODE_ADVANCE243), start=max(0,d->caret-cols+1);
+    char visible[64]; copy(visible,min(64,cols+1),d->input+start);
+    if(d->all && *visible) fill(r.x+3,r.y+4,min(r.w-6,length(visible)*CODE_ADVANCE243),20,NAVY);
+    code_text243(r.x+5,r.y+6,visible,d->all?WHITE:INK,0);
+    if(!d->all) fill(r.x+5+(d->caret-start)*CODE_ADVANCE243,r.y+5,1,18,INK);
+    label(x+12,y+84,w-24,d->field>=PROP_FIRST292?"WFM literal: .T., .F., integer or quoted string.":"Edit the value, then choose Ok or Cancel.",INK);
+    button(x+w-212,y+h-38,94,27,"Ok",DLG_OK,0);
+    button(x+w-110,y+h-38,94,27,"Cancel",DLG_CANCEL,0);
+}
+static void accept_property292(void)
+{
+    Form273 *d=edit241.design;
+    if(d && finish275(d)) dialog241=0;
+}
+static void cancel_property292(void)
+{
+    if(edit241.design) { edit241.design->field=-1; edit241.design->changed=0; }
+    dialog241=0; status("Property edit cancelled.");
+}
+#endif
+
 static int cat246(const char *);
 static void open_doc246(int, const char *, int);
 static void save_to246(const char *);
@@ -590,6 +634,9 @@ static void projectAction260(int action)
 
 static void cancel241(void)
 {
+#if APP160_ROLE == 17
+    if(dialog241==PROPERTY_EDIT292) { cancel_property292(); return; }
+#endif
     if (dialog241 == ASK241)
         quit246 = 0;
     projectMode247 = 0;
@@ -642,6 +689,9 @@ static void draw_manage241(Rect full)
         return;
     }
     nhits = 0;
+#if APP160_ROLE == 17
+    if(dialog241==PROPERTY_EDIT292) { draw_property_dialog292(full); return; }
+#endif
     if (dialog241 == INFO246)
     {
         about246();
@@ -763,6 +813,9 @@ static void draw_manage241(Rect full)
 }
 static void accept241(void)
 {
+#if APP160_ROLE == 17
+    if(dialog241==PROPERTY_EDIT292) { accept_property292(); return; }
+#endif
     if (dialog241 == NEW241)
         new241();
     else if (dialog241 == ADD241)
@@ -791,6 +844,17 @@ static void run_edit241(void)
 }
 static void dialog_click241(int x, int y, unsigned tick)
 {
+#if APP160_ROLE == 17
+    if(dialog241==PROPERTY_EDIT292 && contains(propertyInput292,x,y))
+    {
+        Form273 *d=edit241.design;
+        int cols=max(1,(propertyInput292.w-10)/CODE_ADVANCE243);
+        int start=max(0,d->caret-cols+1);
+        d->caret=limit(start+(x-propertyInput292.x-5+CODE_ADVANCE243/2)/CODE_ADVANCE243,0,length(d->input));
+        d->all=0;
+        return;
+    }
+#endif
     for (int i = nhits - 1; i >= 0; i--)
     {
         Hit t = hits[i];
@@ -855,6 +919,16 @@ static void dialog_wheel241(int delta)
 }
 static void dialog_key241(unsigned c, unsigned sc)
 {
+#if APP160_ROLE == 17
+    if(dialog241==PROPERTY_EDIT292)
+    {
+        if(c==27) cancel_property292();
+        else if(c==13) accept_property292();
+        else if(c==1 || c==8 || (c>=32 && c<256) || sc==0x53 || sc==0x4b || sc==0x4d || sc==0x47 || sc==0x4f)
+            field_key275(edit241.design,c,sc);
+        return;
+    }
+#endif
     if (c == 27)
     {
         cancel241();

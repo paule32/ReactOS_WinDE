@@ -80,8 +80,8 @@ static int pageio(ul_pagefile144 *p, ul32 slot, void *buffer, int wr)
         return 0;
     fat32 *f = p->fs;
     ul8 *b = buffer;
-    ul32 sector = (slot + 1) * 8;
-    for (unsigned i = 0; i < 8; i++, sector++, b += 512)
+    ul32 sector = (slot + 1) * 8, lbas[8];
+    for (unsigned i = 0; i < 8; i++, sector++)
     {
         ul32 idx = sector / f->spc;
         if (idx >= p->count)
@@ -89,9 +89,29 @@ static int pageio(ul_pagefile144 *p, ul32 slot, void *buffer, int wr)
         ul32 c = p->clusters[idx];
         if (c < 2 || c - 2 >= f->clusters)
             return 0;
-        ul32 lba = f->data + (c - 2) * f->spc + sector % f->spc;
-        if (lba >= f->total || (wr ? f->write(f->ctx, lba, b) : f->read(f->ctx, lba, b)))
-            return 0;
+        lbas[i] = f->data + (c - 2) * f->spc + sector % f->spc;
+        if(lbas[i]>=f->total)return 0;
+    }
+    for(unsigned i=0;i<8;){
+#if defined(REDE_KMOD91) && defined(REDE_FREESTANDING)
+        if(wr ? f->write==ata_pio_write : f->read==ata_pio_read){
+            unsigned take=1;
+            while(i+take<8 && lbas[i+take]==lbas[i]+take)take++;
+#ifdef REDE_DISKCACHE291
+            if(ata_batch_uncached291(f->ctx,lbas[i],b,take,wr?ATA_COMMIT253:ATA_READ253))return 0;
+#else
+            if(ata_batch253(f->ctx,lbas[i],b,take,wr?ATA_COMMIT253:ATA_READ253))return 0;
+#endif
+            i+=take;b+=take*512u;continue;
+        }
+#endif
+        sector_io read=f->read;
+#ifdef REDE_DISKCACHE291
+        /* Swapped-out pages must not consume physical RAM in the disk cache. */
+        if(read==ata_pio_read)read=ata_read_uncached291;
+#endif
+        if(wr ? f->write(f->ctx,lbas[i],b) : read(f->ctx,lbas[i],b))return 0;
+        i++;b+=512;
     }
     return 1;
 }

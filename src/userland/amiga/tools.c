@@ -6,7 +6,12 @@
 #endif
 static char file[12];
 static int formatting179;
-static unsigned allocated179;
+static unsigned allocated179, format_bytes297=ADF_BYTES, image_blocks297=ADF_BLOCKS;
+static int replace297;
+static unsigned format_ffs297;
+static char replacement297[12];
+#define AMIGA_IMAGE_DIR297 "AMIGA      /ADF        "
+typedef struct {char file[12];unsigned blocks;} image297;
 static unsigned skip, seen, emitted;
 static int graphical;
 static char directory[128];
@@ -31,15 +36,16 @@ static int pack(const char *s)
             return 0;
         file[8 + e++] = up70(*s++);
     }
-    return e == 3 && file[8] == 'A' && file[9] == 'D' && file[10] == 'F';
+    return e==3&&(file[8]=='A'||file[8]=='H')&&file[9]=='D'&&file[10]=='F';
 }
 static void req(rede_request54 *r, unsigned op)
 {
     *r = (rede_request54){0};
     r->version = REDE54_ABI;
     r->op = op;
-    for (unsigned i = 0; i < 12; i++)
-        r->path[i] = file[i];
+    const char prefix[]=AMIGA_IMAGE_DIR297 "/";
+    for(unsigned i=0;i<24;i++)r->path[i]=prefix[i];
+    for(unsigned i=0;i<12;i++)r->path[24+i]=file[i];
 }
 static int io(unsigned op, unsigned n, void *b)
 {
@@ -50,21 +56,22 @@ static int io(unsigned op, unsigned n, void *b)
     r.buffer = (uint32_t)(uintptr_t)b;
     return !RedeFsCall(&r) && r.result == 512;
 }
-static void select_file177(void *c)
-{
-    if (c)
-        for (unsigned i = 0; i < 12; i++)
-            file[i] = ((const char *)c)[i];
+static unsigned select_file177(void *c){
+    if(!c)return image_blocks297;
+    image297 *v=c;for(unsigned i=0;i<12;i++)file[i]=v->file[i];return v->blocks;
 }
-static int rd(void *c, unsigned n, unsigned char *b)
-{
-    select_file177(c);
-    return io(R54_READ, n, b);
+static int rd(void *c,unsigned n,unsigned char *b){return n<select_file177(c)&&io(R54_READ,n,b);}
+static int wr(void *c,unsigned n,const unsigned char *b){return n<select_file177(c)&&io(R54_WRITE,n,(void *)b);}
+static int directory297(const char *path,int create){
+    rede_request54 r={.version=REDE54_ABI,.op=R54_DIR};
+    for(unsigned i=0;path[i];i++)r.path[i]=path[i];
+    if(!RedeFsCall(&r))return 1;
+    if(!create)return 0;
+    r.op=R54_MKDIR;return !RedeFsCall(&r);
 }
-static int wr(void *c, unsigned n, const unsigned char *b)
-{
-    select_file177(c);
-    return io(R54_WRITE, n, (void *)b);
+static int valid_size297(unsigned size){
+    return file[8]=='A'?(size==ADF_BYTES||size==2*ADF_BYTES):
+        size>=2u*1024u*1024u&&size<=ADF_MAX_BYTES297&&!(size%512);
 }
 static int visit(void *c, const char *s, int dir, unsigned size)
 {
@@ -93,7 +100,7 @@ static int visit(void *c, const char *s, int dir, unsigned size)
 }
 static int listing(rede_app70 *r)
 {
-    adf174 d = {0, rd, wr};
+    adf174 d = {0, rd, wr,image_blocks297};
     seen = emitted = 0;
     if (graphical && !skip)
     {
@@ -128,13 +135,81 @@ static char *field177(char *s)
     *s = 0;
     return s + 1;
 }
+/* Explicit carrier file transfers. The image itself is always accessed via
+ * req(), never by this carrier-file helper. No raw device or image path is
+ * accepted as a carrier target. */
+static int carrier_path297(const char *p,char *out){
+    if(up70(p[0])=='C'&&p[1]==':')p+=2;
+    if(*p=='/'||*p=='\\')p++;
+    unsigned at=0;
+    while(*p){
+        if(at+12>255)return 0;
+        unsigned n=0,e=0;int ext=0;for(unsigned i=0;i<11;i++)out[at+i]=' ';
+        while(*p&&*p!='/'&&*p!='\\'){
+            int c=up70(*p++);if(c=='.'&&!ext&&n){ext=1;continue;}
+            if(!((c>='A'&&c<='Z')||(c>='0'&&c<='9')||c=='_'||c=='-'))return 0;
+            if(ext){if(e==3)return 0;out[at+8+e++]=(char)c;}else{if(n==8)return 0;out[at+n++]=(char)c;}
+        }
+        if(!n||(ext&&!e))return 0;
+        at+=11;if(*p){out[at++]='/';p++;if(!*p)return 0;}
+    }
+    if(!at)return 0;
+    out[at]=0;
+    const char prefix[]=AMIGA_IMAGE_DIR297;unsigned i=0;
+    while(i<23&&out[i]==prefix[i])i++;
+    return i!=23;
+}
+typedef struct{char path[256];unsigned offset,size;} carrier297;
+static int carrier_call297(carrier297 *c,unsigned op,void *buf,unsigned n,rede_request54 *r){
+    *r=(rede_request54){.version=REDE54_ABI,.op=op,.offset=c->offset,.length=n,.buffer=(uint32_t)(uintptr_t)buf};
+    for(unsigned i=0;i<=len70(c->path);i++)r->path[i]=c->path[i];
+    return !RedeFsCall(r);
+}
+static int carrier_read297(void *ctx,unsigned char *b,unsigned n){
+    carrier297 *c=ctx;rede_request54 r;
+    if(n>c->size-c->offset||!carrier_call297(c,R54_READ,b,n,&r)||r.result!=n)return 0;
+    c->offset+=n;return 1;
+}
+static int carrier_write297(void *ctx,const unsigned char *b,unsigned n){
+    carrier297 *c=ctx;rede_request54 r;
+    if(n>0xffffffffu-c->offset||!carrier_call297(c,R54_EXTEND,(void *)b,n,&r)||r.result!=n)return 0;
+    c->offset+=n;return 1;
+}
+static int import_export297(rede_app70 *r,adf174 *d,char mode,char *p){
+    char *fat=field177(p);carrier297 c={{0},0,0};rede_request54 q;
+    if(!fat||!carrier_path297(fat,c.path))return fail70(r,"Use a C: 8.3 file outside /AMIGA/ADF");
+    if(mode=='I'){
+        if(!carrier_call297(&c,R54_OPEN,0,0,&q))return fail70(r,"Import source not found");
+        c.size=q.size;
+        if(!adf_write_file297(d,p,c.size,carrier_read297,&c)||c.offset!=c.size)return fail70(r,"Import failed (name, space or I/O)");
+        out70(r,"Imported.\n");return done70(r);
+    }
+    if(carrier_call297(&c,R54_OPEN,0,0,&q))return fail70(r,"Export target already exists");
+    char target[256];unsigned l=len70(c.path),start=0;
+    for(unsigned i=0;i<=l;i++){target[i]=c.path[i];if(c.path[i]=='/')start=i+1;}
+    unsigned made=0;
+    for(unsigned i=0;i<256;i++){
+        const char leaf[]="AE000000TMP";static const char hex[]="0123456789ABCDEF";
+        for(unsigned j=0;j<12;j++)c.path[start+j]=leaf[j];
+        c.path[start+6]=hex[i>>4];c.path[start+7]=hex[i&15];
+        if(eq70(c.path,target))continue;
+        if(carrier_call297(&c,R54_CREATE,0,0,&q)){made=1;break;}
+    }
+    if(!made)return fail70(r,"Cannot create export temporary file");
+    if(!adf_read_file(d,p,carrier_write297,&c)||!carrier_call297(&c,R54_OPEN,0,0,&q)||q.size!=c.offset||
+       !carrier_call297(&c,R54_RENAME117,target,l+1,&q)){
+        if(!carrier_call297(&c,R54_DELETE,0,0,&q))return fail70(r,"Export failed; temporary file retained");
+        return fail70(r,"Export failed");
+    }
+    out70(r,"Exported.\n");return done70(r);
+}
 static int transfer177(rede_app70 *r, char *p)
 {
-    char src[12], dst[12];
-    for (unsigned i = 0; i < 12; i++)
-        src[i] = file[i];
-    adf174 a = {src, rd, wr}, b = {dst, rd, wr};
+    image297 src={{0},image_blocks297},dst={{0},0};
+    for(unsigned i=0;i<12;i++)src.file[i]=file[i];
+    adf174 a={&src,rd,wr,src.blocks},b={&dst,rd,wr,0};
     unsigned mode = (unsigned char)*p++;
+    if(mode=='I'||mode=='E')return import_export297(r,&a,(char)mode,p);
     if (mode == 'D')
     {
         if (!adf_remove(&a, p))
@@ -149,12 +224,13 @@ static int transfer177(rede_app70 *r, char *p)
     if (!path || !pack(target))
         return fail70(r, "Invalid target image");
     for (unsigned i = 0; i < 12; i++)
-        dst[i] = file[i];
+        dst.file[i] = file[i];
     rede_request54 q;
     req(&q, R54_OPEN);
-    if (RedeFsCall(&q) || q.size != ADF_BYTES)
+    if (RedeFsCall(&q) || !valid_size297(q.size))
         return fail70(r, "Target ADF not found");
-    int same = eq70(src, dst), inside = 0;
+    dst.blocks=b.blocks=q.size/512;
+    int same = eq70(src.file,dst.file), inside = 0;
     if (mode == 'M' && same)
     {
         char parent[128];
@@ -206,29 +282,38 @@ static int format_progress179(rede_app70 *r, unsigned percent)
 }
 static int format_step179(rede_app70 *r)
 {
-    if (allocated179 < ADF_BYTES)
+    if (allocated179 < format_bytes297)
     {
         rede_request54 q;
         req(&q, R54_TRUNCATE);
         unsigned n = allocated179 + 128u * 1024u;
-        if (n > ADF_BYTES)
-            n = ADF_BYTES;
+        if (n > format_bytes297)
+            n = format_bytes297;
         q.length = n;
         if (RedeFsCall(&q) || q.size != n)
             return format_fail179(r);
         allocated179 = n;
-        return format_progress179(r, allocated179 * 95u / ADF_BYTES);
+        return format_progress179(r, allocated179 * 95u / format_bytes297);
     }
-    if (allocated179 == ADF_BYTES)
+    if (allocated179 == format_bytes297)
     {
-        adf174 d = {0, rd, wr};
-        if (!adf_format_empty179(&d, "Empty") || !adf_probe(&d))
+        adf174 d = {0, rd, wr,image_blocks297};
+        if (!adf_format_empty297(&d,"Empty",format_ffs297) || !adf_probe(&d))
             return format_fail179(r);
+        if(replace297){
+            rede_request54 q,t;req(&q,R54_REPLACE117);
+            for(unsigned i=0;i<12;i++)file[i]=replacement297[i];
+            req(&t,R54_OPEN);
+            for(unsigned i=0;i<12;i++)file[i]=q.path[24+i];
+            q.buffer=(uint32_t)(uintptr_t)t.path;q.length=36;
+            if(RedeFsCall(&q))return format_fail179(r);
+            for(unsigned i=0;i<12;i++)file[i]=replacement297[i];
+        }
         allocated179++;
         return format_progress179(r, 100);
     }
     formatting179 = 0;
-    out70(r, "880 KiB OFS image created.\n");
+    out70(r,format_ffs297?"FFS image created.\n":"OFS image created.\n");
     return done70(r);
 }
 #ifdef _WIN32
@@ -276,6 +361,7 @@ int app_entry(rede_app70 *r)
     rede_request54 q = {0};
     q.version = REDE54_ABI;
     q.op = R54_MOUNT;
+    q.flags=REDE290_MOUNT_REUSE;
     if (RedeFsCall(&q))
     {
         if (q.result == D115_BLANK)
@@ -286,36 +372,57 @@ int app_entry(rede_app70 *r)
             return fail70(r, "C: FAT32 mirror mismatch");
         return fail70(r, "C: FAT32 unavailable");
     }
-    adf174 d = {0, rd, wr};
-    req(&q, R54_OPEN);
-    int exists = !RedeFsCall(&q);
-    if (AMIGA_TOOL_ROLE == 1 || (!AMIGA_TOOL_ROLE && eq70(r->program, "FORMAT.EXE")))
-    {
-        if (exists)
-            return fail70(r, "Image already exists; choose a new name");
-        req(&q, R54_CREATE);
-        if (RedeFsCall(&q))
-            return fail70(r, "Cannot create ADF");
-        formatting179 = 1;
-        allocated179 = 0;
-        return format_progress179(r, 0);
+    int format=AMIGA_TOOL_ROLE==1||(!AMIGA_TOOL_ROLE&&eq70(r->program,"FORMAT.EXE"));
+    if(!directory297("AMIGA      ",format)||!directory297(AMIGA_IMAGE_DIR297,format))
+        return fail70(r,"/AMIGA/ADF unavailable");
+    req(&q,R54_OPEN);int exists=!RedeFsCall(&q);unsigned oldsize=q.size;
+    if(format){
+        replace297=eq70(p,"ERASE");
+        unsigned bytes=file[8]=='A'?ADF_BYTES:16u*1024u*1024u;
+        format_ffs297=file[8]=='H';
+        if(replace297){
+            if(!exists||!valid_size297(oldsize))return fail70(r,"ERASE requires an existing valid image");
+            image_blocks297=oldsize/512;adf174 old={0,rd,wr,image_blocks297};
+            if(!adf_probe(&old))return fail70(r,"ERASE refused: unsupported image");
+            bytes=oldsize;format_ffs297=(unsigned)adf_kind297(&old);
+        }else if(*p){
+            if(*p>='0'&&*p<='9'){
+                unsigned mib=0;while(*p>='0'&&*p<='9'&&mib<=32)mib=mib*10+(unsigned)(*p++-'0');
+                if(file[8]!='H'||mib<2||mib>32||(*p&&*p!=' '))return fail70(r,"Hardfile size: 2..32 MiB");
+                bytes=mib*1024u*1024u;while(*p==' ')p++;
+            }
+            if(*p){if(eq70(p,"OFS"))format_ffs297=0;else if(eq70(p,"FFS"))format_ffs297=1;else return fail70(r,"Use OFS or FFS");}
+        }
+        if(exists&&!replace297)return fail70(r,"Image already exists; use ERASE to reformat the image only");
+        if(replace297){
+            for(unsigned i=0;i<12;i++)replacement297[i]=file[i];
+            unsigned made=0;
+            for(unsigned i=0;i<256;i++){
+                static const char hex[]="0123456789ABCDEF";const char temp[]="AF000000TMP";
+                for(unsigned j=0;j<12;j++)file[j]=temp[j];
+                file[6]=hex[i>>4];file[7]=hex[i&15];
+                req(&q,R54_CREATE);if(!RedeFsCall(&q)){made=1;break;}
+            }
+            if(!made)return fail70(r,"Cannot create temporary image");
+        }else{req(&q,R54_CREATE);if(RedeFsCall(&q))return fail70(r,"Cannot create image");}
+        format_bytes297=bytes;image_blocks297=bytes/512;formatting179=1;allocated179=0;
+        return format_progress179(r,0);
     }
-
-    if (!exists || q.size != ADF_BYTES)
-        return fail70(r, "ADF not found or invalid size");
+    if(!exists||!valid_size297(oldsize))return fail70(r,"ADF/HDF not found or invalid size");
+    image_blocks297=oldsize/512;adf174 d={0,rd,wr,image_blocks297};
     if (!adf_probe(&d))
-        return fail70(r, "Invalid or unsupported ADF (OFS/bitmap)");
+        return fail70(r, "Invalid or unsupported ADF/HDF (OFS/FFS/bitmap)");
     if (AMIGA_TOOL_ROLE == 5 || (!AMIGA_TOOL_ROLE && eq70(r->program, "FILEOP.EXE")))
         return transfer177(r, p);
     if (AMIGA_TOOL_ROLE == 4 || (!AMIGA_TOOL_ROLE && eq70(r->program, "MOUNT.EXE")))
     {
-        out70(r, "ADF mounted (OFS).\n");
+        out70(r,adf_kind297(&d)==1?"Image mounted (FFS).\n":"Image mounted (OFS).\n");
         return done70(r);
     }
     int dir_tool = AMIGA_TOOL_ROLE == 3 || (!AMIGA_TOOL_ROLE && eq70(r->program, "DIR.EXE"));
     if (dir_tool && eq70(p, ":MOUNT"))
     {
-        out70(r, "ADF mounted (OFS).\n");
+        out70(r,adf_kind297(&d)==1?"Image mounted (FFS).\n":"Image mounted (OFS).\n");
         return done70(r);
     }
     if (dir_tool && p[0] == ':' && p[1] == 'C' && p[2] == 'D' && p[3] == '/')

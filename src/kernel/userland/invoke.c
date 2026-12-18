@@ -50,6 +50,7 @@ int ul_call_entry50(ul_invoker50 *t, ul32 pid, ul32 entry, const ul32 *args, ul3
         return 0;
     old = p->state;
     if (old != UL_READY && old != UL_EXITED &&
+        !(old == UL_RESIDENT && t->service.dos_resident_call288 && !dll) &&
         !(dll && old == UL_RUNNING && t->service.loader && t->service.loader->pid == pid &&
           t->service.loader->suspended))
         return 0;
@@ -74,9 +75,10 @@ int ul_call_entry50(ul_invoker50 *t, ul32 pid, ul32 entry, const ul32 *args, ul3
     gate.call_mode = 1;
     p->state = UL_RUNNING;
     ok = t->enter(&cpu, p->space, entry, sp, &code);
-    p->state = old;
+    p->state = ok && gate.completion == 3 && !dll && old == UL_READY ? UL_RESIDENT : old;
     *out = code;
-    return ok && (gate.completion == 1 || (!dll && gate.completion == 2));
+    return ok && (gate.completion == 1 || (!dll && old != UL_RESIDENT &&
+                                           (gate.completion == 2 || gate.completion == 3)));
 }
 int ul_dll_invoke50(void *opaque, ul32 pid, ul32 entry, ul32 base, ul32 reason, ul32 *out)
 {
@@ -90,6 +92,7 @@ int ul_exec50(ul_invoker50 *t, ul32 pid, ul32 *out)
         (p = ul_process_find(t->service.processes, pid)) == 0 || p->state != UL_READY)
         return 0;
     int ok = ul_call_entry50(t, pid, p->entry, 0, 0, 0, out);
-    ul_process_exit(t->service.processes, pid, ok ? *out : 0xffffffffu);
+    if (p->state != UL_RESIDENT)
+        ul_process_exit(t->service.processes, pid, ok ? *out : 0xffffffffu);
     return ok;
 }

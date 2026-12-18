@@ -6,25 +6,37 @@
 static u8 status = 0x40, cmd, fail_cmd;
 static unsigned count, commands, flushes, selects, busy_polls, next_flush_busy, next_read_busy;
 static u8 busy_end = 0x40, next_read_end = 0x48;
-static u8 sector[4096], sectors, multiple;
-static unsigned words;
+static u8 sector[ATA_BATCH295*512], sectors, multiple;
+/* Opt-in address-aware backing image for the Project 295 extent tests.
+   Earlier tests intentionally use the single-command buffer. */
+static u8 image295[4096][512];
+static unsigned lba295, mapped295, reads295, writes295;
+static unsigned words, phase_polls, fail_phase;
 void out8(u16 port, u8 value)
 {
     if (port == 0x1f6)
     {
         assert(!(status & 0x88));
         assert(value & 0x10);
+        lba295=(lba295&0xffffffu)|((unsigned)(value&15)<<24);
         selects++;
         return;
     }
-    if (port == 0x1f2)
-        sectors = value;
+    if (port == 0x1f2) sectors = value;
+    if(port>=0x1f3 && port<=0x1f5){
+        unsigned shift=(port-0x1f3)*8u;
+        lba295=(lba295&~(255u<<shift))|((unsigned)value<<shift);
+    }
     if (port != 0x1f7)
         return;
     assert(!(status & 0x88));
     cmd = value;
     count = 0;
     commands++;
+    if(cmd==0x20 || cmd==0xc4)reads295++;
+    if(cmd==0x30 || cmd==0xc5)writes295++;
+    if(mapped295 && (cmd==0x20 || cmd==0xc4 || cmd==0x30 || cmd==0xc5))
+        assert(lba295<4096 && sectors<=4096-lba295);
     if (cmd == fail_cmd)
     {
         fail_cmd = 0;
@@ -41,13 +53,18 @@ void out8(u16 port, u8 value)
         return;
     }
     words = 256;
+    phase_polls = 0;
     if (cmd == 0xc4 || cmd == 0xc5)
     {
-        assert(sectors > 1 && sectors <= multiple && sectors <= 8);
+        assert(sectors > 1 && sectors <= multiple && sectors <= ATA_BATCH295);
         words *= sectors;
     }
     else
+    {
         assert(cmd == 0x20 || cmd == 0x30 || cmd == 0xec);
+        if (cmd != 0xec)
+            words *= sectors;
+    }
     status = 0x48;
     if (cmd == 0x20 && next_read_busy)
     {
@@ -65,15 +82,25 @@ u8 in8(u16 port)
     assert(port == 0x1f7 || port == 0x3f6);
     if (busy_polls && !--busy_polls)
         status = busy_end;
+    if (phase_polls && !--phase_polls)
+    {
+        status = fail_phase && count / 256 == fail_phase ? 0x41 : 0x48;
+        if (status == 0x41) fail_phase = 0;
+    }
     return status;
 }
 void out16(u16 port, u16 value)
 {
     assert(port == 0x1f0 && (cmd == 0x30 || cmd == 0xc5) && status == 0x48 && count < words);
-    sector[2 * count] = (u8)value;
-    sector[2 * count + 1] = (u8)(value >> 8);
+    u8 *target=mapped295?&image295[lba295+count/256][(count%256)*2]:sector+2*count;
+    target[0]=(u8)value;target[1]=(u8)(value>>8);
     if (++count == words)
         status = 0x40;
+    else if ((cmd == 0x20 || cmd == 0x30) && count % 256 == 0)
+    {
+        status = 0x80;
+        phase_polls = 6;
+    }
 }
 u16 in16(u16 port)
 {
@@ -93,10 +120,16 @@ u16 in16(u16 port)
     else
     {
         assert(cmd == 0x20 || cmd == 0xc4);
-        v = (u16)(sector[count * 2] | (u16)sector[count * 2 + 1] << 8);
+        u8 *source=mapped295?&image295[lba295+count/256][(count%256)*2]:sector+2*count;
+        v=(u16)(source[0]|(u16)source[1]<<8);
     }
     if (++count == words)
         status = 0x40;
+    else if ((cmd == 0x20 || cmd == 0x30) && count % 256 == 0)
+    {
+        status = 0x80;
+        phase_polls = 6;
+    }
     return v;
 }
 int main(void)
@@ -154,9 +187,16 @@ int main(void)
     u8 page[4096], result[4096];
     for (unsigned i = 0; i < sizeof page; i++)
         page[i] = (u8)(i ^ (i >> 9));
-    /* Without an active MULTIPLE mode, eight PIO writes and one flush. */
+    /* Without MULTIPLE mode: one command, eight DRQ phases, one flush. */
     assert(!ata_batch253(&d, 12, page, 8, ATA_COMMIT253));
-    assert(commands == before + 9 && flushes == 5);
+    assert(commands == before + 2 && flushes == 5);
+    assert(!ata_batch253(&d, 12, result, 8, ATA_READ253));
+    assert(commands == before + 3 && !memcmp(page, result, sizeof page));
+    before = commands;
+    fail_phase = 3;
+    assert(ata_batch253(&d, 12, page, 8, ATA_COMMIT253) && commands == before + 1 && flushes == 5);
+    fail_phase = 2;
+    assert(ata_batch253(&d, 12, result, 8, ATA_READ253) && commands == before + 2 && flushes == 5);
     multiple = 16;
     assert(!ata_pio_identify(&d));
     before = commands;
@@ -168,7 +208,7 @@ int main(void)
     assert(commands == before + 4 && flushes == 6);
     before = commands;
     assert(ata_batch253(&d, 4093, page, 4, ATA_COMMIT253));
-    assert(ata_batch253(&d, 12, page, 9, ATA_READ253));
+    assert(ata_batch253(&d, 12, page, ATA_BATCH295+1, ATA_READ253));
     assert(ata_batch253(&d, 12, page, 0, ATA_READ253));
     d.writable = 0;
     assert(ata_batch253(&d, 12, page, 8, ATA_COMMIT253));
@@ -180,5 +220,20 @@ int main(void)
     assert(ata_batch253(&d, 12, page, 8, ATA_COMMIT253) && commands == before + 3);
     fail_cmd = 0xc4;
     assert(ata_batch253(&d, 12, page, 8, ATA_READ253) && commands == before + 4);
+#ifdef REDE_FAT_ATA_TEST
+    /* Actual supervisor FAT transfer path, not just the ATA entry point. */
+    multiple = 0;
+    assert(!ata_pio_identify(&d));
+    fat32 fs = {&d, ata_pio_read, ata_pio_write, 4096, 1, 16, 500, 2, 4, 8, 2};
+    fatfile file = {&fs, 3, 4096, 0, 0, 0, 0, 0};
+    u32 done;
+    before = commands;
+    unsigned old_flushes = flushes;
+    assert(!fat_write(&file, page, sizeof page, &done) && done == sizeof page);
+    assert(commands == before + 2 && flushes == old_flushes + 1);
+    assert(!fat_seek(&file, 0));
+    assert(!fat_read(&file, result, sizeof result, &done) && done == sizeof result);
+    assert(commands == before + 3 && !memcmp(page, result, sizeof page));
+#endif
     return 0;
 }

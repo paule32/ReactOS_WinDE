@@ -39,8 +39,11 @@ static void desktop_stop153(shell_state54 *s)
     }
     e->idt[0x80 * 2] = s->gate_lo;
     e->idt[0x80 * 2 + 1] = s->gate_hi;
+    e->idt[0x21*2]=s->dos21_lo287;e->idt[0x21*2+1]=s->dos21_hi287;
+    boot_dos_cleanup288(s);
     if (s->sata.pa)
         ahci_release56(e, &s->sata);
+    cache_stop291();
     release(e, s);
     if(kmods_cleanup91(e)) arena_stop(e);
 }
@@ -288,6 +291,7 @@ static int boot_desktop153(boot_env50 *e)
     }
     zero(s, sizeof(*s));
     s->env = e;
+    cache_start291(e);
     install_gate(s);
     kmods_boot91(e);
     const volatile ul32 *audio_native=(const volatile ul32 *)NATIVE_LOAD_BASE;
@@ -297,7 +301,7 @@ static int boot_desktop153(boot_env50 *e)
         if(entry>=NATIVE_LOAD_BASE&&entry<NATIVE_CODE_END) s->service.pcm_call187=(int (*)(rede_pcm187 *,const int16_t *))entry;
         if(bind>=NATIVE_LOAD_BASE&&bind<NATIVE_CODE_END) audio_bind189=(int (*)(const audio189_service *))bind;
     }
-    ul_platform43 raw = {e, e->directory, e->pa, e->pf, phys, allocate, release};
+    ul_platform43 raw = {e, e->directory, BOOT_PA_FN291(e), e->pf, phys, allocate, release};
     if (!ul_shared_init50(&s->shared, &raw) || !ul_process_init(&s->processes, &s->shared.backend))
         goto fail;
     s->invoke.service.platform = &s->shared.platform;
@@ -310,6 +314,7 @@ static int boot_desktop153(boot_env50 *e)
     s->cd = (atapi55){0x170, 0x376, 0, 0, 0};
     int iso =
         atapi_probe55(&s->cd) && iso_mount_capacity55(&s->iso, &s->cd, atapi_read55, s->cd.blocks);
+    if(iso)s->iso.read_batch295=atapi_read295;
     if (!iso && ahci_boot56(e, &s->sata))
         iso = iso_mount_capacity55(&s->iso, &s->sata, ahci_read56, s->sata.blocks);
     if (!iso)

@@ -5,6 +5,8 @@
  * are 32-bit virtual addresses, never native FAT structures or disk LBAs. */
 #define REDE54_ABI 1u
 #define REDE54_IO 4096u
+/* R54_MOUNT C: only: reuse the already mounted fixed disk. */
+#define REDE290_MOUNT_REUSE 1u
 #define REDE54_LIST 64u
 #define REDE54_ERR 0xffffffffu
 #define REDE_BREAK263 0x0154u
@@ -79,7 +81,7 @@ enum
     R54_LIST130,
     R54_RENAME_DIR130,
     R54_REMOVE_DIR130,
-    R54_DATE193, /* length=0 query; length=1 set offset as FAT modification date */
+    R54_DATE193, /* length=0 query date (offset=1: packed timestamp and size); length=1 set date */
     R54_PRINT_GET209, R54_PRINT_SET209, R54_DISPLAY_GET213, R54_DISPLAY_SET213,
     R54_FTP_GET214, R54_FTP_SET214, /* large registry value, buffer/length */
     R54_FETCH250, R54_STORE250 /* bounded whole-file transfers */

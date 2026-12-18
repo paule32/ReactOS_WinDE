@@ -87,6 +87,14 @@ class Stage223(unittest.TestCase):
             f=ctypes.CDLL(str(so)).boot_decode223
             f.argtypes=[ctypes.c_void_p,ctypes.c_uint,ctypes.c_void_p,ctypes.c_uint,ctypes.c_void_p]
             f.restype=ctypes.c_int
+            # A matching oversized header must be rejected before writing
+            # even one byte, not merely because the caller disagrees with it.
+            over=kernel_bytes(30)+1
+            bad=struct.pack('<4sIII',MAGICS['lzma'],over,17,0)+b'\0'
+            guard=ctypes.create_string_buffer(b'\xa5'*32)
+            before=guard.raw
+            self.assertEqual(f(bad,len(bad),guard,over,None),0)
+            self.assertEqual(guard.raw,before)
             cases=[(raw,pack_kernel_image(raw,m)) for raw in samples() for m in METHODS[:-1]]
             raw=bytes(range(256))*150
             cases += [(raw,deflate_variant(raw,0,zlib.Z_DEFAULT_STRATEGY)),(raw,deflate_variant(raw,9,zlib.Z_FIXED))]

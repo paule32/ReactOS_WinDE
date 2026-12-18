@@ -80,11 +80,39 @@ static void widget_face275(Rect r, int kind, const char *text, int state, int do
         }
         if (kind == LIST275) return;
     }
-    else if (kind >= SESSION275)
+    else if (nonvisual292(kind))
     {
         box(r.x,r.y,r.w,r.h,PAPER,1);
         folder(r.x+4,r.y+max(2,(r.h-13)/2));
         label(r.x+25,r.y+(r.h-16)/2,r.w-28,text,NAVY);
+    }
+    else if (kind>=RECTANGLE292)
+    {
+        int x=r.x,y=r.y,w=r.w,h=r.h;
+        if(kind==LINE292) fill(x,y+h/2,w,1,INK);
+        else if(kind==TEXTLABEL292 || kind==TEXT292) label(x+2,y+(h-16)/2,w-4,text,INK);
+        else if(kind==RECTANGLE292 || kind==SHAPE292 || kind==CONTAINER292 || kind==PAINTBOX292 || kind==IMAGE292) {
+            box(x,y,w,h,kind==CONTAINER292?FACE:WHITE,2);
+            label(x+4,y+3,w-8,text,SHADOW);
+        }
+        else if(kind==PROGRESS292 || kind==SLIDER292 || kind==HSCROLLBAR292 || kind==VSCROLLBAR292) {
+            box(x,y,w,h,FACE,2);
+            if(kind==VSCROLLBAR292) box(x+2,y+h/4,w-4,max(4,h/3),FACE,1);
+            else fill(x+3,y+3,max(1,(w-6)/3),max(1,h-6),kind==PROGRESS292?BLUE:SHADOW);
+        }
+        else {
+            box(x,y,w,h,WHITE,2);
+            label(x+4,y+3,w-8,text,INK);
+            if(kind==COMBOBOX292 || kind==DATETIMEPICKER292 || kind==SPINBOX292) {
+                box(x+w-18,y+2,16,h-4,FACE,1);
+                label(x+w-15,y+(h-16)/2,12,"v",INK);
+            }
+            if(kind==NOTEBOOK292 || kind==TABBOX292) {
+                box(x+2,y+2,w/2,18,FACE,1); label(x+5,y+3,w/2-5,text,INK);
+            }
+            if(kind==BROWSE292 || kind==LISTVIEW292 || kind==TREEVIEW292 || kind==REPORTVIEWER292)
+                for(int yy=y+22;yy<y+h-2;yy+=18) fill(x+3,yy,w-6,1,SHADOW);
+        }
     }
     else
     {

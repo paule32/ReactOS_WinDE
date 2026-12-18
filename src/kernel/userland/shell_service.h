@@ -24,6 +24,7 @@ typedef struct
     sector_io read, write;
     int (*probe)(void *, ul32 *);
     ul16 (*date)(void *);
+    ul16 (*time296)(void *);
     void (*present)(void *, const ul16 *, int);
     int (*present50)(void *, const ul16 *, int);
     int (*present60)(void *, const ul16 *, int);
@@ -33,6 +34,7 @@ typedef struct
     void *ui;
     ul32 capacity, format_capacity, format_owner141, format_space197;
     int mounted, locked, format_pending;
+    ul32 dos_epoch288;
     int ftp_active117, net_tracking117; /* supervisor-owned network resource table */
     ul32 ftp_space117, ping_owner141, dns_owner141;
     unsigned foreground141;
@@ -66,6 +68,7 @@ typedef struct
     int (*poll_read263)(void);
     int read_break263;
 } ul_shell54;
+fat32 *ul_shell_dos_volume288(ul_shell54 *, const char *, int, ul32 *);
 ul32 ul_shell_service54(void *, ul_platform43 *, ul32, ul32, ul32, ul32);
 unsigned ul_network_restore231(ul_shell54 *);
 int ul_registry_flush228(ul_shell54 *);
