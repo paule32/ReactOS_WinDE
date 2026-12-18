@@ -1,4 +1,16 @@
 #include "adf.h"
+#ifdef _WIN32
+#include "../shell32/heap.h"
+static void *resize298(void *p,unsigned n){return HeapReAlloc(GetProcessHeap(),0,p,n);}
+#else
+#include <stdlib.h>
+static void *resize298(void *p,unsigned n){return realloc(p,n);}
+#endif
+static int reserve298(void **p,unsigned *cap,unsigned need,unsigned item){
+    if(need<=*cap)return 1;
+    if(need>ADF_MAX_BLOCKS297)return 0;
+    void *q=resize298(*p,need*item);if(!q)return 0;*p=q;*cap=need;return 1;
+}
 static unsigned get(const unsigned char *b, unsigned i)
 {
     b += i * 4;
@@ -34,9 +46,11 @@ static unsigned root297(const adf174 *d){return blocks297(d)/2;}
 static int geometry297(const adf174 *d){return d&&blocks297(d)>=ADF_BLOCKS&&blocks297(d)<=ADF_MAX_BLOCKS297;}
 static int block(const adf174 *d,unsigned n){return n>=2&&n<blocks297(d);}
 #define MAP_PAGES297 ((ADF_MAX_BLOCKS297-2+ADF_MAP_BITS297-1)/ADF_MAP_BITS297)
+#define MAP_EXT298 ((MAP_PAGES297-25+126)/127)
 #define SEEN_BYTES297 ((ADF_MAX_BLOCKS297+7)/8)
 typedef struct {
-    unsigned count,blocks,cursor,dirty,ids[MAP_PAGES297];
+    unsigned count,blocks,cursor,ids[MAP_PAGES297],extensions,ext[MAP_EXT298];
+    unsigned char dirty[MAP_PAGES297];
     unsigned char bytes[MAP_PAGES297][512];
 } bitmap297;
 static void copyblock297(unsigned char *dst,const unsigned char *src){for(unsigned i=0;i<512;i++)dst[i]=src[i];}
@@ -103,7 +117,7 @@ static int freebit(const bitmap297 *m,unsigned n){
 static void bit(bitmap297 *m,unsigned n,int free){
     if(n<2||n>=m->blocks)return;
     n-=2;unsigned i=n/ADF_MAP_BITS297;
-    rawbit297(m->bytes[i],n%ADF_MAP_BITS297,free);m->dirty|=1u<<i;
+    rawbit297(m->bytes[i],n%ADF_MAP_BITS297,free);m->dirty[i]=1;
 }
 static int header(adf174 *d, unsigned n, unsigned char *b)
 {
@@ -117,53 +131,75 @@ int adf_kind297(adf174 *d){
 }
 static int root(adf174 *d,unsigned char *b){
     return adf_kind297(d)>=0&&header(d,root297(d),b)&&get(b,127)==1&&get(b,3)==72&&
-        get(b,78)==0xffffffffu&&!get(b,104)&&!get(b,126);
+        get(b,78)==0xffffffffu&&!get(b,126);
+}
+static int mapreserved297(const bitmap297 *m,unsigned n){
+    for(unsigned i=0;i<m->count;i++)if(m->ids[i]==n)return 1;
+    for(unsigned i=0;i<m->extensions;i++)if(m->ext[i]==n)return 1;
+    return 0;
 }
 static int mapload297(adf174 *d,const unsigned char *r,bitmap297 *m){
-    unsigned char buf[512];m->count=maps297(d);m->blocks=blocks297(d);m->cursor=2;m->dirty=0;
-    for(unsigned i=0;i<m->count;i++){
-        unsigned n=get(r,79+i);if(!block(d,n)||n==root297(d))return 0;
-        for(unsigned j=0;j<i;j++)if(m->ids[j]==n)return 0;
-        m->ids[i]=n;
-        if(!d->read(d->ctx,n,buf)||sum(buf))return 0;
-        copyblock297(m->bytes[i],buf);
+    unsigned char buf[512],ex[512];unsigned expected=maps297(d),next=get(r,104);
+    m->count=m->extensions=0;m->blocks=blocks297(d);m->cursor=2;
+    for(unsigned i=0;i<MAP_PAGES297;i++)m->dirty[i]=0;
+    for(unsigned i=0;i<expected;i++){
+        unsigned n;
+        if(i<25)n=get(r,79+i);
+        else{
+            unsigned slot=(i-25)%127;
+            if(!slot){
+                if(m->extensions>=MAP_EXT298||!block(d,next)||next==root297(d)||mapreserved297(m,next)||!d->read(d->ctx,next,ex))return 0;
+                m->ext[m->extensions++]=next;next=get(ex,127);
+            }
+            n=get(ex,slot);
+        }
+        if(!block(d,n)||n==root297(d)||mapreserved297(m,n)||!d->read(d->ctx,n,buf)||sum(buf))return 0;
+        m->ids[m->count]=n;copyblock297(m->bytes[m->count++],buf);
     }
-    for(unsigned i=m->count;i<25;i++)if(get(r,79+i))return 0;
+    if(next)return 0;
+    for(unsigned i=expected;i<25;i++)if(get(r,79+i))return 0;
+    if(expected>25&&(expected-25)%127)for(unsigned j=(expected-25)%127;j<127;j++)if(get(ex,j))return 0;
     if(freebit(m,root297(d)))return 0;
     for(unsigned i=0;i<m->count;i++)if(freebit(m,m->ids[i]))return 0;
+    for(unsigned i=0;i<m->extensions;i++)if(freebit(m,m->ext[i]))return 0;
     return 1;
 }
 static int mapsave297(adf174 *d,bitmap297 *m){
     unsigned char buf[512];
-    for(unsigned i=0;i<m->count;i++)if(m->dirty&(1u<<i)){
+    for(unsigned i=0;i<m->count;i++)if(m->dirty[i]){
         copyblock297(buf,m->bytes[i]);fix(buf,0);
         if(!d->write(d->ctx,m->ids[i],buf))return 0;
+        m->dirty[i]=0;
     }
-    m->dirty=0;return 1;
+    return 1;
 }
-static int mapreserved297(const bitmap297 *m,unsigned n){for(unsigned i=0;i<m->count;i++)if(m->ids[i]==n)return 1;return 0;}
 int adf_probe(adf174 *d)
 {
-    unsigned char r[512];bitmap297 m;
+    unsigned char r[512];static bitmap297 m;
     return d&&d->read&&root(d,r)&&mapload297(d,r,&m);
 }
 int adf_format_empty297(adf174 *d,const char *label,unsigned ffs)
 {
     if(!geometry297(d)||!d->write||!name_ok(label)||ffs>1)return 0;
-    unsigned char b[512];unsigned rt=root297(d),count=maps297(d);
-    if(rt+count>=blocks297(d))return 0;
+    unsigned char b[512];unsigned rt=root297(d),count=maps297(d),ext=count>25?(count-25+126)/127:0;
+    if(rt+count+ext>=blocks297(d))return 0;
     zero(b);b[0]='D';b[1]='O';b[2]='S';b[3]=(unsigned char)ffs;put(b,2,rt);put(b,1,~(get(b,0)+rt));
     if(!d->write(d->ctx,0,b))return 0;
     zero(b);if(!d->write(d->ctx,1,b))return 0;
     for(unsigned i=0;i<count;i++){
         zero(b);unsigned start=2+i*ADF_MAP_BITS297;
         for(unsigned j=0;j<ADF_MAP_BITS297&&start+j<blocks297(d);j++){
-            unsigned n=start+j;rawbit297(b,j,n<rt||n>rt+count);
+            unsigned n=start+j;rawbit297(b,j,n<rt||n>rt+count+ext);
         }
-        fix(b,0);if(!d->write(d->ctx,rt+1+i,b))return 0;
+        fix(b,0);if(!d->write(d->ctx,rt+1+ext+i,b))return 0;
+    }
+    for(unsigned j=0;j<ext;j++){
+        zero(b);for(unsigned i=0;i<127&&25+j*127+i<count;i++)put(b,i,rt+1+ext+25+j*127+i);
+        put(b,127,j+1<ext?rt+2+j:0);if(!d->write(d->ctx,rt+1+j,b))return 0;
     }
     zero(b);put(b,0,2);put(b,3,72);put(b,78,0xffffffffu);
-    for(unsigned i=0;i<count;i++)put(b,79+i,rt+1+i);
+    for(unsigned i=0;i<count&&i<25;i++)put(b,79+i,rt+1+ext+i);
+    if(ext)put(b,104,rt+1);
     put(b,127,1);name_put(b,label);fix(b,5);return d->write(d->ctx,rt,b);
 }
 int adf_format_empty179(adf174 *d,const char *label){return adf_format_empty297(d,label,0);}
@@ -266,7 +302,7 @@ int adf_mkdir(adf174 *d, const char *p)
     const char *s = p + split;
     if (!name_ok(s))
         return 0;
-    unsigned char r[512], b[512], h[512];bitmap297 map;
+    unsigned char r[512], b[512], h[512];static bitmap297 map;
     unsigned parent;
     if (!d || !d->write || !adf_probe(d) || !root(d, r) || !resolve(d, parentpath, &parent, b) ||
         lookup(d, parent, b, s) != 0)
@@ -329,13 +365,13 @@ static int ffswalk297(adf174 *d,const unsigned char *h,unsigned id,block_visit29
            get(b,1)!=ext||get(b,125)!=id||get(b,127)!=0xfffffffdu)return 0;
     }
 }
-static uint16_t source_ids297[ADF_MAX_BLOCKS297];
+static unsigned *source_ids297,source_cap298;
 typedef struct{adf174 *d;bitmap297 *map;unsigned count;unsigned char seen[SEEN_BYTES297];} file_scan297;
 static int scan_ff297(void *ctx,unsigned n,int extension){
     file_scan297 *s=ctx;
     if(n==root297(s->d)||mapreserved297(s->map,n)||freebit(s->map,n)||(s->seen[n/8]&(1u<<(n%8))))return 0;
     s->seen[n/8]|=1u<<(n%8);
-    if(!extension){if(s->count>=ADF_MAX_BLOCKS297)return 0;source_ids297[s->count++]=(uint16_t)n;}
+    if(!extension){if(s->count>=source_cap298)return 0;source_ids297[s->count++]=n;}
     return 1;
 }
 /* OFS data blocks: type 8, header key, sequence, payload size, next, checksum. */
@@ -363,7 +399,9 @@ int adf_read_file(adf174 *d, const char *p, int (*visit)(void *, const unsigned 
         return 0;
     unsigned remaining = get(h, 81), n = get(h, 4), seq = 1;
     if(adf_kind297(d)==1){
-        unsigned char r[512];bitmap297 map;file_scan297 sc={.d=d,.map=&map};
+        unsigned char r[512];static bitmap297 map;static file_scan297 sc;
+        sc.d=d;sc.map=&map;sc.count=0;for(unsigned i=0;i<sizeof sc.seen;i++)sc.seen[i]=0;
+        if(remaining>blocks297(d)*512u||!reserve298((void **)&source_ids297,&source_cap298,(remaining+511u)/512u,sizeof *source_ids297))return 0;
         if(!root(d,r)||!mapload297(d,r,&map)||freebit(&map,(unsigned)id))return 0;
         sc.seen[(unsigned)id/8]|=1u<<((unsigned)id%8);
         if(!ffswalk297(d,h,(unsigned)id,scan_ff297,&sc))return 0;
@@ -396,12 +434,12 @@ int adf_read_file(adf174 *d, const char *p, int (*visit)(void *, const unsigned 
  * A destination inside the source therefore never enters the traversal. */
 typedef struct
 {
-    uint16_t old, parent, new_id;
+    unsigned old, parent, new_id;
 } node177;
 typedef struct
 {
-    node177 node[ADF_MAX_BLOCKS297];
-    unsigned count, required;
+    node177 *node;
+    unsigned count, required, capacity;
     unsigned char seen[SEEN_BYTES297];
     bitmap297 map;
 } tree177;
@@ -450,13 +488,14 @@ static int collect177(adf174 *d,const char *p,tree177 *t,unsigned *parent,int de
     if(ffs<0||!root(d,h))return 0;
     if (!mapload297(d,h,&t->map) || !split177(d, p, parent, &id, h))
         return 0;
+    if(!reserve298((void **)&t->node,&t->capacity,1,sizeof *t->node))return 0;
     t->count = 1;
     t->required = 0;
     for (unsigned i = 0; i < sizeof t->seen; i++)
         t->seen[i] = 0;
     if (!mark177(d,t, id))
         return 0;
-    t->node[0] = (node177){(uint16_t)id, 0, 0};
+    t->node[0] = (node177){id, 0, 0};
     for (unsigned i = 0; i < t->count; i++)
     {
         unsigned n = t->node[i].old;
@@ -483,7 +522,8 @@ static int collect177(adf174 *d,const char *p,tree177 *t,unsigned *parent,int de
                     name_get177(b, child);
                     if (!name_ok(child) || hash(child) != k - 6 || lookup(d, n, h, child) != (int)q)
                         return 0;
-                    t->node[t->count++] = (node177){(uint16_t)q, (uint16_t)i, 0};
+                    if(t->count==t->capacity&&!reserve298((void **)&t->node,&t->capacity,t->capacity*2,sizeof *t->node))return 0;
+                    t->node[t->count++] = (node177){q, i, 0};
                     q = get(b, 124);
                 }
             }
@@ -565,13 +605,14 @@ static int unique177(adf174 *d, unsigned parent, unsigned char *b, char *name)
     return 0;
 }
 /* Private PE data, not the 64 KiB user stack. Amiga tool calls are serialized. */
-static uint16_t ids297[ADF_MAX_BLOCKS297], ext297[(ADF_MAX_BLOCKS297+71)/72];
+static unsigned *ids297,*ext297,ids_cap298,ext_cap298;
 static tree177 tree297;
 typedef struct{unsigned count;} ids_ctx297;
-static int add_id297(void *ctx,unsigned n,int extension){ids_ctx297 *s=ctx;if(!extension){if(s->count>=ADF_MAX_BLOCKS297)return 0;source_ids297[s->count++]=(uint16_t)n;}return 1;}
+static int add_id297(void *ctx,unsigned n,int extension){ids_ctx297 *s=ctx;if(!extension){if(s->count>=source_cap298)return 0;source_ids297[s->count++]=n;}return 1;}
 static int allocate_file297(bitmap297 *map,unsigned n,unsigned e){
-    for(unsigned i=0;i<n;i++){unsigned k=allocate177(map);if(!k)return 0;ids297[i]=(uint16_t)k;}
-    for(unsigned i=0;i<e;i++){unsigned k=allocate177(map);if(!k)return 0;ext297[i]=(uint16_t)k;}
+    if(!reserve298((void **)&ids297,&ids_cap298,n,sizeof *ids297)||!reserve298((void **)&ext297,&ext_cap298,e,sizeof *ext297))return 0;
+    for(unsigned i=0;i<n;i++){unsigned k=allocate177(map);if(!k)return 0;ids297[i]=k;}
+    for(unsigned i=0;i<e;i++){unsigned k=allocate177(map);if(!k)return 0;ext297[i]=k;}
     return 1;
 }
 static int file_pointers297(adf174 *d,unsigned id,unsigned char *h,unsigned n,unsigned e){
@@ -586,110 +627,105 @@ static int file_pointers297(adf174 *d,unsigned id,unsigned char *h,unsigned n,un
     }
     return 1;
 }
-static int clone_file177(adf174 *src,adf174 *dst,unsigned old,unsigned id,unsigned char *h,bitmap297 *map,int sf,int df){
-    unsigned char b[512],source[512];ids_ctx297 list={0};unsigned size=get(h,81),left=size;
-    if(sf){if(!ffswalk297(src,h,old,add_id297,&list))return 0;}
-    else{
-        unsigned q=get(h,4);
-        while(q){if(!block(src,q)||!src->read(src->ctx,q,source)||!add_id297(&list,q,0))return 0;q=get(source,4);}
-    }
-    unsigned payload=df?512:488,n=(size+payload-1)/payload,e=n?(n-1)/72:0;
-    if(!allocate_file297(map,n,e))return 0;
-    unsigned si=0,at=0,have=0;
-    for(unsigned j=0;j<n;j++){
-        unsigned amount=left<payload?left:payload,done=0;zero(b);
-        while(done<amount){
-            if(at==have){
-                if(si>=list.count||!src->read(src->ctx,source_ids297[si++],source))return 0;
-                have=sf?512:get(source,3);at=0;
-                if(!have||have>(sf?512u:488u)||(!sf&&(get(source,1)!=old||sum(source))))return 0;
-            }
-            unsigned k=have-at;if(k>amount-done)k=amount-done;
-            for(unsigned x=0;x<k;x++)b[(df?0:24)+done+x]=source[(sf?0:24)+at+x];
-            at+=k;done+=k;
-        }
-        if(df){if(!dst->write(dst->ctx,ids297[j],b))return 0;}
-        else{put(b,0,8);put(b,1,id);put(b,2,j+1);put(b,3,amount);put(b,4,j+1<n?ids297[j+1]:0);if(!write177(dst,ids297[j],b))return 0;}
-        left-=amount;
-    }
-    return !left&&file_pointers297(dst,id,h,n,e);
+/* Stage all new blocks in free space. A cancelled job has not changed the
+ * destination namespace or allocation map. Commit is intentionally synchronous. */
+#include "../shell32/transfer298.h"
+typedef struct {
+    adf174 src,dst; bitmap297 map; unsigned active,parent,index,old,id,n,e,j,si,at,have,left,count;
+    int sf,df,infile; unsigned total; tm_progress298 progress;
+    unsigned char h[512],source[512]; char top[31];
+} clone298;
+static clone298 job298;
+static int clone_begin_file298(clone298 *c){
+    unsigned size=get(c->h,81),payload=c->df?512:488,sp=c->sf?512:488;
+    ids_ctx297 list={0};unsigned char b[512];
+    if(size>blocks297(&c->src)*512u||!reserve298((void **)&source_ids297,&source_cap298,(size+sp-1)/sp,sizeof *source_ids297))return 0;
+    if(c->sf){if(!ffswalk297(&c->src,c->h,c->old,add_id297,&list))return 0;}
+    else{unsigned q=get(c->h,4);while(q){if(!block(&c->src,q)||!c->src.read(c->src.ctx,q,b)||!add_id297(&list,q,0))return 0;q=get(b,4);}}
+    c->count=list.count;c->n=(size+payload-1)/payload;c->e=c->n?(c->n-1)/72:0;
+    if(!allocate_file297(&c->map,c->n,c->e))return 0;
+    c->j=c->si=c->at=c->have=0;c->left=size;c->infile=1;return 1;
 }
-int adf_clone(adf174 *src, const char *path, adf174 *dst, const char *target)
-{
-    tree177 *t=&tree297;
-    unsigned parent, ignored;
-    unsigned char r[512], h[512], b[512];bitmap297 map;
-    int sf=adf_kind297(src),df=adf_kind297(dst);
-    if(sf<0||df<0||!dst->write||!collect177(src,path,t,&ignored,0,df?512:488)||!adf_probe(dst)||
-        !root(dst, r) || !resolve(dst, target, &parent, b))
-        return 0;
-    if (!mapload297(dst,r,&map) || freebit(&map,parent) || mapreserved297(&map,parent))
-        return 0;
-    unsigned available = 0;
-    for (unsigned n = 2; n < blocks297(dst); n++)
-        available += freebit(&map,n);
-    if (available < t->required)
-        return 0;
-    if (!header(src, t->node[0].old, h))
-        return 0;
-    char top[31];
-    name_get177(h, top);
-    if (!unique177(dst, parent, b, top))
-        return 0;
-    for (unsigned i = 0; i < t->count; i++)
-    {
-        unsigned n = allocate177(&map);
-        if (!n)
-            return 0;
-        t->node[i].new_id = (uint16_t)n;
-    }
-    /* Invalidate the bitmap before publication; on failure never pretend the
-  * disk is consistent. No destination entry is replaced. */
-    put(r, 78, 0);
-    if (!write177(dst, root297(dst), r))
-        return 0;
-    for (unsigned i = 0; i < t->count; i++)
-    {
-        unsigned old = t->node[i].old, id = t->node[i].new_id,
-                 p = i ? t->node[t->node[i].parent].new_id : parent;
-        if (!header(src, old, h) || !header(dst, p, b))
-            return 0;
-        char name[31];
-        if (i)
-            name_get177(h, name);
-        else
-        {
-            unsigned j = 0;
-            do
-            {
-                name[j] = top[j];
-            } while (top[j++]);
+static int clone_chunk298(clone298 *c){
+    unsigned char b[512],check[512];unsigned payload=c->df?512:488;
+    for(unsigned step=0;step<64&&c->j<c->n;step++,c->j++){
+        unsigned amount=c->left<payload?c->left:payload,done=0;zero(b);
+        while(done<amount){
+            if(c->at==c->have){
+                if(c->si>=c->count||!c->src.read(c->src.ctx,source_ids297[c->si++],c->source))return 0;
+                c->have=c->sf?512:get(c->source,3);c->at=0;
+                if(!c->have||c->have>(c->sf?512u:488u)||(!c->sf&&(get(c->source,1)!=c->old||sum(c->source))))return 0;
+            }
+            unsigned k=c->have-c->at;if(k>amount-done)k=amount-done;
+            for(unsigned x=0;x<k;x++)b[(c->df?0:24)+done+x]=c->source[(c->sf?0:24)+c->at+x];
+            c->at+=k;done+=k;
         }
-        if (lookup(dst, p, b, name) != 0)
-            return 0;
-        put(h, 1, id);
-        put(h, 124, get(b, 6 + hash(name)));
-        put(h, 125, p);
-        for (unsigned j = 432; j < 464; j++)
-            h[j] = 0;
-        name_put(h, name);
-        if (get(h, 127) == 2)
-        {
-            for (unsigned j = 6; j < 78; j++)
-                put(h, j, 0);
-        }
-        else if (!clone_file177(src,dst,old,id,h,&map,sf,df))
-            return 0;
-        if (!write177(dst, id, h))
-            return 0;
-        put(b, 6 + hash(name), id);
-        if (!write177(dst, p, b))
-            return 0;
+        if(c->df){if(!c->dst.write(c->dst.ctx,ids297[c->j],b))return 0;}
+        else{put(b,0,8);put(b,1,c->id);put(b,2,c->j+1);put(b,3,amount);put(b,4,c->j+1<c->n?ids297[c->j+1]:0);if(!write177(&c->dst,ids297[c->j],b))return 0;}
+        if(!c->dst.read(c->dst.ctx,ids297[c->j],check))return 0;
+        for(unsigned x=0;x<512;x++)if(b[x]!=check[x])return 0;
+        c->left-=amount;tm_account298(&c->progress,amount);
     }
-    if (!mapsave297(dst,&map) || !header(dst, root297(dst), r))
-        return 0;
-    put(r, 78, 0xffffffffu);
-    return write177(dst, root297(dst), r);
+    if(c->j<c->n)return 2;
+    if(c->left||!file_pointers297(&c->dst,c->id,c->h,c->n,c->e))return 0;
+    c->infile=0;return 1;
+}
+int adf_clone_begin298(adf174 *src,const char *path,adf174 *dst,const char *target){
+    clone298 *c=&job298;tree177 *t=&tree297;unsigned ignored;unsigned char r[512],b[512];
+    if(c->active||!src||!dst)return 0;
+    c->sf=adf_kind297(src);c->df=adf_kind297(dst);
+    if(c->sf<0||c->df<0||!dst->write||!collect177(src,path,t,&ignored,0,c->df?512:488)||!adf_probe(dst)||!root(dst,r)||!resolve(dst,target,&c->parent,b))return 0;
+    if(!mapload297(dst,r,&c->map)||freebit(&c->map,c->parent)||mapreserved297(&c->map,c->parent))return 0;
+    unsigned available=0;for(unsigned n=2;n<blocks297(dst);n++)available+=freebit(&c->map,n);
+    if(available<t->required||!header(src,t->node[0].old,c->h))return 0;
+    name_get177(c->h,c->top);if(!unique177(dst,c->parent,b,c->top))return 0;
+    c->total=0;
+    for(unsigned i=0;i<t->count;i++){
+        unsigned n=allocate177(&c->map);if(!n||!header(src,t->node[i].old,c->h))return 0;t->node[i].new_id=n;
+        if(get(c->h,127)==0xfffffffdu){unsigned size=get(c->h,81);if(size>ADF_MAX_BYTES297-c->total)return 0;c->total+=size;}
+    }
+    c->src=*src;c->dst=*dst;c->index=c->infile=0;c->progress=(tm_progress298){0};c->active=1;return 1;
+}
+static int clone_step298(clone298 *c){
+    tree177 *t=&tree297;unsigned char b[512],r[512];
+    if(c->index<t->count){
+        unsigned i=c->index,p=i?t->node[t->node[i].parent].new_id:c->parent;
+        if(!c->infile){
+            c->old=t->node[i].old;c->id=t->node[i].new_id;
+            if(!header(&c->src,c->old,c->h)||!header(&c->dst,p,b))return 0;
+            char name[31];if(i)name_get177(c->h,name);else{unsigned j=0;do{name[j]=c->top[j];}while(c->top[j++]);}
+            if(lookup(&c->dst,p,b,name)!=0)return 0;
+            put(c->h,1,c->id);put(c->h,124,get(b,6+hash(name)));put(c->h,125,p);
+            for(unsigned j=432;j<464;j++)c->h[j]=0;
+            name_put(c->h,name);
+            if(get(c->h,127)==2){for(unsigned j=6;j<78;j++)put(c->h,j,0);}
+            else if(!clone_begin_file298(c))return 0;
+        }
+        if(c->infile){int rc=clone_chunk298(c);if(rc!=1)return rc;}
+        if(!write177(&c->dst,c->id,c->h))return 0;
+        if(i){char name[31];name_get177(c->h,name);if(!header(&c->dst,p,b))return 0;put(b,6+hash(name),c->id);if(!write177(&c->dst,p,b))return 0;}
+        if(get(c->h,127)==2)c->progress.dirs++;else c->progress.files++;
+        c->index++;return 2;
+    }
+    /* The only publication point. No other writer may modify this image
+       between begin and commit; the Workbench serializes its operations. */
+    if(!root(&c->dst,r)||!header(&c->dst,c->parent,b)||lookup(&c->dst,c->parent,b,c->top)!=0||!header(&c->dst,t->node[0].new_id,c->h))return 0;
+    put(c->h,124,get(b,6+hash(c->top)));if(!write177(&c->dst,t->node[0].new_id,c->h))return 0;
+    put(r,78,0);if(!write177(&c->dst,root297(&c->dst),r)||!mapsave297(&c->dst,&c->map))return 0;
+    if(c->parent==root297(&c->dst))put(b,78,0);
+    put(b,6+hash(c->top),t->node[0].new_id);if(!write177(&c->dst,c->parent,b)||!header(&c->dst,root297(&c->dst),r))return 0;
+    put(r,78,0xffffffffu);return write177(&c->dst,root297(&c->dst),r);
+}
+int adf_clone_step298(adf_transfer298 *info){
+    clone298 *c=&job298;if(!c->active)return 0;int rc=clone_step298(c);
+    if(info)*info=(adf_transfer298){(unsigned)c->progress.bytes,c->total,c->progress.files,c->progress.dirs};
+    if(rc!=2)c->active=0;
+    return rc;
+}
+void adf_clone_cancel298(void){job298.active=0;}
+int adf_clone(adf174 *src,const char *path,adf174 *dst,const char *target){
+    if(!adf_clone_begin298(src,path,dst,target))return 0;
+    int rc;do{rc=adf_clone_step298(0);}while(rc==2);return rc;
 }
 int adf_inside(adf174 *d, const char *path, const char *target)
 {
@@ -759,10 +795,10 @@ int adf_remove(adf174 *d, const char *path)
 
 int adf_space(adf174 *d, unsigned *free_blocks, unsigned *total_blocks)
 {
-    unsigned char r[512];bitmap297 map;
+    unsigned char r[512];static bitmap297 map;
     if(!free_blocks||!total_blocks||!d||!root(d,r)||!mapload297(d,r,&map))return 0;
     unsigned n=0;for(unsigned i=2;i<blocks297(d);i++)n+=freebit(&map,i);
-    *free_blocks=n;*total_blocks=blocks297(d)-3-map.count;return 1;
+    *free_blocks=n;*total_blocks=blocks297(d)-3-map.count-map.extensions;return 1;
 }
 /* New-file writer: OFS payload and extension headers, no replace. Data is
  * written only to free blocks, then the invalid bitmap flag brackets the
@@ -770,7 +806,7 @@ int adf_space(adf174 *d, unsigned *free_blocks, unsigned *total_blocks)
 int adf_write_file297(adf174 *d,const char *path,unsigned size,
                       int (*reader)(void *,unsigned char *,unsigned),void *ctx){
     char parentpath[128];unsigned len=length(path),split=0,parent;
-    unsigned char r[512],h[512],b[512],p[512];bitmap297 map;
+    unsigned char r[512],h[512],b[512],p[512];static bitmap297 map;
     if(!d||!d->write||(!reader&&size)||!len||len>=sizeof parentpath||!root(d,r)||!mapload297(d,r,&map))return 0;
     int ffs=adf_kind297(d);if(ffs<0)return 0;
     unsigned payload=ffs?512:488;if(size>blocks297(d)*payload)return 0;

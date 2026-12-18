@@ -168,7 +168,7 @@ static unsigned power_port228(void)
 static int power_prepare228(shell_state54 *s)
 {
     unsigned port=power_port228();
-    if(!port||!ul_registry_flush228(&s->service)||ata_pio_flush(&s->disk))return 0;
+    if(ul_transfer_busy300(&s->service)||!port||!ul_registry_flush228(&s->service)||ata_pio_flush(&s->disk))return 0;
 #ifdef REDE_USB_KERNEL69
     if(usb_media && usb_media->device){
         if(usb_storage_sync69(usb_media->device)||!usb_media_stop69(usb_media))return 0;
@@ -198,7 +198,7 @@ static int boot_switch_environment221(unsigned op)
     if(target==POWER228)return power_prepare228(s);
     if(s->service.mounted&&s->service.fs.write&&ata_pio_flush(&s->disk))return 0;
     if(target==TEXT221)return environment_text221(s);
-    if(target==C64221){if(!environment_c64221(s))return 0;}
+    if(target==C64221){if(ul_transfer_busy300(&s->service)||!environment_c64221(s))return 0;}
     else if(target==AMIGA221){if(!environment_amiga221(s))return 0;}
     else return 0;
     environment_prepared221=target;return 1;

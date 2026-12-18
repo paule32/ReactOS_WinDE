@@ -2,11 +2,12 @@
 from __future__ import annotations
 import argparse
 import struct
+import zlib
 from pathlib import Path
 try:
-    from .pack_kernel import pack_kernel_image, unpack_kernel_image
+    from .pack_kernel import pack_kernel_image, unpack_kernel_image, checksum
 except ImportError:
-    from pack_kernel import pack_kernel_image, unpack_kernel_image
+    from pack_kernel import pack_kernel_image, unpack_kernel_image, checksum
 MAGIC=0x30325043
 HEADER=48
 MAX_CODE=393216
@@ -14,6 +15,8 @@ MAX_DATA=320*1024
 DATA_HEADER=16
 DATA_NAMES=(b".data", b".rdata", b".idata")
 MAX_IMAGE=32*1024*1024
+FULL299=0x39393250  # P299 in reserved PE Win32VersionValue
+PACKET299=b"KCD3"
 RX=0x60000020
 RO=0x40000040
 RW_BSS=0xc0000080
@@ -30,6 +33,7 @@ class PE:
         if len(data)<64 or data[:2]!=b'MZ':raise ValueError('not MZ')
         self.pe=u32(data,60);self.opt=self.pe+24
         if self.pe<64 or self.opt+224>len(data) or data[self.pe:self.pe+6]!=b'PE\0\0L\1' or u16(data,self.opt)!=0x10b:raise ValueError('not i386 PE32')
+        self.full299=u32(data,self.opt+52)==FULL299
         self.count=u16(data,self.pe+6);self.os=u16(data,self.pe+20);self.flags=u16(data,self.pe+22)
         self.st=self.opt+self.os;self.fa=u32(data,self.opt+36);self.sa=u32(data,self.opt+32)
         self.size=u32(data,self.opt+56);self.headers=u32(data,self.opt+60);self.base=u32(data,self.opt+28);self.entry=u32(data,self.opt+16)
@@ -38,11 +42,14 @@ class PE:
         self.sections=[]
         for i in range(self.count):
             h=self.st+40*i;name=data[h:h+8].rstrip(b'\0');vs,va,rs,rp=struct.unpack_from('<4I',data,h+8);fl=u32(data,h+36)
-            if fl&0xa0000000==0xa0000000 or va%4096 or va<4096 or not max(vs,rs) or va+max(vs,rs)>self.size or (rs and (rp<self.headers or rp%self.fa or rs%self.fa or rp+rs>len(data))):raise ValueError('invalid section')
-            self.sections.append(dict(name=name,vs=vs,va=va,rs=rs,rp=rp,flags=fl,raw=data[rp:rp+rs],header=data[h:h+40]))
+            if rs and (rp<self.headers or rp%self.fa or rs%self.fa or rp+rs>len(data)):raise ValueError('invalid raw section')
+            raw=data[rp:rp+rs]
+            logical=packet_size299(raw,self.fa) if self.full299 and rs else rs
+            if fl&0xa0000000==0xa0000000 or va%4096 or va<4096 or not max(vs,logical) or va+max(vs,logical)>self.size:raise ValueError('invalid section')
+            self.sections.append(dict(name=name,vs=vs,va=va,rs=rs,rp=rp,logical=logical,flags=fl,raw=raw,header=data[h:h+40]))
         for i,a in enumerate(self.sections):
             for b in self.sections[i+1:]:
-                if a['va']<b['va']+max(b['vs'],b['rs']) and b['va']<a['va']+max(a['vs'],a['rs']):raise ValueError('section overlap')
+                if a['va']<b['va']+max(b['vs'],b['logical']) and b['va']<a['va']+max(a['vs'],a['logical']):raise ValueError('section overlap')
                 if a['rs'] and b['rs'] and a['rp']<b['rp']+b['rs'] and b['rp']<a['rp']+a['rs']:raise ValueError('raw overlap')
     def byname(self,name):
         s=[s for s in self.sections if s['name']==name]
@@ -50,16 +57,25 @@ class PE:
         return s[0]
     def at(self,rva,size):
         for s in self.sections:
-            if s['va']<=rva and rva+size<=s['va']+s['rs']:
-                off=rva-s['va'];return s['raw'][off:off+size]
+            if s['va']<=rva and rva+size<=s['va']+s['logical']:
+                off=rva-s['va'];return self.decoded299(s)[off:off+size]
         raise ValueError('RVA not backed by raw data')
+    def decoded299(self,section):
+        return unpack_packet299(section['raw'],self.fa) if self.full299 and section['rs'] else section['raw']
     def mapped(self,base=None):
         base=self.base if base is None else base
         image=bytearray(self.size);image[:self.headers]=self.data[:self.headers]
-        for s in self.sections:image[s['va']:s['va']+s['rs']]=s['raw']
+        raw_off=self.headers
+        for i,s in enumerate(self.sections):
+            raw=self.decoded299(s)
+            image[s['va']:s['va']+len(raw)]=raw
+            if self.full299:
+                p32(image,self.st+40*i+16,len(raw));p32(image,self.st+40*i+20,raw_off if raw else 0)
+                raw_off+=len(raw)
+        if self.full299:p32(image,self.opt+52,0)
         # Decode the stored data just as the ReactOS DE loader does before
         # binding. This keeps PE.mapped() usable by offline import inspectors.
-        for name, raw in self.stored_data().items():
+        for name, raw in ({} if self.full299 else self.stored_data()).items():
             va = self.byname(name)['va']
             image[va:va + len(raw)] = raw
         if base!=self.base:
@@ -68,6 +84,8 @@ class PE:
         return image
     def stored_data(self):
         """Return verified original data sections without running the image."""
+        if self.full299:
+            return {s['name']:self.decoded299(s) for s in self.sections if s['rs']}
         if not any(s['name'] == b'.packed' for s in self.sections):
             return {}
         section = self.byname(b'.packed')
@@ -129,7 +147,8 @@ class PE:
         return result
 
 def is_packed(data):
-    return any(s['name']==b'.packed' for s in PE(data).sections)
+    p=PE(data)
+    return p.full299 or any(s['name']==b'.packed' for s in p.sections)
 
 def wrapper(va,meta,iat,entry,dll):
     # pushfd/pushad, PIC base via call/pop, call cabinet cdecl, restore args.
@@ -188,7 +207,7 @@ def _data_packets(p, extended):
 
 def pack(data, *, extended=True):
     p=PE(data)
-    if any(s['name'] in (b'.loader',b'.packed',b'.scratch') for s in p.sections):raise ValueError('already packed or reserved section')
+    if p.full299 or any(s['name'] in (b'.loader',b'.packed',b'.scratch') for s in p.sections):raise ValueError('already packed or reserved section')
     if any((r or n) for i,(r,n) in enumerate(p.dirs) if i not in (0,1,5,12)):raise ValueError('unsupported directory (e.g. TLS/signature)')
     if not p.flags&2 or p.count>93:raise ValueError('not executable image or too many sections')
     if u32(data,p.pe+12) or u32(data,p.pe+16):raise ValueError('COFF symbols unsupported')
@@ -276,27 +295,78 @@ def section_report(p):
     return ' / '.join(labels)
 
 
-def pack_directory(directory, names):
-    directory = Path(directory)
-    results, reports = [], []
-    for name in names:
-        if name.upper() == 'CABINET.DLL':
+def packet_size299(raw,fa):
+    if len(raw)<17 or raw[:4]!=PACKET299:
+        raise ValueError('invalid P299 section packet')
+    n,stored,_=struct.unpack_from('<III',raw,4)
+    if not 0<n<=MAX_IMAGE or n%fa or not 16<stored<=len(raw) or align(stored,fa)!=len(raw) or any(raw[stored:]):
+        raise ValueError('invalid P299 section lengths or padding')
+    return n
+
+
+def unpack_packet299(raw,fa):
+    n=packet_size299(raw,fa);stored=u32(raw,8)
+    try:
+        d=zlib.decompressobj(-15);out=d.decompress(raw[16:stored],n+1)
+    except zlib.error as exc:
+        raise ValueError('invalid P299 DEFLATE stream') from exc
+    if not d.eof or d.unused_data or d.unconsumed_tail or len(out)!=n or checksum(out)!=u32(raw,12):
+        raise ValueError('P299 length/checksum mismatch')
+    return out
+
+
+def pack_full299(data):
+    """Compress every raw section before relocation; no entry wrapper or DLL dependency."""
+    p=PE(data)
+    if p.full299 or any(s['name'] in (b'.loader',b'.packed',b'.scratch') for s in p.sections):
+        raise ValueError('already packed or reserved section')
+    if u32(data,p.opt+52) or not p.flags&2 or any((r or n) for i,(r,n) in enumerate(p.dirs) if i not in (0,1,5,12)):
+        raise ValueError('unsupported PE directory or reserved header')
+    if u32(data,p.pe+12) or u32(data,p.pe+16) or any(u32(s['header'],24) or u32(s['header'],28) or u16(s['header'],32) or u16(s['header'],34) for s in p.sections):
+        raise ValueError('COFF symbols/section relocation/line pointers unsupported')
+    if not any(s['flags']&0x20000000 and s['va']<=p.entry<s['va']+s['rs'] for s in p.sections) and (p.entry or not p.flags&0x2000):
+        raise ValueError('invalid entry point')
+    # Reject data outside sections instead of silently discarding an overlay.
+    end=p.headers
+    for s in sorted((s for s in p.sections if s['rs']),key=lambda s:s['rp']):
+        if any(data[end:s['rp']]):raise ValueError('unsupported nonzero inter-section data')
+        end=s['rp']+s['rs']
+    if end!=len(data):raise ValueError('unsupported PE overlay')
+    for r,n in p.dirs:
+        if bool(r)!=bool(n):raise ValueError('invalid PE directory')
+        if r:p.at(r,n)
+    p.relocs()
+    out=bytearray(data[:p.headers]);p32(out,p.opt+52,FULL299);p32(out,p.opt+64,0)
+    for i,s in enumerate(p.sections):
+        if not s['rs']:
+            p32(out,p.st+i*40+20,0)
             continue
-        path = directory / name
-        raw = path.read_bytes()
-        reports.append(section_report(PE(raw)))
-        results.append((path, pack(raw), len(raw)))
+        raw=s['raw'];c=zlib.compressobj(9,zlib.DEFLATED,-15);body=c.compress(raw)+c.flush()
+        packet=PACKET299+struct.pack('<III',len(raw),16+len(body),checksum(raw))+body
+        pos=p.st+i*40;size=align(len(packet),p.fa)
+        p32(out,pos+16,size);p32(out,pos+20,len(out));out.extend(packet.ljust(size,b'\0'))
+    result=bytes(out);q=PE(result)
+    if q.entry!=p.entry or q.dirs!=p.dirs or q.size!=p.size or any(q.decoded299(b)!=a['raw'] for a,b in zip(p.sections,q.sections)):
+        raise ValueError('P299 round trip failed')
+    return result
+
+
+def pack_directory(directory,names,*,full=True):
+    directory=Path(directory);results=[];reports=[]
+    for name in dict.fromkeys(names):
+        if not full and name.upper()=='CABINET.DLL':continue
+        path=directory/name;raw=path.read_bytes();p=PE(raw)
+        reports.append(' / '.join(s['name'].decode('ascii','replace') for s in p.sections if s['rs']) if full else section_report(p))
+        results.append((path,pack_full299(raw) if full else pack(raw),len(raw)))
     # All inputs validated before any file is replaced.
-    for (path, packed, n), report in zip(results, reports):
-        path.write_bytes(packed)
-        print(f'PE244 {path.name}: {n} -> {len(packed)} bytes ({report})')
-    before = sum(n for _, _, n in results)
-    after = sum(len(packed) for _, packed, _ in results)
-    print(f'PE244 total: {len(results)} images, {before} -> {after} bytes')
+    tag='PE299' if full else 'PE244'
+    for (path,packed,n),report in zip(results,reports):
+        path.write_bytes(packed);print(f'{tag} {path.name}: {n} -> {len(packed)} bytes ({report})')
+    print(f'{tag} total: {len(results)} images, {sum(n for _,_,n in results)} -> {sum(len(p) for _,p,_ in results)} bytes')
     return results
 
 if __name__=='__main__':
-    a=argparse.ArgumentParser(description=__doc__);a.add_argument('source',type=Path);a.add_argument('target',type=Path);args=a.parse_args()
+    a=argparse.ArgumentParser(description=__doc__);a.add_argument('source',type=Path);a.add_argument('target',type=Path);a.add_argument('--legacy',action='store_true',help='Use old CABINET wrapper (no .reloc compression)');args=a.parse_args()
     if args.source.resolve()==args.target.resolve():a.error('distinct output path required')
-    if args.source.name.upper()=='CABINET.DLL':a.error('bootstrap CABINET.DLL must remain uncompressed')
-    args.target.write_bytes(pack(args.source.read_bytes()))
+    if args.legacy and args.source.name.upper()=='CABINET.DLL':a.error('legacy bootstrap CABINET.DLL must remain uncompressed')
+    args.target.write_bytes(pack(args.source.read_bytes()) if args.legacy else pack_full299(args.source.read_bytes()))

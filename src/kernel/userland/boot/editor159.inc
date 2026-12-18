@@ -485,7 +485,7 @@ static panel159_wire *boot_panel159(const ul32 *q)
         if (!graph_start159(s, g, kind))
             return 0;
     }
-    if (!g || !g->app.loader || g->kind != kind || op > (kind >= IDE240 ? 6u : kind == APP160_DOS ? 5u : 3u))
+    if (!g || !g->app.loader || g->kind != kind || op > (kind >= IDE240 ? 6u : (kind == APP160_DOS || kind == APP160_EXPLORER) ? 5u : 3u))
         return 0;
     if (op == 1 && (kind == 3 || kind == APP160_CALC))
         return &g->panel;
@@ -740,6 +740,7 @@ static int boot_graph_tick160(const ul32 *unused)
         return 0;
     graph_due160 = now + 1;
     ftp_tick232(s);
+    ul_transfer_tick300(&s->service,&s->shared.platform);
     for (unsigned i = 0; i < GRAPH_LIMIT238; i++)
     {
         unsigned slot = graph_next160;
@@ -747,15 +748,16 @@ static int boot_graph_tick160(const ul32 *unused)
         graph_slot159 *g = graph159[slot];
         if (!g || !g->app.loader)
             continue;
-        ul32 q[5] = {g->kind == APP160_DOS ? 5u : 1u, slot + 4, 0, 0, g->kind};
+        ul32 q[5] = {(g->kind == APP160_DOS || g->kind == APP160_EXPLORER) ? 5u : 1u, slot + 4, 0, 0, g->kind};
         unsigned before, after;
         if(g->kind==1&&g->network160.pid){graph_print215(s,g,0,0);return g->network160.pid?0:(int)(slot+4);}
-        if (g->kind == 1 || g->kind == 3 || g->kind == APP160_EXPLORER || g->kind == APP160_FONT ||
+        if (g->kind == 1 || g->kind == 3 || g->kind == APP160_FONT ||
             g->kind == APP160_CALC || g->kind >= IDE240)
             continue; /* editor has no autonomous work; input drives its snapshots */
-        if (g->kind == APP160_DOS)
+        graph_slot159 *view = g->kind==APP160_DOS&&g->runtime[0]?g->runtime[0]:g;
+        if (g->kind == APP160_DOS || g->kind == APP160_EXPLORER)
         {
-            if (!g->panel.available)
+            if (!view->panel.available)
                 continue;
         }
         else if ((int)(now - graph_panel_due164[slot]) < 0)
@@ -767,10 +769,11 @@ static int boot_graph_tick160(const ul32 *unused)
                               : g->kind == APP160_EXPLORER ? sizeof g->explorer
                                                            : sizeof g->panel) -
                              24;
-            before = graph_hash160((ul8 *)&g->panel + 24, bytes);
-            if (!boot_panel159(q))
+            before = graph_hash160((ul8 *)&view->panel + 24, bytes);
+            panel159_wire *reply=boot_panel159(q);
+            if (!reply)
                 return (int)(0x100u + slot + 4);
-            after = graph_hash160((ul8 *)&g->panel + 24, bytes);
+            after = graph_hash160((ul8 *)reply + 24, bytes);
         }
         return before != after ? (int)(slot + 4) : 0;
     }

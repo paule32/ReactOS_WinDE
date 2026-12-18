@@ -7,7 +7,10 @@ static struct
 static u16 cw_surface141[MAX_W213 * MAX_H211];
 static void cw_close141(void)
 {
-    nc_text296_state.active=0;
+#ifdef REDE_SHELL54
+    if(nc_job298.active){nc_cancel298(&nc_text296_state);return;}
+    nc_text296_state.active=0;nc_text296_state.queue300=nc_text296_state.last_job300=0;
+#endif
     if (dos.confirm)
     {
         (void)shell_format54(R54_FORMAT_CANCEL, 0);

@@ -15,6 +15,8 @@
 #define A174_MOUSE 6
 #define A179_FORMAT_STEP 7
 #define A232_NET_STEP 10
+#define A298_TRANSFER_CANCEL 11
+#define A300_TRANSFER_REFRESH 12
 #define A174_WINDOWS 16
 /* Snapshot damage modes. */
 #define A182_DIRTY_CONTENT 3
@@ -119,6 +121,7 @@ typedef struct
     int context_slot, context_x, context_y, context_new, dialog, dialog_len, dialog_caret;
     char folder[31], notice[80];
     int active_drive;    /* -1 = SYS: */
+    int transfer_progress298;
     int format_progress; /* 0 hidden; 1..101 = 0..100 percent */
     amiga_starter181 starters[2];
     amiga_util181 utilities[A174_WINDOWS];

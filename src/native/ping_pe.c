@@ -1,4 +1,5 @@
 #include "ping_pe.h"
+#include "../common/pepack299.h"
 static u32 le32(const u8 *p)
 {
     return (u32)p[0] | (u32)p[1] << 8 | (u32)p[2] << 16 | (u32)p[3] << 24;
@@ -33,14 +34,24 @@ int ping_pe_map(const u8 *f, u32 n, const u8 *trusted, u32 tn, u8 *image, u32 ca
     for (u32 i = 96; i < 224; i++)
         if (o[i])
             return -1;
-    u32 vs = le32(s + 8), raw = le32(s + 16);
-    if (!vs || vs > raw || raw > 4096 || (raw & 511) || le32(s + 12) != 4096 ||
+    u32 vs = le32(s + 8), raw = le32(s + 16), logical = raw;
+    int packed = le32(o + 52) == PE299_MARKER;
+    if (!raw || raw > 4096 || (raw & 511) || le32(s + 12) != 4096 ||
         le32(s + 20) != 512 || n != 512 + raw || le32(s + 36) != 0x60000020)
         return -1;
-    for (u32 i = 0; i < 8192; i++)
-        image[i] = 0;
+    if (packed) logical = pe299_size(f + 512, raw, 512);
+    if (!vs || vs > logical || logical > 4096) return -1;
+    for (u32 i = 0; i < 8192; i++) image[i] = 0;
     copy(image, f, 512);
-    copy(image + 4096, f + 512, raw);
+    if (packed)
+    {
+        if (!pe299_decode(f + 512, raw, 512, image + 4096, logical)) return -1;
+        for (u32 i=0;i<4;i++) {
+            image[0x98+52+i]=0;
+            image[0x98+224+16+i]=(u8)(logical>>(8*i));
+        }
+    }
+    else copy(image + 4096, f + 512, logical);
     return 0;
 }
 int ping_pe_read(fat32 *fs, u8 *out, u32 cap, u32 *n)
@@ -108,7 +119,11 @@ int con_ping_exe(con_state *s, fat32 *fs, const char *arg)
     u8 *image = (u8 *)REDE_PING_IMAGE;
     int (*entry)(const rede_ping_api *, const char *) = (void *)(REDE_PING_IMAGE + 4096u);
 #endif
-    if (ping_pe_map(file, n, rede_ping_file, sizeof rede_ping_file, image, 8192))
+    int result=ping_pe_map(file, n, rede_ping_file, sizeof rede_ping_file, image, 8192);
+#ifdef REDE_PING_PLAIN299
+    if (result) result=ping_pe_map(file,n,rede_ping_plain299,sizeof rede_ping_plain299,image,8192);
+#endif
+    if (result)
     {
         con_output(s, "PING.EXE: incompatible or modified program");
         return 1;

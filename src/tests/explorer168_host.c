@@ -80,6 +80,7 @@ uint32_t RedeCdNext(rede_cd56 *r)
     }
     return 0;
 }
+uint32_t RedeCdStat(rede_cd56 *r){(void)r;return REDE54_ERR;}
 uint32_t RedeCdRead(rede_cd56 *r)
 {
     (void)r;

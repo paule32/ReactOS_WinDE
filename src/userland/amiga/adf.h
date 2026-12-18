@@ -5,7 +5,7 @@
 #define ADF_ROOT 880u
 #define ADF_BYTES (ADF_BLOCKS*512u)
 /* Flat AmigaDOS OFS/FFS hardfiles, 512-byte blocks, no RDB. */
-#define ADF_MAX_BLOCKS297 65536u
+#define ADF_MAX_BLOCKS297 524288u
 #define ADF_MAX_BYTES297 (ADF_MAX_BLOCKS297*512u)
 #define ADF_MAP_BITS297 4064u
 typedef struct
@@ -24,6 +24,11 @@ typedef struct
 #endif
 /* Copy a snapshot of a subtree, auto-rename top-level collisions. Source and
  * destination may refer to the same image. Never delete on copy failure. */
+typedef struct {unsigned bytes,total,files,dirs;} adf_transfer298;
+ADF_API int adf_clone_begin298(adf174 *,const char *,adf174 *,const char *);
+/* 0 failed, 1 complete, 2 more work. Cancel only before commit. */
+ADF_API int adf_clone_step298(adf_transfer298 *);
+ADF_API void adf_clone_cancel298(void);
 ADF_API int adf_clone(adf174 *, const char *, adf174 *, const char *);
 ADF_API int adf_remove(adf174 *, const char *);
 ADF_API int adf_inside(adf174 *, const char *, const char *);

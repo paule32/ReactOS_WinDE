@@ -3,6 +3,10 @@
 /* Shared Commander model. Only checked filesystem calls cross
  * Ring 3. C: paths are packed 8.3, D: paths are absolute ISO names. */
 #include "abi.h"
+#if defined(_WIN32) || defined(REDE_ASYNC300)
+#define NC_ASYNC300 1
+#include "transfer_client300.h"
+#endif
 #define NC_PAGE296 64u
 #define NC_VIEW296 1024u
 typedef struct { char name[256]; unsigned size,attr; } nc_item296;
@@ -16,6 +20,7 @@ typedef struct {
     unsigned active,side,viewer,offset,file_size,view_drive,view_at,view_n,view_valid;
     char file[256],label[256];
     unsigned view_generation,operation;
+    unsigned queue300,queue_index300,last_job300;
     char notice[96],rename[13];
     unsigned char data[NC_VIEW296];
 } nc_state296;
@@ -81,35 +86,8 @@ static int nc_size297(const nc_pane296 *p,const char *path,unsigned size){
 static int nc_rename297(const nc_pane296 *p,const char *from,const char *to,int dir){
     rede_request54 r;return nc_req297(p,dir?R54_RENAME_DIR130:R54_RENAME117,from,0,(void *)to,nc_len296(to)+1,&r);
 }
-/* Stage into a new temporary file, verify every copied byte, then publish by
- * no-replace rename. On failure retain the source; never overwrite a target. */
-static int nc_transfer297(const nc_pane296 *src,const nc_pane296 *dst,const char *from,const char *to,unsigned size,int move){
-    rede_request54 r;static unsigned char data[REDE54_IO],check[REDE54_IO];
-    static char tmp[256];static char target[256]; /* ABI pointers on host tests and PE32. */
-    if(!nc_fat297(dst->drive)||!dst->writable||(move&&(!nc_fat297(src->drive)||!src->writable)))return 0;
-    if(src->drive==dst->drive&&nc_eq296(from,to))return 0;
-    nc_copy296(target,to,256);
-    if(!nc_size297(src,from,size)||nc_req297(dst,R54_OPEN,to,0,0,0,&r))return 0;
-    unsigned made=0;
-    for(unsigned i=0;i<256;i++){
-        char leaf[12]="NC000000TMP";static const char hex[]="0123456789ABCDEF";
-        leaf[6]=hex[i>>4];leaf[7]=hex[i&15];
-        if(!nc_join296(dst,leaf,tmp))return 0;
-        if(nc_eq296(tmp,to)||(src->drive==dst->drive&&nc_eq296(tmp,from)))continue;
-        if(nc_req297(dst,R54_CREATE,tmp,0,0,0,&r)){made=1;break;}}
-    if(!made)return 0;
-    for(unsigned at=0;at<size;){unsigned n=size-at;if(n>sizeof data)n=sizeof data;
-        if(!nc_readfile297(src,from,at,data,n)||!nc_req297(dst,R54_EXTEND,tmp,at,data,n,&r)||r.result!=n||
-           !nc_readfile297(dst,tmp,at,check,n))goto fail;
-        for(unsigned j=0;j<n;j++)if(data[j]!=check[j])goto fail;
-        at+=n;
-    }
-    if(!nc_size297(src,from,size)||!nc_req297(dst,R54_OPEN,tmp,0,0,0,&r)||r.size!=size||!nc_rename297(dst,tmp,target,0))goto fail;
-    if(move&&!nc_req297(src,R54_DELETE,from,0,0,0,&r))return 2;
-    return 1;
-fail:
-    return nc_req297(dst,R54_DELETE,tmp,0,0,0,&r)?0:3;
-}
+#include "fat_transfer298.h"
+static tm_job298 nc_job298;
 static void nc_load296(nc_pane296 *p,unsigned base){
     p->count=p->sel=p->top=p->more=p->error=0;p->base=base;
     if(nc_fat297(p->drive)){
@@ -136,6 +114,7 @@ static void nc_load296(nc_pane296 *p,unsigned base){
     }
 }
 static void nc_start296(nc_state296 *s,const char *c,const char *d,unsigned drive){
+    nc_job298.active=0;s->queue300=s->queue_index300=s->last_job300=0;
     s->viewer=s->offset=s->file_size=s->view_valid=s->operation=0;s->notice[0]=0;s->active=1;s->side=drive=='D';
     s->p[0].drive='C';s->p[1].drive='D';s->p[0].generation=s->p[1].generation=0;nc_copy296(s->p[0].path,c,256);nc_copy296(s->p[1].path,*d?d:"D:/",256);
     nc_load296(&s->p[0],0);nc_load296(&s->p[1],0);
@@ -155,7 +134,10 @@ static void nc_action297(nc_state296 *s){
     nc_pane296 *p=&s->p[s->side],*dst=&s->p[s->side^1];
     unsigned op=s->operation;s->operation=0;
     if(p->error||!p->count||p->sel>=p->count)return;
-    nc_item296 *v=&p->item[p->sel];char from[256],to[256],leaf[12];rede_request54 r;
+    nc_item296 *v=&p->item[p->sel];char from[256],to[256],leaf[12];
+#ifndef NC_ASYNC300
+    rede_request54 r;
+#endif
     static char rename_to[256];
     int dir=!!(v->attr&16),rc=0;
     if(!nc_join296(p,v->name,from)||v->name[0]=='.'||(v->attr&8))goto finish;
@@ -163,17 +145,61 @@ static void nc_action297(nc_state296 *s){
         if(nc_fat297(p->drive)&&p->writable&&nc_pack297(leaf,s->rename)&&nc_join296(p,leaf,rename_to)&&!nc_eq296(from,rename_to))
             rc=nc_rename297(p,from,rename_to,dir);
     }else if(op==8){
-        if(nc_fat297(p->drive)&&p->writable)rc=nc_req297(p,dir?R54_RMDIR:R54_DELETE,from,0,0,0,&r);
-    }else if((op==5||op==6)&&!dir&&!dst->error){
+#ifdef NC_ASYNC300
+        unsigned id=tc_submit300(TM300_DELETE,p->drive,p->generation,0,0,from,"",v->size,dir);
+        if(id)s->last_job300=id;
+        tc_queued300(s->notice,96,id);return;
+#else
+        if(nc_fat297(p->drive)&&p->writable){if(dir){if(tm_delete_start298(&nc_job298,p,from))return;}else rc=nc_req297(p,R54_DELETE,from,0,0,0,&r);}
+#endif
+    }else if((op==5||op==6)&&!dst->error){
         if(nc_fat297(p->drive))nc_copy296(leaf,v->name,12);else if(!nc_pack297(leaf,v->name))goto finish;
-        if(nc_join296(dst,leaf,to))rc=nc_transfer297(p,dst,from,to,v->size,op==6);
+#ifdef NC_ASYNC300
+        if(nc_join296(dst,leaf,to)){
+            unsigned id=tc_submit300(op==6?TM300_MOVE:TM300_COPY,p->drive,p->generation,dst->drive,dst->generation,from,to,v->size,dir);
+            if(id)s->last_job300=id;
+        tc_queued300(s->notice,96,id);return;
+        }
+#else
+        if(nc_join296(dst,leaf,to)&&tm_start298(&nc_job298,p,dst,from,to,v->size,dir,op==6))return;
+#endif
     }
 finish:
     nc_copy296(s->notice,rc==1?"Operation completed":rc==2?"Copied; source retained (delete failed)":rc==3?"Failed; temporary file retained":"Failed (collision, read-only, directory or I/O error)",96);
     nc_load296(p,0);if(op==5||op==6)nc_load296(dst,0);
 }
+static inline void nc_tick298(nc_state296 *s){
+#ifdef NC_ASYNC300
+    if(!s->active||!s->last_job300)return;
+    rede_transfer300 w;
+    if(!tc_get300(&w,s->last_job300,TM300_QUERY)){s->last_job300=0;return;}
+    if(!tc_live300(w.state)){s->last_job300=0;tc_summary300(s->notice,96,&w);nc_load296(&s->p[0],0);nc_load296(&s->p[1],0);}
+    return;
+#endif
+    if(!nc_job298.active)return;
+    tm_step298(&nc_job298);
+    if(!nc_job298.active){nc_copy296(s->notice,tm_result298(nc_job298.result),96);nc_load296(&s->p[s->side],0);nc_load296(&s->p[s->side^1],0);}
+}
+static void nc_cancel298(nc_state296 *s){
+    tm_cancel298(&nc_job298);
+    if(!nc_job298.active){nc_copy296(s->notice,tm_result298(nc_job298.result),96);nc_load296(&s->p[s->side],0);nc_load296(&s->p[s->side^1],0);}
+}
 static void nc_key296(nc_state296 *s,unsigned scan,unsigned ch,unsigned cols,unsigned rows){
     if(!s->active)return;
+#ifdef NC_ASYNC300
+    if(!s->viewer&&!s->operation&&scan==0x43){s->queue300^=1;return;}
+    if(s->queue300){
+        if(ch==27||scan==1){s->queue300=0;return;}
+        if(scan==0x48&&s->queue_index300)s->queue_index300--;
+        if(scan==0x50&&s->queue_index300+1<TM300_SLOTS)s->queue_index300++;
+        if(scan==0x47)s->queue_index300=0;
+        if(scan==0x4f)s->queue_index300=TM300_SLOTS-1;
+        unsigned cmd=nc_upper296((char)ch)=='P'?TM300_PAUSE:nc_upper296((char)ch)=='R'?TM300_RESUME:nc_upper296((char)ch)=='C'?TM300_CANCEL:0;
+        if(cmd){rede_transfer300 w;if(tc_list300(&w,s->queue_index300)&&w.id)(void)tc_get300(&w,w.id,cmd);}
+        return;
+    }
+#endif
+    if(nc_job298.active){if(scan==1||ch==27||ch==13)nc_cancel298(s);return;}
     if(s->operation){
         if(scan==1||ch==27){s->operation=0;return;}
         if(ch==13){nc_action297(s);return;}
@@ -191,7 +217,7 @@ static void nc_key296(nc_state296 *s,unsigned scan,unsigned ch,unsigned cols,uns
         if(s->file_size&&off>=s->file_size)off=(s->file_size-1)/step*step;
         s->offset=off;return;
     }
-    if(scan==0x44||scan==1||ch==27){s->active=0;return;}
+    if(scan==0x44||scan==1||ch==27){s->active=0;s->last_job300=s->queue300=0;return;}
     if(ch==9||scan==0x4b||scan==0x4d){s->side^=1;return;}
     nc_pane296 *p=&s->p[s->side];
     if(nc_upper296((char)ch)>='C'&&nc_upper296((char)ch)<='Z'){nc_drive296(p,nc_upper296((char)ch));return;}
@@ -239,6 +265,24 @@ static void nc_draw296(nc_state296 *s,unsigned cols,unsigned rows,nc_put296 put,
     if(!cols||!rows)return;
     for(unsigned y=0;y<rows;y++)for(unsigned x=0;x<cols;x++)put(ctx,x,y,' ',0x1f);
     if(cols<16||rows<4){nc_text296(put,ctx,0,0,cols,"NC32: resize",0x1f);return;}
+#ifdef NC_ASYNC300
+    if(s->queue300){
+        nc_text296(put,ctx,0,0,cols,"Global Transfer Queue | 16 jobs",0x70);
+        unsigned visible=rows>4?rows-4:1,top=s->queue_index300>=visible?s->queue_index300-visible+1:0;
+        rede_transfer300 w;char status[96];
+        for(unsigned i=0;i<visible&&top+i<TM300_SLOTS;i++){
+            unsigned index=top+i;if(!tc_list300(&w,index)||!w.id)tc_cp300(status,"-- Empty --",96);else tc_summary300(status,96,&w);
+            nc_text296(put,ctx,0,i+1,cols,status,index==s->queue_index300?0x30:0x1f);
+        }
+        if(rows>=5&&tc_list300(&w,s->queue_index300)&&w.id){
+            char detail[256];tc_cp300(detail,w.from,256);for(unsigned i=0;detail[i];i++)if((unsigned char)detail[i]<32)detail[i]=' ';
+            nc_text296(put,ctx,0,rows-3,cols,detail,0x1f);
+            tc_cp300(detail,"File: ",256);tc_num300(detail,256,w.file_offset);tc_add300(detail,256," / ");tc_num300(detail,256,w.file_size);
+            nc_text296(put,ctx,0,rows-2,cols,detail,0x1f);
+        }
+        nc_text296(put,ctx,0,rows-1,cols,"P Pause R Resume C Cancel F9/Esc Back",0x70);return;
+    }
+#endif
     if(s->viewer){
         nc_text296(put,ctx,0,0,cols,s->label,0x70);
         unsigned step=nc_bytes296(cols),lines=nc_viewrows296(rows),want=step*lines;
@@ -278,11 +322,22 @@ static void nc_draw296(nc_state296 *s,unsigned cols,unsigned rows,nc_put296 put,
             if(p->item[i].attr&16&&w>=20)nc_text296(put,ctx,x+w-6,2+j,5,"<DIR>",a);
         }
     }
-    if(s->operation){
+    if(nc_job298.active){
+        char status[96];tm_status298(&nc_job298,status,sizeof status);
+        nc_text296(put,ctx,0,rows-1,cols,status,0x70);
+        if(rows>=8&&cols>=30){unsigned w=cols>62?62:cols-2,x=(cols-w)/2,y=rows/2-2;
+            for(unsigned k=0;k<5;k++)for(unsigned i=0;i<w;i++)put(ctx,x+i,y+k,' ',0x70);
+            nc_text296(put,ctx,x+1,y,w-2,"File Transfer Manager",0x70);
+            nc_text296(put,ctx,x+1,y+1,w-2,nc_job298.file_src,0x70);
+            nc_text296(put,ctx,x+1,y+2,w-2,status,0x70);
+            if(nc_job298.phase==TM298_COPY&&nc_job298.file_active&&nc_job298.size){unsigned unit=nc_job298.size/(w-2)+1,done=nc_job298.offset/unit;for(unsigned i=0;i<w-2;i++)put(ctx,x+1+i,y+3,i<done?'#':'-',0x70);}
+            nc_text296(put,ctx,x+w/2-7,y+4,15,"[ Cancel (Esc) ]",0x30);
+        }
+    }else if(s->operation){
         const char *msg=s->operation==4?"New name: ":s->operation==5?"Copy to other panel? Enter/Esc":s->operation==6?"Move to other panel? Enter/Esc":"Delete selected entry? Enter/Esc";
         nc_text296(put,ctx,0,rows-1,cols,msg,0x70);
         if(s->operation==4&&cols>10)nc_text296(put,ctx,10,rows-1,cols-10,s->rename,0x70);
     }else if(s->notice[0])nc_text296(put,ctx,0,rows-1,cols,s->notice,0x70);
-    else nc_text296(put,ctx,0,rows-1,cols,"F3 View F4 Rename F5 Copy F6 Move F8 Del F10 Exit C-Z",0x70);
+    else nc_text296(put,ctx,0,rows-1,cols,"F3 View F4 Rename F5 Copy F6 Move F8 Del F9 Queue F10 Exit",0x70);
 }
 #endif

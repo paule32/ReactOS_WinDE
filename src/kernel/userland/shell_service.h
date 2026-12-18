@@ -3,6 +3,7 @@
 #include "invoke.h"
 #include "iso9660.h"
 #include "../../userland/shell32/abi.h"
+#include "../../userland/shell32/transfer300.h"
 #include "../../userland/shell32/net.h"
 #include "../../userland/shell32/app.h"
 #include "../../userland/shell32/gui.h"
@@ -67,7 +68,17 @@ typedef struct
     /* Enabled only around a DBASEW file read. */
     int (*poll_read263)(void);
     int read_break263;
+    struct ul_transfer_queue300 *transfer300;
+    void *transfer_ctx300;
+    int (*transfer_amiga300)(void *, unsigned, const char *, rede_transfer300 *);
+    ul32 transfer_amiga_space300;
 } ul_shell54;
+int ul_transfer_busy300(const ul_shell54 *);
+int ul_transfer_amiga_active300(const ul_shell54 *);
+int ul_transfer_protect300(const ul_shell54 *,unsigned,const char *,ul32);
+void ul_transfer_tick300(ul_shell54 *, ul_platform43 *);
+void ul_transfer_drop300(ul_shell54 *, ul_platform43 *);
+unsigned ul_transfer_amiga_enqueue300(ul_shell54 *, ul_platform43 *, const char *);
 fat32 *ul_shell_dos_volume288(ul_shell54 *, const char *, int, ul32 *);
 ul32 ul_shell_service54(void *, ul_platform43 *, ul32, ul32, ul32, ul32);
 unsigned ul_network_restore231(ul_shell54 *);

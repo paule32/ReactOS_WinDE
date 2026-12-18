@@ -9,7 +9,7 @@ root=pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(root))
 from native_layout119 import check, image_info, CODE_BYTES, BSS_BYTES
 from boot_layout import native_sectors, SECTOR_BYTES
-p=argparse.ArgumentParser();p.add_argument('--cc',default=os.getenv('NATIVE_CC','gcc'));p.add_argument('--ld',default=os.getenv('NATIVE_LD','ld'));p.add_argument('--objcopy',default=os.getenv('NATIVE_OBJCOPY','objcopy'));p.add_argument('--stage',type=int,default=30,choices=(28,29,30));p.add_argument('--legacy-editor',action='store_true');a=p.parse_args()
+p=argparse.ArgumentParser();p.add_argument('--cc',default=os.getenv('NATIVE_CC','gcc'));p.add_argument('--ld',default=os.getenv('NATIVE_LD','ld'));p.add_argument('--objcopy',default=os.getenv('NATIVE_OBJCOPY','objcopy'));p.add_argument('--stage',type=int,default=30,choices=(28,29,30));p.add_argument('--legacy-editor',action='store_true');p.add_argument('--pack-pe',action='store_true');a=p.parse_args()
 out=root/'dist'/'native';out.mkdir(parents=True,exist_ok=True)
 from tools.source_migration import require_clean_sources
 require_clean_sources(root)
@@ -17,7 +17,7 @@ objects=[]
 if a.stage>=30: check()
 if a.stage>=30:
     from build_ping import build as build_ping
-    build_ping(a.cc,a.ld,a.objcopy,root/'dist/ping.exe',out/'ping_image_generated.h')
+    build_ping(a.cc,a.ld,a.objcopy,root/'dist/ping.exe',out/'ping_image_generated.h',pack_pe=a.pack_pe)
 from tools.source_manifest import native_sources
 sources=native_sources(root,a.stage)
 for src in sorted(sources):

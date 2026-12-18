@@ -1,4 +1,4 @@
-"""Build GMP32.DLL with NASM/lld-link and optional CABINET PE packing."""
+"""Build GMP32.DLL with NASM/lld-link and optional full-section PE packing."""
 import argparse
 from pathlib import Path
 import subprocess
@@ -32,6 +32,6 @@ if __name__ == '__main__':
     p.add_argument('--nasm')
     p.add_argument('--link')
     p.add_argument('--pack-pe', action='store_true',
-                   help='Compress PE32 sections using the ReactOS DE CABINET.DLL loader')
+                   help='Compress all initialized sections using the ReactOS DE PE loader')
     a = p.parse_args()
     print(build(a.output, a.nasm, a.link, pack_pe=a.pack_pe))

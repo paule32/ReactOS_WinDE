@@ -16,6 +16,12 @@ int main(void){
  expect("FILEOP.EXE","HD0.HDF|ITools/Payload\037C:\\SENTINEL.BIN",APP70_DONE,"Imported");
  expect("FILEOP.EXE","HD0.HDF|ETools/Payload\037C:\\OUT.BIN",APP70_DONE,"Exported");
  assert(!fat_open(&service.fs,"OUT     BIN",&f)&&f.size==sizeof bytes);unsigned char out[1500];assert(!fat_read(&f,out,sizeof out,&got)&&got==sizeof out&&!memcmp(out,bytes,sizeof out));
+ /* Real mapped carrier copy/step/abort, not just memory-image callbacks. */
+ rede_app70 q={.version=REDE_APP70_ABI,.op=APP70_START};strcpy(q.program,"FILEOP.EXE");strcpy(q.input,"HD0.HDF|CTools\037DF0.ADF\037");
+ assert(!app_entry(&q)&&q.status==APP70_RUNNING&&q.output[0]=='T');q.op=APP70_STOP;q.length=0;assert(!app_entry(&q)&&q.status==APP70_FAILED);
+ expect("FILEOP.EXE","HD0.HDF|CTools\037DF0.ADF\037",APP70_DONE,"Copied");
+ expect("FILEOP.EXE","DF0.ADF|ETools/Payload\037C:\\OUT2.BIN",APP70_DONE,"Exported");
+ assert(!fat_open(&service.fs,"OUT2    BIN",&f)&&f.size==sizeof bytes&&!fat_read(&f,out,sizeof out,&got)&&got==sizeof out&&!memcmp(out,bytes,sizeof out));
  unsigned w=writes179;expect("FORMAT.EXE","HD0.HDF|4 FFS",APP70_FAILED,"already exists");assert(writes179==w);
  expect("FORMAT.EXE","../BAD.ADF|",APP70_FAILED,"filename");
  expect("FORMAT.EXE","DF0.ADF|ERASE",APP70_DONE,"image created");

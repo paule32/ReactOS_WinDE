@@ -298,7 +298,13 @@
       "src/tests/adf297_host.c",
       "src/tests/amiga297_host.c",
       "src/tests/nc297_host.c",
-      "test_project297.py"
+      "test_project297.py",
+      "src/tests/adf298_host.c",
+      "test_project298.py",
+      "src/tests/hdf298_carrier_host.c",
+      "test_project299.py",
+      "src/tests/transfer300_host.c",
+      "test_project300.py"
     ]
   }
 }

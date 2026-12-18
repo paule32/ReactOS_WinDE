@@ -40,7 +40,7 @@ parser.add_argument('--usb-storage', action='store_true', help='Experimental exc
 parser.add_argument('--usb-boot', action='store_true', help='Stage 30 BIOS EDD boot payload for USB HDD image')
 parser.add_argument('--rdp',type=int,default=0,choices=range(17),metavar='N',help='Stage 30: enable 1..16 native TLS RDP accounts')
 parser.add_argument('--gmp', action=argparse.BooleanOptionalAction, default=None, help='Enable NASM GMP32 in text and GUI dBASE and CALC (default: normal Stage 30 shell)')
-parser.add_argument('--pack-pe', action='store_true', help='Stage 244: compress PE32 .text, initialized .data, .rdata and .idata with the ReactOS DE loader')
+parser.add_argument('--pack-pe', action='store_true', help='Project 299: compress all initialized PE32 sections with the ReactOS DE loader')
 parser.add_argument('--pack-kernel', type=str.lower, choices=METHODS, default=None, help='Kernel compression (Stage 30 shell default: deflate)')
 parser.add_argument('--pack-native', type=str.lower, choices=('none', *METHODS), default='none', help='Stage 30 native kernel module compression (default: none)')
 # Source audit operations run without NASM and never invalidate a boot image.
@@ -140,7 +140,7 @@ if args.userland_test:
     from tools.build_probe50 import ensure
     ensure()
 if args.native:
-    subprocess.run([sys.executable, str(root/'tools/build_native.py'),'--stage',str(args.stage),*(['--legacy-editor'] if not shell_mode else [])], check=True)
+    subprocess.run([sys.executable, str(root/'tools/build_native.py'),'--stage',str(args.stage),*(['--legacy-editor'] if not shell_mode else []),*(['--pack-pe'] if args.pack_pe else [])], check=True)
     if args.stage >= 30:
         print(f'Legacy recovery PING: {root / "dist/ping.exe"}')
         if shell_mode:

@@ -260,6 +260,7 @@ static int read160(const char *name, void *b, unsigned n, unsigned offset, unsig
 }
 #endif
 #if APP160_ROLE==6
+#include "../shell32/nc296.h"
 #include "explorer168.h"
 #endif
 #if APP160_ROLE==8
@@ -534,7 +535,7 @@ int fat_enum(fat32 *f, const char *p, u32 *cursor, char name[12], u8 *a)
 uint32_t panel_entry159(panel159_wire *w)
 {
     if (!w || w->version != PANEL159_ABI || w->kind != APP160_ROLE ||
-        w->op > (APP160_ROLE == 7 ? 5u : 3u))
+        w->op > ((APP160_ROLE == 7 || APP160_ROLE == 6) ? 5u : 3u))
         return 1;
     unsigned op = w->op, a = w->a, b = w->b;
 #if APP160_ROLE==7
@@ -703,6 +704,7 @@ uint32_t panel_entry159(panel159_wire *w)
         dos_rows164 = b <= CON_ROWS ? b : CON_ROWS;
     }
     if(nc_gui296.active){
+        if(op==5)nc_tick298(&nc_gui296);
         if(op==3)nc_key296(&nc_gui296,b&255,a,dos_cols164,dos_rows164);
 #ifdef REDE_NC296_START
         if(!nc_gui296.active&&nc_nested296)w->mode=1;
@@ -813,7 +815,7 @@ nc_view296:;
     if(nc_gui296.active){
         nc_draw296(&nc_gui296,dw->cols,dw->rows,nc_gui_put296,dw);
         dw->scroll=dw->max_scroll=dw->caret_col=0;dw->caret_row=~0u;
-        w->automatic=1;cp(w->status,96,"NC32 | F3: View | F10: Exit | Tab: Panel");return 0;
+        w->automatic=1;w->available=nc_job298.active||nc_gui296.queue300||nc_gui296.last_job300;cp(w->status,96,"NC32 | F3 View | F9 Queue | F10 Exit | Tab Panel");return 0;
     }
     con_view(&state, dw->cols, dw->rows, (char *)dw->cells, meta);
     dw->scroll = meta[0];

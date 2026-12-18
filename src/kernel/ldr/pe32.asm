@@ -38,6 +38,9 @@ pe_validate:
  mov [pe_opt],edi
  cmp word [edi],0x10b
  jne pe_bad
+ ; P299 transport requires the newer C PE mapper. Never execute packets.
+ cmp dword [edi+52],0x39393250
+ je pe_bad
  cmp dword [edi+32],4096
  jne pe_bad
  cmp dword [edi+36],512

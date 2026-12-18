@@ -2,6 +2,7 @@
 #include "../shell32/app.h"
 #ifdef _WIN32
 #include "../shell32/pcm.h"
+#include "../shell32/transfer_client300.h"
 #endif
 static char image[13] = "DF0.ADF", pending[128];
 static int pending_kind, mounted, active, target, gui_pending = -1;
@@ -486,6 +487,14 @@ static void ftp_dialog233(amiga174 *r, int start, unsigned button, unsigned key,
 #endif
 int amiga_entry(amiga174 *r)
 {
+#ifdef _WIN32
+    if(r->op==A300_TRANSFER_REFRESH){
+        r->wm.dirty=1;
+        for(int i=0;i<A174_WINDOWS;i++)if(r->wm.win[i].open&&r->wm.win[i].kind==A177_DRAWER)refresh177|=1u<<i;
+        if(refresh177)next_refresh177(r);
+        return 0;
+    }
+#endif
     if (r->op == A174_GEOMETRY)
     {
         AmigaGeometry174(r);
@@ -507,6 +516,7 @@ int amiga_entry(amiga174 *r)
             history_count179 = history_pos179 = 0;
             draft179[0] = 0;
             r->format_progress = 0;
+            r->transfer_progress298=0;
             gui_pending = -1;
             refresh177 = 0;
             for (int i = 0; i < A177_DRIVES; i++)
@@ -574,6 +584,14 @@ int amiga_entry(amiga174 *r)
             AmigaWindowEvent174(r);
             return 0;
         }
+        if(r->success==2&&r->output[0]=='T'&&(pending_kind==3||gui_pending>=0)){
+            unsigned n=0;const char *t=r->output+1;
+            while(*t>='0'&&*t<='9'&&n<=100)n=n*10+(unsigned)(*t++-'0');
+            if(*t==' ')t++;
+            r->transfer_progress298=1;r->format_progress=(int)(n<=100?n+1:101);
+            cp(r->notice,sizeof r->notice,t);r->program[0]=0;r->wm.dirty=1;return 0;
+        }
+        if(r->transfer_progress298&&r->success!=2){r->transfer_progress298=0;r->format_progress=0;r->wm.dirty=1;}
         if (gui_pending >= 0)
         {
             gui_result(r);
@@ -787,8 +805,19 @@ execute:;
             r,
             "SYS:, DF0:-DF9:, HD0:-HD9:, CLOCK, CALC, PAULA [OFF], FORMAT, MOUNT, UNMOUNT, CD, MKDIR, DIR, IMPORT, EXPORT, COPY, MOVE, DELETE, ECHO, CLEAR, VERSION, EXIT\n"
             "SYS:NET/ PING IPCONFIG NETSTAT TELNET FTP FTPSRV FTPSET TRACERT ARP ROUTE NSLOOKUP NETDUMP\n"
-            "Esc or Ctrl+C cancels the foreground command.");
+            "TRANSFERS, PAUSE id, RESUME id, CANCEL id. Esc cancels the foreground command.");
 #ifdef _WIN32
+    else if(eq(s,"TRANSFERS")){
+        unsigned count=0;rede_transfer300 w;char line[96];
+        for(unsigned i=0;i<TM300_SLOTS;i++)if(tc_list300(&w,i)&&w.id){tc_summary300(line,96,&w);append(r,line);count++;}
+        if(!count)append(r,"No transfer jobs.");
+    }
+    else if(eq(s,"PAUSE")||eq(s,"RESUME")||eq(s,"CANCEL")){
+        unsigned id=0;const char *t=arg;
+        while(*t>='0'&&*t<='9'&&id<=429496729u){unsigned digit=(unsigned)(*t++-'0');if(id==429496729u&&digit>5){id=0;break;}id=id*10+digit;}
+        rede_transfer300 w;char line[96];unsigned cmd=eq(s,"PAUSE")?TM300_PAUSE:eq(s,"RESUME")?TM300_RESUME:TM300_CANCEL;
+        if(!id||*t||!tc_get300(&w,id,cmd))append(r,"Invalid transfer ID or state.");else{tc_summary300(line,96,&w);append(r,line);}
+    }
     else if(eq(s,"PAULA")) {
         int16_t wave[32];int ok=1;
         for(unsigned j=0;j<16;j++) wave[2*j]=wave[2*j+1]=(int16_t)((int)j*4096-32768);

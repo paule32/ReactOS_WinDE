@@ -39,26 +39,23 @@ static void mf(void *c, void *p)
     (void)c;
     free(p);
 }
-static unsigned char disks[2][1200][512];
+static unsigned char disks[2][4096][512];
 static int media = -1, writes[2], starts, stops, synced, stop_ok = 1;
 static usb_storage65 dev;
 int usb_storage_read65(usb_storage65 *d, uint32_t l, uint32_t n, void *p)
 {
-    assert(d == &dev && n == 1);
+    assert(d == &dev && n && n <= 64);
     if (media < 0 || !d->ready)
         return -1;
-    if (l < 1200)
-        memcpy(p, disks[media][l], 512);
-    else
-        memset(p, 0, 512);
+    for(uint32_t i=0;i<n;i++)if(l+i<4096)memcpy((unsigned char *)p+i*512,disks[media][l+i],512);else memset((unsigned char *)p+i*512,0,512);
     return 0;
 }
 int usb_storage_write65(usb_storage65 *d, uint32_t l, uint32_t n, const void *p)
 {
-    assert(d == &dev && n == 1 && l < 1200);
+    assert(d == &dev && n && n <= 64 && l < 4096 && n <= 4096-l);
     if (media < 0 || !d->ready || d->write_protected)
         return -1;
-    memcpy(disks[media][l], p, 512);
+    memcpy(disks[media][l], p, n*512);
     writes[media]++;
     return 0;
 }

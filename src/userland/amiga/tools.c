@@ -203,6 +203,28 @@ static int import_export297(rede_app70 *r,adf174 *d,char mode,char *p){
     }
     out70(r,"Exported.\n");return done70(r);
 }
+#include "../shell32/transfer298.h"
+static image297 transfer_src298,transfer_dst298;
+static adf174 transfer_a298;
+static char transfer_path298[128];
+static unsigned transfer_mode298,transfer_inside298;
+static tm_progress298 transfer_progress298;
+static unsigned transfer_clock298(void){rede_request54 r={.version=REDE54_ABI,.op=R54_CLOCK298};return RedeFsCall(&r)?0:r.result;}
+static int transfer_step298(rede_app70 *r){
+    adf_transfer298 info;int rc=adf_clone_step298(&info);
+    if(!rc){transfer_mode298=0;return fail70(r,"Copy failed (space, invalid tree or I/O error)");}
+    transfer_progress298.bytes=info.bytes;transfer_progress298.files=info.files;transfer_progress298.dirs=info.dirs;
+    unsigned now=transfer_clock298();if(now&&transfer_progress298.started)transfer_progress298.seconds=(now+86400u-transfer_progress298.started)%86400u;
+    /* Private worker reply; APP70 prompt is otherwise unused by FILEOP. */
+    unsigned metrics[5]={info.bytes,info.total,info.files,info.dirs,tm_rate298(&transfer_progress298)};
+    r->prompt[0]='T';r->prompt[1]='3';r->prompt[2]='0';r->prompt[3]='0';
+    for(unsigned i=0;i<5;i++)for(unsigned j=0;j<4;j++)r->prompt[4+i*4+j]=(char)(metrics[i]>>(j*8));
+    if(rc==1){unsigned move=transfer_mode298=='M'&&!transfer_inside298;transfer_mode298=0;
+        if(move&&!adf_remove(&transfer_a298,transfer_path298))return fail70(r,"Copy succeeded, source retained (delete failed)");
+        out70(r,move?"Moved.\n":"Copied.\n");return done70(r);}
+    unsigned percent=info.total? (info.total<1024?info.bytes*100u/info.total:(info.bytes>>8)*100u/(info.total>>8)):0;
+    out70(r,"T");num70(r,percent);out70(r," ");num70(r,info.bytes>>10);out70(r," KiB | ");num70(r,tm_rate298(&transfer_progress298));out70(r," KiB/s | Esc Cancel");r->status=APP70_RUNNING;return 0;
+}
 static int transfer177(rede_app70 *r, char *p)
 {
     image297 src={{0},image_blocks297},dst={{0},0};
@@ -252,17 +274,13 @@ static int transfer177(rede_app70 *r, char *p)
         if (inside < 0)
             return fail70(r, "Invalid move destination");
     }
-    if ((mode != 'C' && mode != 'M') || !adf_clone(&a, p, &b, path))
-        return fail70(r, "Copy failed (space, invalid tree or I/O error)");
-    if (mode == 'M' && !inside)
-    {
-        if (!adf_remove(&a, p))
-            return fail70(r, "Copy succeeded, source retained (delete failed)");
-        out70(r, "Moved.\n");
-    }
-    else
-        out70(r, "Copied.\n");
-    return done70(r);
+    if(mode!='C'&&mode!='M')return fail70(r,"Invalid transfer mode");
+    if(len70(p)>=sizeof transfer_path298)return fail70(r,"Invalid source path");
+    for(unsigned i=0;i<=len70(p);i++)transfer_path298[i]=p[i];
+    transfer_src298=src;transfer_dst298=dst;a.ctx=&transfer_src298;b.ctx=&transfer_dst298;transfer_a298=a;
+    if(!adf_clone_begin298(&a,p,&b,path))return fail70(r,"Copy failed (space, invalid tree or I/O error)");
+    transfer_mode298=mode;transfer_inside298=inside;transfer_progress298=(tm_progress298){0,0,0,transfer_clock298(),0};
+    return transfer_step298(r);
 }
 static int format_fail179(rede_app70 *r)
 {
@@ -286,14 +304,14 @@ static int format_step179(rede_app70 *r)
     {
         rede_request54 q;
         req(&q, R54_TRUNCATE);
-        unsigned n = allocated179 + 128u * 1024u;
+        unsigned n = allocated179 + (format_bytes297>32u*1024u*1024u?1024u:128u) * 1024u;
         if (n > format_bytes297)
             n = format_bytes297;
         q.length = n;
         if (RedeFsCall(&q) || q.size != n)
             return format_fail179(r);
         allocated179 = n;
-        return format_progress179(r, allocated179 * 95u / format_bytes297);
+        return format_progress179(r, (allocated179/512u) * 95u / (format_bytes297/512u));
     }
     if (allocated179 == format_bytes297)
     {
@@ -346,8 +364,9 @@ int app_entry(rede_app70 *r)
     if (r->op == APP70_START && AMIGA_TOOL_ROLE == 3 && eq70(r->input, ":SYS"))
         return sys_dir181(r);
 #endif
+    if(r->op==APP70_STOP&&transfer_mode298){adf_clone_cancel298();transfer_mode298=0;return fail70(r,"Transfer cancelled");}
     if (r->op == APP70_STEP)
-        return formatting179 ? format_step179(r) : listing(r);
+        return transfer_mode298?transfer_step298(r):formatting179 ? format_step179(r) : listing(r);
     if (r->op != APP70_START)
         return done70(r);
     char *p = r->input;
@@ -387,8 +406,8 @@ int app_entry(rede_app70 *r)
             bytes=oldsize;format_ffs297=(unsigned)adf_kind297(&old);
         }else if(*p){
             if(*p>='0'&&*p<='9'){
-                unsigned mib=0;while(*p>='0'&&*p<='9'&&mib<=32)mib=mib*10+(unsigned)(*p++-'0');
-                if(file[8]!='H'||mib<2||mib>32||(*p&&*p!=' '))return fail70(r,"Hardfile size: 2..32 MiB");
+                unsigned mib=0;while(*p>='0'&&*p<='9'&&mib<=256)mib=mib*10+(unsigned)(*p++-'0');
+                if(file[8]!='H'||mib<2||mib>256||(*p&&*p!=' '))return fail70(r,"Hardfile size: 2..256 MiB");
                 bytes=mib*1024u*1024u;while(*p==' ')p++;
             }
             if(*p){if(eq70(p,"OFS"))format_ffs297=0;else if(eq70(p,"FFS"))format_ffs297=1;else return fail70(r,"Use OFS or FFS");}

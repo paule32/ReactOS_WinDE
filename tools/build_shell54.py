@@ -1,4 +1,4 @@
-"""Build dBASE PE32 programs, DLLs and optional Stage 244 section compression."""
+"""Build dBASE PE32 programs, DLLs and optional Project 299 full-section compression."""
 try:
     from .build_report227 import install as _install_report227
 except ImportError:
@@ -39,8 +39,8 @@ NET_IMAGES232 = {
            f'ANET{i:02}.EXE') for i,name in enumerate(NETWORK232)
 }
 NET_VARIANTS232 = tuple(n for row in NET_IMAGES232.values() for n in row[1:])
-# These import-free standalone PE programs use INT21 directly. They are
-# intentionally excluded from CABINET packing (no dynamic loader imports).
+# These import-free standalone PE programs use INT21 directly. P299
+# preserves their import-free contract and original entry point.
 DOS21_APPS288 = {'DOS21T.EXE':(3,False), 'DOS21G.EXE':(2,False),
                  'TSR21T.EXE':(3,True), 'TSR21G.EXE':(2,True)}
 def build_dos21_288(out,cc,link):
@@ -180,7 +180,7 @@ def build(cc=None,link=None,out=None,pack=False,rdp=0,gmp=False):
     def amiga_exe(name,entry,base,objects):
         subprocess.run([*link,'/entry:'+entry,'/subsystem:console','/machine:x86','/nodefaultlib','/safeseh:no','/dynamicbase:no','/base:'+hex(base),'/stack:65536,65536','/out:'+str(out/name),*objects],check=True)
     amiga_exe('AMISHELL.EXE','amiga_entry',0x67100000,[compile(amiga/'shell.c','amiga_shell174','-DREDE_FTP233=1','-DREDE_REGISTRY214=1'),share_hash,rt,str(ad/'WDM.lib'),str(out/'KERNEL32.lib')])
-    dll('ADF',0x67500000,compile(amiga/'adf.c','amiga_adf176','-DADF176_BUILD'),rt)
+    dll('ADF',0x67500000,compile(amiga/'adf.c','amiga_adf176','-DADF176_BUILD'),rt,str(out/'KERNEL32.lib'))
     adf=str(out/'ADF.lib')
     for i,name in enumerate(('AFORMAT.EXE','AMKDIR.EXE','ADIR.EXE','AMOUNT.EXE','AFILEOP.EXE')):
         amiga_exe(name,'app_entry',(0x67600000+(i-3)*0x100000 if i>=3 else 0x67200000+i*0x100000),[compile(amiga/'tools.c','amiga_tool174_'+str(i),'-DAMIGA_TOOL_ROLE='+str(i+1)),adf,rt,str(out/'KERNEL32.lib')])
@@ -198,8 +198,8 @@ def build(cc=None,link=None,out=None,pack=False,rdp=0,gmp=False):
         except ImportError:
             from pack_pe120 import pack_directory
         # GMP32 is linked plain above; pack exactly once before manifest hashing.
-        pack_directory(out,(*NAMES,*NET_NAMES,*(('RDPSRV.EXE',) if rdp else ()),
-                            *(('GMP32.DLL',) if gmp else ())))
+        pack_directory(out,(*NAMES,*NET_NAMES,*DOS21_APPS288,*(('RDPSRV.EXE',) if rdp else ()),
+                            *(('GMP32.DLL',) if gmp else ()), 'amiga174/WDM.DLL'))
     if gmp:gmp_marker.write_text('286\n',encoding='ascii')
     return out
 if __name__=='__main__':

@@ -3605,6 +3605,9 @@ int textui_event(const u32 *e)
 #ifdef REDE_NETWORK70
     if (e[0] == 3)
     {
+#ifdef REDE_SHELL54
+        if(nc_job298.active||(nc_text296_state.active&&(nc_text296_state.queue300||nc_text296_state.last_job300))){nc_tick298(&nc_text296_state);s.dirty=1;}
+#endif
 #ifdef REDE_GUI_EXTERNAL
         search_tick140();
         gui_tick140();

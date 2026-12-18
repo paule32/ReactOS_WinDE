@@ -15,6 +15,9 @@ class Project289(unittest.TestCase):
             for i,(base,sub,fixed) in enumerate(((0x45000000,'console',True),(0x46000000,'windows',True),(0x400000,'console',False))):
                 f=p/f'NEW{i}.EXE';fixtures.append(f)
                 subprocess.run(['lld-link','/entry:start','/machine:x86','/nodefaultlib','/safeseh:no','/subsystem:'+sub,'/base:'+hex(base),'/fixed' if fixed else '/dynamicbase','/out:'+str(f),str(obj)],check=True)
+            from tools.pack_pe120 import pack_full299
+            for f in fixtures[:]:
+                packed=p/('P_'+f.name);packed.write_bytes(pack_full299(f.read_bytes()));fixtures.append(packed)
             k=ROOT/'src/kernel/userland';exe=p/'host'
             subprocess.run(['gcc','-O2','-Wall','-Wextra','-Werror',str(ROOT/'src/tests/dos21_288_host.c'),*map(str,sorted(k.glob('*.c'))),str(ROOT/'src/native/fat32.c'),'-o',str(exe)],check=True)
             subprocess.run([str(exe),*map(str,fixtures)],check=True)

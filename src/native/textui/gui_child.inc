@@ -378,8 +378,12 @@ int gui_entry(rede_gui *r)
 #endif
     }
 #if GUI_ROLE==7
-    else if (r->op == GUI_TICK)
+    else if (r->op == GUI_TICK){
         dos_app_tick70();
+#ifdef REDE_SHELL54
+        nc_tick298(&nc_text296_state);
+#endif
+    }
 #endif
 #if GUI_ROLE==8
     else if (r->op == GUI_FIND)
@@ -480,6 +484,9 @@ int gui_entry(rede_gui *r)
     r->cwd_drive = cd_active56 ? 'D' : dos_usb_active69 ? 'E' : 'C';
     r->cwd_media = dos_usb69.fat;
     r->console_busy = dos_app_status70 != 0;
+#ifdef REDE_SHELL54
+    r->console_busy |= nc_job298.active != 0 || (nc_text296_state.active&&(nc_text296_state.queue300||nc_text296_state.last_job300));
+#endif
     dos_copy(r->cwd_c, dos.cwd);
     cd_copy56(r->cwd_d, cd_cwd56);
     dos_copy(r->cwd_e, dos_usb_cwd69);

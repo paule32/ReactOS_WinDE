@@ -21,6 +21,7 @@ static ul32 desktop_syscall153(void *ctx, ul_platform43 *p, ul32 space, ul32 fn,
 static void desktop_stop153(shell_state54 *s)
 {
     boot_env50 *e = s->env;
+    ul_transfer_drop300(&s->service,&s->shared.platform);
 #ifdef REDE_RDP278
     remote_stop278(s);
 #endif
@@ -333,6 +334,7 @@ static int boot_desktop153(boot_env50 *e)
     /* Match dBASE: report ATA errors and allow the bounded read-only retry. */
     s->service.ata_diag115 = ata_pio_diagnostic;
     s->service.date = date;
+    s->service.time296 = fat_time296;
     s->service.beep = beep;
     s->service.messagebox193 = e->messagebox193;
     if (ul_network_restore231(&s->service))

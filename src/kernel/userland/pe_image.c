@@ -1,4 +1,5 @@
 #include "pe_image.h"
+#include "../../common/pepack299.h"
 #ifdef REDE_KMOD91
 #include "../kmod/dispatch.h"
 #define PE_PARSE91 static_parse91
@@ -43,7 +44,7 @@ int ul_pe_range(const ul_pe *p, ul32 r, ul32 n)
 int PE_PARSE91(const ul8 *f, ul32 n, ul_pe *p)
 {
     ul32 h, o, t, i, j, nd, sa, fa;
-    int exec = 0;
+    int exec = 0, full299;
     if (!f || !p || n < 64 || g16(f) != 0x5a4d)
         return 0;
     h = ul_get32(f + 60);
@@ -68,6 +69,7 @@ int PE_PARSE91(const ul8 *f, ul32 n, ul_pe *p)
         p->headers > n || p->headers > p->size || (p->headers & (fa - 1)) || (p->base & 65535) ||
         p->base > 0xffffffffu - p->size || nd > 16)
         return 0;
+    full299 = ul_get32(f + o + 52) == PE299_MARKER;
     t += o;
     if (!range(t, p->count * 40, p->headers))
         return 0;
@@ -80,12 +82,18 @@ int PE_PARSE91(const ul8 *f, ul32 n, ul_pe *p)
         s->size = ul_get32(q + 16);
         s->raw = ul_get32(q + 20);
         s->flags = ul_get32(q + 36);
+        ul32 disk = s->size;
+        if (disk && ((s->raw & (fa - 1)) || (disk & (fa - 1)) || s->raw < p->headers ||
+                     !range(s->raw, disk, n)))
+            return 0;
+        if (full299 && disk)
+        {
+            s->size = pe299_size(f + s->raw, disk, fa);
+            if (!s->size) return 0;
+        }
         if (s->size > s->span)
             s->span = s->size;
         if (!s->span || s->va < 4096 || (s->va & 4095) || !range(s->va, s->span, p->size))
-            return 0;
-        if (s->size && ((s->raw & (fa - 1)) || (s->size & (fa - 1)) || s->raw < p->headers ||
-                        !range(s->raw, s->size, n)))
             return 0;
         if ((s->flags & 0xa0000000u) == 0xa0000000u)
             return 0;
@@ -94,7 +102,8 @@ int PE_PARSE91(const ul8 *f, ul32 n, ul_pe *p)
             const ul_section *a = &p->sec[j];
             if (s->va < a->va + a->span && a->va < s->va + s->span)
                 return 0;
-            if (s->size && a->size && s->raw < a->raw + a->size && a->raw < s->raw + s->size)
+            ul32 adisk = ul_get32(f + t + j * 40 + 16);
+            if (disk && adisk && s->raw < a->raw + adisk && a->raw < s->raw + disk)
                 return 0;
         }
         if ((s->flags & 0x20000000u) && p->entry >= s->va && p->entry - s->va < s->size)
@@ -122,21 +131,42 @@ int PE_PARSE91(const ul8 *f, ul32 n, ul_pe *p)
 int PE_MAP91(const ul8 *f, ul32 n, const ul_pe *p, ul8 *m, ul32 cap, ul32 base)
 {
     ul32 i, j, r, end, delta;
-    if (!f || !p || !m || cap < p->size || p->headers > n || (base & 4095) ||
+    if (!f || !p || !m || n < 64 || cap < p->size || p->headers > n || (base & 4095) ||
         base > 0xffffffffu - p->size)
         return 0;
     for (i = 0; i < p->size; i++)
         m[i] = 0;
     for (i = 0; i < p->headers; i++)
         m[i] = f[i];
+    /* The on-disk sections contain independent DEFLATE streams in P299.
+     * Restore them before interpreting .reloc or any imports/exports. */
+    ul32 h = ul_get32(f + 60), o = h + 24, table, fa, raw_off = p->headers;
+    if (!range(h, 24 + 224, p->headers)) return 0;
+    table = o + g16(f + h + 20);
+    fa = ul_get32(f + o + 36);
+    if (!range(table, p->count * 40, p->headers) || fa < 512 || fa > 4096 || (fa & (fa - 1))) return 0;
+    int full299 = ul_get32(f + o + 52) == PE299_MARKER;
     for (i = 0; i < p->count; i++)
     {
         const ul_section *s = &p->sec[i];
-        if (!range(s->raw, s->size, n) || !range(s->va, s->size, p->size))
+        ul32 disk = ul_get32(f + table + i * 40 + 16);
+        if (!range(s->raw, disk, n) || !range(s->va, s->size, p->size))
             return 0;
-        for (j = 0; j < s->size; j++)
-            m[s->va + j] = f[s->raw + j];
+        if (full299)
+        {
+            if (s->size && !pe299_decode(f + s->raw, disk, fa, m + s->va, s->size)) return 0;
+            if (!s->size && disk) return 0;
+            ul_put32(m + table + i * 40 + 16, s->size);
+            ul_put32(m + table + i * 40 + 20, s->size ? raw_off : 0);
+            raw_off += s->size;
+        }
+        else
+        {
+            if (disk != s->size) return 0;
+            for (j = 0; j < s->size; j++) m[s->va + j] = f[s->raw + j];
+        }
     }
+    if (full299) ul_put32(m + o + 52, 0);
     delta = base - p->base;
     if (!delta)
         return 1;

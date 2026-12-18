@@ -71,6 +71,7 @@ static int ex_list168(const char *base, unsigned iscd)
     {
         r.version = REDE54_ABI;
         r.op = R54_MOUNT;
+        r.flags = REDE290_MOUNT_REUSE;
         if (RedeFsCall(&r))
             return 0;
     }
@@ -218,6 +219,34 @@ static void ex_open168(panel159_wire *w, unsigned i)
         }
     }
 }
+/* The selected tree directory is independent of the file pane directory. */
+static nc_pane296 ex_source298,ex_target298;
+static char ex_notice298[96];
+static unsigned ex_confirm298;
+#ifdef NC_ASYNC300
+static unsigned ex_queue300,ex_index300,ex_last_job300;
+#endif
+static int ex_start298(unsigned mode){
+    if(ex_dir238>=ex_nt168||ex_sel168>=ex_nt168||ex_file168>=ex_nf168)return 0;
+    ex_node168 *f=&ex_files168[ex_file168],*t=&ex_tree168[ex_sel168];
+    if(f->attr&0x600 || f->path[0]=='@'||t->path[0]=='@'||ex_cd168(ex_sel168))return 0;
+    ex_source298.drive=ex_cd168(ex_dir238)?'D':'C';ex_target298.drive='C';
+    if(!nc_mount297(&ex_target298)||(ex_source298.drive=='C'&&!nc_mount297(&ex_source298)))return 0;
+    char leaf[12],dest[256];unsigned size=0;
+    const char *name=f->path;for(const char *q=name;*q;q++)if(*q=='/')name=q+1;
+    if(!tm_leaf298(&ex_source298,name,leaf)||!tm_join298(dest,t->path,leaf))return 0;
+    if(!(f->attr&16)){
+        if(ex_source298.drive=='C'){rede_request54 r;if(!nc_req297(&ex_source298,R54_OPEN,f->path,0,0,0,&r))return 0;size=r.size;}
+        else{rede_cd56 r={.version=REDE54_ABI,.op=R56_STAT};cp(r.path,256,f->path);if(RedeCdStat(&r))return 0;size=r.size;}
+    }
+#ifdef NC_ASYNC300
+    unsigned id=tc_submit300(mode==6?TM300_MOVE:TM300_COPY,ex_source298.drive,ex_source298.generation,ex_target298.drive,ex_target298.generation,f->path,dest,size,!!(f->attr&16));
+    if(id)ex_last_job300=id;
+    tc_queued300(ex_notice298,96,id);return id!=0;
+#else
+    return tm_start298(&nc_job298,&ex_source298,&ex_target298,f->path,dest,size,!!(f->attr&16),mode==6);
+#endif
+}
 static void explorer_entry168(explorer168_wire *e, unsigned op, unsigned a, unsigned b)
 {
     panel159_wire *w = &e->panel;
@@ -226,6 +255,10 @@ static void explorer_entry168(explorer168_wire *e, unsigned op, unsigned a, unsi
     unsigned partial238 = 0; /* 1=tree only, 2=file pane only */
     if (op == 0)
     {
+        ex_notice298[0]=0;ex_confirm298=0;nc_job298.active=0;
+#ifdef NC_ASYNC300
+        ex_queue300=ex_index300=ex_last_job300=0;
+#endif
         ex_dir238 = ex_sel168 = 0;
         ex_width_dirty169 = 3;
         ex_nt168 = ex_nf168 = 0;
@@ -252,6 +285,33 @@ static void explorer_entry168(explorer168_wire *e, unsigned op, unsigned a, unsi
         ex_split168 = upper;
     if (ex_split168 < 80)
         ex_split168 = 80;
+#ifdef NC_ASYNC300
+    if(op==5&&ex_last_job300){rede_transfer300 t;
+        if(!tc_get300(&t,ex_last_job300,TM300_QUERY))ex_last_job300=0;
+        else if(!tc_live300(t.state)){ex_last_job300=0;tc_summary300(ex_notice298,96,&t);ex_select168(ex_dir238);}}
+    if(op==3&&b==0x43&&!ex_confirm298){ex_queue300^=1;op=5;}
+    if(ex_queue300&&op==3){
+        if(a==27)ex_queue300=0;
+        else if(b==0x48&&ex_index300)ex_index300--;
+        else if(b==0x50&&ex_index300+1<TM300_SLOTS)ex_index300++;
+        else {unsigned cmd=nc_upper296((char)a)=='P'?TM300_PAUSE:nc_upper296((char)a)=='R'?TM300_RESUME:nc_upper296((char)a)=='C'?TM300_CANCEL:0;
+            rede_transfer300 t;if(cmd&&tc_list300(&t,ex_index300)&&t.id)(void)tc_get300(&t,t.id,cmd);}
+        op=5;
+    }
+#endif
+    if(nc_job298.active){
+        if(op==3&&a==27)tm_cancel298(&nc_job298);
+        if(op==5)tm_step298(&nc_job298);
+        if(!nc_job298.active){cp(ex_notice298,96,tm_result298(nc_job298.result));ex_select168(ex_dir238);}
+        op=5;
+    }else if(ex_confirm298&&op==3){
+        unsigned mode=ex_confirm298;ex_confirm298=0;ex_notice298[0]=0;
+        if(a==13){if(!ex_start298(mode))cp(ex_notice298,96,"Transfer cannot start (target, collision or I/O)");}
+        op=5;
+    }else if(op==3&&(b==0x3f||b==0x40)){
+        ex_confirm298=b==0x3f?5:6;
+        cp(ex_notice298,96,ex_confirm298==5?"Copy to selected tree folder? Enter / Esc":"Move to selected tree folder? Enter / Esc");op=5;
+    }else if(op==2||op==3){ex_notice298[0]=0;ex_confirm298=0;}
     if (op == 2)
     {
         if (a >= 200 && a < 200 + EXP168_ROWS)
@@ -377,12 +437,21 @@ static void explorer_entry168(explorer168_wire *e, unsigned op, unsigned a, unsi
     }
     if (w->mode != 2)
     {
-        if (ex_error168)
+#ifdef NC_ASYNC300
+        if(ex_queue300){rede_transfer300 t;w->available=1;
+            if(tc_list300(&t,ex_index300)&&t.id)tc_summary300(w->status,96,&t);else cp(w->status,96,"Empty slot");
+            add(w->status,96," | Up/Dn P/R/C Esc");}
+        else if(ex_last_job300){w->available=1;rede_transfer300 t;if(tc_get300(&t,ex_last_job300,TM300_QUERY))tc_summary300(w->status,96,&t);else cp(w->status,96,ex_notice298);}
+        else
+#endif
+        if(nc_job298.active){w->available=1;cp(w->status,96,"Transfer: ");char n[16];dec(n,tm_kib298(&nc_job298.progress));add(w->status,96,n);add(w->status,96," KiB | ");dec(n,tm_rate298(&nc_job298.progress));add(w->status,96,n);add(w->status,96," KiB/s | Esc Cancel");}
+        else if(ex_notice298[0])cp(w->status,96,ex_notice298);
+        else if (ex_error168)
             cp(w->status, 96, "Directory unavailable");
         else
         {
             dec(w->status, ex_nf168);
-            add(w->status, 96, " object(s) | Double-click to open");
+            add(w->status, 96, " object(s) | F5 Copy / F6 Move / F9 Queue");
         }
     }
 }

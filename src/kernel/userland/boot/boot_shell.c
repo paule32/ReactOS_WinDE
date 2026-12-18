@@ -505,6 +505,7 @@ static void install_gate(shell_state54 *s)
 static void cleanup(shell_state54 *s)
 {
     boot_env50 *e = s->env;
+    ul_transfer_drop300(&s->service,&s->shared.platform);
     gui_cleanup(s);
     app_cleanup70(s);
     if (s->pid)
@@ -766,10 +767,12 @@ static int boot_event(const ul32 *e)
         }
         e = tick_event;
         ftp_tick232(active);
+        int transfer_pending=ul_transfer_busy300(&active->service);
+        ul_transfer_tick300(&active->service,&active->shared.platform);
         int search_pending = 0;
         for (unsigned i = 0; i < GUI_LIMIT; i++)
             search_pending |= active->gui[i].search_pending | active->gui[i].save_pending;
-        if (!e[1] && !search_pending && !active->service.foreground141 &&
+        if (!e[1] && !search_pending && !transfer_pending && !active->service.foreground141 &&
             (!active->ftp117.pid || active->ftp117.background))
             return 0;
     }

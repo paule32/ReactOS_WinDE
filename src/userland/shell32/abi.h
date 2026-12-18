@@ -5,6 +5,7 @@
  * are 32-bit virtual addresses, never native FAT structures or disk LBAs. */
 #define REDE54_ABI 1u
 #define REDE54_IO 4096u
+#define REDE298_IO 32768u
 /* R54_MOUNT C: only: reuse the already mounted fixed disk. */
 #define REDE290_MOUNT_REUSE 1u
 #define REDE54_LIST 64u
@@ -84,7 +85,9 @@ enum
     R54_DATE193, /* length=0 query date (offset=1: packed timestamp and size); length=1 set date */
     R54_PRINT_GET209, R54_PRINT_SET209, R54_DISPLAY_GET213, R54_DISPLAY_SET213,
     R54_FTP_GET214, R54_FTP_SET214, /* large registry value, buffer/length */
-    R54_FETCH250, R54_STORE250 /* bounded whole-file transfers */
+    R54_FETCH250, R54_STORE250, /* bounded whole-file transfers */
+    R54_CLOCK298, /* seconds since midnight + 1; zero if unavailable */
+    R54_TRANSFER300 /* buffer = rede_transfer300; local console only */
 };
 /* STORE: buffer points to this descriptor. length is the new file size.
  * expectedPlusOne = 0 requires absence, otherwise compare the old bytes.

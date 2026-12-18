@@ -7,7 +7,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#ifndef SECTORS
 #define SECTORS 131072u
+#endif
 static unsigned char disk[SECTORS][512];
 static unsigned writes179, reads179;
 static ul32 pages[32][1024], used[32], kd[1024];
@@ -82,7 +84,10 @@ uint32_t RedeFsCall(rede_request54 *r)
     if (io)
     {
         uintptr_t a = (uintptr_t)r, b = (a & ~(uintptr_t)UINT32_MAX) | r->buffer;
-        assert(a > b ? a - b < 65536 : b - a < 65536);
+        /* Cooperative tools also carry sector buffers in their static PE data.
+         * On the host, reconstruct that address from the test image region. */
+        if ((a > b ? a-b : b-a) >= 65536)
+            b = ((uintptr_t)disk & ~(uintptr_t)UINT32_MAX) | r->buffer;
         host = (void *)b;
         q.buffer = BUF;
         assert(q.length <= 4096);

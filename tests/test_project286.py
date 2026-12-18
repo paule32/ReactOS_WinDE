@@ -57,7 +57,7 @@ class PackedGmp32(unittest.TestCase):
     def test_build_pack_modes_and_cabinet(self):
         from unittest.mock import patch
         from tools import build_gmp32
-        from tools.pack_pe120 import PE, is_packed, u32
+        from tools.pack_pe120 import PE, is_packed
         import ctypes
         with tempfile.TemporaryDirectory() as work:
             work = Path(work)
@@ -86,23 +86,18 @@ class PackedGmp32(unittest.TestCase):
             self.assertLess(len(packed), len(plain))
             self.assertEqual(p.dirs[0], q.dirs[0])
             self.assertEqual(p.relocs(), q.relocs())
-            self.assertEqual(q.byname(b'.text')['rs'], 0)
-            self.assertEqual(q.byname(b'.rdata')['rs'], 0)
-            self.assertEqual(p.byname(b'.data')['rs'], 0)
-            self.assertEqual(p.byname(b'.data')['vs'], q.byname(b'.data')['vs'])
-            self.assertEqual(q.entry, q.byname(b'.loader')['va'])
-            image = q.mapped()
-            imp = q.dirs[1][0]
-            self.assertEqual(q.dirs[1][1], 40)
-            name = u32(image, imp+12)
-            hint = u32(image, u32(image, imp))
-            self.assertEqual(image[name:name+12], b'CABINET.DLL\0')
-            self.assertEqual(image[hint+2:hint+2+len(b'RedeCabinetUnpackImage\0')], b'RedeCabinetUnpackImage\0')
-            self.assertEqual(image[q.entry+35:q.entry+43], b'\xb8\x01\0\0\0\xc2\x0c\0')
+            self.assertTrue(q.full299)
+            self.assertEqual(q.entry,p.entry)
+            self.assertEqual(q.dirs,p.dirs)
+            self.assertEqual(q.size,p.size)
+            self.assertEqual(p.byname(b'.data')['rs'],0)
+            for section in p.sections:
+                self.assertEqual(q.decoded299(q.byname(section['name'])),section['raw'])
+            self.assertEqual(q.mapped(),p.mapped())
             if not shutil.which('gcc'):
-                self.skipTest('Host GCC required for actual CABINET decoder test')
-            # Use the original kernel PE mapper and data restorer plus the
-            # original CABINET decompressor, not the Python decompressor alone.
+                self.skipTest('Host GCC required for actual PE mapper test')
+            # Use the actual kernel PE mapper and export resolver, not the
+            # Python decompressor alone.
             k = ROOT/'src/kernel/userland'
             bridge = work/'bridge.c'
             bridge.write_text('''#include "pack.h"
@@ -110,7 +105,7 @@ class PackedGmp32(unittest.TestCase):
 int map_gmp(const ul8 *f, ul32 n, ul8 *m, ul32 cap, ul32 base) {
     ul_pe p; ul_pack120 pack;
     return ul_pe_parse(f,n,&p) && ul_pe_map(f,n,&p,m,cap,base) &&
-           ul_pack_info120(&p,m,base,&pack) && pack.state == CAB120_PENDING;
+           ul_pack_info120(&p,m,base,&pack) && pack.state == 0;
 }
 int export_gmp(const ul8 *f, ul32 n, ul8 *m, ul32 base, const char *name, ul32 *addr) {
     ul_module mod = {0};
@@ -127,8 +122,6 @@ int export_gmp(const ul8 *f, ul32 n, ul8 *m, ul32 base, const char *name, ul32 *
             dll = ctypes.CDLL(str(so))
             mapper = dll.map_gmp
             mapper.argtypes = [ctypes.c_void_p,ctypes.c_uint,ctypes.c_void_p,ctypes.c_uint,ctypes.c_uint]
-            expand = dll.RedeCabinetExpandImage
-            expand.argtypes = [ctypes.c_void_p,ctypes.c_uint,ctypes.c_uint,ctypes.c_uint]
             export = dll.export_gmp
             export.argtypes = [ctypes.c_void_p,ctypes.c_uint,ctypes.c_void_p,ctypes.c_uint,ctypes.c_char_p,ctypes.POINTER(ctypes.c_uint)]
             names = (SRC/'gmp32.def').read_text().splitlines()[2:]
@@ -139,9 +132,8 @@ int export_gmp(const ul8 *f, ul32 n, ul8 *m, ul32 base, const char *name, ul32 *
                 self.assertEqual(mapper(packed,len(packed),buf,len(mapped),base),1)
                 expected = p.mapped(base)
                 for section in p.sections:
-                    if section['name'] != b'.text':
-                        va, size = section['va'], max(section['rs'],section['vs'])
-                        self.assertEqual(mapped[va:va+size],expected[va:va+size])
+                    va, size = section['va'], max(section['rs'],section['vs'])
+                    self.assertEqual(mapped[va:va+size],expected[va:va+size])
                 orig = (ctypes.c_ubyte*len(expected)).from_buffer(expected)
                 for name in names:
                     a,b = ctypes.c_uint(),ctypes.c_uint()
@@ -149,10 +141,6 @@ int export_gmp(const ul8 *f, ul32 n, ul8 *m, ul32 base, const char *name, ul32 *
                     self.assertEqual(export(plain,len(plain),orig,base,name,ctypes.byref(a)),1)
                     self.assertEqual(export(packed,len(packed),buf,base,name,ctypes.byref(b)),1)
                     self.assertEqual(a.value,b.value)
-                self.assertEqual(expand(buf,len(mapped),q.byname(b'.packed')['va'],base),1)
-                scratch = q.byname(b'.scratch')['va']
-                text = p.byname(b'.text')
-                self.assertEqual(mapped[scratch:scratch+text['rs']],expected[text['va']:text['va']+text['rs']])
 
 @unittest.skipUnless(platform.system()=='Linux' and shutil.which('gcc'),'Linux GCC host tests')
 class Project286(unittest.TestCase):

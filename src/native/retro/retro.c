@@ -66,8 +66,9 @@ static int order[WB_WINDOWS], front, mx, my, selection, drag, menu, hover, selec
 static int dragx, dragy, last_id, last_window, scroll_window, scroll_axis, scroll_grab,
     resize_edges;
 static Win drag_original;
-static u32 previous, last_click;
+static u32 last_click;
 #endif
+static u32 previous;
 static char shell_lines[SHELL_ROWS][SHELL_COLS + 1], shell_input[A174_INPUT + 1];
 static amiga174 request174;
 static int external174, pending174;
@@ -952,8 +953,8 @@ static void draw_scene(void)
             int y = clamp(260, screen_top + WB_BAR, WB_BOTTOM - 112),
                 pct = clamp(request174.format_progress - 1, 0, 100);
             bevel(229, y, 342, 112);
-            text(240, y + 8, "Format ADF image", BLACK);
-            text(240, y + 31, "Allocating and initializing OFS", BLACK);
+            text(240, y + 8, request174.transfer_progress298?"File Transfer Manager":"Format ADF image", BLACK);
+            text(240, y + 31, request174.transfer_progress298?request174.notice:"Allocating and initializing OFS/FFS", BLACK);
             frame(244, y + 56, 310, 24, BLACK);
             box(246, y + 58, 306, 20, BLUE);
             box(246, y + 58, 306 * pct / 100, 20, CURSOR_COLOR);
@@ -967,6 +968,7 @@ static void draw_scene(void)
             value[n++] = '%';
             value[n] = 0;
             text(385, y + 86, value, BLACK);
+            if(request174.transfer_progress298){bevel(470,y+84,87,22);text(488,y+88,"Cancel",BLACK);}
         }
         else if (request174.dialog == 2)
         {
@@ -1468,6 +1470,9 @@ void retro_wb_key(u32 scan, u32 ascii, u32 flags)
         return;
     }
     if ((flags & 1) && (scan & 255) != 0x1d) return;
+    if(external174&&request174.format_progress){
+        if(request174.transfer_progress298&&(ascii==27||(scan&255)==1)){request174.op=A298_TRANSFER_CANCEL;pending174=1;}return;
+    }
     if (menu >= 0 || (drag != DRAG_NONE && (scan & 255) != 0x1d))
         return;
     if (!external174 && (shell_slot < 0 || front != shell_slot))
@@ -1533,7 +1538,7 @@ void *retro_wb_exchange174(unsigned op)
 #endif
     if (op == 13)
     {
-        if (external174 && !pending174 && (request174.net_status232 || request174.net_background232))
+        if (external174 && !pending174)
         {
             request_shell174(A232_NET_STEP);
             return &request174;
@@ -1687,8 +1692,8 @@ int retro_wb_start(u16 *surface, volatile u16 *fb, u32 pitch, const u8 *chars, c
     defaults();
     mx = 664;
     my = 236;
-#ifndef REDE_FREESTANDING
     previous = 0;
+#ifndef REDE_FREESTANDING
     last_click = 0;
 #endif
     publish();
@@ -1702,6 +1707,12 @@ void retro_wb_mouse(int dx, int dy, u32 buttons, u32 ticks)
     {
         c64_mouse_event191(dx, dy, !basic_running && !basic_wait);
         return;
+    }
+    if(external174&&request174.format_progress){
+        int ox=mx,oy=my,y=clamp(260,screen_top+WB_BAR,WB_BOTTOM-112);
+        mx=clamp(mx+clamp(dx,-W,W),WB_LEFT,WB_RIGHT-1);my=clamp(my+clamp(dy,-H,H),screen_top,WB_BOTTOM-1);
+        if(request174.transfer_progress298&&(buttons&1)&&!(previous&1)&&mx>=470&&mx<557&&my>=y+84&&my<y+106){request174.op=A298_TRANSFER_CANCEL;pending174=1;}
+        request174.wm.mx=mx;request174.wm.my=my;previous=buttons&7;copy_rect(ox,oy,16,16);cursor();return;
     }
     if (external174)
     {

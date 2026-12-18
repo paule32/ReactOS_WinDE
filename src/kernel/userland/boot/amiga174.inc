@@ -2,7 +2,10 @@
 #include "../../../userland/amiga/amiga174.h"
 static shell_state54 *amiga_state174;
 static app_slot117 format_slot179;
-static unsigned format_steps179;
+static unsigned format_steps179,transfer_slot298;
+static app_slot117 amiga_transfer300;
+static unsigned amiga_changed300;
+static char amiga_notice300[80];
 static app_slot117 utility_slots181[2];
 #define AMIGA_DIR174 "AMIGA      /APPS       "
 static int amiga_image174(void *ctx, const char *path, const ul_backend *b, ul8 **out, ul32 *n)
@@ -119,6 +122,7 @@ static int boot_amiga174(boot_env50 *e)
     s->service.write = ata_pio_write;
     s->service.probe = probe;
     s->service.date = date;
+    s->service.time296 = fat_time296;
     s->service.beep = beep;
     s->cd = (atapi55){0x170, 0x376, 0, 0, 0};
     int iso =
@@ -197,6 +201,38 @@ static int amiga_network232(shell_state54 *s, amiga174 *r, unsigned op)
     r->net_result232 = 1;
     return amiga_output174(s, r, &q);
 }
+/* The scheduler owns this trusted FILEOP process, not a drawer/window. */
+static int amiga_worker300(void *ctx,unsigned op,const char *arg,rede_transfer300 *w){
+    shell_state54 *s=ctx;app_slot117 *slot=&amiga_transfer300;
+    rede_app70 q={.version=REDE_APP70_ABI,.op=op==1?APP70_START:op==3?APP70_STOP:APP70_STEP};
+    if(op==4){app_release117(s,slot);s->service.transfer_amiga_space300=0;return -1;}
+    if(op==1){
+        if(slot->loader)return -1;
+        slot->loader=allocate(s->env,sizeof *slot->loader);if(!slot->loader)return -1;
+        zero(slot->loader,sizeof *slot->loader);slot->invoke=s->invoke;slot->invoke.service.loader=slot->loader;
+        ul_process *proc=ul_spawn_source50(slot->loader,&s->processes,&s->shared.platform,&s->shared,&s->service.fs,
+            AMIGA_DIR174 "/FILEOP  EXE",0,AMIGA_DIR174,ul_dll_invoke50,&slot->invoke,amiga_image174,s);
+        if(!proc){app_release117(s,slot);return -1;}
+        slot->pid=proc->pid;s->service.foreground141++;s->service.transfer_amiga_space300=proc->space;
+        for(unsigned i=0;i<sizeof q.input-1&&arg[i];i++)q.input[i]=arg[i];
+    }
+    if(!slot->pid)return -1;
+    (void)app_run117(s,slot,&q);
+    if(q.prompt[0]=='T'&&q.prompt[1]=='3'&&q.prompt[2]=='0'&&q.prompt[3]=='0'){
+        w->bytes_lo=ul_get32((const ul8 *)q.prompt+4);w->file_offset=w->bytes_lo;
+        w->file_size=ul_get32((const ul8 *)q.prompt+8);w->files=ul_get32((const ul8 *)q.prompt+12);
+        w->dirs=ul_get32((const ul8 *)q.prompt+16);w->rate=ul_get32((const ul8 *)q.prompt+20);
+    }
+    if(q.status==APP70_RUNNING&&op!=3)return 0;
+    s->service.transfer_amiga_space300=0;
+    unsigned n=q.length<sizeof amiga_notice300-1?q.length:sizeof amiga_notice300-1;
+    for(unsigned i=0;i<n;i++)amiga_notice300[i]=(char)q.output[i];
+    amiga_notice300[n]=0;amiga_changed300=1;
+    static const char cancel_message[] = "Transfer cancelled\n";
+    int cancelled=op==3&&q.status==APP70_FAILED&&q.length==sizeof cancel_message-1;
+    for(unsigned i=0;cancelled&&i<sizeof cancel_message-1;i++)if(q.output[i]!=cancel_message[i])cancelled=0;
+    return q.status==APP70_DONE||cancelled?1:-1;
+}
 static int amiga_command174(shell_state54 *s, amiga174 *r)
 {
     if (network_app232(r->program, 0))
@@ -219,7 +255,21 @@ static int amiga_command174(shell_state54 *s, amiga174 *r)
     q.program[sizeof q.program - 1] = 0;
     q.input[sizeof q.input - 1] = 0;
     app_slot117 local = {0};
+    unsigned j=0;while(q.input[j]&&q.input[j]!='|')j++;
+    int transfer=app_equal70(r->program,"FILEOP.EXE")&&q.input[j]=='|'&&(q.input[j+1]=='C'||q.input[j+1]=='M');
+    if(transfer){
+        s->service.transfer_ctx300=s;s->service.transfer_amiga300=amiga_worker300;
+        unsigned id=ul_transfer_amiga_enqueue300(&s->service,&s->shared.platform,q.input);
+        if(!id)app_error70(&q,"Transfer queue rejected (full or unavailable).\n");
+        else {const char *msg="Transfer queued. TRANSFERS shows jobs.\n";q.status=APP70_DONE;q.length=0;while(*msg)q.output[q.length++]=(ul8)*msg++;}
+        return amiga_output174(s,r,&q);
+    }
+    if((app_equal70(r->program,"FORMAT.EXE")&&ul_transfer_busy300(&s->service))||
+       (ul_transfer_amiga_active300(&s->service)&&(app_equal70(r->program,"MKDIR.EXE")||app_equal70(r->program,"FILEOP.EXE")))){
+        app_error70(&q,"Image busy: wait for transfer or cancel it.\n");return amiga_output174(s,r,&q);
+    }
     app_slot117 *slot = app_equal70(r->program, "FORMAT.EXE") ? &format_slot179 : &local;
+    if(slot==&format_slot179)transfer_slot298=0;
     slot->loader = allocate(s->env, sizeof(*slot->loader));
     int ok = 1;
     if (name && slot->loader)
@@ -478,6 +528,15 @@ static int boot_amiga_event174(amiga174 *r)
         r->wm.dirty = 0;
         r->wm.dirty_slot = -1;
         ftp_tick232(s);
+        if(!format_slot179.pid)ul_transfer_tick300(&s->service,&s->shared.platform);
+        if(amiga_changed300&&!format_slot179.pid){
+            amiga_changed300=0;r->op=A300_TRANSFER_REFRESH;
+            for(unsigned i=0;i<sizeof amiga_notice300;i++)r->notice[i]=amiga_notice300[i];
+            if(!amiga_exchange174(s,r)||!amiga_snapshot174(r))return 0;
+            for(unsigned i=0;r->program[0]&&i<64;i++)if(!amiga_command174(s,r)||!amiga_snapshot174(r))return 0;
+            if(r->program[0])return 0;
+            r->op=A300_TRANSFER_REFRESH;return 1;
+        }
         r->net_background232 = s->ftp117.pid && s->ftp117.background;
         if ((s->app70.pid || ftp_owner232(s, s->service.shell_space70)) &&
             !amiga_network232(s, r, APP70_STEP))
@@ -494,14 +553,14 @@ static int boot_amiga_event174(amiga174 *r)
         utility_update181(s, r, 1);
         return amiga_snapshot174(r);
     }
-    if (op == A179_FORMAT_STEP)
+    if (op == A179_FORMAT_STEP || op == A298_TRANSFER_CANCEL)
     {
         if (!format_slot179.pid)
             return 0;
         rede_app70 q = {0};
         q.version = REDE_APP70_ABI;
-        q.op = APP70_STEP;
-        if (++format_steps179 > 260)
+        q.op = op==A298_TRANSFER_CANCEL&&transfer_slot298?APP70_STOP:APP70_STEP;
+        if (++format_steps179 > (transfer_slot298?2097152u:260u))
         {
             app_release117(s, &format_slot179);
             app_error70(&q, "ADF format step limit.\n");

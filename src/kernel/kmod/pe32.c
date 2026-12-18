@@ -37,7 +37,7 @@ int pe_inspect(const void *raw, size_t n, struct pe_info *o)
     os = u16(p + h + 20);
     flags = u16(p + h + 22);
     opt = h + 24;
-    if (!ns || ns > 96 || os < 96 || !span(n, opt, os) || u16(p + opt) != 0x10b || !(flags & 2))
+    if (!ns || ns > 96 || os < 96 || !span(n, opt, os) || u16(p + opt) != 0x10b || u32(p + opt + 52) == 0x39393250u || !(flags & 2))
         return -1;
     if (opt > UINT32_MAX - os)
         return -1;

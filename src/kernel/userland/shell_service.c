@@ -314,7 +314,7 @@ static int regpath160(const char *p)
 fat32 *ul_shell_dos_volume288(ul_shell54 *s,const char *path,int write,ul32 *epoch)
 {
     if(!s||!epoch||!validpath(path,0)||s->format_pending||ul_swap_path144(path)||
-       (write&&regpath160(path)))return 0;
+       (write&&(regpath160(path)||ul_transfer_protect300(s,'C',path,0))))return 0;
     if(!s->mounted){rede_request54 r={0};if(mount(s,&r))return 0;}
     if(write&&!s->fs.write)return 0;
     if(write)stamp296(s);
@@ -333,7 +333,24 @@ static int writable(ul_shell54 *s, const char *p)
 #include "registry214.inc"
 #include "network231.inc"
 #include "store250.inc"
-static int fileop(ul_shell54 *s, ul_platform43 *p, ul32 space, rede_request54 *r)
+/* local is never derived from a syscall: only the supervisor transfer worker
+ * supplies a native pointer. User calls always use the validated VM copy. */
+static int range300(ul_platform43 *p,ul32 space,ul32 addr,ul32 n,int wr,void *local)
+{return local!=0 || ul_user_range(p,space,addr,n,wr);}
+static int copy300(ul_platform43 *p,ul32 space,ul32 addr,void *buf,ul32 n,int wr,void *local)
+{
+    if(!local)return ul_copy46(p,space,addr,buf,n,wr);
+    ul8 *d=wr?local:buf;const ul8 *a=wr?buf:local;
+    if(d!=a)for(ul32 i=0;i<n;i++)d[i]=a[i];
+    return 1;
+}
+static int writes300(const rede_request54 *r){
+    return r->op==R54_CREATE||r->op==R54_WRITE||r->op==R54_EXTEND||r->op==R54_TRUNCATE||
+        r->op==R54_MKDIR||r->op==R54_RMDIR||r->op==R54_DELETE||r->op==R54_RENAME117||r->op==R54_REPLACE117||
+        r->op==R54_RENAME_DIR130||r->op==R54_REMOVE_DIR130||r->op==R54_STORE250||
+        (r->op==R54_ATTR&&r->flags)||(r->op==R54_DATE193&&r->length);
+}
+static int fileop(ul_shell54 *s, ul_platform43 *p, ul32 space, rede_request54 *r,void *local)
 {
     fatfile f;
     ul8 b[REDE54_IO], a = 0;
@@ -344,10 +361,16 @@ static int fileop(ul_shell54 *s, ul_platform43 *p, ul32 space, rede_request54 *r
         return s->shell_space70 && space==s->shell_space70 ? display_registry213(s,r) : -1;
     if (r->op == R54_PRINT_GET209 || r->op == R54_PRINT_SET209)
         return print_registry209(s,r);
+    if(r->op==R54_CLOCK298){
+        if(*r->path)return -1;
+        unsigned t=s->time296?s->time296(s->ui):0;
+        r->result=s->time296?((t>>11)*3600u+((t>>5)&63u)*60u+(t&31u)*2u+1u):0;
+        return 0;
+    }
     if (r->op == R54_MOUNT)
-        return *r->path ? -1 : mount(s, r);
+        return *r->path || (ul_transfer_busy300(s)&&r->flags!=REDE290_MOUNT_REUSE) ? -1 : mount(s, r);
     if (r->op == R54_DISKINFO115 || r->op == R54_CHECK115)
-        return *r->path ? -1 : diagnose115(s, r);
+        return *r->path || ul_transfer_busy300(s) ? -1 : diagnose115(s, r);
     if (r->op == R54_DMAINFO115)
     {
         if (*r->path)
@@ -367,6 +390,7 @@ static int fileop(ul_shell54 *s, ul_platform43 *p, ul32 space, rede_request54 *r
     if (!validpath(r->path, r->op == R54_LIST130 || r->op == R54_LIST || r->op == R54_DIR ||
                                 r->op == R54_FREE))
         return -1;
+    if(space&&writes300(r)&&ul_transfer_protect300(s,'C',r->path,space))return -1;
     if (ul_swap_path144(r->path) && (r->op != R54_ATTR || r->flags))
         return -1;
     if (regpath160(r->path) && r->op != R54_OPEN && r->op != R54_READ &&
@@ -402,34 +426,38 @@ static int fileop(ul_shell54 *s, ul_platform43 *p, ul32 space, rede_request54 *r
     case R54_READ:
     case R54_WRITE:
     case R54_EXTEND:
-        if (!r->length || r->length > sizeof b ||
-            !ul_user_range(p, space, r->buffer, r->length, r->op == R54_READ) ||
+    {
+        if (!r->length || r->length > REDE298_IO ||
+            !range300(p, space, r->buffer, r->length, r->op == R54_READ,local) ||
             fat_open(&s->fs, r->path, &f) || fat_seek(&f, r->offset))
             break;
+        ul8 *io=local?local:b;
+        if(!local&&r->length>sizeof b){if(!p->alloc||!p->release||!(io=p->alloc(p->ctx,r->length)))break;}
         if (r->op == R54_READ)
         {
-            rc = fat_read(&f, b, r->length, &got);
-            if (!rc && !ul_copy46(p, space, r->buffer, b, got, 1))
-                rc = -1;
+            rc = fat_read(&f, io, r->length, &got);
+            if (!rc && !copy300(p, space, r->buffer, io, got, 1,local))rc = -1;
         }
-        else if (writable(s, r->path) && ul_copy46(p, space, r->buffer, b, r->length, 0))
+        else if (writable(s, r->path) && copy300(p, space, r->buffer, io, r->length, 0,local))
         {
 #ifdef REDE_FREESTANDING
             stamp296(s);
-            if(fat_touch296(&f))break;
+            if(fat_touch296(&f))goto release298;
 #endif
             if (r->op == R54_WRITE)
             {
-                if (r->length > f.size - f.pos)
-                    break;
-                rc = fat_write(&f, b, r->length, &got);
+                if (r->length <= f.size - f.pos)rc = fat_write(&f, io, r->length, &got);
             }
-            else
-                rc = fat_write_extend(&f, b, r->length, &got);
+            else rc = fat_write_extend(&f, io, r->length, &got);
         }
+#ifdef REDE_FREESTANDING
+release298:
+#endif
+        if(!local&&io!=b)p->release(p->ctx,io);
         r->result = got;
         r->size = f.size;
         break;
+    }
     case R54_TRUNCATE:
         if (writable(s, r->path) && !fat_open(&s->fs, r->path, &f))
         {
@@ -446,10 +474,10 @@ static int fileop(ul_shell54 *s, ul_platform43 *p, ul32 space, rede_request54 *r
         rede_dirent54 entries[REDE54_LIST];
         listing54 l = {entries, r->offset, 0, 0, r->length};
         if (!r->length || r->length > REDE54_LIST ||
-            !ul_user_range(p, space, r->buffer, r->length * sizeof(*entries), 1))
+            !range300(p, space, r->buffer, r->length * sizeof(*entries), 1,local))
             break;
         rc = fat_dos_list(&s->fs, r->path, visit, &l);
-        if (!rc && !ul_copy46(p, space, r->buffer, entries, l.count * sizeof(*entries), 1))
+        if (!rc && !copy300(p, space, r->buffer, entries, l.count * sizeof(*entries), 1,local))
             rc = -1;
         r->result = l.count;
         break;
@@ -459,10 +487,10 @@ static int fileop(ul_shell54 *s, ul_platform43 *p, ul32 space, rede_request54 *r
         rede_dirent130 entries[REDE54_LIST];
         listing130 l = {entries, r->offset, 0, 0, r->length};
         if (!r->length || r->length > REDE54_LIST ||
-            !ul_user_range(p, space, r->buffer, r->length * sizeof(*entries), 1))
+            !range300(p, space, r->buffer, r->length * sizeof(*entries), 1,local))
             break;
         rc = fat_list130(&s->fs, r->path, visit130, &l);
-        if (!rc && !ul_copy46(p, space, r->buffer, entries, l.count * sizeof(*entries), 1))
+        if (!rc && !copy300(p, space, r->buffer, entries, l.count * sizeof(*entries), 1,local))
             rc = -1;
         r->result = l.count;
         break;
@@ -473,9 +501,9 @@ static int fileop(ul_shell54 *s, ul_platform43 *p, ul32 space, rede_request54 *r
         break;
     case R54_RENAME_DIR130:
         if (!s->ftp_active117 && r->length && r->length <= 256 &&
-            ul_user_range(p, space, r->buffer, r->length, 0) &&
-            ul_copy46(p, space, r->buffer, b, r->length, 0) && !b[r->length - 1] &&
-            validpath((const char *)b, 0) && !ul_swap_path144((const char *)b) &&
+            range300(p, space, r->buffer, r->length, 0,local) &&
+            copy300(p, space, r->buffer, b, r->length, 0,local) && !b[r->length - 1] &&
+            validpath((const char *)b, 0) && (!space||!ul_transfer_protect300(s,'C',(const char *)b,space)) && !ul_swap_path144((const char *)b) &&
             !regdir160((const char *)b) && !regpath160((const char *)b))
             rc = fat_rename_dir130(&s->fs, r->path, (const char *)b);
         break;
@@ -502,9 +530,9 @@ static int fileop(ul_shell54 *s, ul_platform43 *p, ul32 space, rede_request54 *r
         break;
     case R54_RENAME117:
     case R54_REPLACE117:
-        if (r->length && r->length <= 256 && ul_user_range(p, space, r->buffer, r->length, 0) &&
-            ul_copy46(p, space, r->buffer, b, r->length, 0) && !b[r->length - 1] &&
-            validpath((const char *)b, 0) && !ul_swap_path144((const char *)b) &&
+        if (r->length && r->length <= 256 && range300(p, space, r->buffer, r->length, 0,local) &&
+            copy300(p, space, r->buffer, b, r->length, 0,local) && !b[r->length - 1] &&
+            validpath((const char *)b, 0) && (!space||!ul_transfer_protect300(s,'C',(const char *)b,space)) && !ul_swap_path144((const char *)b) &&
             !regpath160((const char *)b))
             rc = fat_rename117(&s->fs, r->path, (const char *)b, r->op == R54_REPLACE117);
         break;
@@ -569,15 +597,16 @@ static ul32 cd_service56(ul_shell54 *s, ul_platform43 *p, ul32 space, ul32 a)
     r.name[0] = 0;
     if (r.op == R56_READ)
     {
-        if ((n.flags & 2) || r.offset > n.size || r.length > sizeof b)
+        if ((n.flags & 2) || r.offset > n.size || r.length > REDE298_IO)
             return REDE54_ERR;
         ul32 len = n.size - r.offset;
         if (len > r.length)
             len = r.length;
-        if (len &&
-            (!ul_user_range(p, space, r.buffer, len, 1) ||
-             !iso_read55(s->cd, &n, r.offset, b, len) || !ul_copy46(p, space, r.buffer, b, len, 1)))
-            return REDE54_ERR;
+        ul8 *io=b;
+        if(len>sizeof b){if(!p->alloc||!p->release||!(io=p->alloc(p->ctx,len)))return REDE54_ERR;}
+        int ok=!len||(ul_user_range(p,space,r.buffer,len,1)&&iso_read55(s->cd,&n,r.offset,io,len)&&ul_copy46(p,space,r.buffer,io,len,1));
+        if(io!=b)p->release(p->ctx,io);
+        if(!ok)return REDE54_ERR;
         r.result = len;
     }
     else if (r.op == R56_NEXT)
@@ -598,7 +627,7 @@ static ul32 cd_service56(ul_shell54 *s, ul_platform43 *p, ul32 space, ul32 a)
     return ul_copy46(p, space, a, &r, sizeof r, 1) ? 0 : REDE54_ERR;
 }
 /* Dispatch removable requests independently of the internal ATA volume. */
-static int usb_request69(ul_shell54 *s, ul_platform43 *p, ul32 space, rede_request54 *r)
+static int usb_request69(ul_shell54 *s, ul_platform43 *p, ul32 space, rede_request54 *r,void *local)
 {
     char drive = r->path[0];
     if (drive >= 'e' && drive <= 'z')
@@ -631,24 +660,35 @@ static int usb_request69(ul_shell54 *s, ul_platform43 *p, ul32 space, rede_reque
         return -1;
     if (r->op == R54_USB_EJECT69)
         return s->usb_eject ? s->usb_eject(s->usb_ctx, drive, generation) : -1;
-    ul_shell54 v = {0};
-    v.fs = *f;
-    v.mounted = 1;
-    v.capacity = f->total;
-    v.date = s->date;
-    v.time296 = s->time296;
-    v.ui = s->ui;
-    int rc = r->op == R54_MOUNT ? 0 : fileop(&v, p, space, &inner);
-    f->write = v.fs.write;
+    if(space&&writes300(&inner)){
+        if(ul_transfer_protect300(s,(unsigned)drive,inner.path,space))return -1;
+        if(inner.op==R54_RENAME117||inner.op==R54_REPLACE117||inner.op==R54_RENAME_DIR130){
+            char dest[256];if(!inner.length||inner.length>sizeof dest||!ul_copy46(p,space,inner.buffer,dest,inner.length,0)||dest[inner.length-1]||ul_transfer_protect300(s,(unsigned)drive,dest,space))return -1;
+        }
+    }
+    /* Do not place the large supervisor state on the 32 KiB idle stack. */
+    if(!p->alloc||!p->release)return -1;
+    ul_shell54 *v=p->alloc(p->ctx,sizeof *v);if(!v)return -1;
+    ul8 *vb=(ul8 *)v;for(unsigned k=0;k<sizeof *v;k++)vb[k]=0;
+    v->fs = *f;
+    v->mounted = 1;
+    v->capacity = f->total;
+    v->date = s->date;
+    v->time296 = s->time296;
+    v->ui = s->ui;
+    int rc = r->op == R54_MOUNT ? 0 : fileop(v, p, space, &inner,local);
+    f->write = v->fs.write;
     r->result = inner.result;
     r->size = inner.size;
     r->attr = inner.attr;
     r->flags = (generation << REDE69_GENERATION_SHIFT) | inner.flags;
-    r->capacity = v.capacity;
+    r->capacity = v->capacity;
+    p->release(p->ctx,v);
     r->spc = f->spc;
     r->writable = f->write != 0;
     return rc;
 }
+#include "transfer300.inc"
 /* The FTP service can remain resident while another trusted PE runs.
  * Record TCP resources by address space. A foreground cleanup must not
  * abort sockets owned by the resident service. Legacy host callers may
@@ -1000,19 +1040,20 @@ ul32 ul_shell_service54(void *ctx, ul_platform43 *p, ul32 space, ul32 fn, ul32 a
         if (!ul_user_range(p, space, a, sizeof r, 1) || !ul_copy46(p, space, a, &r, sizeof r, 0) ||
             r.version != REDE54_ABI)
             return REDE54_ERR;
+        if(r.op==R54_TRANSFER300)return transfer_service300(s,p,space,&r);
         r.result = r.size = r.attr = 0;
         int rc;
         if (r.op != R54_PRINT_GET209 && r.op != R54_PRINT_SET209 && r.path[0] && r.path[1] == ':')
-            rc = usb_request69(s, p, space, &r);
+            rc = usb_request69(s, p, space, &r,0);
         else
         {
             int isformat = r.op >= R54_FORMAT_PREPARE && r.op <= R54_FORMAT_CANCEL;
-            if (isformat && ((s->format_pending && s->format_owner141 != space) ||
+            if (isformat && (ul_transfer_busy300(s) || (s->format_pending && s->format_owner141 != space) ||
                              (r.op != R54_FORMAT_PREPARE && s->format_owner141 != space)))
                 rc = -1;
             else
             {
-                rc = fileop(s, p, space, &r);
+                rc = fileop(s, p, space, &r,0);
                 if (isformat)
                     s->format_owner141 = s->format_pending ? space : 0;
             }

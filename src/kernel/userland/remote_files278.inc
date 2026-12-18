@@ -33,13 +33,14 @@ ul32 remote_files278(ul_shell54 *s,ul_platform43 *p,ul32 space,ul32 a,unsigned u
         char other[256],to[256];
         if(!path[0]||r.length<12||r.length>244||!ul_copy46(p,space,r.buffer,other,r.length,0)||
            !other[0]||other[r.length-1]||!home278(to,other,user))return REDE54_ERR;
+        if(ul_transfer_protect300(s,'C',r.path,space)||ul_transfer_protect300(s,'C',to,space))return REDE54_ERR;
         rc=fat_rename117(&s->fs,r.path,to,r.op==R54_REPLACE117);
     }else{
         if(!path[0]&&r.op!=R54_DIR&&r.op!=R54_LIST&&r.op!=R54_LIST130&&r.op!=R54_FREE)
             return REDE54_ERR;
         if((r.op<R54_OPEN||r.op>R54_ATTR)&&r.op!=R54_LIST130&&r.op!=R54_FETCH250&&
            r.op!=R54_STORE250&&r.op!=R54_DATE193)return REDE54_ERR;
-        rc=fileop(s,p,space,&r);
+        rc=fileop(s,p,space,&r,0);
     }
     for(unsigned i=0;i<256;i++)r.path[i]=path[i];
     r.capacity=s->capacity;r.spc=s->fs.spc;r.writable=s->fs.write!=0;
