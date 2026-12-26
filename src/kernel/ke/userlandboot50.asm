@@ -57,9 +57,43 @@ ul_amiga_event174:
  mov edx,edi
  jmp ul_shell_call54
 
+ul_video_tick351:
+ pushad
+ cmp byte [ul_boot_active50],0
+ jne .done
+ mov eax,[timer_ticks]
+ cmp eax,[ul_video_last351]
+ je .done
+ mov [ul_video_last351],eax
+ mov eax,44
+ mov edx,351
+ call ul_shell_call54
+.done:
+ popad
+ ret
+align 4
+ul_video_last351 dd -1
+
 ul_graph_tick160:
  mov eax,44
  xor edx,edx
+ ; Dispatch the real graph tick; never fall through into video present.
+ jmp ul_shell_call54
+
+; Skip nested supervisor calls and non-kernel address spaces.
+ul_video_present280:
+ pushfd
+ cli
+ cmp byte [ul_boot_active50],0
+ jne .skip
+ mov eax,cr3
+ cmp eax,[page_directory]
+ jne .skip
+ mov eax,64
+ call ul_shell_call54
+.skip:
+ popfd
+ ret
 
 ul_shell_call54:
  pushfd
@@ -67,7 +101,7 @@ ul_shell_call54:
  pushad
  cmp dword [ul_boot_module50],0x35424c55
  jne .bad
- cmp dword [ul_boot_module50+4],3
+ cmp dword [ul_boot_module50+4],4
  jne .bad
  mov ecx,[page_directory]
  mov [ul_boot_env50],ecx
@@ -146,10 +180,104 @@ ul_boot_env50:
  dd 0,U_TSS+4,idt_table,ul_boot_pa50,ul_boot_pf50,pmm_free,pmm_total,timer_ticks,PMM_BITMAP_BASE
 %ifdef SHELL54
  dd wm_messagebox193,ul_poll_break263
+ dd ul_video_map275,ul_video_unmap275
+ dd ul_pci_claim278,ul_pci_release278,ul_pci_size278,ul_video_stats296,ul_video_catalog351,input_cursor_yield357
 %else
- dd 0,0
+ dd 0,0,0,0,0,0,0,0,0,0
 %endif
 %ifdef SHELL54
+ul_video_stats296:
+ push edi
+ mov edi,[esp+8]
+ call video292_snapshot
+ pop edi
+ ret
+ ; cdecl int catalog(video351_catalog *out). Caller zeroes output.
+; Only the BIOS LFB bound to the current compositor is verified.
+ul_video_catalog351:
+ cmp dword [BI+BI_VIDEO],1
+ jne .bad
+ cmp byte [comp_ready],1
+ jne .bad
+ call video258_get_mode
+ jc .bad
+ mov ecx,[esp+4]
+ mov dword [ecx],416
+ mov dword [ecx+4],1
+ mov dword [ecx+8],1 ; BIOS
+ mov dword [ecx+12],0 ; no live switch
+ mov dword [ecx+16],1
+ mov dword [ecx+20],0
+ mov dword [ecx+24],-1 ; no verified PCI identity
+ mov dword [ecx+28],0 ; boot scanout
+ mov dword [ecx+32],1 ; mode ID
+ mov edx,[eax+12]
+ mov [ecx+36],edx ; width
+ mov edx,[eax+16]
+ mov [ecx+40],edx ; height
+ mov edx,[eax+24]
+ mov [ecx+44],edx ; bpp
+ mov edx,[eax+8]
+ mov [ecx+48],edx ; physical pitch
+ mov edx,[eax+28]
+ mov [ecx+52],edx ; format
+ xor eax,eax
+ ret
+.bad:
+ or eax,-1
+ ret
+; cdecl callbacks, kernel CR3 only, owner reserved for VMware.
+ul_pci_claim278:
+ push ebx
+ mov eax,[esp+8]
+ mov ebx,12
+ call pci277_claim
+ sbb eax,eax
+ pop ebx
+ ret
+ul_pci_release278:
+ push ebx
+ mov eax,[esp+8]
+ mov ebx,12
+ call pci277_release
+ sbb eax,eax
+ pop ebx
+ ret
+ul_pci_size278:
+ push ebx
+ mov eax,[esp+8]
+ mov ecx,2
+ mov ebx,12
+ call pci_size_bar272
+ jc .fail
+ mov ecx,[esp+12]
+ mov [ecx],eax
+ mov [ecx+4],edx
+ xor eax,eax
+ pop ebx
+ ret
+.fail:
+ mov eax,-1
+ pop ebx
+ ret
+ul_video_map275:
+ push ebx
+ mov edx,[esp+8]
+ mov ecx,[esp+12]
+ mov ebx,12
+ call video273_claim_map
+ jnc .done
+ xor eax,eax
+.done:
+ pop ebx
+ ret
+ul_video_unmap275:
+ push ebx
+ mov ebx,12
+ call video273_unmap_release
+ sbb eax,eax
+ pop ebx
+ ret
 ; Called only on the supervisor stack, after switching back to kernel CR3.
 ; Allow pending device/timer IRQs with scheduling still suspended. Do not
 ; re-enter the desktop or switch to the already active native stack.

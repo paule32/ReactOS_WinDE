@@ -170,6 +170,27 @@ loop_cases:
  check rect+4,545
  check rect+8,420
  check rect+12,300
+ mov DWORD PTR [case_no],90
+ mov DWORD PTR [comp_width259],832
+ mov DWORD PTR [comp_work_h352],590
+ mov DWORD PTR [comp_max_x352],811
+ mov DWORD PTR [comp_max_y352],569
+ mov DWORD PTR [rect],250
+ mov DWORD PTR [rect+4],180
+ mov DWORD PTR [rect+8],420
+ mov DWORD PTR [rect+12],300
+ mov eax,2
+ call wm_toggle_max
+ check rect,0
+ check rect+4,0
+ check rect+8,832
+ check rect+12,590
+ mov eax,2
+ call wm_toggle_max
+ check rect,250
+ check rect+4,180
+ check rect+8,420
+ check rect+12,300
  xor ebx,ebx
  jmp exit
 
@@ -208,6 +229,10 @@ ed_is158:
  ret
 .data
 .align 4
+comp_width259: .long 800
+comp_work_h352: .long 566
+comp_max_x352: .long 779
+comp_max_y352: .long 545
 rect: .long 250,180,420,300
 case_no: .long 0
 minimized: .long 0

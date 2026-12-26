@@ -1,5 +1,6 @@
 /* Shared supervisor arena: all PDEs reserved before cloning processes, pages committed on demand. */
 #include "../arena_layout229.h"
+#include "../../../drivers/video/video_modes351.h"
 #define ARENA REDE_ARENA_BASE229
 #ifndef ARENA_SIZE
 #define ARENA_SIZE (512u*1024u)
@@ -20,6 +21,14 @@ typedef struct
     const ul8 *pmm_bitmap;
     int (*messagebox193)(const struct rede_messagebox193 *);
     int (*poll_break263)(void);
+    volatile unsigned *(*video_map275)(unsigned,unsigned);
+    int (*video_unmap275)(void);
+    int (*pci_claim278)(unsigned);
+    int (*pci_release278)(unsigned);
+    int (*pci_size278)(unsigned,unsigned *);
+    void (*video_stats296)(void *);
+    int (*video_catalog351)(video351_catalog *);
+    void (*mouse_yield357)(void);
 } boot_env50;
 typedef struct
 {

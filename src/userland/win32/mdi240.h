@@ -7,6 +7,7 @@ enum
     IDE240 = 17,
     RUN240 = 18,
     DBRUN267 = 21,
+    HOSTWIN357 = 22,
     DIRECT267 = 0x267dba03u,
     COMMAND268 = 0x268dba04u,
     PAINT247 = 19,

@@ -9,6 +9,14 @@ def files(directory):
     if driver.is_file():result[driver.name]=driver.read_bytes()
     audio=Path(directory)/'audio.sys'
     if audio.is_file():result[audio.name]=audio.read_bytes()
+    bochs=Path(directory)/'bochs.sys'
+    if bochs.is_file():result[bochs.name]=bochs.read_bytes()
+    vmware=Path(directory)/'vmware.sys'
+    if vmware.is_file():result[vmware.name]=vmware.read_bytes()
+    virtgpu=Path(directory)/"virtgpu.sys"
+    if virtgpu.is_file():result[virtgpu.name]=virtgpu.read_bytes()
+    qxl=Path(directory)/"qxl.sys"
+    if qxl.is_file():result[qxl.name]=qxl.read_bytes()
     return result
 def header(directory):
     rows=[]
@@ -21,6 +29,10 @@ def verify_kernel(directory,kernel):
     result=files(directory)
     if b'/MODULES/rtl8139.sys' in kernel and 'rtl8139.sys' not in result:raise ValueError('Missing RTL8139.SYS')
     if b'/MODULES/audio.sys' in kernel and 'audio.sys' not in result:raise ValueError('Missing AUDIO.SYS')
+    if b'/MODULES/bochs.sys' in kernel and 'bochs.sys' not in result:raise ValueError('Missing BOCHS.SYS')
+    if b'/MODULES/vmware.sys' in kernel and 'vmware.sys' not in result:raise ValueError('Missing VMWARE.SYS')
+    if b"/MODULES/virtgpu.sys" in kernel and "virtgpu.sys" not in result:raise ValueError("Missing VIRTGPU.SYS")
+    if b"/MODULES/qxl.sys" in kernel and "qxl.sys" not in result:raise ValueError("Missing QXL.SYS")
     for name,data in result.items():
         if hashlib.sha256(data).digest() not in kernel:raise ValueError('Stale kernel module: '+name)
     return result

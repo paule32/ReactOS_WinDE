@@ -118,11 +118,14 @@ if args.rdp and not shell_mode: parser.error('--rdp requires Stage 30 shell')
 if args.pack_pe and not shell_mode:
     parser.error('--pack-pe requires normal Stage 30 shell build')
 if shell_mode:
-    from tools.build_shell54 import build as build_shell
+    from tools.build_shell54 import build as build_shell, Stage309SourceManifestError
     from tools.shell_bundle54 import build_bundle
     print(f'RDP280: tray enabled, server configured for {args.rdp} accounts' if args.rdp else
           'RDP280: tray enabled, server disabled (build.py --rdp 1..16 to enable)',flush=True)
-    shell_dir = build_shell(pack=args.pack_pe,rdp=args.rdp,gmp=args.gmp)
+    try:
+        shell_dir = build_shell(pack=args.pack_pe,rdp=args.rdp,gmp=args.gmp)
+    except Stage309SourceManifestError as exc:
+        raise SystemExit(str(exc)) from exc
     if args.iso_only:
         from tools.iso_manifest55 import build_manifest
         shell_bundle = build_manifest(shell_dir)

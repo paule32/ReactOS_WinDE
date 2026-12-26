@@ -17,7 +17,12 @@ import shutil
 import subprocess
 import argparse
 from export_fixtures import export_fixtures
-from boot_layout import KERNEL_LBA, TEXTUI_OFFSET, native_lba, amiga_png_lba, AMIGA_PNG_MAX, SECTOR_BYTES, c64_rom_lba, C64_ROM_BYTES, kernel_bytes, kernel_disk_bytes
+from boot_layout import (
+    KERNEL_LBA, TEXTUI_OFFSET, TEXTUI_SIGNATURE, KERNEL_BASE_30,
+    SHELL_BOOT_API_ALIGNMENT, SHELL_BOOT_API_SIGNATURE, SHELL_BOOT_API_VERSION,
+    native_lba, amiga_png_lba, AMIGA_PNG_MAX, SECTOR_BYTES, c64_rom_lba,
+    C64_ROM_BYTES, kernel_bytes, kernel_disk_bytes, validate_boot_api,
+)
 from amiga_asset import SIGNATURE
 from tools.pack_kernel import unpack_kernel_image, packed_info, METHODS, MAGICS
 import struct
@@ -88,6 +93,22 @@ def rdp_rebuild280(root, image, requested):
         return 0
     print(f'RDP280: retaining --rdp {count} from verified boot image. Use --rdp 0 to disable.', flush=True)
     return count
+
+
+def validate_shell_kernel(kernel_image):
+    """Check the aligned supervisor table in the unpacked Stage 30 kernel."""
+    if kernel_image[TEXTUI_OFFSET:TEXTUI_OFFSET + len(TEXTUI_SIGNATURE)] == TEXTUI_SIGNATURE:
+        raise ValueError('SHELL32 kernel contains embedded legacy text UI')
+    module = memoryview(kernel_image)
+    for offset in range(0, len(module), SHELL_BOOT_API_ALIGNMENT):
+        if module[offset:offset + len(SHELL_BOOT_API_SIGNATURE)] != SHELL_BOOT_API_SIGNATURE:
+            continue
+        try:
+            validate_boot_api(module[offset:], KERNEL_BASE_30 + offset, shell=True)
+        except ValueError:
+            continue
+        return
+    raise ValueError(f'kernel lacks a valid SHELL32 supervisor API v{SHELL_BOOT_API_VERSION} table')
 
 
 def main():
@@ -177,11 +198,10 @@ def main():
                         raise ValueError('kernel lacks ISO-only shell startup')
                 else:
                     shell_files=parse_bundle(data[at:at+SHELL_BUNDLE_MAX])
-                if b'ULB5\x03\0\0\0' not in kernel_image or kernel_image[TEXTUI_OFFSET:TEXTUI_OFFSET+8]==b'TUI1\x04\0\0\0':
-                    raise ValueError('kernel lacks SHELL32 supervisor API v3 or contains legacy UI')
+                validate_shell_kernel(kernel_image)
             except (ValueError, OSError) as exc:
                 raise SystemExit(f'Stage 30 shell image invalid: {exc}; rebuild with build.py --stage 30') from exc
-        elif kernel_image[TEXTUI_OFFSET:TEXTUI_OFFSET+8] != b'TUI1\x04\0\0\0':
+        elif kernel_image[TEXTUI_OFFSET:TEXTUI_OFFSET + len(TEXTUI_SIGNATURE)] != TEXTUI_SIGNATURE:
             raise SystemExit('Legacy Stage 30 image lacks text UI; rebuild matching variant')
         offset = native_lba(args.stage) * SECTOR_BYTES
         from native_layout119 import image_info, CODE_BYTES

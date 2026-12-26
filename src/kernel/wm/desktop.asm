@@ -727,18 +727,18 @@ wm_move_pointer152:
  jns .x
  xor ebx,ebx
 .x:
- cmp ebx,779
+ cmp ebx,[comp_max_x352]
  jbe .y
- mov ebx,779
+ mov ebx,[comp_max_x352]
 .y:
  mov ecx,[gfx_cursor_y]
  sub ecx,[wm_dy]
  jns .yc
  xor ecx,ecx
 .yc:
- cmp ecx,545
+ cmp ecx,[comp_max_y352]
  jbe .threshold
- mov ecx,545
+ mov ecx,[comp_max_y352]
 .threshold:
  mov edx,ebx
  sub edx,[edi+WM_X]

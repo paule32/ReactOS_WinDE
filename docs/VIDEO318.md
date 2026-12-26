@@ -1,0 +1,2 @@
+# Stage 271 / Project 318
+Read-only boot diagnostic checks VMware SVGA II BAR2 base against the FIFO register, memory decoding, alignment and the 16 MiB mapping limit. No PCI configuration writes, mapping or FIFO activation occur. A separate host-tested helper validates containment using a supplied PCI BAR sizing mask; it is not called by boot because sizing a live display BAR requires a safe ownership/quiescence protocol. Exclusive ownership and cache aliases remain unresolved. BIOS output is unchanged. NASM/QEMU boot not tested.

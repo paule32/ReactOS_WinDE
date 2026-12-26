@@ -11,7 +11,7 @@
 static unsigned environment_prepared221;
 static int gui_switch_idle221(shell_state54 *s)
 {
-    if(!s || !desktop_policy219.pid || !desktop_policy219.loader || s->pid ||
+    if(!s || s->service.video351.state==V351_TRIAL || !desktop_policy219.pid || !desktop_policy219.loader || s->pid ||
        s->service.swap_active144 || s->service.foreground141 || s->service.format_pending ||
        s->service.format_space197 || s->service.gui_documents || s->app70.pid || s->ftp117.pid)
         return 0;
@@ -59,6 +59,8 @@ static void environment_commit221(shell_state54 *s,unsigned target)
 #ifdef REDE_RDP278
     remote_stop278(s);
 #endif
+    v351_drop(&s->service.video351,0);
+    s->service.video_ticks351=0;
     gui_policy_abort219(s);
     desktop153=0;
     pending160=0;

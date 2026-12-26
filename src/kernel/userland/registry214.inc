@@ -79,3 +79,46 @@ int ul_registry_flush228(ul_shell54 *s)
     }
     return 1;
 }
+
+#include "../../native/registry_graphics350.h"
+/* Graphics preferences have a separate ABI from the legacy text mode.
+ * Like other HKCU preferences these are not hardware-control privileges. */
+static int graphics_registry350(ul_shell54 *s,ul_platform43 *p,ul32 space,rede_request54 *r){
+    int write=r->op==R54_GRAPHICS_SET350;vs297_config cfg,old;
+    if(*r->path||r->length!=DISPLAY350_BYTES||s->format_pending||
+       (write&&(s->locked||ul_transfer_busy300(s)))||
+       !ul_user_range(p,space,r->buffer,r->length,!write))return -1;
+    if(write&&(!ul_copy46(p,space,r->buffer,&cfg,sizeof cfg,0)||!vs297_valid(&cfg)))return -1;
+    if(!s->mounted){rede_request54 q={0};if(mount(s,&q))return -1;}
+    u8 *snap=registry_scratch214;u32 seq;int which;
+    int rc=reg214_load(&s->fs,snap,&seq,&which);
+    if(rc==-1){
+        fatfile f;
+        /* Never replace an existing invalid pair with defaults. */
+        if(!fat_open(&s->fs,REG214_A,&f)||!fat_open(&s->fs,REG214_B,&f))return -1;
+        rc=reg214_open(&s->fs,snap,&seq,&which);
+    }
+    if(rc<0||(which&8))return -1;
+    int loaded=rg350_get(snap,&old);
+    if(loaded<0)return -1;
+    if(!write){
+        r->offset=seq;r->result=(u32)loaded;r->flags=0;
+        return ul_copy46(p,space,r->buffer,&old,sizeof old,1)?0:-1;
+    }
+    /* Reject stale drafts, even if another registry client changed a
+     * different setting. The caller must reload and confirm again. */
+    if(r->offset!=seq){r->result=2;return -1;}
+    if(s->locked||!s->fs.write||rg350_set(snap,&cfg))return -1;
+    rc=reg214_commit(&s->fs,snap,seq,which);
+    if(rc<0)return -1;
+    r->offset=seq+1;r->result=0;r->flags=rc?1u:0u;
+#if defined(REDE_FREESTANDING) && defined(__i386__)
+    /* Merge just the graphics values into the live CM view. The persistent
+     * snapshot may contain other values that the running kernel owns. */
+    u8 *live=(u8*)(uintptr_t)0x30000u;
+    reg214_copy(snap+4,live,REG214_CM);reg214_put(snap,33);
+    if(!rg350_set(snap,&cfg))
+        reg214_copy(live+32*40,snap+4+32*40,32*108);
+#endif
+    return 0;
+}

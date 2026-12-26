@@ -477,7 +477,8 @@ int iso_read55(iso_fs55 *f, const iso_node55 *n, ul32 off, void *out, ul32 len)
     return 1;
 }
 /* Loader supplies packed 8.3 path components, convert to ISO identifiers. */
-int iso_image55(void *ctx, const char *path, const ul_backend *b, ul8 **out, ul32 *size)
+int iso_image_progress357(void *ctx,const char *path,const ul_backend *b,
+                          ul8 **out,ul32 *size,void (*yield)(void))
 {
     char p[256];
     ul32 j = 0;
@@ -517,12 +518,22 @@ int iso_image55(void *ctx, const char *path, const ul_backend *b, ul8 **out, ul3
     ul8 *m = b->alloc(b->ctx, n.size);
     if (!m)
         return 0;
-    if (!iso_read55(ctx, &n, 0, m, n.size))
-    {
-        b->release(b->ctx, m);
-        return 0;
+    for (ul32 off=0; off<n.size;) {
+        ul32 chunk=n.size-off;
+        if (yield && chunk>32768u) chunk=32768u;
+        if (!iso_read55(ctx,&n,off,m+off,chunk)) {
+            b->release(b->ctx,m);
+            return 0;
+        }
+        off+=chunk;
+        if (yield) yield();
     }
     *out = m;
     *size = n.size;
     return 1;
+}
+
+int iso_image55(void *ctx,const char *path,const ul_backend *b,ul8 **out,ul32 *size)
+{
+    return iso_image_progress357(ctx,path,b,out,size,0);
 }

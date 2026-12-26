@@ -1,0 +1,15 @@
+LIBRARY GDI32.DLL
+EXPORTS
+; Keep the i386 stdcall symbol in the import library and use
+; the undecorated name in the DLL export and PE import tables.
+_CreateCompatibleDC@4 EXPORTAS CreateCompatibleDC
+_DeleteDC@4 EXPORTAS DeleteDC
+_CreateDIBSection@24 EXPORTAS CreateDIBSection
+_CreateSolidBrush@4 EXPORTAS CreateSolidBrush
+_SelectObject@8 EXPORTAS SelectObject
+_DeleteObject@4 EXPORTAS DeleteObject
+_GetPixel@12 EXPORTAS GetPixel
+_SetPixel@16 EXPORTAS SetPixel
+_BitBlt@36 EXPORTAS BitBlt
+_PatBlt@24 EXPORTAS PatBlt
+_RedeSetClipRect@8 EXPORTAS RedeSetClipRect

@@ -1,4 +1,38 @@
 LIBRARY USER32.DLL
 EXPORTS
-MessageBoxA=_MessageBoxA@16
-MessageBox=_MessageBox@16
+; Keep the i386 stdcall symbol in the import library and use
+; the undecorated name in the DLL export and PE import tables.
+_MessageBoxA@16 EXPORTAS MessageBoxA
+_MessageBox@16 EXPORTAS MessageBox
+_RedeDrawControls@12 EXPORTAS RedeDrawControls
+_RedeHitTestControls@16 EXPORTAS RedeHitTestControls
+_RegisterClassA@4 EXPORTAS RegisterClassA
+_CreateWindowExA@48 EXPORTAS CreateWindowExA
+_DestroyWindow@4 EXPORTAS DestroyWindow
+_IsWindow@4 EXPORTAS IsWindow
+_GetClientRect@8 EXPORTAS GetClientRect
+_SetFocus@4 EXPORTAS SetFocus
+_SendMessageA@16 EXPORTAS SendMessageA
+_DefWindowProcA@16 EXPORTAS DefWindowProcA
+_PostMessageA@16 EXPORTAS PostMessageA
+_PeekMessageA@20 EXPORTAS PeekMessageA
+_DispatchMessageA@4 EXPORTAS DispatchMessageA
+_InvalidateRect@12 EXPORTAS InvalidateRect
+_BeginPaint@8 EXPORTAS BeginPaint
+_EndPaint@8 EXPORTAS EndPaint
+_RedeHostResize@12 EXPORTAS RedeHostResize
+_RedeHostInput@16 EXPORTAS RedeHostInput
+_RedeHostPaint565@16 EXPORTAS RedeHostPaint565
+; Retain the decorated exports used by older MessageBox clients.
+_MessageBoxA@16 PRIVATE
+_MessageBox@16 PRIVATE
+_RedeSetControlFont@12 EXPORTAS RedeSetControlFont
+_CreateMenu@0 EXPORTAS CreateMenu
+_CreatePopupMenu@0 EXPORTAS CreatePopupMenu
+_AppendMenuA@16 EXPORTAS AppendMenuA
+_DestroyMenu@4 EXPORTAS DestroyMenu
+_SetMenu@8 EXPORTAS SetMenu
+_RedeSetMenuBarRect@8 EXPORTAS RedeSetMenuBarRect
+_RedeGetMenuItemA@12 EXPORTAS RedeGetMenuItemA
+_RedeOpenPopupMenu@16 EXPORTAS RedeOpenPopupMenu
+_RedeHostUpdate565@20 EXPORTAS RedeHostUpdate565

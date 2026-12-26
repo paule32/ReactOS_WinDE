@@ -344,6 +344,73 @@ _start:
  jne fail
  cmp WORD PTR [COMP_DESK+548*1600+786*2],0x4569
  jne fail
+ /* Offscreen alternate packed geometry: verify span stride and right/
+  * bottom clipping without pretending the boot hardware has switched. */
+ mov DWORD PTR [case_no],91
+ mov DWORD PTR [comp_width259],832
+ mov DWORD PTR [comp_height259],624
+ mov DWORD PTR [comp_pitch259],1664
+ mov DWORD PTR [comp_dwords259],416
+ mov DWORD PTR [comp_work_h352],590
+ mov DWORD PTR [comp_max_x352],811
+ mov DWORD PTR [comp_max_y352],569
+ call comp_target
+ mov WORD PTR [COMP_MOVE_BG+589*1664+830*2],0x1234
+ mov WORD PTR [COMP_MOVE_BG+589*1664+831*2],0x5678
+ mov WORD PTR [COMP_DESK+589*1664+829*2],0xabcd
+ mov WORD PTR [COMP_DESK+590*1664],0xbeef
+ mov eax,830
+ mov ecx,832
+ mov ebx,589
+ call comp_move_span152
+ cmp WORD PTR [COMP_DESK+589*1664+829*2],0xabcd
+ jne fail
+ cmp WORD PTR [COMP_DESK+589*1664+830*2],0x1234
+ jne fail
+ cmp WORD PTR [COMP_DESK+589*1664+831*2],0x5678
+ jne fail
+ cmp WORD PTR [COMP_DESK+590*1664],0xbeef
+ jne fail
+ mov WORD PTR [COMP_WIN1],0x4567
+ mov WORD PTR [COMP_WIN1+2],0x9876
+ mov eax,831
+ mov ebx,589
+ mov ecx,2
+ mov esi,2
+ lea ebp,[COMP_WIN1]
+ call comp_window_blit
+ cmp WORD PTR [COMP_DESK+589*1664+831*2],0x4567
+ jne fail
+ cmp WORD PTR [COMP_DESK+590*1664],0xbeef
+ jne fail
+ mov eax,2
+ mov ebx,811
+ mov ecx,569
+ call wm_move
+ jc fail
+ inc ebx
+ call wm_move
+ jnc fail
+ dec ebx
+ inc ecx
+ call wm_move
+ jnc fail
+ /* Paint the relocated taskbar background at the runtime work height. */
+ mov DWORD PTR [case_no],92
+ mov WORD PTR [COMP_DESK+588*1664],0xbeef
+ call sh_paint155
+ cmp WORD PTR [COMP_DESK+588*1664],0xbeef
+ jne fail
+ cmp WORD PTR [COMP_DESK+590*1664+831*2],0xffff
+ jne fail
+ cmp WORD PTR [COMP_DESK+623*1664+831*2],0xc618
+ jne fail
+ cmp WORD PTR [COMP_BAR+33*1664+831*2],0xc618
+ jne fail
+ cmp DWORD PTR [gfx_width],832
+ jne fail
+ cmp DWORD PTR [gfx_pitch],1664
+ jne fail
  xor ebx,ebx
  jmp exit
 
@@ -357,8 +424,14 @@ exit:
  * the unrelated shell and controls. The actual cached blit is above. */
 wm_paint: inc DWORD PTR [full_paints]
  ret
+video292_record: ret /* omit performance telemetry in raster harness */
 wm_draw_one: ret
 console_draw_cached: ret
+/* Taskbar controls retain the Stage 30 layout. Test only its background. */
+sh_start_button157: ret
+sh_tasks_paint239: ret
+sh_clock_paint239: ret
+sh_menu_paint157: ret
 .data
 .balign 4
 full_paints: .long 0
@@ -369,11 +442,21 @@ comp_extra_large157: .long 0
 app_menu_owner: .long 0
 comp_valid: .zero WM_MAX155
 .balign 4
+comp_saved_target: .zero 16
 comp_render_count: .long 0
 comp_clicks: .long 0
 comp_checked: .byte 0
 dlg_clicks: .long 0
 dlg_checked: .byte 0
+timer_ticks: .long 0
+video292_start: .long 0
+comp_width259: .long 800
+comp_height259: .long 600
+comp_pitch259: .long 1600
+comp_dwords259: .long 400
+comp_work_h352: .long 566
+comp_max_x352: .long 779
+comp_max_y352: .long 545
 gfx_width: .long 800
 gfx_height: .long 600
 wm_windows: .long 80,80,300,400,0,1, 250,180,420,300,0,1, 0,0,0,0,0,0
@@ -429,12 +512,13 @@ hardware: .zero 960000
 hw_guard_after: .word 0xa55a
 .bss
 .balign 4
-COMP_DESK: .zero 960000
+COMP_DESK: .zero 1048576
 COMP_SHADOW: .zero 960000
 
-COMP_MOVE_BG: .zero 960000
+COMP_MOVE_BG: .zero 1048576
 COMP_WIN1: .zero 1048576
 COMP_BIG_WIN2: .zero 1048576
 COMP_WIN3: .zero 1048576
 
 COMP_EXTRA155: .zero 1048576
+COMP_BAR: .zero 131072

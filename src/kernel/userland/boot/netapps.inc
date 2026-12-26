@@ -105,7 +105,8 @@ static int app_image70(void *ctx, const char *path, const ul_backend *b, ul8 **o
     for (unsigned i = 0; i < sizeof net_images70 / sizeof net_images70[0]; i++)
         if (app_equal70(packed, net_images70[i].packed))
         {
-            int ok = s->service.cd && iso_image55(s->service.cd, path, b, out, n);
+            int ok = s->service.cd && iso_image_progress357(s->service.cd,path,b,out,n,
+                s->env->mouse_yield357);
 #ifdef REDE_USB_BOOT69
             if (!ok && usb_media)
             {

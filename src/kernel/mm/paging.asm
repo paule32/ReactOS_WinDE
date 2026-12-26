@@ -9,10 +9,21 @@ VMM_ALIAS equ 0x40000000
 ; EAX = virtual address, EDX = physical address; CF on failure.
 ; Preserves all GPRs. Does not overwrite an existing mapping.
 map_page:
+ push ecx
+ xor ecx,ecx
+ call map_page_flags270
+ pop ecx
+ ret
+
+; ECX = 0 or PCD|PWT (0x18); other flags rejected.
+map_page_flags270:
  pushad
- test eax,4095
+ test ecx,0xffffffe7
  jnz .bad
  test edx,4095
+ jnz .bad
+ or edx,ecx
+ test eax,4095
  jnz .bad
  mov ebx,eax
  mov ebp,edx
@@ -21,7 +32,7 @@ map_page:
  mov esi,[page_directory]
  lea esi,[esi+ecx*4]
  test dword [esi],PG_PRESENT
- jnz .table
+ jnz .existing
  call alloc_page
  jc .bad
  mov edi,eax
@@ -32,6 +43,10 @@ map_page:
  pop eax
  or eax,PG_FLAGS
  mov [esi],eax
+ jmp .table
+.existing:
+ test dword [esi],0x80
+ jnz .bad
 .table:
  mov edi,[esi]
  and edi,0xfffff000

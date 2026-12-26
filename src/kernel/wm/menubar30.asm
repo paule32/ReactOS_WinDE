@@ -22,9 +22,25 @@ wm_menu_bar:
  mov ecx,[gfx_width]
  sub ecx,8
  mov esi,APP_MENU_H
+%ifdef SHELL54
+ mov edx,[display_menu358+ebp*4-4]
+ test edx,edx
+ jz .bar358
+ movzx eax,word [edx+PN_DMENU358]
+ movzx ebx,word [edx+PN_DMENU358+2]
+ movzx ecx,word [edx+PN_DMENU358+4]
+ movzx esi,word [edx+PN_DMENU358+6]
+ mov edx,[gfx_width]
+ sub edx,eax
+ sub edx,4
+ cmp ecx,edx
+ cmova ecx,edx
+.bar358:
+%endif
+ mov [app_menu_draw_y358],ebx
  mov dx,WIN95_FACE
  call gfx_fillrect
- mov ebx,APP_MENU_Y+APP_MENU_H-1
+ lea ebx,[ebx+esi-1]
  mov esi,1
  mov dx,WIN95_SHADOW
  call gfx_fillrect
@@ -36,7 +52,8 @@ wm_menu_bar:
  mov ecx,ebp
  call wm_menu_heading161
  add eax,4
- mov ebx,APP_MENU_Y+2
+ mov ebx,[app_menu_draw_y358]
+ add ebx,2
  lea ecx,[eax+edx-8]
  xor edx,edx
  call ui_menu_normal
@@ -57,7 +74,22 @@ wm_menu_heading161:
  mov ebp,eax
  xor ebx,ebx
  mov edi,4
+%ifdef SHELL54
+ mov esi,[display_menu358+ebp*4-4]
+ test esi,esi
+ jz .next
+ movzx edi,word [esi+PN_DMENU358]
+%endif
 .next:
+%ifdef SHELL54
+ mov esi,[display_menu358+ebp*4-4]
+ test esi,esi
+ jz .legacy358
+ imul eax,ebx,24
+ lea esi,[esi+DM_HEAD358+eax]
+ jmp .width
+.legacy358:
+%endif
  mov esi,[app_menu_titles+ebx*4]
  cmp ebp,4
  jb .normal168
@@ -112,6 +144,8 @@ wm_menu_tab_at161:
 .next:
  mov eax,ebx
  call wm_menu_heading161
+ cmp [app_menu_hit_x161],eax
+ jb .outside358
  add eax,edx
  cmp [app_menu_hit_x161],eax
  jb .found
@@ -120,6 +154,7 @@ wm_menu_tab_at161:
  call wm_menu_count168
  cmp ecx,edx
  jb .next
+.outside358:
  stc
  jmp .out
 .found: clc
@@ -136,6 +171,13 @@ wm_menu_count168:
  jb .done
  cmp eax,WM_MAX155
  ja .done
+%ifdef SHELL54
+ cmp dword [display_menu358+eax*4-4],0
+ je .legacy358
+ mov edx,2
+ ret
+.legacy358:
+%endif
  cmp byte [sm_window_kind155+eax-1],6
  jne .calc
  mov edx,5
@@ -207,6 +249,21 @@ wm_menu_layout:
  jae .bad
  cmp eax,4
  jb .normal168
+%ifdef SHELL54
+ mov esi,[display_menu358+eax*4-4]
+ test esi,esi
+ jz .legacy358
+ imul edx,ecx,24
+ lea eax,[esi+DM_LABEL358+edx]
+ mov [display_menu_table358+4],eax
+ lea eax,[esi+DM_KEY358+edx]
+ mov [display_menu_short358],eax
+ movzx edx,word [esi+DM_CMD358+ecx*2]
+ mov [display_menu_table358+8],edx
+ mov esi,display_menu_table358
+ jmp .table161
+.legacy358:
+%endif
  cmp byte [sm_window_kind155+eax-1],6
  jne .calc168
  mov esi,[exp_menu_groups168+ecx*4]
@@ -292,8 +349,11 @@ wm_menu_layout:
  jbe .x
  mov ecx,ebx
 .x: mov [app_menu_x],ecx
- mov eax,[edi+WM_Y]
- add eax,APP_MENU_Y+APP_MENU_H
+ mov eax,[app_menu_owner]
+ call wm_menu_band358
+ mov [app_menu_heading_h358],edx
+ add eax,[edi+WM_Y]
+ add eax,edx
  cmp dword [app_menu_tab],APP_MENU_CONTEXT168
  jne .normal_y161
  mov eax,[app_menu_context_y161]
@@ -363,6 +423,21 @@ wm_menu_open:
  ret
 
 ; EAX window handle, EDI window record; CF if click lies in the menu bar.
+; EAX window handle -> EAX local menu top, EDX menu height.
+wm_menu_band358:
+ mov edx,APP_MENU_H
+%ifdef SHELL54
+ mov eax,[display_menu358+eax*4-4]
+ test eax,eax
+ jz .default
+ movzx edx,word [eax+PN_DMENU358+6]
+ movzx eax,word [eax+PN_DMENU358+2]
+ ret
+.default:
+%endif
+ mov eax,APP_MENU_Y
+ ret
+
 wm_menu_bar_press:
  pushad
 %ifdef SHELL54
@@ -373,9 +448,11 @@ wm_menu_bar_press:
  jb .pass
  mov ebx,[gfx_cursor_y]
  sub ebx,[edi+WM_Y]
- cmp ebx,APP_MENU_Y
- jb .pass
- cmp ebx,APP_MENU_Y+APP_MENU_H
+ push eax
+ call wm_menu_band358
+ sub ebx,eax
+ cmp ebx,edx
+ pop eax
  jae .pass
  mov ecx,[gfx_cursor_x]
  sub ecx,[edi+WM_X]
@@ -455,9 +532,11 @@ wm_menu_hover:
  jc .close
  mov ebx,[gfx_cursor_y]
  sub ebx,[edi+WM_Y]
- cmp ebx,APP_MENU_Y
- jb .done
- cmp ebx,APP_MENU_Y+APP_MENU_H
+ push eax
+ call wm_menu_band358
+ sub ebx,eax
+ cmp ebx,edx
+ pop eax
  jae .done
  mov ecx,[gfx_cursor_x]
  sub ecx,[edi+WM_X]
@@ -551,6 +630,15 @@ wm_menu_key:
  call ed_key158
  jmp .used
 .normal_key193:
+ cmp dword [edi+4],0x3b
+ jne .normal_key358
+ mov ebp,[app_menu_owner]
+ cmp dword [display_menu358+ebp*4-4],0
+ je .normal_key358
+ call wm_menu_close
+ call panel_key159
+ jmp .used
+.normal_key358:
 %endif
  mov eax,[edi+4]
  cmp eax,0x44
@@ -643,6 +731,17 @@ wm_menu_execute:
  mov ebp,[app_menu_owner]
  call wm_menu_close
 %ifdef SHELL54
+ cmp ebx,56
+ jne .other358
+ cmp dword [display_menu358+ebp*4-4],0
+ je .done
+ mov eax,2
+ mov ecx,390
+ xor edx,edx
+ call panel_call159
+ call panel_changed159
+ jmp .done
+.other358:
  cmp ebx,50
  jb .not_folder193
  cmp ebx,55
@@ -743,9 +842,10 @@ wm_menu_overlay:
  je .popup161
  mov eax,[app_menu_tab_x]
  mov ebx,[app_menu_y]
- sub ebx,APP_MENU_H
+ sub ebx,[app_menu_heading_h358]
  mov ecx,[app_menu_tab_w161]
- mov esi,APP_MENU_H-1
+ mov esi,[app_menu_heading_h358]
+ dec esi
  mov dx,WIN95_ACTIVE_TITLE
  call gfx_fillrect
  mov eax,[app_menu_owner]
@@ -764,9 +864,7 @@ wm_menu_overlay:
  mov ebx,[app_menu_y]
  mov ecx,[app_menu_w158]
  mov esi,[app_menu_h]
- mov dx,WIN95_FACE
- call gfx_fillrect
- call wm_bevel
+ call wm_popup_frame358
  xor ebp,ebp
 .rows:
  cmp ebp,[app_menu_count]
@@ -790,9 +888,7 @@ wm_menu_overlay:
  mov ecx,[app_menu_w158]
  sub ecx,4
  mov esi,APP_MENU_ROW
- mov dx,WIN95_ACTIVE_TITLE
- call gfx_fillrect
- mov dx,WIN95_HIGHLIGHT
+ call wm_popup_highlight358
  jmp .label
 .disabled: mov dx,WIN95_SHADOW
 .label:
@@ -850,6 +946,18 @@ wm_menu_overlay:
  jmp .rows
 .close: call wm_menu_close
 .done: popad
+ ret
+
+; Native popup chrome shared by application and system menus.
+wm_popup_frame358:
+ mov dx,WIN95_FACE
+ call gfx_fillrect
+ jmp wm_bevel
+
+wm_popup_highlight358:
+ mov dx,WIN95_ACTIVE_TITLE
+ call gfx_fillrect
+ mov dx,WIN95_HIGHLIGHT
  ret
 
 ; Disabled captions are gray; selected rows retain white on navy.
@@ -926,6 +1034,12 @@ wm_menu_ink154:
  ret
 
 app_menu_owner dd 0
+app_menu_draw_y358 dd APP_MENU_Y
+app_menu_heading_h358 dd APP_MENU_H
+%ifdef SHELL54
+display_menu_table358 dd 1,0,0
+display_menu_short358 dd 0
+%endif
 app_menu_tab dd 0
 app_menu_row dd 0
 app_menu_table dd 0
@@ -1058,6 +1172,13 @@ app_menu_open_msg db 'WM APP MENU OPEN',10,0
 
  ; ESI label -> ESI shortcut (0 if none), all other registers preserved.
 wm_menu_shortcut158:
+%ifdef SHELL54
+ cmp dword [app_menu_table],display_menu_table358
+ jne .standard358
+ mov esi,[display_menu_short358]
+ ret
+.standard358:
+%endif
  cmp esi,mi_print215
  jne .not_print215
  mov esi,mi_printkey215
@@ -1291,7 +1412,7 @@ wm_menu_capture161:
  add edx,[app_menu_h]
  cmp dword [app_menu_tab],APP_MENU_CONTEXT168
  je .clip
- sub ebx,APP_MENU_H
+ sub ebx,[app_menu_heading_h358]
  cmp eax,[app_menu_tab_x]
  jbe .left
  mov eax,[app_menu_tab_x]

@@ -33,27 +33,44 @@ wm_get:
 ; EAX=x EBX=y ECX=w EDX=h ESI=trusted title; returns handle or zero/CF.
 wm_create:
  pushad
+%if STAGE >= 28
+ cmp eax,[comp_width259]
+ jae .bad
+ cmp ebx,[comp_height259]
+ jae .bad
+%else
  cmp eax,800
  jae .bad
  cmp ebx,600
  jae .bad
+%endif
  cmp ecx,64
  jb .bad
  cmp edx,48
  jb .bad
+%if STAGE >= 28
+ mov edi,[comp_width259]
+%else
  mov edi,800
+%endif
  sub edi,eax
  cmp ecx,edi
  ja .bad
+%if STAGE >= 28
+ mov edi,[comp_height259]
+%else
  mov edi,600
+%endif
  sub edi,ebx
  cmp edx,edi
  ja .bad
 %if STAGE >= 30
- ; 1 MiB per window (full 800x566 work area fits).
+ ; The current viewport backs each packed window slot. The geometry
+ ; bounds above also cap the multiplication before comparing bytes.
  mov edi,ecx
  imul edi,edx
- cmp edi,0x80000
+ add edi,edi
+ cmp edi,[comp_visible_bytes352]
  ja .bad
 %elif STAGE >= 28
  ; Window surface capacity: 512 KiB (262144 RGB565 pixels).
@@ -115,9 +132,9 @@ wm_move:
  call wm_get
  jc .bad
 %if STAGE >= 28
- cmp ebx,779
+ cmp ebx,[comp_max_x352]
  ja .bad
- cmp ecx,545
+ cmp ecx,[comp_max_y352]
  ja .bad
 %else
  cmp ebx,800

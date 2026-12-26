@@ -1,5 +1,14 @@
 /* Independent PE32 models, using only the file/syscall interface. */
 #include "apps160.h"
+#ifdef REDE_GFXMON296
+#include "gfxmon302.h"
+static gfx302_history history302;
+static video292_sample previous296;
+#endif
+#ifdef REDE_DEVMGR295
+#include "devmgr301.h"
+static unsigned devpage295, devopen301, devdetail301;
+#endif
 #include "../shell32/fsproxy.h"
 #include "../shell32/heap.h"
 #ifndef APP160_ROLE
@@ -68,6 +77,9 @@ static void reset_view(panel159_wire *w)
     zero160(w->lines, sizeof w->lines);
     w->status[0] = 0;
 }
+#ifdef REDE_DISPLAY350
+#include "display_panel350.h"
+#endif
 #if APP160_ROLE==6 || APP160_ROLE==8
 static char path[256], names[12][256];
 static unsigned attrs[12], sizes[12], page, count, sel, cd, preview;
@@ -854,7 +866,64 @@ nc_view296:;
         cal_input168(cal_keys168[a - 100]);
     cal_view168(w);
 #else
-#if APP160_ROLE==10
+#if defined(REDE_DISPLAY350)
+    display350_panel(w,op,a);
+    return 0;
+#elif defined(REDE_GFXMON296)
+    const video292_sample *s=(const video292_sample *)(w+1);
+    cp(w->lines[0],48,"Graphics performance | PIT 100 Hz");
+    if(s->size!=60||s->abi!=1){cp(w->status,96,"Statistics unavailable");return 0;}
+    unsigned dt=s->now-previous296.now,v;
+    if(op==0||previous296.size!=60||dt>0x7fffffffu){previous296=*s;zero160(&history302,sizeof history302);cp(w->status,96,"Press R to sample again");return 0;}
+    const uint32_t *aa[]={previous296.frames,previous296.bytes,previous296.rows};
+    const uint32_t *bb[]={s->frames,s->bytes,s->rows};
+    const char *labels[]={"Changed frames/s: ","Framebuffer bytes/s: ","Changed rows/s: "};
+    for(unsigned i=0;i<3;i++){cp(w->lines[i+2],48,labels[i]);if(!gfx296_rate(aa[i],bb[i],dt,&v)){char n[16];dec(n,v);add(w->lines[i+2],48,n);}else add(w->lines[i+2],48,"n/a");}
+    if(dt && !gfx296_rate(previous296.frames,s->frames,dt,&v))gfx302_push(&history302,v);
+    cp(w->lines[5],48,"Mean publish ms: ");
+    if(!gfx302_mean(&previous296,s,&v)&&dt){char n[16];dec(n,v);add(w->lines[5],48,n);}else add(w->lines[5],48,"n/a");
+    cp(w->lines[6],48,"Lifetime min/max ms: ");
+    if(s->min_ticks!=~0u&&s->min_ticks<=429496729u&&s->max_ticks<=429496729u){char n[16];dec(n,s->min_ticks*10);add(w->lines[6],48,n);add(w->lines[6],48," / ");dec(n,s->max_ticks*10);add(w->lines[6],48,n);}else add(w->lines[6],48,"n/a");
+    cp(w->lines[8],48,"FPS history (10 FPS per level, max 90)");
+    gfx302_plot(&history302,w->lines[9]);
+    if(dt)previous296=*s;
+    cp(w->status,96,"R: sample again | software writes, not refresh rate");return 0;
+#elif defined(REDE_DEVMGR295)
+    const dev295_snapshot *snap=(const dev295_snapshot *)(w+1);
+    dev301_node nodes[71];
+    const char *names[]={"Storage controllers","Network adapters","Display adapters","Multimedia","PCI bridges","Serial bus controllers","Other devices"};
+    if(op==0){devpage295=0;devopen301=0;devdetail301=0;}
+    unsigned n=dev301_tree(snap,devopen301,nodes);
+    if(devpage295>=n)devpage295=n-1;
+    if(op==3){
+        if(a=='n'||a=='N'||a=='+'){if(devpage295+1<n)devpage295++;devdetail301=0;}
+        if(a=='p'||a=='P'||a=='-'){if(devpage295)devpage295--;devdetail301=0;}
+        if(a=='r'||a=='R')devdetail301=0;
+        if(a=='e'||a=='E'||a==13){dev301_node t=nodes[devpage295];if(t.index==~0u){devopen301^=1u<<t.category;devdetail301=0;}else devdetail301^=1;}
+    }
+    n=dev301_tree(snap,devopen301,nodes);
+    if(devpage295>=n)devpage295=n-1;
+    dev301_node t=nodes[devpage295];
+    if(devdetail301 && t.index!=~0u){
+        const dev295_record *r=&snap->rows[t.index];
+        cp(w->lines[0],48,"Device properties (read only)");
+        dev295_row(w->lines[2],r);
+        cp(w->lines[4],48,"Class/revision: ");dev295_hex(w->lines[4]+16,r->cls,8);w->lines[4][24]=0;
+        cp(w->lines[5],48,"Status: PCI device detected");
+        cp(w->lines[6],48,"Active driver: not verified");
+        cp(w->lines[7],48,"BAR resources: not queried");
+    }else{
+        cp(w->lines[0],48,"Device Manager - PCI bus 0");
+        unsigned start=(devpage295/10)*10;
+        for(unsigned i=0;i<10&&start+i<n;i++){
+            dev301_node v=nodes[start+i];char *line=w->lines[i+2];line[0]=start+i==devpage295?'>':' ';
+            if(v.index==~0u){line[1]='[';line[2]=(devopen301&(1u<<v.category))?'-':'+';line[3]=']';line[4]=' ';cp(line+5,43,names[v.category]);}
+            else {line[1]=' ';line[2]=' ';dev295_row(line+3,&snap->rows[v.index]);}
+        }
+    }
+    cp(w->status,96,snap->truncated?"Partial inventory | N/P: select E: open R: refresh":"N/P: select | E: expand/properties | R: refresh");
+    return 0;
+#elif APP160_ROLE==10
     cp(w->lines[0], 48, "ReactOS DE 2026 / IA-32");
     cp(w->lines[1], 48, "Desktop: 800 x 600 RGB565");
     cp(w->lines[2], 48, "Independent PE32 process");

@@ -3,6 +3,9 @@
 #include "../../kmod/broker.h"
 #include "../../kmod/dispatch.h"
 #include "../../../drivers/audio/pcm187.h"
+#include "../../../drivers/video/bochs264.h"
+#include "../../../drivers/video/vmware274_activate.h"
+#include "../../../drivers/video/vmware279_present.h"
 #include "kmod_images91.h"
 #include "kmod_files91.h"
 typedef struct
@@ -183,6 +186,132 @@ static void kmods_boot91(boot_env50 *e)
     if (kmod_image_register91(r, kmod_probe91, sizeof kmod_probe91) < 0)
         message("KMOD91 PROBE REGISTER FAILED\n");
 }
+/* Probe only: the existing BIOS framebuffer remains the display owner. */
+static void bochs_attach263(void) {
+    kmod_runtime91 *r=&boot_kmods->runtime;
+    int id=kmod_find91(&r->manager,"bochs.sys");
+    if(id<0 || r->manager.slots[id].owners) return;
+    for(unsigned d=0;d<32;d++) for(unsigned f=0;f<8;f++) {
+        unsigned dev=0x80000000u|(d<<11)|(f<<8);
+        if(pci_read56(dev,0)!=0x11111234u || (pci_read56(dev,8)>>24)!=3u || !(pci_read56(dev,4)&2u)) continue;
+        if(kmod_load91(&r->manager,(unsigned)id)) return;
+        const bochs264_service *s=kmod_service_acquire91(&boot_kmods->broker,BOCHS263_SERVICE);
+        bochs263_result result={0};
+        int ok=s && s->size==sizeof(*s) && s->abi==BOCHS264_ABI && s->probe && !s->probe(0x11111234u,pci_read56(dev,0x10),&result) && result.size==sizeof(result) && result.abi==BOCHS263_ABI;
+        if(ok) {
+            bochs264_mode mode={0}; bochs264_caps caps={0};
+            mode.size=sizeof(mode); caps.size=sizeof(caps);
+            if(s->get_mode && s->get_caps && !s->get_mode(&mode) && !s->get_caps(&caps))
+                message("VIDEO264 MODE AND CAPS READ OK\n");
+        }
+        if(s) (void)kmod_service_release91(&boot_kmods->broker,BOCHS263_SERVICE);
+        if(ok) message("VIDEO263 BOCHS.SYS PROBE OK - BIOS DISPLAY RETAINED\n");
+        else { (void)kmod_unload91(&r->manager,(unsigned)id); message("VIDEO263 BOCHS PROBE FAILED - BIOS FALLBACK\n"); }
+        return;
+    }
+}
+/* Explicit internal entry only: caller must establish exclusive ownership,
+ * obtain BAR mask while quiescent, and serialize on kernel CR3. */
+static vmware274_binding vmware_binding275;
+static const vmware267_service *vmware_bound275;
+static vmware267_info vmware_info275;
+static int __attribute__((used,section(".text.vmware_activate275"))) vmware_activate275(boot_env50 *e,unsigned dev,unsigned mask)
+{
+    if(!e || !boot_kmods || vmware_bound275 || vmware_binding275.state ||
+       !e->video_map275 || !e->video_unmap275 || pci_read56(dev,0)!=0x040515adu ||
+       (pci_read56(dev,8)>>24)!=3u || (pci_read56(dev,4)&7u)!=3u) return -1;
+    const vmware267_service *s=kmod_service_acquire91(&boot_kmods->broker,VMWARE267_SERVICE);
+    if(!s) return -1;
+    vmware_info275.size=sizeof(vmware_info275);
+    int rc=-1;
+    if(s->size==sizeof(*s) && s->abi==VMWARE267_ABI && s->probe &&
+       !s->probe(0x040515adu,pci_read56(dev,0x10),&vmware_info275)) {
+        vmware274_mapping ops={e->video_map275,e->video_unmap275};
+        rc=vmware274_activate(&vmware_binding275,&ops,s,&vmware_info275,pci_read56(dev,0x18),mask);
+    }
+    if(vmware_binding275.state || kmod_service_release91(&boot_kmods->broker,VMWARE267_SERVICE))
+        vmware_bound275=s;
+    return rc;
+}
+#include "../../../drivers/video/vmware276_stop.h"
+static int __attribute__((used,section(".text.vmware_stop276"))) vmware_stop276(boot_env50 *e) {
+    if(!e || !boot_kmods || !vmware_bound275 || !e->video_unmap275) return -1;
+    vmware274_mapping ops={e->video_map275,e->video_unmap275};
+    int rc=vmware276_stop(&vmware_binding275,&ops,vmware_bound275,&vmware_info275);
+    if(!rc) {
+        if(kmod_service_release91(&boot_kmods->broker,VMWARE267_SERVICE)) return -4;
+        vmware_bound275=0;
+    }
+    return rc;
+}
+/* Explicit offline operation only: caller must stop all display users and DMA.
+ * BDF is retained until both FIFO and broker reference are released. */
+static unsigned vmware_owned278, vmware_bdf278;
+static int __attribute__((used,section(".text.vmware_start278"))) vmware_start278(boot_env50 *e,unsigned bdf,unsigned offline) {
+    unsigned bar[2], dev=bdf|0x80000000u;
+    if(!e || offline!=1 || (bdf&0xff0000ffu) || vmware_owned278 || vmware_bound275 || vmware_binding275.state || !e->pci_claim278 || !e->pci_release278 || !e->pci_size278 || pci_read56(dev,0)!=0x040515adu || (pci_read56(dev,8)>>24)!=3u || (pci_read56(dev,4)&7u)!=3u) return -1;
+    if(e->pci_claim278(bdf)) return -1;
+    vmware_owned278=1; vmware_bdf278=bdf;
+    int rc=-1;
+    if(!e->pci_size278(bdf,bar) && pci_read56(dev,0x18)==bar[0] && (pci_read56(dev,4)&7u)==3u)
+        rc=vmware_activate275(e,dev,bar[1]);
+    if(!vmware_bound275 && !vmware_binding275.state) {
+        if(e->pci_release278(bdf)) return -4;
+        vmware_owned278=0;
+    }
+    return rc;
+}
+static int __attribute__((used,section(".text.vmware_end278"))) vmware_end278(boot_env50 *e) {
+    if(!e || !vmware_owned278 || !e->pci_release278) return -1;
+    if(vmware_bound275 || vmware_binding275.state) {
+        int rc=vmware_stop276(e); if(rc) return rc;
+    }
+    if(e->pci_release278(vmware_bdf278)) return -4;
+    vmware_owned278=0; return 0;
+}
+/* Explicit present entry; not called by the live compositor yet. */
+static int __attribute__((used,section(".text.vmware_present279"))) vmware_present279(unsigned physical,unsigned pitch,unsigned width,unsigned height,const vmware279_rect *r,unsigned count) {
+    if(!vmware_owned278) return -1;
+    return vmware279_present(&vmware_binding275,vmware_bound275,&vmware_info275,physical,pitch,width,height,r,count);
+}
+/* Kernel-only request: physical identity mapped scanout, pitch, dimensions,
+ * then one rectangle. Recheck live device before publishing. */
+static int vmware_bridge280(const unsigned *q) {
+    if(!q || !vmware_owned278 || vmware_binding275.state!=1 || !vmware_bound275) return -1;
+    unsigned dev=vmware_bdf278|0x80000000u;
+    vmware267_info live={0}; live.size=sizeof(live);
+    if(pci_read56(dev,0)!=0x040515adu || (pci_read56(dev,4)&3u)!=3u ||
+       !vmware_bound275->probe || vmware_bound275->probe(0x040515adu,pci_read56(dev,0x10),&live) ||
+       live.io!=vmware_info275.io || live.fifo!=vmware_info275.fifo || live.fifo_bytes!=vmware_info275.fifo_bytes ||
+       live.framebuffer!=vmware_info275.framebuffer || live.fb_offset!=vmware_info275.fb_offset ||
+       live.width!=vmware_info275.width || live.height!=vmware_info275.height || live.pitch!=vmware_info275.pitch ||
+       live.bpp!=16 || !live.enable) { vmware_binding275.state=2; return -4; }
+    vmware279_rect r={q[4],q[5],q[6],q[7]};
+    return vmware_present279(q[0],q[1],q[2],q[3],&r,1);
+}
+static void vmware_attach267(void) {
+    kmod_runtime91 *r=&boot_kmods->runtime;
+    int id=kmod_find91(&r->manager,"vmware.sys");
+    if(id<0 || r->manager.slots[id].owners) return;
+    for(unsigned d=0;d<32;d++) for(unsigned f=0;f<8;f++) {
+        unsigned dev=0x80000000u|(d<<11)|(f<<8);
+        if(pci_read56(dev,0)!=0x040515adu || (pci_read56(dev,8)>>24)!=3u || !(pci_read56(dev,4)&1u)) continue;
+        if(kmod_load91(&r->manager,(unsigned)id)) return;
+        const vmware267_service *s=kmod_service_acquire91(&boot_kmods->broker,VMWARE267_SERVICE);
+        vmware267_info info={0}; info.size=sizeof(info);
+        int ok=s && s->size==sizeof(*s) && s->abi==VMWARE267_ABI && s->probe && !s->probe(0x040515adu,pci_read56(dev,0x10),&info);
+        if(s) (void)kmod_service_release91(&boot_kmods->broker,VMWARE267_SERVICE);
+        if(ok) {
+            unsigned bar=pci_read56(dev,0x18);
+            if((pci_read56(dev,4)&2u) && !(bar&7u) && (bar&~15u)==info.fifo && info.fifo && !(info.fifo&4095u) && info.fifo_bytes>=4096u && !(info.fifo_bytes&4095u) && info.fifo_bytes<=0x01000000u)
+                message("VIDEO271 FIFO BAR BASE MATCH - SIZE AND OWNERSHIP NOT VERIFIED\n");
+            else message("VIDEO271 FIFO BAR REJECTED - BIOS FALLBACK\n");
+            message("VIDEO267 VMWARE.SYS PROBE OK - BIOS DISPLAY RETAINED\n");
+        }
+        else { (void)kmod_unload91(&r->manager,(unsigned)id); message("VIDEO267 VMWARE PROBE FAILED - BIOS FALLBACK\n"); }
+        return;
+    }
+}
 static void kmods_iso_select189(boot_env50 *e, iso_fs55 *fs, int audio_only)
 {
     if (!boot_kmods)
@@ -238,6 +367,8 @@ static void kmods_iso_select189(boot_env50 *e, iso_fs55 *fs, int audio_only)
         if(audio_attach189()) { (void)kmod_unload91(&boot_kmods->runtime.manager,(unsigned)audio); message("AUDIO189 STATIC FALLBACK\n"); }
     }
     if(audio_only) return;
+    bochs_attach263();
+    vmware_attach267();
     /* Optional module; all DHCP/ARP state stays in the native NIC owner. */
     int driver = kmod_find91(&boot_kmods->runtime.manager, "rtl8139.sys");
     if (driver >= 0 && !kmod_load91(&boot_kmods->runtime.manager, (unsigned)driver) &&
@@ -261,6 +392,8 @@ static int kmods_cleanup91(boot_env50 *e)
 {
     if (!boot_kmods)
         return 1;
+    /* No safe hardware shutdown yet: retain arena and module reference. */
+    if (vmware_owned278 || vmware_bound275 || vmware_binding275.state) return 0;
     if (audio_detach189() || net_detach92() || rtl_detach105())
         return 0;
     audio_bind189=0;

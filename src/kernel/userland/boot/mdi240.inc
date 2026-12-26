@@ -193,7 +193,7 @@ static panel159_wire *mdi_panel240(shell_state54 *s, graph_slot159 *g, ul_proces
             to[i] = clipText242[i];
         to[n] = 0;
     }
-    if (g->kind == PAINT247 || g->kind == HELP254)
+    if (g->kind == PAINT247 || g->kind == HELP254 || g->kind == HOSTWIN357)
     {
         if (!op)
         {
@@ -234,7 +234,7 @@ static panel159_wire *mdi_panel240(shell_state54 *s, graph_slot159 *g, ul_proces
             clipText242[n] = 0;
             *clip242 = n;
         }
-        if (g->kind == PAINT247 || g->kind == HELP254)
+        if (g->kind == PAINT247 || g->kind == HELP254 || g->kind == HOSTWIN357)
         {
             unsigned w = g->view_w168, h = g->view_h168;
             if (!w || !h)
@@ -242,11 +242,24 @@ static panel159_wire *mdi_panel240(shell_state54 *s, graph_slot159 *g, ul_proces
                 w = 748;
                 h = 522;
             }
-            if (w > 800 || h > 600 || !g->pixels247 ||
-                /* Paint menus and file dialogs use overlay commands on the previous validated snapshot. */
-                ((op <= 1 || !m->panel.fields[0][0]) &&
-                 !ul_copy46(&s->shared.platform, p->space, m->panel.adapter, g->pixels247,
-                            w * h * 2, 0)))
+            if (w > 800 || h > 600 || !g->pixels247)
+                goto bad;
+            if (g->kind == HOSTWIN357) {
+                unsigned l=m->panel.available&65535u,t=m->panel.available>>16;
+                unsigned r=m->panel.selected&65535u,b=m->panel.selected>>16;
+                if (r || b) {
+                    if (l<4 || t<24 || l>=r || t>=b || r>w-4 || b>h-4 ||
+                        m->panel.adapter>UINT32_MAX-w*h*2)
+                        goto bad;
+                    uint16_t *pixels=(uint16_t *)g->pixels247;
+                    for (unsigned row=t;row<b;++row) {
+                        unsigned offset=row*w+l;
+                        if (!ul_copy46(&s->shared.platform,p->space,m->panel.adapter+offset*2,
+                                       pixels+offset,(r-l)*2,0)) goto bad;
+                    }
+                } else if (l || t || op<=1) goto bad;
+            } else if ((op<=1 || !m->panel.fields[0][0]) &&
+                       !ul_copy46(&s->shared.platform,p->space,m->panel.adapter,g->pixels247,w*h*2,0))
                 goto bad;
             m->panel.adapter = (ul32)(uintptr_t)g->pixels247;
             m->panel.automatic = w;
@@ -302,7 +315,7 @@ static panel159_wire *mdi_panel240(shell_state54 *s, graph_slot159 *g, ul_proces
         {
             draw240 *d = m->items + i;
             if (d->style == 3 &&
-                ((g->kind != PAINT247 && g->kind != HELP254) || d->x + d->w > (g->view_w168 ? g->view_w168 : 748) ||
+                ((g->kind != PAINT247 && g->kind != HELP254 && g->kind != HOSTWIN357) || d->x + d->w > (g->view_w168 ? g->view_w168 : 748) ||
                  d->y + d->h > (g->view_h168 ? g->view_h168 : 522)))
                 goto bad;
             if (d->x < 4 || d->y < 23 || d->x + d->w > 800 || d->y + d->h > 600 ||

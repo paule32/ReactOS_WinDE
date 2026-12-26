@@ -9,7 +9,7 @@ ROOT=pathlib.Path(__file__).resolve().parents[1]
 def build(base,cc=None,ld=None,objcopy=None,out=None,shell=False,iso_only=False,usb_storage=False,usb_boot=False):
     if iso_only and not shell:raise ValueError('ISO-only mode requires shell')
     if str(ROOT) not in sys.path:sys.path.insert(0,str(ROOT))
-    from boot_layout import KERNEL_BASE_30, kernel_bytes, TEXTUI_BASE
+    from boot_layout import KERNEL_BASE_30, kernel_bytes, TEXTUI_BASE, validate_boot_api
     limit=KERNEL_BASE_30+kernel_bytes(30) if shell else TEXTUI_BASE
     if not 0x100000 <= base < limit or base&15:raise ValueError('invalid userland module base')
     cc=cc or os.getenv('NATIVE_CC','gcc');ld=ld or os.getenv('NATIVE_LD','ld');objcopy=objcopy or os.getenv('NATIVE_OBJCOPY','objcopy')
@@ -37,6 +37,14 @@ def build(base,cc=None,ld=None,objcopy=None,out=None,shell=False,iso_only=False,
         build_driver(kmod_dir/'rtl8139.sys')
         from tools.build_audio189 import build as build_audio
         build_audio(kmod_dir/'audio.sys')
+        from tools.build_bochs263 import build as build_bochs
+        build_bochs(kmod_dir/'bochs.sys')
+        from tools.build_vmware267 import build as build_vmware
+        build_vmware(kmod_dir/'vmware.sys')
+        from tools.build_virtgpu285 import build as build_virtgpu
+        build_virtgpu(kmod_dir/"virtgpu.sys")
+        from tools.build_qxl294 import build as build_qxl
+        build_qxl(kmod_dir/"qxl.sys")
         (out/'kmod_files91.h').write_text(kmod_header(kmod_dir))
         (out/'kmod_images91.h').write_text('\n'.join('static const unsigned char '+name+'[]={'+','.join(map(str,data))+'};' for name,data in [('kmod_peloader91',pe),('kmod_probe91',probe)]))
     if not shell:
@@ -73,7 +81,7 @@ def build(base,cc=None,ld=None,objcopy=None,out=None,shell=False,iso_only=False,
     objects=[o for o in objects if o not in loader_objects]+[str(loader_module)]
     script=out/'boot50.ld';script.write_text(f'''OUTPUT_FORMAT(elf32-i386)
 ENTRY(ul_boot_api)
-SECTIONS {{ . = 0x{base:x}; .ul_api : {{ KEEP(*(.ul_api)) }} .text : {{ *(EXCLUDE_FILE (*pe_loader.kmod.o) .text*) }} .rodata : {{ *(EXCLUDE_FILE (*pe_loader.kmod.o) .rodata*) }} .data : {{ *(EXCLUDE_FILE (*pe_loader.kmod.o) .data*) *(EXCLUDE_FILE (*pe_loader.kmod.o) .bss*) *(EXCLUDE_FILE (*pe_loader.kmod.o) COMMON) BYTE(0) }} .pe_loader : {{ *pe_loader.kmod.o(.text* .rodata* .data* .bss* COMMON) BYTE(0) }} /DISCARD/ : {{ *(.comment*) *(.note*) *(.eh_frame*) }} }}\n''')
+SECTIONS {{ . = 0x{base:x}; .ul_api : {{ KEEP(*(.ul_api)) }} .text : {{ KEEP(*(.text.vmware_activate275)) KEEP(*(.text.vmware_stop276)) KEEP(*(.text.vmware_start278)) KEEP(*(.text.vmware_end278)) KEEP(*(.text.vmware_present279)) *(EXCLUDE_FILE (*pe_loader.kmod.o) .text*) }} .rodata : {{ *(EXCLUDE_FILE (*pe_loader.kmod.o) .rodata*) }} .data : {{ *(EXCLUDE_FILE (*pe_loader.kmod.o) .data*) *(EXCLUDE_FILE (*pe_loader.kmod.o) .bss*) *(EXCLUDE_FILE (*pe_loader.kmod.o) COMMON) BYTE(0) }} .pe_loader : {{ *pe_loader.kmod.o(.text* .rodata* .data* .bss* COMMON) BYTE(0) }} /DISCARD/ : {{ *(.comment*) *(.note*) *(.eh_frame*) }} }}\n''')
     elf=out/'boot50.elf';binary=out/'boot50.bin'
     subprocess.run([*shlex.split(ld),'-m','elf_i386','--gc-sections','-T',str(script),'-Map',str(out/'boot50.map'),*objects,'-o',str(elf)],check=True)
     subprocess.run([*shlex.split(objcopy),'-O','binary',str(elf),str(binary)],check=True)
@@ -92,8 +100,7 @@ SECTIONS {{ . = 0x{base:x}; .ul_api : {{ KEEP(*(.ul_api)) }} .text : {{ *(EXCLUD
     if len(loader_data)<2 or loader_offset<len(core) or data!=core.ljust(loader_offset,b'\0')+loader_data:
         raise ValueError('PE loader module layout mismatch')
     (out/'pe_loader.kmod.map').write_text(f'Supervisor base: 0x{base:08x}\nSupervisor size: {len(core)}\nPE loader base: 0x{base+loader_offset:08x}\nPE loader size: {len(loader_data)}\n',encoding='ascii')
-    header=32 if shell else 16
-    if len(data)<header or data[:8]!=(b'ULB5\x03\0\0\0' if shell else b'ULB5\x01\0\0\0') or any(not base+header<=p<base+len(data) for p in struct.unpack_from('<6I' if shell else '<2I',data,8)):raise ValueError('invalid ring-3 boot module')
+    validate_boot_api(data, base, shell=shell)
     if len(data)>limit-base:raise ValueError(f'Ring-3 module needs {len(data)} bytes; only {limit-base} remain')
     return data
 if __name__=='__main__':

@@ -87,7 +87,9 @@ enum
     R54_FTP_GET214, R54_FTP_SET214, /* large registry value, buffer/length */
     R54_FETCH250, R54_STORE250, /* bounded whole-file transfers */
     R54_CLOCK298, /* seconds since midnight + 1; zero if unavailable */
-    R54_TRANSFER300 /* buffer = rede_transfer300; local console only */
+    R54_TRANSFER300, /* buffer = rede_transfer300; local console only */
+    R54_GRAPHICS_GET350, R54_GRAPHICS_SET350, /* 464-byte graphics preference, offset=generation */
+    R54_VIDEO_QUERY351, R54_VIDEO_BEGIN351, R54_VIDEO_CONFIRM351, R54_VIDEO_CANCEL351
 };
 /* STORE: buffer points to this descriptor. length is the new file size.
  * expectedPlusOne = 0 requires absence, otherwise compare the old bytes.

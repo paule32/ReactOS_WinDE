@@ -1,0 +1,2 @@
+# Stage 259 / Project 306
+Compositor geometry migration: capture boot width and height, derive packed RGB565 pitch and DWORD row length, use these for target binding, clipping, scanout and dirty spans. Hardware pitch remains separate. Fixed surface slots, shell layout, cursor helpers, boot selftests and RDP still require 800x600. Reject other geometries before allocating. No mode switching or new pixel formats.

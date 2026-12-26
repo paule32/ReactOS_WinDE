@@ -1,6 +1,7 @@
 #ifndef REDE_SHELL54_KERNEL_H
 #define REDE_SHELL54_KERNEL_H
 #include "invoke.h"
+#include "../../drivers/video/video_control351.h"
 #include "iso9660.h"
 #include "../../userland/shell32/abi.h"
 #include "../../userland/shell32/transfer300.h"
@@ -72,6 +73,9 @@ typedef struct
     void *transfer_ctx300;
     int (*transfer_amiga300)(void *, unsigned, const char *, rede_transfer300 *);
     ul32 transfer_amiga_space300;
+    video351_control video351;
+    const ul32 *video_ticks351;
+    ul32 video_ui_space351; /* only during a trusted DISPLAY.EXE call */
 } ul_shell54;
 int ul_transfer_busy300(const ul_shell54 *);
 int ul_transfer_amiga_active300(const ul_shell54 *);

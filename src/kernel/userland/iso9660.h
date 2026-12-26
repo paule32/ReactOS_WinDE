@@ -27,4 +27,5 @@ int iso_lookup55(iso_fs55 *, const char *, iso_node55 *);
 int iso_next55(iso_fs55 *, const iso_node55 *, ul32 *, iso_node55 *, char name[256]);
 int iso_read55(iso_fs55 *, const iso_node55 *, ul32, void *, ul32);
 int iso_image55(void *, const char *, const ul_backend *, ul8 **, ul32 *);
+int iso_image_progress357(void *, const char *, const ul_backend *, ul8 **, ul32 *, void (*)(void));
 #endif

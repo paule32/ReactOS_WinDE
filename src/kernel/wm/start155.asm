@@ -821,6 +821,16 @@ sm_action155:
  jb .legacy160
  cmp eax,12
  jbe .direct190
+ cmp eax,21
+ jne .hostwin_next357
+ mov eax,18
+ jmp .direct190
+.hostwin_next357:
+ cmp eax,20
+ jne .not_display350
+ mov eax,17
+ jmp .direct190
+.not_display350:
  cmp eax,19
  jne .not_paint247
  mov eax,16
@@ -1129,7 +1139,14 @@ sm_extra_key155:
  jc .pass
  mov edi,[esp] ; saved event pointer, not the window record
  test dword [edi+12],1
- jnz .used
+ jz .key_press357
+%ifdef SHELL54
+ cmp byte [sm_window_kind155+ebp-1],22
+ jne .used
+ call panel_key159
+%endif
+ jmp .used
+.key_press357:
  mov eax,[edi+8]
 %ifdef SHELL54
  call panel_key159
@@ -1721,15 +1738,18 @@ sm_draw_panel155:
 ; Draw shell above windows. Shared taskbar list is rebuilt every full paint.
 sh_paint155:
  pushad
- xor eax,eax
- mov ebx,SH_BAR
- mov ecx,800
+ mov eax,COMP_BAR
+ mov ecx,[comp_width259]
  mov esi,34
  mov dx,WIN95_FACE
- call gfx_fillrect
+ call comp_element_begin
+ xor eax,eax
+ xor ebx,ebx
  mov esi,1
  mov dx,WIN95_HIGHLIGHT
  call gfx_fillrect
+ mov ebx,[comp_work_h352]
+ call comp_element_end
  call sh_start_button157
  call sh_tasks_paint239
  call sh_clock_paint239
@@ -2387,7 +2407,7 @@ sm_main155 dd 7
  dd sm_shutdown_name155,SM_ICON_SHUTDOWN,0
 %endif
 %ifdef SHELL54
-sm_programs155 dd 7
+sm_programs155 dd 8
 %else
 sm_programs155 dd 6
 %endif
@@ -2403,11 +2423,14 @@ sm_programs155 dd 6
 %endif
 %ifdef SHELL54
  dd sm_ide_name240,SM_ICON_PROGRAMS,17
+ dd sm_hostwin_name357,SM_ICON_WINDOW,21
+sm_hostwin_name357 db 'Win32 Controls Demo',0
 sm_ide_name240 db 'dBASE Project Manager',0
 %endif
 sm_documents155 dd 1,sm_browse_name155,SM_ICON_DOCUMENTS,2
 %ifdef SHELL54
-sm_settings155 dd 3,sm_control_name155,SM_ICON_SETTINGS,3,sm_font_name155,SM_ICON_FONT,4,sm_reg_name160,SM_ICON_SETTINGS,12
+sm_settings155 dd 4,sm_control_name155,SM_ICON_SETTINGS,3,sm_font_name155,SM_ICON_FONT,4,sm_reg_name160,SM_ICON_SETTINGS,12,sm_display350_name,SM_ICON_SETTINGS,20
+sm_display350_name db 'Display Settings',0
 sm_reg_name160 db 'Registry Editor',0
 %else
 sm_settings155 dd 2,sm_control_name155,SM_ICON_SETTINGS,3,sm_font_name155,SM_ICON_FONT,4
@@ -2513,7 +2536,9 @@ sm_clock_tick155 dd 0
 
 %ifdef SHELL54
 align 4
-sm_app_names160 dd sm_cmd160,sm_exp160,sm_set160,sm_font160,sm_help160,sm_sys160,sm_win160,sm_net160,sm_rec160,sm_edit160,sm_calc160,sm_reg160,sm_vol160,sm_print160,sm_ide240,sm_paint247
+sm_app_names160 dd sm_cmd160,sm_exp160,sm_set160,sm_font160,sm_help160,sm_sys160,sm_win160,sm_net160,sm_rec160,sm_edit160,sm_calc160,sm_reg160,sm_vol160,sm_print160,sm_ide240,sm_paint247,sm_display350_exe,sm_hostwin_exe357
+sm_hostwin_exe357 db 'HWNDEMO.EXE',0
+sm_display350_exe db 'DISPLAY.EXE',0
 sm_paint247 db 'PAINT.EXE',0
 sm_ide240 db 'DBIDE.EXE',0
 sm_app_icons160 dd SM_ICON_SETTINGS,SM_ICON_HELP,SM_ICON_SETTINGS,SM_ICON_EXPLORER,SM_ICON_CONSOLE,SM_ICON_FONT,SM_ICON_CALCULATOR,SM_ICON_INFO,SM_ICON_WINDOW,SM_ICON_NETWORK,SM_ICON_RECYCLE,SM_ICON_SETTINGS,SM_ICON_SETTINGS,SM_ICON_SETTINGS,SM_ICON_PROGRAMS,SM_ICON_WINDOW,SM_ICON_PAINT,SM_ICON_HELP

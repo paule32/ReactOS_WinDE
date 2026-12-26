@@ -25,9 +25,8 @@ typedef struct rede_messagebox193 { uint32_t owner, type; char text[256], captio
 #else
 #define MB193_CALL
 #endif
-#if defined(_WIN32) && defined(REDE_USER32_BUILD)
-#define MB193_IMPORT __declspec(dllexport)
-#elif defined(_WIN32)
+/* user32.def supplies both the public and legacy exports. */
+#if defined(_WIN32) && !defined(REDE_USER32_BUILD)
 #define MB193_IMPORT __declspec(dllimport)
 #else
 #define MB193_IMPORT

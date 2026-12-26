@@ -123,6 +123,14 @@ start:
 %if STAGE >= 10
  call hal_selftest
  jc fatal
+%if STAGE >= 25
+ call video255_scan
+ call video291_init
+ call bochs256_probe
+ jc .video257_done
+ call video257_init
+.video257_done:
+%endif
 %endif
 %if STAGE >= 11
  call ob_selftest
@@ -209,6 +217,8 @@ start:
  jne .gfx_checked
  call gfx_init
  jc fatal
+ call video291_boot_active
+ call video293_boot
 %if STAGE >= 30
  mov eax,[BI+BI_TARGET]
  cmp eax,BOOT_TARGET_C64
@@ -732,7 +742,7 @@ amiga_title db 'AMIGA 500 SIMULATOR PREVIEW',0
 video_text db 'VIDEO=TEXT ',0
 video_graphics db 'VIDEO=GRAPHICS ',0
 %if STAGE >= 30
-release160fix1 db 'REACTOS DE STAGE 254',10,0
+release160fix1 db 'REACTOS DE STAGE 310',10,0
 %endif
 %if STAGE >= 30
 ready db 'ReactOS DE Stage 30: PMM SELFTEST OK',0
@@ -873,6 +883,9 @@ page_b dd 0
 %include "petest.asm"
 %if STAGE >= 10
 %include "pci.asm"
+%include "pci_owner277.asm"
+%include "pci_resource272.asm"
+%include "pci_registry273.asm"
 %include "portio.asm"
 %include "resources.asm"
 %include "cmos.asm"
@@ -940,6 +953,14 @@ page_b dd 0
 %include "inputtest.asm"
 %endif
 %if STAGE >= 25
+%include "video_manager255.asm"
+%include "video_adapter291.asm"
+%include "video_monitor293.asm"
+%include "bochs256.asm"
+%include "video_surface257.asm"
+%include "video_mode258.asm"
+%include "video_pixels260.asm"
+%include "video_mmio270.asm"
 %include "gfx.asm"
 %include "cursor.asm"
 %include "gfxtest.asm"

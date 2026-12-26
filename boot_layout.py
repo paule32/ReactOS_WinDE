@@ -4,6 +4,8 @@ Project 294 boot fix keeps the 192 KiB compressed disk/staging slot and
 expands the relocated Stage 30 kernel to 448 KiB in extended RAM. Stages 2-29 keep
 their original sector positions and physical addresses.
 """
+import struct
+
 from native_layout119 import (STAGE_BASE as NATIVE_STAGE_BASE, LOAD_BASE as NATIVE_LOAD_BASE,
                               RAMDISK_STAGE as RAMDISK_STAGE_BASE_30, SECTORS as NATIVE_SECTORS)
 
@@ -79,16 +81,39 @@ def pad_kernel(data, stage):
 # Fix 20: independent text UI, embedded inside the existing relocated kernel.
 TEXTUI_BASE = 0x120000
 TEXTUI_OFFSET = TEXTUI_BASE - KERNEL_BASE_30
+TEXTUI_SIGNATURE = b'TUI1\x04\0\0\0'
 
 def embed_textui(kernel, module):
-    import struct
     if len(kernel) > TEXTUI_OFFSET:
         raise ValueError(f'NASM kernel needs {len(kernel)} bytes; text UI starts at offset {TEXTUI_OFFSET}. Update kernel subregion layout.')
-    if not kernel or len(module) < 20 or len(module) > 0x10000 or module[:8] != b'TUI1\x04\0\0\0':
+    if not kernel or len(module) < 20 or len(module) > 0x10000 or module[:8] != TEXTUI_SIGNATURE:
         raise ValueError('invalid text UI payload')
     if any(not TEXTUI_BASE+20 <= p < TEXTUI_BASE+len(module) for p in struct.unpack_from('<3I',module,8)):
         raise ValueError('invalid text UI entry points')
     return kernel.ljust(TEXTUI_OFFSET,b'\0')+module
+
+# ULB5 tables in boot_shell.c and boot_probe.c. The kernel calls the
+# supervisor table at the aligned ul_boot_module50 append location.
+SHELL_BOOT_API_VERSION = 4
+SHELL_BOOT_API_SIGNATURE = struct.pack('<4sI', b'ULB5', SHELL_BOOT_API_VERSION)
+SHELL_BOOT_API_ALIGNMENT = 32
+_PROBE_BOOT_API_SIGNATURE = struct.pack('<4sI', b'ULB5', 1)
+_SHELL_BOOT_API_ENTRIES = struct.Struct('<15I')
+_PROBE_BOOT_API_ENTRIES = struct.Struct('<2I')
+
+
+def validate_boot_api(module, base, *, shell):
+    """Check the boot API header and in-module function addresses."""
+    signature = SHELL_BOOT_API_SIGNATURE if shell else _PROBE_BOOT_API_SIGNATURE
+    entries = _SHELL_BOOT_API_ENTRIES if shell else _PROBE_BOOT_API_ENTRIES
+    header_size = len(signature) + entries.size
+    if len(module) < header_size or module[:len(signature)] != signature:
+        raise ValueError('invalid ring-3 boot module header')
+    first_code = base + header_size
+    end = base + len(module)
+    if any(not first_code <= entry < end for entry in entries.unpack_from(module, len(signature))):
+        raise ValueError('ring-3 boot module entry outside module')
+
 
 # Fix 54: independent PE boot files; share staging RAM with mutually
 # exclusive retro assets, never with the protected-mode kernel.

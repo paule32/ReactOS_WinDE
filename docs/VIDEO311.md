@@ -1,0 +1,2 @@
+# Stage 264 / Project 311
+BOCHS service ABI 2 extends the ABI 1 probe result with read-only mode and capability queries. Callers must supply the exact output structure size. VRAM is reported only for DISPI ID B0C5; zero means unknown. The boot caller exercises the queries after a successful PCI probe. SetMode is reserved and returns -2 without hardware writes. The existing BIOS framebuffer, compositor dimensions and mappings remain unchanged. No live mode switch or rollback is claimed. Driver built with the existing LLVM toolchain; full NASM kernel and QEMU boot not tested.

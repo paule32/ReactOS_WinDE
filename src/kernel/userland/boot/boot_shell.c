@@ -823,10 +823,11 @@ __attribute__((section(".ul_api"), used)) const struct
     int (*amiga_event)(amiga174 *);
     int (*start_gui219)(boot_env50 *);
     int (*switch_environment221)(unsigned);
-} ul_boot_api = {0x35424c55u,     3,
+    int (*video_present280)(const unsigned *);
+} ul_boot_api = {0x35424c55u,     4,
                  boot_main,       ul_cpu_abort46,
                  boot_event,      swap_fault144,
                  boot_desktop153, boot_desktop_event153,
                  boot_editor159,  boot_panel159,
                  boot_launch160,  boot_graph_tick160,
-                 boot_amiga174,   boot_amiga_event174, boot_start_gui219, boot_switch_environment221};
+                 boot_amiga174,   boot_amiga_event174, boot_start_gui219, boot_switch_environment221, vmware_bridge280};

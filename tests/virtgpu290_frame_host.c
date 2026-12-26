@@ -1,0 +1,3 @@
+#include <assert.h>
+#include "../src/drivers/video/virtgpu290_frame.h"
+int main(void){unsigned short src[]={0xf800,0x07e0,0x001f,0xffff};unsigned dst[4]={0};vg289_rect r={0,0,2,2};assert(!vg290_convert(src,8,4,dst,16,2,2,r));assert(dst[0]==0xff0000&&dst[1]==0xff00&&dst[2]==0xff&&dst[3]==0xffffff);assert(vg290_convert(src,7,4,dst,16,2,2,r));vg290_resource s={1,2,2,0};assert(vg290_commit(&s,VG289_ATTACH,0));assert(!vg290_commit(&s,VG289_CREATE,0));assert(!vg290_commit(&s,VG289_ATTACH,0));assert(!vg290_commit(&s,VG289_SCANOUT,0));assert(vg290_commit(&s,VG289_DETACH,0));assert(!vg290_unscan(&s,0));assert(!vg290_commit(&s,VG289_DETACH,0));assert(!vg290_commit(&s,VG289_UNREF,0));return 0;}

@@ -49,6 +49,12 @@ wdm_send153:
  pushad
  cmp byte [wdm_ready153],1
  jne .bad
+ ; ABI 1 policy and supervisor reply validation assume 800x600.
+ ; Until the geometry-aware protocol is available, use kernel fallbacks.
+ cmp dword [comp_width259],800
+ jne .bad
+ cmp dword [comp_height259],600
+ jne .bad
  mov edi,wdm_wire153
  call ul_desktop_event153
  cmp eax,1
@@ -227,18 +233,18 @@ wm_move_pointer153:
  jns .x
  xor ebx,ebx
 .x:
- cmp ebx,779
+ cmp ebx,[comp_max_x352]
  jbe .y
- mov ebx,779
+ mov ebx,[comp_max_x352]
 .y:
  mov ecx,[gfx_cursor_y]
  sub ecx,[wm_dy]
  jns .yc
  xor ecx,ecx
 .yc:
- cmp ecx,545
+ cmp ecx,[comp_max_y352]
  jbe .delta
- mov ecx,545
+ mov ecx,[comp_max_y352]
 .delta:
  mov edx,ebx
  sub edx,[edi+WM_X]

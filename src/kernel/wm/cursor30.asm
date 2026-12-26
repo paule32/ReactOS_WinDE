@@ -68,7 +68,7 @@ wm_cursor_update:
  jne .apply
  mov eax,[gfx_cursor_x]
  mov ebx,[gfx_cursor_y]
- cmp ebx,SH_BAR
+ cmp ebx,[comp_work_h352]
  jae .apply
  cmp byte [sh_menu],1
  jne .window
@@ -170,7 +170,7 @@ gfx_cursor_origin:
  pop eax
  ret
 
-; EAX bitmap row, EDI clean 800-pixel scratch row.
+; EAX bitmap row, EDI clean packed viewport scratch row.
 ; WE uses 32-bit mask rows (19 pixels); the other shapes use 16-bit rows.
 ; The bit index counts down from width-1, avoiding a fixed 15-bit mask.
 ; Clip signed X before each write, even at a negative bitmap origin.
@@ -199,7 +199,7 @@ gfx_cursor_overlay_row:
  mov esi,[gfx_cursor_origin_x]
  dec ebp
 .pixel:
- cmp esi,800
+ cmp esi,[comp_width259]
  jae .skip ; unsigned also excludes negative X
  bt ecx,ebp
  jnc .skip

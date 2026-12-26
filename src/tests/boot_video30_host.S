@@ -26,7 +26,7 @@ _start:
  mov eax,[gfx_pitch]
  mov [comp_hw_pitch],eax
  call comp_boot_begin
- cmp DWORD PTR [comp_hw_base],OFFSET FLAT:COMP_BOOT_FB
+ cmp DWORD PTR [comp_hw_base],OFFSET FLAT:COMP353_BOOT
  jne fail
  cmp DWORD PTR [comp_hw_pitch],1600
  jne fail
@@ -38,14 +38,14 @@ _start:
  call comp_present
  cmp DWORD PTR [comp_changed],600
  jne fail
- cmp WORD PTR [COMP_BOOT_FB],0x1234
+ cmp WORD PTR [COMP353_BOOT],0x1234
  jne fail
- cmp WORD PTR [COMP_BOOT_FB+300*1600+400*2],0
+ cmp WORD PTR [COMP353_BOOT+300*1600+400*2],0
  jne fail
  call assert_black
  mov BYTE PTR [gfx_cursor_shape],1
  call comp_present_cursor
- cmp WORD PTR [COMP_BOOT_FB+300*1600+400*2],CUR_COLOR
+ cmp WORD PTR [COMP353_BOOT+300*1600+400*2],CUR_COLOR
  jne fail
  call assert_black
  /* Change complete desktop and move cursor, then publish to scratch again. */
@@ -58,7 +58,7 @@ _start:
  mov DWORD PTR [gfx_cursor_x],10
  mov DWORD PTR [gfx_cursor_y],10
  call comp_present
- cmp WORD PTR [COMP_BOOT_FB],0x0410
+ cmp WORD PTR [COMP353_BOOT],0x0410
  jne fail
  cmp WORD PTR [COMP_SHADOW],0x0410
  jne fail
@@ -72,9 +72,9 @@ _start:
  mov BYTE PTR [comp_cursor_dirty],1
  call comp_boot_finish
  jc fail
- cmp DWORD PTR [unmapped_count],256
+ cmp DWORD PTR [unmapped_count],235
  jne fail
- cmp DWORD PTR [freed_count],256
+ cmp DWORD PTR [freed_count],235
  jne fail
  cmp DWORD PTR [comp_changed],600
  jne fail
@@ -144,13 +144,13 @@ assert_black:
 /* Mock only PMM primitives. Every release must be in the designated range. */
 unmap_page:
  mov edx,[unmapped_count]
- cmp edx,256
+ cmp edx,235
  jae .bad
  shl edx,12
- add edx,OFFSET FLAT:COMP_BOOT_FB
+ add edx,OFFSET FLAT:COMP353_BOOT
  cmp eax,edx
  jne .bad
- sub edx,OFFSET FLAT:COMP_BOOT_FB
+ sub edx,OFFSET FLAT:COMP353_BOOT
  add edx,0x200000
  inc DWORD PTR [unmapped_count]
  clc
@@ -161,7 +161,7 @@ unmap_page:
 free_page:
  push ecx
  mov ecx,[freed_count]
- cmp ecx,256
+ cmp ecx,235
  jae .free_bad
  shl ecx,12
  add ecx,0x200000
@@ -177,8 +177,11 @@ free_page:
 debug_string: ret
 .data
 .balign 4
-boot_info: .zero BI_FB
-.long real_fb,1632,800,600
+boot_info: .zero BI_VIDEO
+.long 1,real_fb,1632,800,600
+video258_mode: .zero 32
+comp_visible_bytes352: .long 960000
+comp_boot_end352: .long COMP353_BOOT+962560
 comp_boot_real_base: .long 0
 comp_boot_real_pitch: .long 0
 unmapped_count: .long 0
@@ -193,6 +196,6 @@ real_fb: .zero 1632*600
 real_guard_after: .word 0xa55a
 .bss
 .balign 4096
-COMP_BOOT_FB: .zero 1048576
+COMP353_BOOT: .zero 1048576
 
 COMP_BOOT_END:

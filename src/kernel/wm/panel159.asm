@@ -10,6 +10,12 @@ PN_SELECTED equ 48
 PN_FIELDS equ 52
 PN_STATUS equ 132
 PN_LINES equ 228
+; Bounded Display Settings menu descriptor follows the panel snapshot.
+PN_DMENU358 equ 804
+DM_HEAD358 equ PN_DMENU358+8
+DM_LABEL358 equ DM_HEAD358+2*24
+DM_KEY358 equ DM_LABEL358+2*24
+DM_CMD358 equ DM_KEY358+2*24
 ; The FTP pages, account actions and close prompt use the same TButtons.
 PN_FTP_PAGE234 equ PN_LINES+528
 PN_FTP_BUTTON234 equ 0x10000
@@ -38,7 +44,10 @@ panel_kind159:
  cmp byte [sm_window_kind155+eax-1],14
  je .no
  cmp byte [sm_window_kind155+eax-1],20
- ja .no
+ jbe .valid357
+ cmp byte [sm_window_kind155+eax-1],22
+ jne .no
+.valid357:
  clc
  ret
 .no: stc
@@ -57,6 +66,19 @@ panel_call159:
  mov edi,panel_req159
  call ul_panel159
  pop edi
+ cmp byte [sm_window_kind155+ebp-1],10
+ jne .paint_title247
+ mov dword [display_menu358+ebp*4-4],0
+ cmp eax,1
+ jbe .paint_title247
+ cmp eax,-1
+ je .paint_title247
+ cmp dword [eax+PN_HELP],1
+ jne .paint_title247
+ cmp byte [eax+DM_HEAD358],0
+ je .paint_title247
+ mov [display_menu358+ebp*4-4],eax
+.paint_title247:
  cmp byte [sm_window_kind155+ebp-1],19
  jne .normal247
  cmp eax,1
@@ -87,7 +109,25 @@ panel_reset159:
  xor edx,edx
  call panel_call159
  test eax,eax
- jnz .done
+ jz .failed
+ cmp byte [sm_window_kind155+ebp-1],10
+ jne .done
+ cmp dword [eax+PN_HELP],1
+ jne .done
+ ; The validated DISPLAY marker selects the taller properties dialog.
+ mov eax,ebp
+ call wm_get
+ jc .done
+ mov ecx,[comp_work_h352]
+ cmp ecx,DP_HEIGHT356
+ jb .done
+ sub ecx,DP_HEIGHT356
+ mov dword [edi+WM_H],DP_HEIGHT356
+ cmp [edi+WM_Y],ecx
+ jbe .done
+ mov [edi+WM_Y],ecx
+ jmp .done
+.failed:
  mov eax,ebp
  call wm_destroy
 .done: popad
@@ -325,6 +365,13 @@ panel_draw159:
  call ed_button158
  jmp .status
 .app160:
+ cmp byte [sm_window_kind155+ebp-1],10
+ jne .regular354
+ cmp dword [edi+PN_HELP],1
+ jne .regular354
+ call display_draw354
+ jmp .status
+.regular354:
  cmp byte [sm_window_kind155+ebp-1],17
  jb .classic240
  mov al,[edi+PN_HELP]
@@ -759,6 +806,36 @@ panel_click159:
  jae .used
  jmp .buttonx
 .app160:
+ cmp byte [sm_window_kind155+ebp-1],10
+ jne .regular354
+ cmp dword [edi+PN_HELP],1
+ jne .regular354
+ push edi
+ mov eax,ebp
+ call wm_get
+ jc .invalid354
+ mov ecx,[edi+WM_W]
+ mov edx,[edi+WM_H]
+ pop edi
+ call display_hit354
+ test ecx,ecx
+ jz .used
+ cmp ecx,323
+ jne .display_action355
+ mov eax,ebp
+ call wm_destroy
+ mov byte [comp_dirty],1
+ jmp .used
+.display_action355:
+ mov eax,2
+ xor edx,edx
+ call panel_call159
+ call panel_changed159
+ jmp .used
+.invalid354:
+ pop edi
+ jmp .used
+.regular354:
  cmp byte [sm_window_kind155+ebp-1],15
  jne .not_mixer190
  ; x/y relative to window. Select row and edit left/right or mute.
@@ -1092,6 +1169,9 @@ panel_changed159:
 .help159:
  cmp dword [eax+PN_HELP],1
  jne .dirty
+ ; DISPLAY uses this supervisor-owned marker to select its renderer.
+ cmp byte [sm_window_kind155+ebp-1],10
+ je .dirty
  mov eax,5
  call sm_action155
 .dirty:
@@ -1207,6 +1287,7 @@ ftp_save233 db 'Save',0
 ftp_add233 db 'Add',0
 ftp_delete233 db 'Delete',0
 panel_req159 times 5 dd 0
+display_menu358 times WM_MAX155 dd 0
 panel_labels159 dd panel_ip,panel_mask,panel_gateway,panel_dns1,panel_dns2
 panel_title159 db 'Network Settings',0
 panel_card1 db 'Network adapter 1',0
@@ -1385,3 +1466,5 @@ mixer_draw190:
  popad
  ret
 mixer_head190 db 'Source / application             Left                  Right          Mute',0
+
+%include "display_tabs354.asm"

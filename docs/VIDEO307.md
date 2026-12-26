@@ -1,0 +1,2 @@
+# Stage 260 / Project 307
+Adds kernel-local RGB565 scanline conversion to RGB565, BGR24 and BGRX32 (little-endian RGB888/XRGB8888). The conversion routine is not yet wired into hardware presentation. Adds checked packed pitch and page-rounded surface size calculation, used by compositor initialization to validate the existing desktop/shadow slots. The fixed allocation layout and 800x600 RGB565 mode remain unchanged; dynamic allocation and PE32 driver loading are pending. No assembler or QEMU runtime validation performed.

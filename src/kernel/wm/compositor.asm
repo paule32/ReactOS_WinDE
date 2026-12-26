@@ -8,33 +8,51 @@ WIN95_SHADOW equ 0x8410  ; #808080
 WIN95_DARK equ 0x0000
 WIN95_ACTIVE_TITLE equ 0x0010 ; #000080
 COMP_BASE equ 0x54000000
-COMP_DESK equ COMP_BASE
-COMP_SHADOW equ COMP_BASE+0x100000
-COMP_WIN1 equ COMP_BASE+0x200000
-COMP_WIN2 equ COMP_BASE+0x280000
-; Stage 30 uses two 1 MiB windows; all existing control/font addresses stay.
-COMP_BIG_WIN2 equ COMP_BASE+0x400000
+COMP_DESK equ 0x59000000
+COMP_SHADOW equ 0x5a000000
+COMP_WIN2 equ COMP_BASE+0x280000 ; legacy Stage 28/29 second window
 COMP_BIG_BYTES equ 0x500000
-COMP_WIN3 equ COMP_BASE+0x500000
 COMP_CON_STATE equ COMP_BASE+0x600000
 COMP_CON_VIEW equ COMP_CON_STATE+0x10000
 COMP_CLIPBOARD equ COMP_CON_VIEW+0x2000 ; guest clipboard (length + bounded ASCII text)
 COMP_CON_CELLS equ COMP_BASE+0x615000 ; 64 rows * 128 VGA-like words (16 KiB)
 COMP_PING_IMAGE equ COMP_BASE+0x620000 ; 8 KiB trusted PE32 image
-COMP_MOVE_BG equ COMP_BASE+0x622000 ; 1 MiB drag background, no dragged window
 COMP_UI_ATLAS equ COMP_BASE+0x722000 ; 3 cached Microsoft Sans Serif styles + ready flag
-COMP_EXTRA155 equ COMP_BASE+0x735000 ; shared 1 MiB scratch for generic windows
 COMP_ARIAL221 equ COMP_BASE+0x835000 ; dedicated 3-style Arial atlas
 COMP_EXT_BYTES equ 0x847000
-; Boot-only scanout for destructive GUI selftests. Released before reveal.
+; Fixed legacy reservation also anchors the separate retro surfaces.
 COMP_BOOT_FB equ COMP_BASE+COMP_EXT_BYTES
 COMP_BOOT_END equ COMP_BOOT_FB+0x100000
-; Legacy 512 KiB window slots; current windows need 197600 / 252000 bytes.
-; All current UI elements get distinct packed RGB565 surfaces.
-COMP_CTL equ COMP_BASE+0x300000 ; four 16 KiB slots
-COMP_TASK3 equ COMP_CTL+0x28000
-COMP_TITLE1 equ COMP_CTL+0x10000 ; 32 KiB each
+
+; Stage 30 reserves six independent 4 MiB virtual slots. Only the pages
+; required by the active geometry (or the small-cache minimum) are mapped.
+COMP353_FRAME_CAP equ 0x400000
+COMP353_TITLE_CAP equ 0x12000 ; 1920*19*2, page-rounded
+COMP353_BAR_CAP equ 0x20000   ; 1920*34*2, page-rounded
+COMP353_EXTRA_MIN equ 0x100000 ; four 256 KiB generic-window caches
+COMP353_BOOT equ 0x57800000
+COMP_CTL equ COMP_BASE+0x300000
+%if STAGE >= 30
+COMP_WIN1 equ 0x55400000
+COMP_BIG_WIN2 equ 0x55800000
+COMP_WIN3 equ 0x55c00000
+COMP_EXTRA155 equ 0x56000000
+COMP_MOVE_BG equ 0x57400000
+COMP_TITLE1 equ 0x57c00000
+COMP_TITLE2 equ 0x57c12000
+COMP_BAR equ 0x57c24000
+%else
+COMP_WIN1 equ COMP_BASE+0x200000
+COMP_BIG_WIN2 equ COMP_BASE+0x400000
+COMP_WIN3 equ COMP_BASE+0x500000
+COMP_MOVE_BG equ COMP_BASE+0x622000
+COMP_EXTRA155 equ COMP_BASE+0x735000
+COMP_TITLE1 equ COMP_CTL+0x10000
 COMP_TITLE2 equ COMP_CTL+0x18000
+COMP_BAR equ COMP_CTL+0x30000
+%endif
+; All current UI elements get distinct packed RGB565 surfaces.
+COMP_TASK3 equ COMP_CTL+0x28000
 COMP_CLOSE1 equ COMP_CTL+0x20000 ; 4 KiB each
 COMP_CLOSE2 equ COMP_CTL+0x21000
 COMP_LABEL1 equ COMP_CTL+0x22000
@@ -43,7 +61,6 @@ COMP_MIN1 equ COMP_CTL+0x24000
 COMP_MIN2 equ COMP_CTL+0x25000
 COMP_MAX1 equ COMP_CTL+0x26000
 COMP_MAX2 equ COMP_CTL+0x27000
-COMP_BAR equ COMP_CTL+0x30000 ; 64 KiB
 COMP_MENU equ COMP_CTL+0x60000 ; 64 KiB
 COMP_START equ COMP_CTL+0x48000
 COMP_TASK1 equ COMP_CTL+0x49000 ; 8 KiB
@@ -68,25 +85,117 @@ COMP_FONT_PREVIEW equ COMP_CTL+0x80000 ; 256 KiB, cached font preview
 COMP_FONT_STAGING equ COMP_CTL+0xc0000 ; 256 KiB, candidate preview
 COMP_BYTES equ 0x400000
 
+; EAX width, ECX height; all registers preserved, CF on rejection.
+; Compute the backing sizes before publishing any geometry. The caller
+; owns the layout until teardown and cannot resize existing mappings here.
+comp_layout352:
+ pushad
+ cmp eax,800
+ jb .bad
+%if STAGE >= 30
+ cmp eax,1920
+ ja .bad
+ cmp ecx,1080
+ ja .bad
+%else
+ cmp eax,862
+ ja .bad
+%endif
+ test eax,1                 ; row publisher copies whole DWORDs
+ jnz .bad
+ cmp ecx,600
+ jb .bad
+ mov esi,eax
+ mov edx,2
+ call video260_surface_size
+ jc .bad
+%if STAGE >= 30
+ cmp edx,COMP353_FRAME_CAP
+ ja .bad
+ ; Width <= 1920 bounds these products, including the rounding addition.
+ imul ebx,eax,19
+ add ebx,4095
+ and ebx,0xfffff000
+ cmp ebx,COMP353_TITLE_CAP
+ ja .bad
+ imul ebp,eax,34
+ add ebp,4095
+ and ebp,0xfffff000
+ cmp ebp,COMP353_BAR_CAP
+ ja .bad
+ cmp eax,4096               ; existing cursor overlay scanline
+ ja .bad
+ mov [comp_title_bytes353],ebx
+ mov [comp_bar_bytes353],ebp
+ mov ebx,COMP353_EXTRA_MIN
+ cmp edx,ebx
+ jbe .extra
+ mov ebx,edx
+.extra:
+ mov [comp_extra_bytes353],ebx
+%else
+ cmp edx,0x100000
+ ja .bad
+%endif
+ mov edi,eax
+ imul edi,ecx
+ mov [comp_width259],esi
+ mov [comp_height259],ecx
+ mov [comp_pitch259],eax
+ shr eax,2
+ mov [comp_dwords259],eax
+ mov [comp_visible_bytes352],edi
+ mov [comp_surface_bytes260],edx
+%if STAGE >= 30
+ add edx,COMP353_BOOT
+ mov [comp_boot_end352],edx
+%endif
+ sub ecx,34
+ mov [comp_work_h352],ecx
+ sub ecx,21
+ mov [comp_max_y352],ecx
+ sub esi,21
+ mov [comp_max_x352],esi
+ popad
+ clc
+ ret
+.bad:
+ popad
+ stc
+ ret
+
 comp_init:
  pushfd
  cli
  pushad
- mov ebx,COMP_BASE
-.alloc:
- call alloc_page
- jc .rollback
- mov edx,eax
- mov eax,ebx
- call map_page
- jc .free_failed
- add ebx,4096
+ ; The current BIOS binding and remaining fixed UI paths still require
+ ; 800x600. Do not treat successful layout planning as hardware support.
+ mov eax,[gfx_width]
+ cmp eax,800
+ jne .bad
+ mov ecx,[gfx_height]
+ cmp ecx,600
+ jne .bad
+ cmp dword [gfx_pitch],1600
+ jb .bad
+ call comp_layout352
+ jc .bad
 %if STAGE >= 30
- cmp ebx,COMP_BOOT_END
+ call comp_map_graphics353
+ jc .bad
 %else
- cmp ebx,COMP_BASE+COMP_BYTES
+ mov ebx,COMP_DESK
+ mov ecx,[comp_surface_bytes260]
+ call comp_map_region353
+ jc .bad
+ mov ebx,COMP_SHADOW
+ call comp_map_region353
+ jc .desk_failed
+ mov ebx,COMP_WIN1
+ mov ecx,COMP_BASE+COMP_BYTES-COMP_WIN1
+ call comp_map_region353
+ jc .shadow_failed
 %endif
- jb .alloc
  mov eax,[gfx_base]
  mov [comp_hw_base],eax
  mov eax,[gfx_pitch]
@@ -101,19 +210,17 @@ comp_init:
  popfd
  clc
  ret
-.free_failed:
- mov eax,edx
- call free_page
-.rollback:
- cmp ebx,COMP_BASE
- je .bad
- sub ebx,4096
- mov eax,ebx
- call unmap_page
- jc .bad
- mov eax,edx
- call free_page
- jmp .rollback
+%if STAGE >= 30
+%else
+.shadow_failed:
+ mov ebx,COMP_SHADOW
+ mov ecx,[comp_surface_bytes260]
+ call comp_free_region353
+.desk_failed:
+ mov ebx,COMP_DESK
+ mov ecx,[comp_surface_bytes260]
+ call comp_free_region353
+%endif
 .bad:
  mov esi,comp_error
  call debug_string
@@ -121,12 +228,147 @@ comp_init:
  popfd
  stc
  ret
+
+; EBX = base, ECX = page-rounded length. Roll back only pages this
+; call mapped. A failed map never removes a pre-existing mapping.
+comp_map_region353:
+ pushad
+ mov esi,ebx
+.loop:
+ call alloc_page
+ jc .rollback
+ mov edx,eax
+ mov eax,esi
+ call map_page
+ jc .failed_page
+ add esi,4096
+ sub ecx,4096
+ jnz .loop
+ popad
+ clc
+ ret
+.failed_page:
+ mov eax,edx
+ call free_page
+.rollback:
+ cmp esi,ebx
+ je .failed
+ sub esi,4096
+ mov eax,esi
+ call unmap_page
+ jc .rollback
+ mov eax,edx
+ call free_page
+ jmp .rollback
+.failed:
+ popad
+ stc
+ ret
+
+; EBX = base, ECX = page-rounded length. Preserve all registers.
+comp_free_region353:
+ pushad
+ mov esi,ebx
+ mov ebp,ecx
+.loop:
+ test ebp,ebp
+ jz .done
+ mov eax,esi
+ call unmap_page
+ jc .next
+ mov eax,edx
+ call free_page
+.next:
+ add esi,4096
+ sub ebp,4096
+ jmp .loop
+.done:
+ popad
+ ret
+
+%if STAGE >= 30
+; Map the persistent regions followed by the temporary boot buffer.
+; Reverse only the completed rows on failure (the current row cleans itself).
+comp_map_graphics353:
+ pushad
+ mov edi,comp_regions353
+.loop:
+ mov ebx,[edi]
+ mov ecx,[edi+4]
+ mov ecx,[ecx]
+ call comp_map_region353
+ jc .rollback
+ add edi,8
+ cmp edi,comp_regions_end353
+ jb .loop
+ popad
+ clc
+ ret
+.rollback:
+ cmp edi,comp_regions353
+ je .bad
+ sub edi,8
+ call comp_free_entry353
+ jmp .rollback
+.bad:
+ popad
+ stc
+ ret
+
+; Environment teardown after first frame. Boot owns its own release path.
+comp_release_graphics353:
+ pushad
+ mov edi,comp_regions353
+.loop:
+ call comp_free_entry353
+ add edi,8
+ cmp edi,comp_region_boot353
+ jb .loop
+ popad
+ ret
+
+comp_free_entry353:
+ mov ebx,[edi]
+ mov ecx,[edi+4]
+ mov ecx,[ecx]
+ jmp comp_free_region353
+
+align 4
+comp_regions353:
+ dd COMP_DESK,comp_surface_bytes260
+ dd COMP_SHADOW,comp_surface_bytes260
+ dd COMP_CTL,comp_ctl_bytes353
+ dd COMP_CON_STATE,comp_console_bytes353
+ dd COMP_UI_ATLAS,comp_ui_atlas_bytes353
+ dd COMP_ARIAL221,comp_arial_bytes353
+ dd COMP_WIN1,comp_surface_bytes260
+ dd COMP_BIG_WIN2,comp_surface_bytes260
+ dd COMP_WIN3,comp_surface_bytes260
+ dd COMP_MOVE_BG,comp_surface_bytes260
+ dd COMP_EXTRA155,comp_extra_bytes353
+ dd COMP_TITLE1,comp_title_bytes353
+ dd COMP_TITLE2,comp_title_bytes353
+ dd COMP_BAR,comp_bar_bytes353
+comp_region_boot353:
+ dd COMP353_BOOT,comp_surface_bytes260
+comp_regions_end353:
+comp_ctl_bytes353 dd 0x100000
+comp_console_bytes353 dd 0x22000
+comp_ui_atlas_bytes353 dd 0x13000
+comp_arial_bytes353 dd 0x12000
+%endif
+
 ; Set drawing target to desktop composition buffer.
 comp_target:
  mov dword [gfx_base],COMP_DESK
- mov dword [gfx_pitch],1600
- mov dword [gfx_width],800
- mov dword [gfx_height],600
+ push eax
+ mov eax,[comp_pitch259]
+ mov [gfx_pitch],eax
+ mov eax,[comp_width259]
+ mov [gfx_width],eax
+ mov eax,[comp_height259]
+ mov [gfx_height],eax
+ pop eax
  ret
 ; EAX handle. Rebuild window surface only when its visual state changes.
 comp_window:
@@ -144,8 +386,8 @@ comp_window:
  mov ebx,COMP_WIN3
  cmp eax,3
  je .buffer
- ; Four 256 KiB packed caches share the original 1 MiB allocation.
- ; A larger (e.g. maximized) window borrows all four, invalidating owners.
+ ; Four 256 KiB packed caches share the first MiB. A larger window
+ ; borrows the entire slot and invalidates their owners.
  mov ebx,COMP_EXTRA155
  mov [comp_extra_owner155],eax
  mov ecx,[edi+WM_W]
@@ -268,19 +510,19 @@ comp_window:
 ; EAX x, EBX y, ECX source width, ESI source height, EBP source.
 comp_window_blit:
  pushad
- cmp eax,800
+ cmp eax,[comp_width259]
  jae .done
- cmp ebx,SH_BAR
+ cmp ebx,[comp_work_h352]
  jae .done
  mov edx,ecx
  add edx,edx
- mov edi,800
+ mov edi,[comp_width259]
  sub edi,eax
  cmp ecx,edi
  jbe .width
  mov ecx,edi
 .width:
- mov edi,SH_BAR
+ mov edi,[comp_work_h352]
  sub edi,ebx
  cmp esi,edi
  jbe .height
@@ -328,6 +570,10 @@ comp_present:
 comp_publish:
  pushad
 %if STAGE >= 30
+ mov eax,[timer_ticks]
+ mov [video292_start],eax
+%endif
+%if STAGE >= 30
  call gfx_cursor_origin
 %endif
  mov eax,[comp_hw_base]
@@ -339,6 +585,10 @@ comp_publish:
  mov ebp,[comp_hw_base]
  xor edx,edx
  mov dword [comp_changed],0
+%ifdef SHELL54
+ mov dword [comp_min280],-1
+ mov dword [comp_max280],0
+%endif
 %if STAGE >= 30
  mov dword [comp_written_bytes152],0
 %endif
@@ -400,7 +650,7 @@ comp_publish:
  ; Copy clean row, then apply black shape and colored interior.
  push eax
  mov edi,COMP_CURSOR_ROW
- mov ecx,400
+ mov ecx,[comp_dwords259]
  rep movsd
  pop eax
 %if STAGE >= 30
@@ -473,6 +723,9 @@ comp_publish:
  inc edi
  mov ecx,edi
  inc dword [comp_changed]
+%ifdef SHELL54
+ call comp_mark280
+%endif
  lea edi,[ecx*2]
  add [comp_written_bytes152],edi
  push esi
@@ -480,7 +733,10 @@ comp_publish:
  lea edi,[ebp+eax*2]
  push esi
  push ecx
- rep movsw
+ push edx
+ mov edx,1
+ call video260_convert_row
+ pop edx
  pop ecx
  pop esi
  lea edi,[ebx+eax*2]
@@ -491,18 +747,20 @@ comp_publish:
 %endif
  push esi
  mov edi,ebx
- mov ecx,400
+ mov ecx,[comp_dwords259]
  repe cmpsd
  pop esi
  je .row_done
 %if STAGE >= 30
  ; Compare the clean/cursor-composed row once, then publish only the
  ; changed DWORD span. Unchanged left/right pixels never hit the LFB.
- ; REPE stopped after the first mismatch: its index is 399-ECX.
+ ; REPE stopped at the first mismatch: index = row DWORDs - 1 - ECX.
  neg ecx
- add ecx,399
+ add ecx,[comp_dwords259]
+ dec ecx
  push eax
- mov eax,399
+ mov eax,[comp_dwords259]
+ dec eax
 .last_difference152:
  cmp eax,ecx
  jbe .span152
@@ -515,6 +773,9 @@ comp_publish:
  sub eax,ecx
  inc eax
  inc dword [comp_changed]
+%ifdef SHELL54
+ call comp_mark280
+%endif
  lea edi,[eax*4]
  add [comp_written_bytes152],edi
  push esi
@@ -522,8 +783,11 @@ comp_publish:
  lea edi,[ebp+ecx*4]
  push esi
  push ecx
- mov ecx,eax
- rep movsd
+ lea ecx,[eax*2]
+ push edx
+ mov edx,1
+ call video260_convert_row
+ pop edx
  pop ecx
  pop esi
  lea edi,[ebx+ecx*4]
@@ -535,25 +799,34 @@ comp_publish:
 %endif
 .copy:
  inc dword [comp_changed]
+%ifdef SHELL54
+ call comp_mark280
+%endif
 %if STAGE >= 30
- add dword [comp_written_bytes152],1600
+ push eax
+ mov eax,[comp_pitch259]
+ add [comp_written_bytes152],eax
+ pop eax
 %endif
  push esi
  mov edi,ebp
- mov ecx,400
- rep movsd
+ mov ecx,[comp_width259]
+ push edx
+ mov edx,1 ; active scanout remains RGB565
+ call video260_convert_row
+ pop edx
  pop esi
  mov edi,ebx
- mov ecx,400
+ mov ecx,[comp_dwords259]
  rep movsd
 .row_done:
  pop esi
 .next:
- add esi,1600
- add ebx,1600
+ add esi,[comp_pitch259]
+ add ebx,[comp_pitch259]
  add ebp,[comp_hw_pitch]
  inc edx
- cmp edx,600
+ cmp edx,[comp_height259]
  jb .row
 %if STAGE >= 30
  mov eax,[gfx_cursor_origin_x]
@@ -569,6 +842,12 @@ comp_publish:
  mov [gfx_cursor_draw_y],eax
  mov byte [gfx_cursor_visible],0 ; legacy save/restore no longer owns screen
  mov byte [comp_first],1
+%ifdef SHELL54
+ call comp_notify280
+%endif
+%if STAGE >= 30
+ call video292_record
+%endif
  popad
  ret
 ; Raised classic 2-pixel bevel: EAX x, EBX y, ECX w, ESI h.
@@ -874,7 +1153,7 @@ comp_selftest:
  call gfx_getpixel
  jc .bad
  mov edi,ebx
- imul edi,1600
+ imul edi,[comp_pitch259]
  lea edi,[COMP_DESK+edi]
  ; Recompute old X from logical position (getpixel clobbers EAX).
  mov ecx,[gfx_cursor_x]
@@ -987,6 +1266,21 @@ comp_selftest:
  popad
  stc
  ret
+comp_surface_bytes260 dd 0
+comp_width259 dd 800
+comp_height259 dd 600
+comp_pitch259 dd 1600
+comp_dwords259 dd 400
+comp_visible_bytes352 dd 960000
+%if STAGE >= 30
+comp_boot_end352 dd COMP353_BOOT+962560
+comp_extra_bytes353 dd 0x100000
+comp_title_bytes353 dd 32768
+comp_bar_bytes353 dd 57344
+%endif
+comp_work_h352 dd 566
+comp_max_x352 dd 779
+comp_max_y352 dd 545
 comp_hw_base dd 0
 comp_hw_pitch dd 0
 comp_ready db 0
@@ -1021,4 +1315,54 @@ comp_test_error db 'COMPOSITOR SELFTEST ERROR',10,0
 %include "move30.asm"
 %include "consolepaint152.asm"
 %include "bootvideo30.asm"
+%endif
+
+%ifdef SHELL54
+; EDX = changed scanline. No register changes.
+comp_mark280:
+ cmp edx,[comp_min280]
+ jae .max
+ mov [comp_min280],edx
+.max:
+ mov [comp_max280],edx
+ ret
+; Full-width bounding rectangle; software writes already completed.
+comp_notify280:
+ ; A cooperative load callback is already inside the supervisor. Never
+ ; re-enter a PE or the video acceleration service from its cursor blit.
+ cmp byte [input_yield_active357],0
+ jne .done
+ cmp dword [comp_changed],0
+ je .done
+ mov eax,[comp_hw_base]
+ cmp eax,[video258_mode+4]
+ jne .done
+ mov [comp_request280],eax
+ mov eax,[comp_hw_pitch]
+ cmp eax,[video258_mode+8]
+ jne .done
+ mov [comp_request280+4],eax
+ mov eax,[comp_width259]
+ mov [comp_request280+8],eax
+ mov [comp_request280+24],eax
+ mov eax,[comp_height259]
+ mov [comp_request280+12],eax
+ mov eax,[comp_min280]
+ mov [comp_request280+20],eax
+ mov eax,[comp_max280]
+ sub eax,[comp_min280]
+ inc eax
+ mov [comp_request280+28],eax
+ mov edx,comp_request280
+ call ul_video_present280
+.done:
+ ret
+align 4
+comp_min280 dd -1
+comp_max280 dd 0
+comp_request280 times 8 dd 0
+%endif
+
+%if STAGE >= 30
+%include "video_stats292.asm"
 %endif

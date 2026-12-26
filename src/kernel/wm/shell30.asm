@@ -192,9 +192,7 @@ wm_system_draw:
  mov ebx,[wm_system_y]
  mov ecx,180
  mov esi,78
- mov dx,WIN95_FACE
- call gfx_fillrect
- call wm_bevel
+ call wm_popup_frame358
  xor ebp,ebp
 .row:
  mov eax,[wm_system_x]
@@ -207,9 +205,7 @@ wm_system_draw:
  jne .text
  mov ecx,178
  mov esi,18
- mov dx,WIN95_ACTIVE_TITLE
- call gfx_fillrect
- mov dx,WIN95_HIGHLIGHT
+ call wm_popup_highlight358
 .text:
  add eax,7
  inc ebx
@@ -234,28 +230,32 @@ wm_system_draw:
  jb .row
 .done: popad
  ret
-; Pointer hit test shares the same row geometry as click and painting.
+; Screen x,y -> row in ECX, or -1 outside the system menu item area.
+wm_system_row358:
+ sub eax,[wm_system_x]
+ sub ebx,[wm_system_y]
+ sub ebx,4
+ mov ecx,-1
+ cmp eax,1
+ jb .done
+ cmp eax,179
+ jae .done
+ cmp ebx,72
+ jae .done
+ xor edx,edx
+ mov eax,ebx
+ mov ecx,18
+ div ecx
+ mov ecx,eax
+.done: ret
+
 wm_system_hover164:
  pushad
  cmp dword [wm_system_menu],0
  je .done
- mov ecx,-1
  mov eax,[gfx_cursor_x]
- sub eax,[wm_system_x]
- cmp eax,1
- jb .set
- cmp eax,179
- jae .set
- mov eax,[gfx_cursor_y]
- sub eax,[wm_system_y]
- sub eax,4
- cmp eax,72
- jae .set
- xor edx,edx
- mov ecx,18
- div ecx
- mov ecx,eax
-.set:
+ mov ebx,[gfx_cursor_y]
+ call wm_system_row358
  cmp ecx,[wm_system_hover164_row]
  je .done
  mov [wm_system_hover164_row],ecx
@@ -340,26 +340,19 @@ wm_system_click:
  jz .pass
  mov dword [wm_system_menu],0
  call wm_click_reset
- sub eax,[wm_system_x]
- cmp eax,1
- jb .used
- cmp eax,179
- jae .used
- sub ebx,[wm_system_y]
- cmp ebx,4
- jb .used
- cmp ebx,76
- jae .used
- mov eax,edx
+ push edx
+ call wm_system_row358
+ pop eax
+ test ecx,ecx
+ js .used
  call sh_visible
  jc .used
- sub ebx,4
- cmp ebx,18
- jb .restore
- cmp ebx,36
- jb .min
- cmp ebx,54
- jb .max
+ cmp ecx,0
+ je .restore
+ cmp ecx,1
+ je .min
+ cmp ecx,2
+ je .max
  call ed_close158
  jmp .used
 .restore:

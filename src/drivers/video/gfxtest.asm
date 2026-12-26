@@ -100,20 +100,8 @@ gfx_selftest:
 ; Called only after graphics bootinfo flag is set, before ready marker.
 gfx_init:
  pushad
- cmp dword [BI+BI_WIDTH],800
- jne .bad
- cmp dword [BI+BI_HEIGHT],600
- jne .bad
- mov eax,[BI+BI_PITCH]
- cmp eax,1600
- jb .bad
- mov [gfx_pitch],eax
- mov eax,[BI+BI_FB]
- test eax,eax
- jz .bad
- mov [gfx_base],eax
- mov dword [gfx_width],800
- mov dword [gfx_height],600
+ call video258_bind_boot
+ jc .bad
 %if STAGE >= 30
  ; Do not display the old GDI demo during desktop startup. The loader
  ; cleared the real LFB. Verify its black endpoints without colored writes.
@@ -123,8 +111,10 @@ gfx_init:
  jc .bad
  test eax,eax
  jnz .bad
- mov eax,799
- mov ebx,599
+ mov eax,[gfx_width]
+ dec eax
+ mov ebx,[gfx_height]
+ dec ebx
  call gfx_getpixel
  jc .bad
  test eax,eax

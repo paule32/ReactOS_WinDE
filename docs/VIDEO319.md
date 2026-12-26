@@ -1,0 +1,3 @@
+# Stage 272 / Project 319
+Offline-only PCI type-0 32-bit memory BAR sizing routine. Saves CF8 and command, disables I/O and memory decoding, probes mask, restores BAR and command. Refuses enabled bus mastering and upper halves of 64-bit BARs. Caller must quiesce and own device; no boot call. Single CPU interrupt serialization only. No hardware readback of restoration yet.
+Software range registry prototype in pci_resource272.h, tested on host; not wired into kernel. Rejects overlap, overflow, unaligned ranges and wrong-owner release. Platform RAM and alias checks remain caller responsibilities. No FIFO activation or display change.

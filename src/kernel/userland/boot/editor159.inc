@@ -4,6 +4,8 @@
 #include "../../../userland/win32/panel159.h"
 #include "../../../userland/win32/registry160.h"
 #include "../../../userland/win32/apps160.h"
+#include "../../../userland/win32/display_menu358.h"
+#include "../../../userland/win32/gfxmon296.h"
 _Static_assert(sizeof(editor158) == 4644, "legacy view offsets");
 _Static_assert(offsetof(editor159_wire,styles215)-offsetof(editor159_wire,view)==7236,"rich wire raster offset");
 #include "../../../userland/win32/mdi240.h"
@@ -17,11 +19,13 @@ typedef struct graph_slot159
     unsigned origin247,pid247;
     char catalog247[96];
     app_slot117 app, network160;
+    unsigned devmgr295, gfxmon296, display350;
     unsigned kind, view_w168, view_h168, net_status169;
     union
     {
         editor159_wire wire;
         panel159_wire panel;
+        display358_view display;
         font160_wire font;
         dos164_wire dos;
         explorer168_wire explorer;
@@ -192,6 +196,7 @@ static void graph_release159(shell_state54 *s, graph_slot159 *g)
     app_stop_slot141(s, &g->network160);
     if (!g->app.loader)
         return;
+    if(g->display350)v351_drop(&s->service.video351,g->app.loader->space);
     ul_process *p = ul_process_find(&s->processes, g->app.pid);
     if (p)
     {
@@ -226,6 +231,14 @@ static ul32 interpreter_call263(void *ctx, ul_platform43 *p, ul32 space, ul32 fn
     s->service.poll_read263 = 0;
     return result;
 }
+/* Only the hash-bound DISPLAY.EXE loader has this extension. The
+ * permission is scoped to its syscall, never inherited by other guests. */
+static ul32 display_call351(void *ctx,ul_platform43 *p,ul32 space,ul32 fn,ul32 a,ul32 b){
+    shell_state54 *s=ctx;
+    s->service.video_ui_space351=space;
+    ul32 rc=ul_shell_service54(&s->service,p,space,fn,a,b);
+    s->service.video_ui_space351=0;return rc;
+}
 static int graph_start159(shell_state54 *s, graph_slot159 *g, unsigned kind)
 {
     /* Default editor path: WIN32      /APPS       /EDIT    EXE. The catalog
@@ -254,6 +267,9 @@ static int graph_start159(shell_state54 *s, graph_slot159 *g, unsigned kind)
     }
     const char *path = d->path;
     g->kind = kind;
+    g->devmgr295 = app_equal70(d->name,"DEVMGR.EXE");
+    g->gfxmon296 = app_equal70(d->name,"GFXMON.EXE");
+    g->display350 = app_equal70(d->name,"DISPLAY.EXE");
     g->view_w168 = g->view_h168 = g->net_status169 = 0;
     g->app.loader = allocate(s->env, sizeof(*g->app.loader));
     if (!g->app.loader)
@@ -263,6 +279,7 @@ static int graph_start159(shell_state54 *s, graph_slot159 *g, unsigned kind)
     g->app.invoke.service.loader = g->app.loader;
     g->app.invoke.service.extension = ul_shell_service54;
     g->app.invoke.service.extension_ctx = &s->service;
+    if(g->display350){g->app.invoke.service.extension=display_call351;g->app.invoke.service.extension_ctx=s;}
     if (kind == RUN240 || kind == DBRUN267)
     {
         g->app.invoke.service.extension = interpreter_call263;
@@ -278,7 +295,7 @@ static int graph_start159(shell_state54 *s, graph_slot159 *g, unsigned kind)
         return 0;
     }
     g->app.pid = p->pid;
-    if(kind==RUN240 || kind==DBRUN267 || kind==PAINT247 || kind==HELP254){
+    if(kind==RUN240 || kind==DBRUN267 || kind==PAINT247 || kind==HELP254 || kind==HOSTWIN357){
         ul_backend *b=&s->processes.ops;
         if(!b->map(b->ctx,p->space,UL_DBASE_STACK_BASE201,0,UL_DBASE_STACK_SIZE201,0xc0000000u)){
             graph_release159(s,g);
@@ -324,6 +341,13 @@ static editor158 *boot_editor159(const ul32 *q)
     {
         if (g)
         {
+            if (g->kind==HOSTWIN357 && g->app.loader) {
+                ul_process *p=ul_process_find(&s->processes,g->app.pid);
+                ul32 va=UL_STACK_TOP-UL_STACK_SIZE, result;
+                panel159_wire closing={.version=PANEL159_ABI,.op=7,.kind=HOSTWIN357,.slot=slot};
+                if (p && ul_copy46(&s->shared.platform,p->space,va,&closing,sizeof closing,1))
+                    (void)ul_call_entry50(&g->app.invoke,p->pid,p->entry,&va,1,0,&result);
+            }
             graph_release159(s, g);
             release(s->env, g);
             graph159[slot - 4] = 0;
@@ -513,7 +537,11 @@ static panel159_wire *boot_panel159(const ul32 *q)
     w->kind = kind;
     w->slot = slot;
     w->a = q[2];
-    w->b = q[3];
+    /* The preview clock uses PIT ticks for DISPLAY view and mouse events.
+     * Keyboard events retain their original scancode in b. */
+    const ul32 argument_b = g->display350 && (op == 1 || op == 2) && s->env->ticks
+        ? *s->env->ticks : q[3];
+    w->b = argument_b;
     if(kind==APP160_DOS&&op==0&&q[2]==NC296_NESTED&&nc_paths296){
         for(unsigned i=0;i<512;i++)((char *)w->lines)[i]=nc_paths296[i];
     }
@@ -527,11 +555,32 @@ static panel159_wire *boot_panel159(const ul32 *q)
         graph_release159(s, g);
         return 0;
     }
+    if(p && g->gfxmon296) {
+        video292_sample snap; zero(&snap,sizeof snap);
+        if(s->env->video_stats296)s->env->video_stats296(&snap);
+        if(!ul_copy46(&s->shared.platform,p->space,va+sizeof *w,&snap,sizeof snap,1)){graph_release159(s,g);return 0;}
+    }
+    if(p && (g->devmgr295||(g->display350&&(op==0||(op==3&&(q[2]=='r'||q[2]=='R'))||(op==2&&q[2]==400u+'R'))))) {
+        dev295_snapshot snap; zero(&snap,sizeof snap);
+        unsigned flags,old;
+        __asm__ volatile("pushfl; popl %0; cli":"=r"(flags)::"memory");
+        old=pci_in32(0xcf8);
+        for(unsigned d=0;d<32;d++)for(unsigned f=0;f<8;f++) {
+            unsigned bdf=(d<<11)|(f<<8), addr=0x80000000u|bdf, ids=pci_read56(addr,0);
+            if((ids&65535u)==65535u || !(ids&65535u))continue;
+            if(snap.count==64){snap.truncated=1;continue;}
+            snap.rows[snap.count++]=(dev295_record){bdf,ids,pci_read56(addr,8),pci_read56(addr,0x3c)&255u};
+        }
+        pci_out32(0xcf8,old);
+        __asm__ volatile("pushl %0; popfl"::"r"(flags):"memory","cc");
+        if(!ul_copy46(&s->shared.platform,p->space,va+sizeof *w,&snap,sizeof snap,1)){graph_release159(s,g);return 0;}
+    }
     if (!p || !ul_copy46(&s->shared.platform, p->space, va, w, sizeof *w, 1) ||
         !ul_call_entry50(&g->app.invoke, p->pid, p->entry, &va, 1, 0, &result) || result ||
         !ul_copy46(&s->shared.platform, p->space, va, w, sizeof *w, 0) ||
         w->version != PANEL159_ABI || w->op != op || w->kind != kind || w->slot != slot ||
-        w->a != q[2] || w->b != q[3] ||
+        w->a != q[2] || w->b != argument_b ||
+        (g->display350 && w->focus > 3) ||
         (!(kind == 3 && (w->mode == 3 || w->mode == 4)) &&
          w->mode > (kind == APP160_DOS ? NC296_MODE : kind == APP160_EXPLORER ? 2u : 1u)) ||
         (kind==APP160_DOS&&w->mode==NC296_MODE&&op!=3) ||
@@ -543,6 +592,23 @@ static panel159_wire *boot_panel159(const ul32 *q)
     {
         graph_release159(s, g);
         return 0;
+    }
+    /* Kind 10 is shared. Only the authenticated DISPLAY app owns tabs. */
+    if (kind == 10)
+        w->help = !!g->display350;
+    if (g->display350) {
+        display358_menu *m=&g->display.menu;
+        if (!ul_copy46(&s->shared.platform,p->space,va+offsetof(display358_request,menu),m,sizeof *m,0) ||
+            m->x<4 || (unsigned)m->x+m->width>800 || m->width<64 ||
+            m->y<23 || m->height<16 || (unsigned)m->y+m->height>43 ||
+            m->command[0]!=1 || m->command[1]!=56) {
+            zero(m,sizeof *m);
+        }
+        for (unsigned i=0;i<2;++i) {
+            m->heading[i][23]=0;
+            m->label[i][23]=0;
+            m->key[i][23]=0;
+        }
     }
     for (unsigned i = 0; i < 5; i++)
     {
@@ -731,6 +797,8 @@ static int boot_graph_tick160(const ul32 *unused)
     if (!s || !s->env->ticks)
         return 0;
     unsigned now = *s->env->ticks;
+    if((uintptr_t)unused==351){(void)v351_poll(&s->service.video351,now);return 0;}
+    (void)v351_poll(&s->service.video351,now);
 #ifdef REDE_RDP278
     unsigned command=(uintptr_t)unused;
     if(command>=278 && command<=284)
@@ -741,6 +809,7 @@ static int boot_graph_tick160(const ul32 *unused)
     graph_due160 = now + 1;
     ftp_tick232(s);
     ul_transfer_tick300(&s->service,&s->shared.platform);
+    if (s->env->mouse_yield357) s->env->mouse_yield357();
     for (unsigned i = 0; i < GRAPH_LIMIT238; i++)
     {
         unsigned slot = graph_next160;

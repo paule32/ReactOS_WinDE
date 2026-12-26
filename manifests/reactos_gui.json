@@ -2,12 +2,16 @@
   "format": 1,
   "groups": {
     "pe32": [
+      "src/userland/gdi32/gdi32.c",
+      "src/userland/user32/controls356.c",
       "src/userland/user32/user32.c",
+      "src/userland/user32/window357.c",
       "src/userland/wdm/host.c",
       "src/userland/wdm/policy.c",
       "src/userland/win32/apps160.c",
       "src/userland/win32/editor159.c",
       "src/userland/win32/help254.c",
+      "src/userland/win32/hostwin357.c",
       "src/userland/win32/mdi240.c",
       "src/userland/win32/paint247.c",
       "src/userland/win32/printmgr207.c",

@@ -52,7 +52,11 @@ console_wheel153:
  ; DBIDE needs the same local pointer coordinates as mdi_pointer240.
  ; Keep the signed wheel delta in ECX and use EDX for packed Y:X.
  mov edx,0
+ cmp byte [sm_window_kind155+eax-1],17
+ je .pointer358
+ cmp byte [sm_window_kind155+eax-1],22
  jne .wheel_send276
+.pointer358:
  call sh_visible
  jc .pass
  mov edx,[gfx_cursor_y]

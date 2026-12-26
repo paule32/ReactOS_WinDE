@@ -251,6 +251,8 @@ mdi_right241:
  jb .pass
  cmp byte [sm_window_kind155+eax-1],19
  je .paint247
+ cmp byte [sm_window_kind155+eax-1],22
+ je .paint247
  cmp byte [sm_window_kind155+eax-1],17
  jne .pass
 .paint247:

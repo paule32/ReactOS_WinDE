@@ -193,8 +193,10 @@ wm_toggle_max:
  mov [ebp+12],ebx
  mov dword [edi+WM_X],0
  mov dword [edi+WM_Y],0
- mov dword [edi+WM_W],WM_WORK_W
- mov dword [edi+WM_H],WM_WORK_H
+ mov ebx,[comp_width259]
+ mov [edi+WM_W],ebx
+ mov ebx,[comp_work_h352]
+ mov [edi+WM_H],ebx
  jmp .dirty
 .restore:
  mov ebx,[ebp]
@@ -282,14 +284,14 @@ wm_resize_update:
  mov ebx,[wm_resize_orig]
  add ebx,[wm_resize_orig+8]
  mov ebp,ebx
- sub ebp,779
+ sub ebp,[comp_max_x352]
  cmp ecx,ebp
  jge .left_min
  mov ecx,ebp
 .left_min:
- cmp ebx,WM_WORK_W
+ cmp ebx,[comp_width259]
  jbe .left_max
- mov ebx,WM_WORK_W
+ mov ebx,[comp_width259]
 .left_max:
  call wm_clamp_size
  mov edx,[wm_resize_orig]
@@ -304,7 +306,7 @@ wm_resize_update:
  jmp .width_changed
 .right:
  add eax,edx
- mov ebx,WM_WORK_W
+ mov ebx,[comp_width259]
  sub ebx,[wm_resize_orig]
  ; If a moved window starts too far right, keep its minimum size.
  cmp ebx,ecx
@@ -360,14 +362,14 @@ wm_resize_update:
  mov ebx,[wm_resize_orig+4]
  add ebx,[wm_resize_orig+12]
  mov ebp,ebx
- sub ebp,545
+ sub ebp,[comp_max_y352]
  cmp ecx,ebp
  jge .top_min
  mov ecx,ebp
 .top_min:
- cmp ebx,WM_WORK_H
+ cmp ebx,[comp_work_h352]
  jbe .top_max
- mov ebx,WM_WORK_H
+ mov ebx,[comp_work_h352]
 .top_max:
  call wm_clamp_size
  mov edx,[wm_resize_orig+4]
@@ -382,7 +384,7 @@ wm_resize_update:
  jmp .height_changed
 .bottom:
  add eax,edx
- mov ebx,WM_WORK_H
+ mov ebx,[comp_work_h352]
  sub ebx,[wm_resize_orig+4]
  cmp ebx,ecx
  jae .bottom_max
@@ -519,9 +521,9 @@ wm_caption_min164:
  mov esi,[edi+WM_TITLE]
  call ui_title_width164
  add eax,82
- cmp eax,800
+ cmp eax,[comp_width259]
  jbe .bounded
- mov eax,800
+ mov eax,[comp_width259]
 .bounded:
  mov ecx,eax
  pop esi

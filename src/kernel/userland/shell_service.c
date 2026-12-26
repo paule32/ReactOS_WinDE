@@ -350,6 +350,33 @@ static int writes300(const rede_request54 *r){
         r->op==R54_RENAME_DIR130||r->op==R54_REMOVE_DIR130||r->op==R54_STORE250||
         (r->op==R54_ATTR&&r->flags)||(r->op==R54_DATE193&&r->length);
 }
+/* Mode transaction has no filesystem or direct hardware pointer in its ABI.
+ * The view buffer is checked before performing any mutation. */
+static int video_service351(ul_shell54 *s,ul_platform43 *p,ul32 space,rede_request54 *r){
+    video351_control *c=&s->video351;video351_view view;
+    unsigned op=r->op,rc=V351_OK;
+    if(*r->path||r->length!=sizeof view||!s->video_ticks351||
+       !ul_user_range(p,space,r->buffer,r->length,1))return -1;
+    uint32_t now=*s->video_ticks351;
+    if(op==R54_VIDEO_QUERY351){
+        if(r->offset||r->flags)return -1;
+    }else{
+        if(!space||space!=s->video_ui_space351)return -1;
+        if(op==R54_VIDEO_BEGIN351)rc=v351_begin(c,space,now,r->offset,r->flags);
+        else {
+            if(r->flags)return -1;
+            rc=v351_finish(c,space,r->offset,now,op==R54_VIDEO_CONFIRM351);
+        }
+    }
+    v351_view(c,space,now,&view);
+    r->result=rc;
+    if(!ul_copy46(p,space,r->buffer,&view,sizeof view,1)){
+        if(op!=R54_VIDEO_QUERY351)v351_drop(c,space);
+        return -1;
+    }
+    return 0;
+}
+
 static int fileop(ul_shell54 *s, ul_platform43 *p, ul32 space, rede_request54 *r,void *local)
 {
     fatfile f;
@@ -357,6 +384,7 @@ static int fileop(ul_shell54 *s, ul_platform43 *p, ul32 space, rede_request54 *r
     ul32 got = 0;
     int rc = -1;
     if(r->op==R54_FTP_GET214||r->op==R54_FTP_SET214)return ftp_registry214(s,p,space,r);
+    if(r->op==R54_GRAPHICS_GET350||r->op==R54_GRAPHICS_SET350)return graphics_registry350(s,p,space,r);
     if(r->op==R54_DISPLAY_GET213||r->op==R54_DISPLAY_SET213)
         return s->shell_space70 && space==s->shell_space70 ? display_registry213(s,r) : -1;
     if (r->op == R54_PRINT_GET209 || r->op == R54_PRINT_SET209)
@@ -1042,6 +1070,17 @@ ul32 ul_shell_service54(void *ctx, ul_platform43 *p, ul32 space, ul32 fn, ul32 a
             return REDE54_ERR;
         if(r.op==R54_TRANSFER300)return transfer_service300(s,p,space,&r);
         r.result = r.size = r.attr = 0;
+        if(r.op>=R54_VIDEO_QUERY351&&r.op<=R54_VIDEO_CANCEL351){
+            /* The reply structure and reply buffer must not overlap. */
+            if((uint64_t)r.buffer<(uint64_t)a+sizeof r&&
+               (uint64_t)a<(uint64_t)r.buffer+r.length)return REDE54_ERR;
+            int rc351=video_service351(s,p,space,&r);
+            if(!ul_copy46(p,space,a,&r,sizeof r,1)){
+                if(r.op!=R54_VIDEO_QUERY351&&space==s->video_ui_space351)v351_drop(&s->video351,space);
+                return REDE54_ERR;
+            }
+            return rc351?REDE54_ERR:0;
+        }
         int rc;
         if (r.op != R54_PRINT_GET209 && r.op != R54_PRINT_SET209 && r.path[0] && r.path[1] == ':')
             rc = usb_request69(s, p, space, &r,0);

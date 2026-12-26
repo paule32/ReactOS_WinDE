@@ -1,0 +1,2 @@
+# Stage 261 / Project 308
+Routes the three compositor hardware publication paths (full row, DWORD dirty span, pane word span) through video260_convert_row in RGB565 mode. Shadow copies remain unchanged. The converter preserves registers and direction flag. No change to scanout format, allocation layout, boot scratch surface or PE32 loading. Dynamic allocation and driver loading remain pending. No NASM/QEMU available.

@@ -32,7 +32,8 @@ comp_move_snapshot:
  mov [comp_move_rect+12],eax
  mov esi,COMP_DESK
  mov edi,COMP_MOVE_BG
- mov ecx,800*SH_BAR/2
+ mov ecx,[comp_dwords259]
+ imul ecx,[comp_work_h352]
  cld
  rep movsd
  inc dword [comp_move_snapshots]
@@ -48,21 +49,21 @@ comp_move_restore:
  mov ebp,edi
  mov eax,[comp_move_rect]
  mov ebx,[comp_move_rect+4]
- cmp eax,800
+ cmp eax,[comp_width259]
  jae .done
- cmp ebx,SH_BAR
+ cmp ebx,[comp_work_h352]
  jae .done
  mov ecx,eax
  add ecx,[comp_move_rect+8]
- cmp ecx,800
+ cmp ecx,[comp_width259]
  jbe .width
- mov ecx,800
+ mov ecx,[comp_width259]
 .width:
  mov edx,ebx
  add edx,[comp_move_rect+12]
- cmp edx,SH_BAR
+ cmp edx,[comp_work_h352]
  jbe .height
- mov edx,SH_BAR
+ mov edx,[comp_work_h352]
 .height:
  cmp ecx,eax
  jbe .done
@@ -107,7 +108,7 @@ comp_move_span152:
  sub ecx,eax
  jbe .done
  add [comp_move_restored_pixels152],ecx
- imul ebx,1600
+ imul ebx,[comp_pitch259]
  lea eax,[ebx+eax*2]
  lea esi,[COMP_MOVE_BG+eax]
  lea edi,[COMP_DESK+eax]
@@ -159,9 +160,9 @@ comp_move_paint:
 .ordered:
  mov [comp_move_y0],ebx
  add ecx,[edi+WM_H]
- cmp ecx,SH_BAR
+ cmp ecx,[comp_work_h352]
  jbe .end_y
- mov ecx,SH_BAR
+ mov ecx,[comp_work_h352]
 .end_y: mov [comp_move_y1],ecx
  call comp_move_restore
  mov ebx,[edi+WM_X]

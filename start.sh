@@ -20,9 +20,12 @@ for ((p=2122; p<=2153; p++)); do
     FTP_FORWARD_1+=",hostfwd=tcp:127.0.0.1:${p}-10.0.2.15:${p}"
 done
 
+#-device VGA,vgamem_mb=64 \
 /ucrt64/bin/qemu-system-i386 \
-    -m 128 \
-    -cpu max \
+    -m   128  \
+    -cpu max  \
+    -vga none \
+    -device VGA,vgamem_mb=64 \
     \
     -cdrom dist/reactos-de-stage30.iso \
     -boot d \

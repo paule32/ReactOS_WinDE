@@ -37,14 +37,22 @@ textui30_switch219:
  inc ecx
  cmp ecx,235
  jb .map
+ ; Preserve the text/previous target on a rejected handoff.
+ push dword [gfx_base]
+ push dword [gfx_pitch]
+ push dword [gfx_width]
+ push dword [gfx_height]
  mov [gfx_base],ebx
  mov dword [gfx_pitch],1600
+ mov dword [gfx_width],800
+ mov dword [gfx_height],600
  call comp_init
- jc .unmap_full
+ jc .restore_gfx352
  call ui_font_init
  call ul_start_gui219
  cmp eax,1
  jne .rejected
+ add esp,16                 ; discard saved target on commit
  ; Commit: no further events may reach the text shell. The C handoff has
  ; verified and cleared the native RGB565 LFB, and prepared WDMHOST.EXE.
  mov byte [textui30_ready],0
@@ -59,7 +67,7 @@ textui30_switch219:
  call gfx_init
  jc fatal
  ; Use the existing compositor's hidden first frame, then native scanout.
- mov dword [gfx_base],COMP_BOOT_FB
+ mov dword [gfx_base],COMP353_BOOT
  mov dword [gfx_pitch],1600
  mov byte [wdm_ready153],1
  call desktop_remove_fixture237
@@ -74,17 +82,17 @@ textui30_switch219:
  mov [gui219_failure+4],eax
  mov byte [comp_ready],0
  ; No framebuffer publication on failure. Release the compositor's pages.
- mov esi,COMP_BASE
-.free_comp:
- mov eax,esi
- call unmap_page
- jc .next_comp
- mov eax,edx
- call free_page
-.next_comp:
- add esi,4096
- cmp esi,COMP_BOOT_END
- jb .free_comp
+ call comp_release_graphics353
+ push ebx
+ mov ebx,COMP353_BOOT
+ mov ecx,[comp_surface_bytes260]
+ call comp_free_region353
+ pop ebx
+.restore_gfx352:
+ pop dword [gfx_height]
+ pop dword [gfx_width]
+ pop dword [gfx_pitch]
+ pop dword [gfx_base]
 .unmap_full:
  mov ecx,235
 .unmap_partial:
@@ -208,17 +216,7 @@ environment_switch221:
  mov [input_tail],eax
  ; No process retains an application compositor surface; page tables are
  ; shared but not reclaimed by unmap_page. The retro surface is separate.
- mov esi,COMP_BASE
-.free_comp:
- mov eax,esi
- call unmap_page
- jc .next
- mov eax,edx
- call free_page
-.next:
- add esi,4096
- cmp esi,COMP_BOOT_FB
- jb .free_comp
+ call comp_release_graphics353
  mov edi,comp_valid
  xor eax,eax
  mov ecx,WM_MAX155

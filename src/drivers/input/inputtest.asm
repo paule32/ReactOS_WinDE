@@ -67,6 +67,18 @@ ps2_error db 'PS2 INIT ERROR',10,0
 ; Drain queue in idle. Never echo interactive shell input to debugcon.
 input_idle:
  pushad
+%ifdef SHELL54
+ ; A cursor-only yield preserved the input order by consuming only the
+ ; motion prefix. Notify the focused client once at the final position.
+ cmp byte [input_replay357],0
+ je .no_replay357
+ mov byte [input_replay357],0
+ cmp dword [BI+BI_TARGET],BOOT_TARGET_DESKTOP
+ jne .no_replay357
+ mov edi,input_replay_event357
+ call wm_input
+.no_replay357:
+%endif
 %if STAGE >= 28
  mov ebp,32
 %endif
@@ -279,14 +291,23 @@ input_idle:
 %endif
  call sh_clock_tick155
 %ifdef SHELL54
+ ; Publish a pending cursor before a disk/PE slice. A later dirty frame
+ ; keeps its own paint request and can still be published in this pass.
+ cmp byte [comp_cursor_dirty],1
+ jne .cursor_before_work357
+ cmp byte [comp_first],1
+ jne .cursor_before_work357
+ mov byte [comp_cursor_dirty],0
+ call comp_present_cursor
+.cursor_before_work357:
  ; Run a single cooperative process slice, including minimized windows.
  ; Do not invalidate the shared drag snapshot while capture is active.
  cmp byte [wdm_ready153],1
  jne .no_graph_tick160
  cmp dword [wm_drag],0
- jne .no_graph_tick160
+ jne .capture_watch351
  cmp dword [wm_resize_id],0
- jne .no_graph_tick160
+ jne .capture_watch351
  pushad
  call mdi_service242
  call ul_graph_tick160
@@ -311,6 +332,11 @@ input_idle:
  call wm_geometry_dirty
 .graph_done160:
  popad
+ jmp .no_graph_tick160
+.capture_watch351:
+ ; Normal graph tick handles trials; while capture suppresses it, run only
+ ; the bounded kernel-mode watchdog (not a guest).
+ call ul_video_tick351
 .no_graph_tick160:
 %endif
 %endif
@@ -424,3 +450,77 @@ input_idle:
 input_mouse_events dd 0
 input_key_marker db 'INPUT KEY Z OK',10,0
 input_mouse_marker db 'INPUT MOUSE OK',10,0
+
+%ifdef SHELL54
+; Cooperative load/transfer callback on the supervisor stack. Consume only
+; the contiguous motion-only prefix. Do not dispatch mouse buttons, keys,
+; desktop actions or guest code. The normal consumer owns those events.
+input_cursor_yield357:
+ pushfd
+ cli
+ pushad
+ cmp byte [comp_ready],1
+ jne .done
+ cmp byte [comp_first],1
+ jne .done
+ cmp byte [gfx_active],1
+ jne .done
+ cmp dword [BI+BI_TARGET],BOOT_TARGET_DESKTOP
+ jne .done
+ mov eax,[gfx_base]
+ cmp eax,[comp_hw_base]
+ jne .done
+ cmp dword [wm_button],0
+ jne .done
+ cmp dword [wm_drag],0
+ jne .done
+ cmp dword [wm_resize_id],0
+ jne .done
+ cmp dword [mdi_capture_id240],0
+ jne .done
+ call ps2_poll200
+ mov ebp,8
+.next:
+ mov edi,input_yield_event357
+ call input_take_motion357
+ jc .publish
+ call gfx_mouse_event
+ mov byte [input_replay357],1
+ dec ebp
+ jnz .next
+.publish:
+ cmp byte [comp_cursor_dirty],0
+ je .done
+ mov byte [comp_cursor_dirty],0
+ mov byte [input_yield_active357],1
+ call comp_present_cursor
+ mov byte [input_yield_active357],0
+.done:
+ popad
+ popfd
+ ret
+
+; The caller holds IRQ exclusion across peek and pop.
+input_take_motion357:
+ push eax
+ mov eax,[input_tail]
+ cmp eax,[input_head]
+ je .blocked
+ shl eax,4
+ cmp dword [input_queue+eax],2
+ jne .blocked
+ cmp dword [input_queue+eax+12],0
+ jne .blocked
+ pop eax
+ jmp input_pop
+.blocked:
+ pop eax
+ stc
+ ret
+
+align 4
+input_yield_event357 times 4 dd 0
+input_replay_event357 dd 2,0,0,0
+input_replay357 db 0
+input_yield_active357 db 0
+%endif

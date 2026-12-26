@@ -114,6 +114,7 @@ static int boot_start_gui219(boot_env50 *e)
     s->service.shell_space70=desktop_policy219.loader->space;
     s->service.gui_call=0;s->service.app_call70=0;s->service.swap_call144=0;
     s->service.messagebox193=e->messagebox193;
+    boot_video_init351(s);
     active=0;desktop153=s;desktop_policy_failed159=0;
     desktop_font156(s);desktop_assets157(s);desktop_mono158(s);
     message("GUI219 LIVE DESKTOP READY\n");

@@ -167,8 +167,34 @@ mdi_hover242:
  jb .done
  cmp ebp,WM_MAX155
  ja .done
+ cmp byte [sm_window_kind155+ebp-1],22
+ je .hostwin357
  test byte [mdi_work242+ebp-1],9
  jz .done
+ jmp .hover_flags357
+.hostwin357:
+ cmp byte [sh_menu],0
+ jne .done
+ cmp dword [wm_system_menu],0
+ jne .done
+ mov eax,[gfx_cursor_x]
+ mov ebx,[gfx_cursor_y]
+ call wm_hit
+ cmp eax,ebp
+ jne .done
+ push edi
+ call wm_get
+ jc .host_bad357
+ mov ebx,[gfx_cursor_y]
+ sub ebx,[edi+WM_Y]
+ pop edi
+ cmp ebx,24
+ jb .done
+ jmp .hover_flags357
+.host_bad357:
+ pop edi
+ jmp .done
+.hover_flags357:
  test dword [edi+12],7
  jnz .done
  cmp dword [wm_button],0
