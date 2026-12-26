@@ -2,6 +2,8 @@
 
 Experimentelles IA-32-Betriebssystem in NASM mit langfristigem Ziel der Windows-XP-Treiberkompatibilität.
 
+### [Link](https://kallup.net/admin/paypal.html) for a Sponsor Donat
+
 Preview BOOT BIOS
 ![December 2026-12-05](img/boot.png)
 
