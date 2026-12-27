@@ -195,16 +195,26 @@ cm_find_value:
  ret
 ; EAX key, ESI name, EDX type, ECX byte length, EDI data.
 ; ASCII SZ/MULTI_SZ for now, not NT UTF-16. Max 64 bytes.
+cm_value_name:
+ cmp byte [esi],0
+ jne cm_name
+ clc
+ ret
+
 cm_set_value:
  CM_ENTER
  call cm_key
  jc .bad
- call cm_name
+ call cm_value_name
  jc .bad
  cmp ecx,64
  ja .bad
  test ecx,ecx
- jz .bad
+ jnz .nonempty
+ cmp edx,CM_BINARY
+ je .valid
+ jmp .bad
+.nonempty:
  test edi,edi
  jz .bad
  cmp edx,CM_DWORD
@@ -260,7 +270,7 @@ cm_query_value:
  CM_ENTER
  call cm_key
  jc .bad
- call cm_name
+ call cm_value_name
  jc .bad
  call cm_find_value
  jc .bad
@@ -284,7 +294,7 @@ cm_delete_value:
  CM_ENTER
  call cm_key
  jc .bad
- call cm_name
+ call cm_value_name
  jc .bad
  call cm_find_value
  jc .bad

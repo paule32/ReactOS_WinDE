@@ -873,14 +873,20 @@ int net_udp_recv(net_state *s, int h, u32 *ip, u16 *port, void *p, u32 cap)
     return q->len;
 }
 
-/* Bounded TCP. One outstanding segment (up to four segments worth of bytes for RDP),
- * one receive segment. TCP checksums and sequence/window accounting are
+/* Bounded TCP. One outstanding segment (up to four segments worth of bytes for RDP).
+ * Incoming connections can queue four full-size segments in order. Checksums and sequence/window accounting are
  * enforced; this is not a general RFC 9293 implementation. */
 #define TF_FIN 1u
 #define TF_SYN 2u
 #define TF_RST 4u
 #define TF_PSH 8u
 #define TF_ACK 16u
+static u32 tcp_rx_window(const net_tcp *t)
+{
+    if (t->inbound_rx)
+        return sizeof t->rx_data - t->rx_len;
+    return t->rx_pending ? 0 : NET_UDP_MAX;
+}
 static int tcp_packet(net_state *s, net_tcp *t, u8 flags, u32 seq, const u8 *data, u32 len)
 {
     u8 mac[6];
@@ -900,12 +906,12 @@ static int tcp_packet(net_state *s, net_tcp *t, u8 flags, u32 seq, const u8 *dat
         w32(p + 8, t->rcv);
     p[12] = (u8)((h / 4) << 4);
     p[13] = flags;
-    w16(p + 14, t->rx_pending ? 0 : NET_UDP_MAX);
+    w16(p + 14, tcp_rx_window(t));
     if (h == 24)
     {
         p[20] = 2;
         p[21] = 4;
-        w16(p + 22, NET_UDP_MAX);
+        w16(p + 22, t->inbound_rx ? NET_TCP_MSS : NET_UDP_MAX);
     }
     cp(p + h, data, len);
     w16(p + 16, transport(s->ip, t->peer, 6, p, h + len));
@@ -1117,9 +1123,8 @@ static int recv71(net_state *s, net_tcp *t, void *p, u32 n)
         return (t->state == TCP_CLOSE_WAIT || t->state == TCP_TIME_WAIT || t->state == TCP_CLOSED)
                    ? 0
                    : -2;
-    /* TCP is a byte stream, not a datagram. Small reads must retain the
-     * unread suffix, even when FIN has already moved us to CLOSE_WAIT.
-     * Keep the advertised window closed until the segment is drained. */
+    /* Small reads retain the unread suffix even after FIN. Reopen the
+     * advertised window when the receive queue is drained. */
     if (!p || !n)
         return -1;
     u32 take = n < t->rx_len ? n : t->rx_len;
@@ -1228,6 +1233,7 @@ static int tcp_input(net_state *s, const u8 *p, u32 n, u32 src)
         t->una = t->next = s->xid ^ s->now ^ src ^ (++s->sequence71 * 0x9e3779b9u);
         t->state = TCP_SYN_RECEIVED;
         t->stream282 = local == 3389; /* Only inbound RDP sockets opt in. */
+        t->inbound_rx = 1;
         t->accept_pending = 1;
         tcp_pending(s, t, TF_SYN | TF_ACK, 0);
         tcp_tick(s, t);
@@ -1322,15 +1328,15 @@ static int tcp_input(net_state *s, const u8 *p, u32 n, u32 src)
     }
     if (len)
     {
-        if (t->rx_pending || len > NET_UDP_MAX ||
+        if (len > tcp_rx_window(t) ||
             (t->state != TCP_ESTABLISHED && t->state != TCP_FIN_WAIT1 && t->state != TCP_FIN_WAIT2))
         {
             t->ack_needed = 1;
             tcp_tick(s, t);
             return -1;
         }
-        cp(t->rx_data, p + h, len);
-        t->rx_len = (u16)len;
+        cp(t->rx_data + t->rx_len, p + h, len);
+        t->rx_len += (u16)len;
         t->rx_pending = 1;
         t->rcv += len;
         t->ack_needed = 1;

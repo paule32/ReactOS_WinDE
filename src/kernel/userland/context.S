@@ -209,3 +209,23 @@ ul_cpu_abort46:
 .globl ul_cpu_current46
 ul_cpu_current46: .long 0
 .section .note.GNU-stack,"",@progbits
+
+/* Cooperative kernel-only disk stack. Both stacks use the kernel CR3.
+ * Save the cdecl nonvolatile registers. IF stays clear across the switch. */
+.section .text.ul_ftp_switch370,"ax",@progbits
+.globl ul_ftp_switch370
+.type ul_ftp_switch370,@function
+ul_ftp_switch370:
+    push ebp
+    push ebx
+    push esi
+    push edi
+    mov eax,[esp+20]
+    mov [eax],esp
+    mov esp,[esp+24]
+    pop edi
+    pop esi
+    pop ebx
+    pop ebp
+    ret
+.size ul_ftp_switch370,.-ul_ftp_switch370

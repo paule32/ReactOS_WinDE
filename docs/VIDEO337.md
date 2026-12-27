@@ -1,0 +1,2 @@
+# Stage 290 / Project 337
+Prototype framebuffer conversion, resource state tracking and synchronous control queue execution with actual used length. Caller reserves unique resource ID, owns device, validates DMA layout and supplies pinned nonoverlapping command, response and backing buffers. On timeout quarantine device and retain all DMA until confirmed reset. No live compositor or service ABI integration; no kernel allocator. Host tests cover conversion and resource transitions, not hardware execution. Existing boot graphics unchanged.

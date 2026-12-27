@@ -122,3 +122,37 @@ static int graphics_registry350(ul_shell54 *s,ul_platform43 *p,ul32 space,rede_r
 #endif
     return 0;
 }
+
+#include "../../native/registry_import378.h"
+static u8 registry_live_stage378[REG214_SIZE];
+static int regedit_mount377(ul_shell54 *s)
+{
+    if (s->format_pending || s->locked || ul_transfer_busy300(s))
+        return 0;
+#if defined(REDE_FREESTANDING) && defined(REDE_KMOD91) && defined(__i386__)
+    ul_ftp_disk_sync370();
+#endif
+    if (!s->mounted)
+    {
+        rede_request54 request={0};
+        if (mount(s,&request)) return 0;
+    }
+    return 1;
+}
+
+unsigned ul_registry_edit375(ul_shell54 *s, u8 *live, const reg375_edit *edit)
+{
+    return regedit_mount377(s) ? reg375_store(&s->fs,live,registry_scratch214,edit) : REG375_STORAGE;
+}
+
+unsigned ul_registry_manage377(ul_shell54 *s, u8 *live, u32 *next, const reg375_edit *edit)
+{
+    return regedit_mount377(s) ? reg377_store(&s->fs,live,next,registry_scratch214,registry_live_stage378,edit) :
+                               REG375_STORAGE;
+}
+
+unsigned ul_registry_import378(ul_shell54 *s, u8 *live, u32 *next, const u8 *data, unsigned size)
+{
+    return regedit_mount377(s) ? reg378_import(&s->fs,live,next,registry_scratch214,
+                                             registry_live_stage378,data,size) : REG378_IO;
+}

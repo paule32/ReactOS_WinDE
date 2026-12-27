@@ -1,14 +1,4 @@
-#define REDE_DISPLAY350
-#define APP160_ROLE 10
-#include "../src/userland/win32/apps160.c"
-#include <assert.h>
-#include <stdio.h>
-#include <string.h>
-#include <stdlib.h>
-void *VirtualAlloc(void *a,uint32_t size,uint32_t type,uint32_t protection)
-{ (void)a; (void)type; (void)protection; return calloc(1,size); }
-int VirtualFree(void *a,uint32_t size,uint32_t type)
-{ (void)size; (void)type; free(a); return 1; }
+#include "display359_host.h"
 static vs297_config persisted350;
 static unsigned writes350,revision350=12,fail350;
 uint32_t RedeFsCall(rede_request54 *r){
@@ -29,43 +19,38 @@ uint32_t RedeFsCall(rede_request54 *r){
     if(fail350||r->offset!=revision350){r->result=2;return REDE54_ERR;}
     persisted350=*c;writes350++;r->offset=++revision350;r->flags=0;return 0;
 }
-static display358_request wire;
-static unsigned about_calls;
-int MessageBoxA(uint32_t owner,const char *text,const char *caption,uint32_t type)
+
+int main(void)
 {
-    assert(owner==wire.panel.slot && strstr(text,"Screen Saver"));
-    assert(!strcmp(caption,"About Display Settings") && type==MB_ICONINFORMATION);
-    ++about_calls;
-    return IDOK;
-}
-static void event(unsigned op,unsigned key){
-    wire.panel.version=PANEL159_ABI;wire.panel.kind=10;wire.panel.op=op;wire.panel.a=key;assert(!panel_entry159(&wire.panel));
-}
-int main(void){
-    persisted350=display350_default();wire.pci.count=1;wire.pci.rows[0]=(dev295_record){0,0x11111234,0x03000000,0};
-    event(0,0);assert(strstr(wire.panel.lines[2],"1234:1111"));assert(draft350.bpp==16);
-    assert(strstr(wire.panel.lines[1],"BIOS 800 x 600"));assert(strstr(wire.panel.lines[10],"fixed scanout"));
-    assert(wire.menu.x==4 && wire.menu.y==23 && wire.menu.width==432 && wire.menu.height==20);
-    assert(!strcmp(wire.menu.heading[0],"File") && !strcmp(wire.menu.heading[1],"Help"));
-    assert(!strcmp(wire.menu.label[0],"Close") && !strcmp(wire.menu.key[0],"Alt + F4"));
-    assert(!strcmp(wire.menu.label[1],"About") && !strcmp(wire.menu.key[1],"F1"));
-    assert(wire.menu.command[0]==1 && wire.menu.command[1]==56);
-    event(2,390); assert(about_calls==1);
-    wire.panel.b=0x3b;
-    event(3,0); assert(about_calls==2);
-    wire.panel.b=0;
-    event(3,'V');assert(strstr(wire.panel.status,"already the active"));
-    event(3,'W');event(3,'V');assert(strstr(wire.panel.status,"not a verified"));
-    event(3,'M');assert(draft350.monitors[0].width==800);
-    event(3,'w');assert(draft350.monitors[0].width==1024);
-    event(3,'b');assert(draft350.bpp==24);
-    event(3,'s');event(1,0);assert(!writes350&&confirm350);
-    event(3,27);assert(!confirm350&&!writes350);
-    event(3,'s');event(3,13);assert(writes350==1&&persisted350.bpp==24);
-    event(3,'u');assert(draft350.bpp==16);
-    event(3,'s');event(3,13);assert(writes350==2&&persisted350.bpp==16);
-    event(3,'b');event(3,'r');assert(draft350.bpp==16);
-    event(3,'b');fail350=1;event(3,'s');event(3,13);assert(writes350==2&&!loaded350);
-    event(3,'s');assert(!confirm350);
-    puts("Project350: panel detected PCI ID, draft, confirm/cancel, undo, reload and failed save OK");
+    persisted350=display350_default();
+    test_packet.input.pci.count=1;
+    test_packet.input.pci.rows[0]=(dev295_record){0,0x11111234,0x03000000,0};
+    event(0,0,0);
+    assert(draft350.bpp==16 && label_has(ACTIVE,"BIOS 800 x 600"));
+    click(300,303);
+    assert(view==ADVANCED && label_has(HARDWARE,"1234:1111"));
+    click(335,355);
+    assert(view==SETTINGS);
+    click(50,6);
+    click(50,27);
+    assert(about_calls==1);
+    key(0,0x3b);
+    assert(about_calls==2);
+    key('V',0); assert(status_has("already the active"));
+    key('W',0); key('V',0); assert(status_has("not a verified"));
+    key('M',0); assert(draft350.monitors[0].width==800);
+    key('w',0); assert(draft350.monitors[0].width==1024);
+    key('b',0); assert(draft350.bpp==24);
+    key('s',0); assert(!writes350 && view==SAVE_PROMPT);
+    key(27,1); assert(!confirm350 && !writes350);
+    click(337,350); click(225,350);
+    assert(writes350==1 && persisted350.bpp==24);
+    key('u',0); assert(draft350.bpp==16);
+    key('s',0); key(13,0x1c); assert(writes350==2 && persisted350.bpp==16);
+    key('b',0); key('r',0); assert(draft350.bpp==16);
+    key('b',0); fail350=1; key('s',0); key(13,0x1c); assert(writes350==2 && !loaded350);
+    key('s',0); assert(!confirm350);
+    event(7,0,0);
+    assert(!test_allocations);
+    puts("Project 350: DISPLAY PCI, draft, confirmation, undo, reload and failed save OK");
 }

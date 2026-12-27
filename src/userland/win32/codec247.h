@@ -37,16 +37,28 @@ int _fltused = 0;
 #define STBI_NO_LINEAR
 #define STBI_NO_THREAD_LOCALS
 #define STBI_NO_FAILURE_STRINGS
+#ifdef REDE_WALLPAPER_CODEC361
+#define STBI_MAX_DIMENSIONS 1920
+#else
 #define STBI_MAX_DIMENSIONS 1024
+#define STBI_ONLY_GIF
+#define STBI_ONLY_JPEG
+#endif
 #define STBI_ASSERT(x) ((void)0)
 #define STBIW_ASSERT(x) ((void)0)
 #define STBI_ONLY_BMP
-#define STBI_ONLY_GIF
 #define STBI_ONLY_PNG
-#define STBI_ONLY_JPEG
 #define STB_IMAGE_STATIC
 #define STB_IMAGE_IMPLEMENTATION
+#ifdef REDE_WALLPAPER_CODEC361
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wunused-function"
+#endif
 #include "stb_image247.h"
+#ifdef REDE_WALLPAPER_CODEC361
+#pragma GCC diagnostic pop
+#endif
+#ifndef REDE_WALLPAPER_CODEC361
 /* Stored DEFLATE blocks bound CPU time and scratch space in the guest. */
 static unsigned char *stored247(unsigned char *p, int n, int *out, int quality)
 {
@@ -445,3 +457,5 @@ static int encode247(const char *ext, byte247 *dst, unsigned *pixels, int w, int
     }
     return ok && !s.err ? s.n : 0;
 }
+
+#endif /* REDE_WALLPAPER_CODEC361 */

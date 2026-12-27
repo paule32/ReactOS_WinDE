@@ -21,11 +21,11 @@ for ((p=2122; p<=2153; p++)); do
 done
 
 #-device VGA,vgamem_mb=64 \
-/ucrt64/bin/qemu-system-i386 \
-    -m   128  \
+/ucrt64/bin/qemu-system-x86_64.exe \
+    -m   512  \
     -cpu max  \
     -vga none \
-    -device VGA,vgamem_mb=64 \
+    -device VGA,vgamem_mb=128 \
     \
     -cdrom dist/reactos-de-stage30.iso \
     -boot d \
@@ -53,3 +53,10 @@ done
 #python build_iso.py --stage 30
     
 #python -3.14 tools\printserver209.py --queue "office=OneNote" --archive "./tmp/svr"
+
+### PowerShell:
+#curl.exe --disable-epsv --max-time 120 --user "paule32" `
+#   --upload-file "JUMPSTRT.DOC" `
+#   --write-out "`nFTP %{response_code}, Upload %{size_upload} Byte, %{time_total} s, %{speed_upload} Byte/s`n" `
+#   "ftp://192.168.10.34:2121/TEST/CURLTEST.DOC"
+###

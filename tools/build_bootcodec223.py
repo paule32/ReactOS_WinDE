@@ -4,15 +4,17 @@ try:
 except ImportError:
     from build_report227 import install as _install_report227
 _install_report227()
-import os, shlex, struct, subprocess
+import os, shlex, struct, subprocess, sys
 from pathlib import Path
 try:
     from tools.pack_kernel import checksum
 except ModuleNotFoundError:
     from pack_kernel import checksum
 ROOT = Path(__file__).resolve().parents[1]
-BASE = 0xa000
-SLOT = 8192
+if str(ROOT) not in sys.path:
+    sys.path.insert(0,str(ROOT))
+from boot_layout import (BOOTCODEC223_BASE as BASE, BOOTCODEC223_BYTES as SLOT,
+                         BOOTCODEC223_WORKSPACE_BASE, BOOTCODEC223_WORKSPACE_END)
 HEADER = 16
 
 def build(out=None):
@@ -22,21 +24,22 @@ def build(out=None):
     ld = shlex.split(os.getenv('NATIVE_LD','ld'))
     objcopy = shlex.split(os.getenv('NATIVE_OBJCOPY','objcopy'))
     obj, elf, binary, script = [out/name for name in ('decoder.o','decoder.elf','decoder.bin','decoder.ld')]
-    script.write_text('''OUTPUT_FORMAT(elf32-i386)
+    entry=BASE+HEADER
+    script.write_text(f'''OUTPUT_FORMAT(elf32-i386)
 ENTRY(boot_decode223)
-SECTIONS {
- . = 0xa010;
- .entry : { KEEP(*(.entry)) }
- .text : { *(.text*) }
- .rodata : { *(.rodata*) }
- .data : { *(.data*) }
- ASSERT(boot_decode223 == 0xa010, "decoder entry moved")
- ASSERT(. <= 0xc000, "decoder exceeds extension slot")
- . = 0xc000;
- .bss (NOLOAD) : { *(.bss*) *(COMMON) }
- ASSERT(. <= 0x10000, "decoder workspace overlaps kernel staging")
- /DISCARD/ : { *(.comment*) *(.note*) *(.eh_frame*) *(.llvm_addrsig) }
-}
+SECTIONS {{
+ . = {entry:#x};
+ .entry : {{ KEEP(*(.entry)) }}
+ .text : {{ *(.text*) }}
+ .rodata : {{ *(.rodata*) }}
+ .data : {{ *(.data*) }}
+ ASSERT(boot_decode223 == {entry:#x}, "decoder entry moved")
+ ASSERT(. <= {BASE+SLOT:#x}, "decoder exceeds extension slot")
+ . = {BOOTCODEC223_WORKSPACE_BASE:#x};
+ .bss (NOLOAD) : {{ *(.bss*) *(COMMON) }}
+ ASSERT(. <= {BOOTCODEC223_WORKSPACE_END:#x}, "decoder exceeds its high memory workspace")
+ /DISCARD/ : {{ *(.comment*) *(.note*) *(.eh_frame*) *(.llvm_addrsig) }}
+}}
 ''', encoding='ascii')
     subprocess.run([*cc,'-m32','-march=i386','-ffreestanding','-fno-pic','-fno-pie','-fno-stack-protector','-fno-builtin','-fno-asynchronous-unwind-tables','-fno-unwind-tables','-Os','-Wall','-Wextra','-Werror','-c',str(ROOT/'src/bootcodec/decode223.c'),'-o',str(obj)],check=True)
     subprocess.run([*ld,'-m','elf_i386','-T',str(script),str(obj),'-o',str(elf)],check=True)

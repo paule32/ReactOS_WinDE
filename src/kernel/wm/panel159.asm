@@ -10,12 +10,8 @@ PN_SELECTED equ 48
 PN_FIELDS equ 52
 PN_STATUS equ 132
 PN_LINES equ 228
-; Bounded Display Settings menu descriptor follows the panel snapshot.
-PN_DMENU358 equ 804
-DM_HEAD358 equ PN_DMENU358+8
-DM_LABEL358 equ DM_HEAD358+2*24
-DM_KEY358 equ DM_LABEL358+2*24
-DM_CMD358 equ DM_KEY358+2*24
+HOSTWIN_KIND359 equ 22
+DISPLAY_KIND359 equ 23
 ; The FTP pages, account actions and close prompt use the same TButtons.
 PN_FTP_PAGE234 equ PN_LINES+528
 PN_FTP_BUTTON234 equ 0x10000
@@ -45,8 +41,10 @@ panel_kind159:
  je .no
  cmp byte [sm_window_kind155+eax-1],20
  jbe .valid357
- cmp byte [sm_window_kind155+eax-1],22
- jne .no
+ cmp byte [sm_window_kind155+eax-1],HOSTWIN_KIND359
+ jb .no
+ cmp byte [sm_window_kind155+eax-1],SAVE_WINDOW362
+ ja .no
 .valid357:
  clc
  ret
@@ -63,27 +61,21 @@ panel_call159:
  mov [panel_req159+12],edx
  movzx eax,byte [sm_window_kind155+ebp-1]
  mov [panel_req159+16],eax
+ ; Privileged CM counter. It is never passed through the PE wire.
+ mov dword [panel_req159+20],cm_next
  mov edi,panel_req159
  call ul_panel159
  pop edi
- cmp byte [sm_window_kind155+ebp-1],10
- jne .paint_title247
- mov dword [display_menu358+ebp*4-4],0
- cmp eax,1
- jbe .paint_title247
- cmp eax,-1
- je .paint_title247
- cmp dword [eax+PN_HELP],1
- jne .paint_title247
- cmp byte [eax+DM_HEAD358],0
- je .paint_title247
- mov [display_menu358+ebp*4-4],eax
-.paint_title247:
  cmp byte [sm_window_kind155+ebp-1],19
+ je .caption_source379
+ cmp byte [sm_window_kind155+ebp-1],SAVE_WINDOW362
  jne .normal247
+.caption_source379:
  cmp eax,1
  jb .normal247
  cmp eax,-1
+ je .normal247
+ cmp byte [eax+PN_STATUS],0
  je .normal247
  pushad
  lea esi,[eax+PN_STATUS]
@@ -109,24 +101,7 @@ panel_reset159:
  xor edx,edx
  call panel_call159
  test eax,eax
- jz .failed
- cmp byte [sm_window_kind155+ebp-1],10
- jne .done
- cmp dword [eax+PN_HELP],1
- jne .done
- ; The validated DISPLAY marker selects the taller properties dialog.
- mov eax,ebp
- call wm_get
- jc .done
- mov ecx,[comp_work_h352]
- cmp ecx,DP_HEIGHT356
- jb .done
- sub ecx,DP_HEIGHT356
- mov dword [edi+WM_H],DP_HEIGHT356
- cmp [edi+WM_Y],ecx
- jbe .done
- mov [edi+WM_Y],ecx
- jmp .done
+ jnz .done
 .failed:
  mov eax,ebp
  call wm_destroy
@@ -138,8 +113,13 @@ panel_release159:
  call panel_kind159
  jc .done
  mov ebp,eax
+ cmp byte [sm_window_kind155+ebp-1],5
+ jne .mdi
+ call reg_release374
+.mdi:
  mov byte [mdi_work242+ebp-1],0
  mov byte [mdi_limit242+ebp-1],0
+ mov byte [mdi_blur359+ebp-1],0
  mov eax,7
  xor ecx,ecx
  xor edx,edx
@@ -158,6 +138,8 @@ panel_draw159:
  xor edx,edx
  cmp byte [sm_window_kind155+ebp-1],17
  jae .view237
+ cmp byte [sm_window_kind155+ebp-1],5
+ je .view237
  cmp byte [sm_window_kind155+ebp-1],8
  je .view237
  cmp byte [sm_window_kind155+ebp-1],6
@@ -365,13 +347,6 @@ panel_draw159:
  call ed_button158
  jmp .status
 .app160:
- cmp byte [sm_window_kind155+ebp-1],10
- jne .regular354
- cmp dword [edi+PN_HELP],1
- jne .regular354
- call display_draw354
- jmp .status
-.regular354:
  cmp byte [sm_window_kind155+ebp-1],17
  jb .classic240
  mov al,[edi+PN_HELP]
@@ -529,54 +504,7 @@ panel_draw159:
  jmp .status
 
 .registry:
- mov eax,8
- mov ebx,48
- mov ecx,184
- mov esi,216
- mov dx,WIN95_HIGHLIGHT
- call gfx_fillrect
- mov eax,196
- mov ecx,[gfx_width]
- sub ecx,204
- call gfx_fillrect
- mov eax,12
- mov ebx,50
- mov esi,reg_tree160
- call ed_label158
- mov eax,200
- mov esi,reg_values160
- call ed_label158
- xor ebp,ebp
-.regline:
- imul ebx,ebp,16
- add ebx,68
- cmp ebp,[edi+PN_SELECTED]
- jne .regtext
- mov eax,9
- mov ecx,181
- mov esi,16
- mov dx,0x0010
- call gfx_fillrect
-.regtext:
- mov eax,12
- mov ecx,190
- imul esi,ebp,48
- lea esi,[edi+PN_LINES+esi]
- xor edx,edx
- cmp ebp,[edi+PN_SELECTED]
- jne .regink
- mov dx,0xffff
-.regink: call ui_menu_normal
- mov eax,200
- mov ecx,[gfx_width]
- sub ecx,8
- imul esi,ebp,48
- lea esi,[edi+PN_LINES+24+esi]
- xor edx,edx
- call ui_menu_normal
- inc ebp
- cmp ebp,12
- jb .regline
+ call reg_draw374
  jmp .status
 .help:
  xor ebp,ebp
@@ -640,6 +568,11 @@ panel_click159:
  call mdi_pointer240
  jmp .used
 .classic240:
+ cmp byte [sm_window_kind155+ebp-1],5
+ jne .normal_click374
+ call reg_click374
+ jmp .used
+.normal_click374:
  mov esi,[gfx_cursor_x]
  sub esi,[edi+WM_X]
  mov ebx,[gfx_cursor_y]
@@ -653,8 +586,6 @@ panel_click159:
  mov edi,eax
  cmp byte [sm_window_kind155+ebp-1],6
  jae .app160
- cmp byte [sm_window_kind155+ebp-1],5
- je .registry
  cmp byte [sm_window_kind155+ebp-1],4
  je .help
  ; A completed close is never a live adapter overview.
@@ -806,36 +737,6 @@ panel_click159:
  jae .used
  jmp .buttonx
 .app160:
- cmp byte [sm_window_kind155+ebp-1],10
- jne .regular354
- cmp dword [edi+PN_HELP],1
- jne .regular354
- push edi
- mov eax,ebp
- call wm_get
- jc .invalid354
- mov ecx,[edi+WM_W]
- mov edx,[edi+WM_H]
- pop edi
- call display_hit354
- test ecx,ecx
- jz .used
- cmp ecx,323
- jne .display_action355
- mov eax,ebp
- call wm_destroy
- mov byte [comp_dirty],1
- jmp .used
-.display_action355:
- mov eax,2
- xor edx,edx
- call panel_call159
- call panel_changed159
- jmp .used
-.invalid354:
- pop edi
- jmp .used
-.regular354:
  cmp byte [sm_window_kind155+ebp-1],15
  jne .not_mixer190
  ; x/y relative to window. Select row and edit left/right or mute.
@@ -928,19 +829,6 @@ panel_click159:
  shr ebx,4
  lea ecx,[ebx+10]
  jmp .send
-.registry:
- cmp esi,8
- jb .used
- cmp esi,192
- jae .used
- cmp ebx,68
- jb .used
- cmp ebx,260
- jae .used
- sub ebx,68
- shr ebx,4
- lea ecx,[ebx+10]
- jmp .send
 .help:
  cmp ebx,252
  jb .used
@@ -1018,6 +906,18 @@ panel_key159:
  shl ebx,8
  or edx,ebx
 .send_key242:
+ cmp byte [sm_window_kind155+ebp-1],5
+ jne .other_key375
+ mov dword [reg_click_owner375],0
+ cmp edx,0x21
+ jne .key379
+ cmp byte [input_ctrl],0
+ je .key379
+ mov ecx,6
+.key379:
+ call panel_call159
+ jmp .changed242
+.other_key375:
  call panel_call159
  test eax,eax
  jz .changed242
@@ -1047,6 +947,23 @@ panel_key159:
  ret
 
 panel_changed159:
+ cmp byte [sm_window_kind155+ebp-1],5
+ jne .ordinary378
+ call reg_popup_signal379
+ test eax,eax
+ jz .dirty
+ cmp dword [eax+PN_MODE],SAVE_OPEN362
+ je save_dialog_open362
+ cmp dword [eax+PN_MODE],FILE_OPEN363
+ je save_dialog_open362
+ cmp dword [eax+PN_MODE],APP_DIALOG379
+ je save_dialog_open362
+ cmp dword [eax+PN_MODE],APP_INPUT379
+ je save_dialog_open362
+ cmp dword [eax+PN_MODE],APP_OPTIONS380
+ je save_dialog_open362
+ jmp .dirty
+.ordinary378:
  test eax,eax
  jz .dirty
  cmp byte [sm_window_kind155+ebp-1],17
@@ -1071,6 +988,12 @@ panel_changed159:
  popad
  jmp .dirty
 .normal254:
+ cmp dword [eax+PN_MODE],SAVE_OPEN362
+ je save_dialog_open362
+ cmp dword [eax+PN_MODE],FILE_OPEN363
+ je save_dialog_open362
+ cmp dword [eax+PN_MODE],FOLDER_OPEN366
+ je save_dialog_open362
  cmp dword [eax+PN_MODE],4
  je .dirty
  cmp dword [eax+PN_MODE],1
@@ -1169,9 +1092,6 @@ panel_changed159:
 .help159:
  cmp dword [eax+PN_HELP],1
  jne .dirty
- ; DISPLAY uses this supervisor-owned marker to select its renderer.
- cmp byte [sm_window_kind155+ebp-1],10
- je .dirty
  mov eax,5
  call sm_action155
 .dirty:
@@ -1286,8 +1206,7 @@ ftp_accounts233 db 'Users',0
 ftp_save233 db 'Save',0
 ftp_add233 db 'Add',0
 ftp_delete233 db 'Delete',0
-panel_req159 times 5 dd 0
-display_menu358 times WM_MAX155 dd 0
+panel_req159 times 6 dd 0
 panel_labels159 dd panel_ip,panel_mask,panel_gateway,panel_dns1,panel_dns2
 panel_title159 db 'Network Settings',0
 panel_card1 db 'Network adapter 1',0
@@ -1305,8 +1224,6 @@ panel_help db 'Help',0
 panel_prev db 'Previous',0
 panel_next db 'Next',0
 
-reg_tree160 db "Registry tree",0
-reg_values160 db "Name : Data",0
 
 ; 6x8 raster of the original 5x7 console glyph, 7px advance.
 ; All input and target registers are preserved; clipping is per pixel.
@@ -1467,4 +1384,3 @@ mixer_draw190:
  ret
 mixer_head190 db 'Source / application             Left                  Right          Mute',0
 
-%include "display_tabs354.asm"

@@ -9,8 +9,7 @@ enum
     DELETE241,
     INFO246,
     ASK241,
-    EDITOR_SAVE252,
-    PROPERTY_EDIT292
+    PROPERTY_EDIT292 = 8
 };
 static int dialog241, menuX241, menuY241, menuChoice241, allowItem241, erase241, canErase241;
 static int opening246, saving246, targetCat246;
@@ -59,12 +58,14 @@ static void cancel_property292(void)
 
 static int cat246(const char *);
 static void open_doc246(int, const char *, int);
-static void save_to246(const char *);
-static void project247(const char *, int);
+static int save_to246(const char *);
+static int project247(const char *, int);
 static int projectMode247;
 static void answer246(int);
 #if APP160_ROLE == 17
 enum { ONLY_SAVE259, SAVE_RUN259, SAVE_CLOSE259 };
+static void ide_open365(int project);
+static void ide_save365(int after);
 static void saveNew259(int after);
 #endif
 static void about246(void);

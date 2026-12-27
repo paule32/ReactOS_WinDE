@@ -1,3 +1,4 @@
+#include "../../../include/boot_api50.h"
 /* Opt-in hardware selftest; only the dedicated, generated fixture disk.
  * This deliberately is NOT a general untrusted process scheduler. */
 #include "../invoke.h"
@@ -177,4 +178,7 @@ __attribute__((section(".ul_api"), used)) const struct
     ul32 magic, version;
     int (*entry)(boot_env50 *);
     void (*fault)(ul32);
-} ul_boot_api = {0x35424c55u, 1, boot_main, ul_cpu_abort46};
+} ul_boot_api = {REDE_BOOT_API_MAGIC, REDE_BOOT_PROBE_VERSION, boot_main, ul_cpu_abort46};
+
+_Static_assert(sizeof(ul_boot_api)==(2u+REDE_BOOT_PROBE_ENTRIES)*sizeof(ul32),
+               "Ring-3 boot module API table size");

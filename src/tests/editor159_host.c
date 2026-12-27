@@ -4,6 +4,9 @@
 #include <stdlib.h>
 #include <string.h>
 #include <stdio.h>
+#ifndef TEST_SHARED_FILE_DIALOG364
+#define REDE_LEGACY_FILE_PICKER_TEST
+#endif
 #include "../userland/win32/editor159.c"
 static int deny_alloc, deny_write, exists;
 static unsigned char disk[131072];
@@ -90,8 +93,47 @@ u32 RedeCdNext(rede_cd56 *r)
     (void)r;
     return REDE54_ERR;
 }
+#ifdef TEST_SHARED_FILE_DIALOG364
+static unsigned open_calls,save_calls,payload_calls,simulated_result;
+static REDE_OPENFILE_RESULTA test_target={.drive='C',.path="NOTE    TXT"};
+static rede_save_payload364 submitted;
+#endif
 u32 RedeFsCall(rede_request54 *r)
 {
+#ifdef TEST_SHARED_FILE_DIALOG364
+    if (r->op==R54_SAVE_DIALOG362) {
+        void *buffer=(void *)(uintptr_t)r->buffer;
+        switch (r->offset) {
+        case OPEN364_START:
+            assert(r->length==sizeof(rede_save_options364));
+            ++open_calls;
+            return 0;
+        case SAVE364_START:
+            assert(r->length==sizeof(rede_save_options364));
+            ++save_calls;
+            return 0;
+        case SAVE364_TARGET:
+            *(REDE_OPENFILE_RESULTA *)buffer=test_target;
+            return 0;
+        case SAVE364_SUPPLY:
+            submitted=*(const rede_save_payload364 *)buffer;
+            ++payload_calls;
+            if (!submitted.error[0]) {
+                assert(submitted.size<=sizeof disk);
+                disk_len=submitted.size;
+                memcpy(disk,(const void *)(uintptr_t)submitted.data,disk_len);
+                exists=1;
+            }
+            return 0;
+        case OPEN363_RESULT:
+            if (simulated_result==REDE_OPEN_SELECTED) *(REDE_OPENFILE_RESULTA *)buffer=test_target;
+            /* fall through */
+        case SAVE362_RESULT:
+            r->result=simulated_result;
+            return 0;
+        }
+    }
+#endif
     assert(r->op == R54_LIST);
     r->result = 0;
     return 0;
@@ -166,10 +208,34 @@ int main(void)
     snapshot(e, &w);
     assert(w.view.row == 11);
     request(e, &fs, 3);
+#ifdef TEST_SHARED_FILE_DIALOG364
+    assert(e->file_dialog_mode364==2 && !e->mode && save_calls==1);
+    w.op=ED_FILE_EVENT364; w.a=1;
+    assert(!graph_editor_entry(&w));
+    assert(payload_calls==1 && disk_len==15000 && !memcmp(disk,"A\r\n",3) && e->dirty && !e->path[0]);
+    simulated_result=REDE_SAVE_CANCELLED;
+    w.a=0;
+    assert(!graph_editor_entry(&w));
+    assert(!e->file_dialog_mode364 && e->dirty && !e->path[0]);
+    request(e,&fs,4);
+    w.a=1;
+    assert(!graph_editor_entry(&w));
+    simulated_result=REDE_SAVE_WRITTEN;
+    w.a=0;
+    assert(!graph_editor_entry(&w));
+    assert(!e->dirty && !strcmp(e->path,"NOTE.TXT") && save_calls==2);
+    request(e,&fs,2);
+    assert(open_calls==1 && e->file_dialog_mode364==1);
+    simulated_result=REDE_OPEN_SELECTED;
+    assert(!graph_editor_entry(&w));
+    assert(!e->dirty && e->len==10000 && !e->file_dialog_mode364 && !strcmp(e->path,"NOTE.TXT"));
+    e->cursor=e->len;
+#else
     assert(e->mode == 2);
     strcopy(e->name, "NOTE.TXT", 16);
     click(e, &fs, 1);
     assert(!e->mode && !e->dirty && disk_len == 15000 && write_calls > 1);
+#endif
     unsigned prev = write_calls;
     request(e, &fs, 3);
     assert(write_calls == prev);

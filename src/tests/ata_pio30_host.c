@@ -132,6 +132,8 @@ u16 in16(u16 port)
     }
     return v;
 }
+static unsigned cursor_calls;
+static void cursor_probe(void) { cursor_calls++; }
 int main(void)
 {
     ata_disk d = {0x1f0, 0x3f6, 1, 1, 0};
@@ -167,7 +169,10 @@ int main(void)
     busy_polls = 0;
     status = 0x40; /* reset simulated hardware between tests */
     next_flush_busy = 1100000;
+    ata_set_cursor_yield(cursor_probe);
     assert(ata_pio_write(&d, 10, data) == 0 && flushes == 3);
+    assert(cursor_calls > 8000);
+    ata_set_cursor_yield(0);
     /* An unlinked data run has one barrier at its final sector. */
     assert(ata_stage250(&d, 10, data) == 0 && flushes == 3);
     assert(ata_stage250(&d, 11, data) == 0 && flushes == 3);

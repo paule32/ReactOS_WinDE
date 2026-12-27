@@ -146,8 +146,13 @@ def stage_iso_assets(tree, root=ROOT):
         shutil.copyfile(regular, font_dest/"CONSOLAS.TTF")
     else:
         print("EDITOR FONT: /WIN32/FONTS/CONSOLAS.TTF missing; guest uses fallback")
-    if "arial.ttf" not in fonts:
-        print("UI221: Arial.ttf missing; modal dialogs use UI font fallback")
+    from tools.control_font360 import arial_strike
+    strike = arial_strike(root)
+    if strike:
+        (font_dest/'ui10.a8').write_bytes(b'UI10'+strike)
+        print('USER32: Arial Regular 10 pt (96 DPI)')
+    elif "arial.ttf" not in fonts:
+        print("UI221: Arial.ttf missing; modal dialogs and menus use UI font fallback")
     for key,p in icons.items():
         shutil.copyfile(p, icon_dest/key)
     from tools.build_start_icons155 import CANONICAL_ICO, role_ico

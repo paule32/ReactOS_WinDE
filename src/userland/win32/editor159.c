@@ -1,6 +1,15 @@
 #include "editor159.h"
 #include "../shell32/heap.h"
 #include "../shell32/fsproxy.h"
+#include "file_dialog364.h"
+#ifdef REDE_WORDPAD367
+#include "wordpad_doc.h"
+#include "wordpad_rtf.h"
+#include "wordpad_docx.h"
+#include "wordpad_ttf371.h"
+#include "../../common/docx_path369.h"
+#define graph_editor_entry wordpad_entry
+#endif
 #include <stddef.h>
 #include "../printing/rich215.h"
 #ifdef REDE_RICH215
@@ -9,6 +18,9 @@
 typedef struct
 {
     u32 start, visual;
+#ifdef REDE_WORDPAD367
+    u32 pixel_width_plus_one;
+#endif
 } line160;
 typedef struct
 {
@@ -30,6 +42,9 @@ typedef struct change161
     struct change161 *next;
     history161_block *block;
     u32 at, oldn, newn, before, after;
+#ifdef REDE_WORDPAD367
+    uint32_t tail_before,tail_after;
+#endif
     char bytes[];
 } change161;
 typedef struct
@@ -52,11 +67,25 @@ typedef struct
     location166 locations[32];
     u32 location_count, location_at;
     char longname[128];
-    u32 name_cursor193, name_focus193, slot193;
+    u32 name_cursor193, name_focus193, slot193, file_dialog_mode364, generation364;
     uint16_t *styles215; u32 stylecap215, typing215, job215;
+#ifdef REDE_WORDPAD367
+    int imported_doc;
+    uint32_t *extra, typing_extra;
+    unsigned extra_capacity, metric_revision, measured_px;
+    wordpad_fonts fonts;
+    wordpad_draw *draw;
+    unsigned draw_capacity;
+#endif
 } document159;
 static document159 document;
 static fat32 volume;
+#ifdef REDE_WORDPAD367
+#include "editor_rtf368.h"
+enum { EDIT_BYTES=7 };
+#else
+enum { EDIT_BYTES=3 };
+#endif
 static int reserve(document159 *e, u32 need)
 {
     if (need <= e->capacity)
@@ -94,8 +123,58 @@ static int styles_reserve215(document159 *e,u32 need)
     e->styles215=p;e->stylecap215=cap;return 1;
 }
 static unsigned style215(document159 *e,u32 i){return e->styles215&&i<e->len?e->styles215[i]:0;}
+#ifndef REDE_WORDPAD367
 static int formatted215(document159 *e){for(u32 i=0;i<e->len;i++)if(style215(e,i))return 1;return 0;}
 static int rpt215(const char *p){unsigned n=0;while(p[n])n++;return n>=4&&p[n-4]=='.'&&(p[n-3]|32)=='r'&&(p[n-2]|32)=='p'&&(p[n-1]|32)=='t';}
+#endif
+
+static inline u32 next_cell(const document159 *e, u32 at, u32 end)
+{
+#ifdef REDE_WORDPAD367
+    ++at;
+    while (at<end && ((u8)e->data[at]&0xc0)==0x80) ++at;
+    return at;
+#else
+    (void)e; (void)end;
+    return at+1;
+#endif
+}
+
+static inline u32 previous_cell(const document159 *e, u32 at)
+{
+#ifdef REDE_WORDPAD367
+    --at;
+    while (at && ((u8)e->data[at]&0xc0)==0x80) --at;
+    return at;
+#else
+    (void)e;
+    return at-1;
+#endif
+}
+
+static inline u32 cell_count(const document159 *e, u32 start, u32 end)
+{
+#ifdef REDE_WORDPAD367
+    u32 count=0;
+    for (; start<end; start=next_cell(e,start,end)) ++count;
+    return count;
+#else
+    (void)e;
+    return end-start;
+#endif
+}
+
+static inline u32 cell_offset(const document159 *e, u32 start, u32 end, u32 cells)
+{
+#ifdef REDE_WORDPAD367
+    while (start<end && cells--) start=next_cell(e,start,end);
+    return start;
+#else
+    (void)e;
+    return start+(cells<end-start ? cells : end-start);
+#endif
+}
+
 /* Logical line starts and prefix sums of visual rows. On allocation failure
  * use the original scanning path, never reject a document edit. */
 static void index_reset160(document159 *e)
@@ -147,7 +226,7 @@ static int index_build160(document159 *e)
         return 1;
     if (!index_reserve160(e, 1))
         return 0;
-    e->index[0] = (line160){0, 0};
+    e->index[0] = (line160){0};
     e->index_count = 1;
     for (u32 i = 0; i < e->len; i++)
         if (e->data[i] == '\n')
@@ -157,7 +236,7 @@ static int index_build160(document159 *e)
                 index_reset160(e);
                 return 0;
             }
-            e->index[e->index_count++] = (line160){i + 1, 0};
+            e->index[e->index_count++] = (line160){.start=i+1};
         }
     e->index_cols = 0;
     e->index_dirty = 0;
@@ -169,6 +248,9 @@ static void index_edit160(document159 *e, u32 at, char ch, int insert)
     if (!e->index_count)
         return;
     u32 line = index_find160(e, at, 0), n = e->index_count;
+#ifdef REDE_WORDPAD367
+    e->index[line].pixel_width_plus_one=0;
+#endif
     if (line < e->index_dirty)
         e->index_dirty = line;
     if (insert)
@@ -185,7 +267,7 @@ static void index_edit160(document159 *e, u32 at, char ch, int insert)
                 e->index[i] = e->index[i - 1];
                 e->index[i].start++;
             }
-            e->index[line + 1] = (line160){at + 1, 0};
+            e->index[line + 1] = (line160){.start=at+1};
             e->index_count++;
         }
         else
@@ -255,9 +337,9 @@ static u32 visual_end160(document159 *e, u32 cols)
             if (count == 0xffffffffu || !visual_reserve161(e, count + 1))
                 goto fallback;
             e->visual_offsets[count++] = at;
-            if (end - at < cols)
+            u32 next = cell_offset(e,at,end,cols);
+            if (next==end && cell_count(e,at,end)<cols)
                 break;
-            u32 next = at + cols;
             if (next < end)
             {
                 u32 k = next;
@@ -276,22 +358,24 @@ fallback:
     e->visual_count = 0;
     e->index_cols = 0;
     for (u32 i = 0; i < e->index_count; i++)
-        e->index[i].visual = i ? e->index[i - 1].visual + line_length160(e, i - 1) / cols + 1 : 0;
+        e->index[i].visual = i ? e->index[i - 1].visual + cell_count(e,e->index[i-1].start,
+                                        e->index[i-1].start+line_length160(e,i-1)) / cols + 1 : 0;
     u32 i = e->index_count - 1;
-    return e->index[i].visual + line_length160(e, i) / cols;
+    u32 start=e->index[i].start;
+    return e->index[i].visual + cell_count(e,start,start+line_length160(e,i)) / cols;
 }
 static u32 visual_start161(document159 *e, u32 row, u32 line, u32 cols)
 {
-    return e->nowrap         ? e->index[line].start
-           : e->visual_count ? e->visual_offsets[row]
-                             : e->index[line].start + (row - e->index[line].visual) * cols;
+    u32 start=e->index[line].start;
+    return e->nowrap ? start : e->visual_count ? e->visual_offsets[row] :
+        cell_offset(e,start,start+line_length160(e,line),(row-e->index[line].visual)*cols);
 }
 static u32 visual_find161(document159 *e, u32 cursor, u32 line, u32 cols)
 {
     if (e->nowrap)
         return line;
     if (!e->visual_count)
-        return e->index[line].visual + (cursor - e->index[line].start) / cols;
+        return e->index[line].visual + cell_count(e,e->index[line].start,cursor) / cols;
     u32 lo = e->index[line].visual,
         hi = line + 1 < e->index_count ? e->index[line + 1].visual : e->visual_count;
     while (lo + 1 < hi)
@@ -374,21 +458,51 @@ static void span161(document159 *e, u32 *a, u32 *b)
 static int raw_replace161(document159 *e, u32 at, u32 oldn, const char *text, u32 n)
 {
     if (at > e->len || oldn > e->len - at || n > 0xfffffffeu - (e->len - oldn) ||
-        !reserve(e, e->len - oldn + n + 1) || !styles_reserve215(e,e->len-oldn+n+1))
+        !reserve(e, e->len - oldn + n + 1) || !styles_reserve215(e,e->len-oldn+n+1)
+#ifdef REDE_WORDPAD367
+        || !extra_reserve(e,e->len-oldn+n+1)
+#endif
+       )
         return 0;
+#ifdef REDE_WORDPAD367
+    uint32_t tail=extra_at(e,e->len);
+    uint32_t typing=(e->typing_extra&~(WP_ALIGN_MASK|WP_SOFT_BREAK))|
+        (extra_at(e,at)&WP_ALIGN_MASK);
+#endif
     char removed = oldn ? e->data[at] : 0;
     if (n > oldn)
     {
         for (u32 i = e->len; i > at + oldn; i--)
-            {e->data[i - 1 + n - oldn] = e->data[i - 1];e->styles215[i-1+n-oldn]=e->styles215[i-1];}
+                    {
+            u32 dst=i-1+n-oldn;
+            e->data[dst]=e->data[i-1]; e->styles215[dst]=e->styles215[i-1];
+#ifdef REDE_WORDPAD367
+            e->extra[dst]=e->extra[i-1];
+#endif
+        }
     }
     else if (n < oldn)
     {
         for (u32 i = at + oldn; i < e->len; i++)
-            {e->data[i - oldn + n] = e->data[i];e->styles215[i-oldn+n]=e->styles215[i];}
+                    {
+            u32 dst=i-oldn+n;
+            e->data[dst]=e->data[i]; e->styles215[dst]=e->styles215[i];
+#ifdef REDE_WORDPAD367
+            e->extra[dst]=e->extra[i];
+#endif
+        }
     }
     for (u32 i = 0; i < n; i++)
-        {e->data[at + i] = text[i];e->styles215[at+i]=(uint16_t)e->typing215;}
+    {
+        e->data[at+i]=text[i]; e->styles215[at+i]=(uint16_t)e->typing215;
+#ifdef REDE_WORDPAD367
+        e->extra[at+i]=typing;
+#endif
+    }
+#ifdef REDE_WORDPAD367
+    if (n && at+oldn==e->len) tail=typing;
+    e->extra[e->len-oldn+n]=tail;
+#endif
     e->len = e->len - oldn + n;
     e->data[e->len] = 0;
     e->cursor = at + n;
@@ -404,11 +518,16 @@ static int raw_replace161(document159 *e, u32 at, u32 oldn, const char *text, u3
 }
 static int replace161(document159 *e, u32 at, u32 oldn, const char *text, u32 n)
 {
-    if (!oldn && !n)
+    if (!oldn && !n) {
+#ifdef REDE_WORDPAD367
+        if (!extra_reserve(e,e->len+1)) return 0;
+#else
         return 1;
-    if (oldn > 0xffffffffu - n || oldn + n > (0xffffffffu - sizeof(change161))/3)
+#endif
+    }
+    if (oldn > 0xffffffffu - n || oldn + n > (0xffffffffu - sizeof(change161))/EDIT_BYTES)
         return 0;
-    change161 *c = alloc_change161(e, (u32)sizeof *c + 3*(oldn+n));
+    change161 *c = alloc_change161(e, (u32)sizeof *c + EDIT_BYTES*(oldn+n));
     if (!c)
         return 0;
     c->at = at;
@@ -416,6 +535,10 @@ static int replace161(document159 *e, u32 at, u32 oldn, const char *text, u32 n)
     c->newn = n;
     c->before = e->revision;
     c->after = ++e->nextrev;
+#ifdef REDE_WORDPAD367
+    c->tail_before=extra_at(e,e->len);
+    for (u32 i=0;i<oldn;++i) set_edit_extra(c,i,extra_at(e,at+i));
+#endif
     for (u32 i = 0; i < oldn; i++)
         {c->bytes[i] = e->data[at + i];unsigned v=style215(e,at+i);c->bytes[oldn+n+i*2]=(char)v;c->bytes[oldn+n+i*2+1]=(char)(v>>8);}
     for (u32 i = 0; i < n; i++)
@@ -425,6 +548,10 @@ static int replace161(document159 *e, u32 at, u32 oldn, const char *text, u32 n)
         free_change161(e, c);
         return 0;
     }
+#ifdef REDE_WORDPAD367
+    c->tail_after=extra_at(e,e->len);
+    for (u32 i=0;i<n;++i) set_edit_extra(c,oldn+i,extra_at(e,at+i));
+#endif
     free_changes161(e, &e->redo);
     c->next = e->undo;
     e->undo = c;
@@ -444,6 +571,12 @@ static int history161(document159 *e, int redo)
     for(u32 i=0;i<(redo?c->newn:c->oldn);i++){
         u32 k=c->oldn+c->newn+2*(i+(redo?c->oldn:0));
         e->styles215[c->at+i]=(uint16_t)((u8)c->bytes[k]|((u32)(u8)c->bytes[k+1]<<8));}
+#ifdef REDE_WORDPAD367
+    for (u32 i=0;i<(redo?c->newn:c->oldn);++i)
+        e->extra[c->at+i]=edit_extra(c,i+(redo?c->oldn:0));
+    e->extra[e->len]=redo?c->tail_after:c->tail_before;
+    typing_at_cursor(e);
+#endif
     *src = c->next;
     c->next = *dst;
     *dst = c;
@@ -836,8 +969,15 @@ static void navigate166(document159 *e, fat32 *fs, u32 drive, const char *dir, i
         remember166(e);
     list(e, fs);
 }
+#ifndef REDE_LEGACY_FILE_PICKER_TEST
+static void editor_begin364(document159 *e,u32 mode);
+#endif
 static void dialog(document159 *e, fat32 *fs, u32 mode)
 {
+#ifndef REDE_LEGACY_FILE_PICKER_TEST
+    (void)fs;
+    editor_begin364(e,mode);
+#else
     e->mode = mode;
     e->dp = e->fp = 0;
     e->drive = 'C';
@@ -901,6 +1041,7 @@ static void dialog(document159 *e, fat32 *fs, u32 mode)
         remember166(e);
     status(e, mode == 1 ? "Select a file or type a name" : "Enter a file name");
     list(e, fs);
+#endif
 }
 static void after(document159 *e, fat32 *fs)
 {
@@ -915,6 +1056,13 @@ static void after(document159 *e, fat32 *fs)
         if (e->data)
             e->data[0] = 0;
         e->path[0] = 0;
+        e->generation364=0;
+#ifdef REDE_WORDPAD367
+        e->imported_doc=0;
+        if (e->extra) e->extra[0]=0;
+        e->typing_extra=WP_DEFAULT_ATTR; e->measured_px=0;
+        wordpad_fonts_init(&e->fonts);
+#endif
         e->first = e->manual = 0;
         status(e, "New document");
     }
@@ -939,13 +1087,123 @@ static int writable(fat32 *fs, const char *path)
     }
     return r == 0;
 }
+#ifdef REDE_WORDPAD367
+static const char *doc_error(wordpad_doc_result result)
+{
+    switch (result) {
+    case DOC_VERSION: return "Unsupported DOC version. Use Word 97-2003.";
+    case DOC_PASSWORD: return "This DOC is password protected.";
+    case DOC_LIMIT: return "DOC exceeds the 8 MiB document limit.";
+    case DOC_MEMORY: return "Insufficient memory for the DOC document.";
+    default: return "Invalid DOC data or unsupported document format.";
+    }
+}
+
+static int wordpad_extension(const char *path,const char *ext)
+{
+    unsigned n=length(path);
+    return n>=4 && path[n-4]=='.' && (path[n-3]|32)==ext[0] &&
+        (path[n-2]|32)==ext[1] && (path[n-1]|32)==ext[2];
+}
+static int is_doc(const char *p) { return wordpad_extension(p,"doc"); }
+static int is_rtf(const char *p) { return wordpad_extension(p,"rtf"); }
+
+/* Pack parent directories as before, but pass a DOCX leaf through to VFAT. */
+static int wordpad_path369(const char *path,char out[128])
+{
+    const char *leaf=docx_path369(path);
+    if (!leaf) return shortpath(path,out);
+    char parent[128];
+    unsigned n=(unsigned)(leaf-path);
+    if (n>=sizeof parent) return 0;
+    for (unsigned i=0;i<n;++i) parent[i]=path[i];
+    parent[n?n-1:0]=0;
+    if (!shortpath(parent,out)) return 0;
+    unsigned at=length(out);
+    if (at+!!at+length(leaf)>=128) return 0;
+    if (at) out[at++]='/';
+    strcopy(out+at,leaf,128-at);
+    return 1;
+}
+
+static int wordpad_has_extra(const document159 *e)
+{
+    if (!e->extra) return 0;
+    for (u32 i=0;i<=e->len;++i)
+        if (extra_at(e,i)!=WP_DEFAULT_ATTR) return 1;
+    return 0;
+}
+
+static const char *encode_wordpad(document159 *e,const char *path,void **data,unsigned *bytes)
+{
+    if (docx_ending369(path)) {
+        wordpad_doc_result result=wordpad_docx_write(e->data,e->styles215,e->extra,e->len,
+                                                    &e->fonts,data,bytes);
+        if (result==DOC_OK) return 0;
+        if (result==DOC_LIMIT) return "DOCX exceeds the 8 MiB save limit.";
+        if (result==DOC_MEMORY) return "Insufficient memory for DOCX.";
+        return "Invalid formatting or text in the DOCX document.";
+    }
+    if (is_rtf(path)) {
+        wordpad_doc_result result=wordpad_rtf_write(e->data,e->styles215,e->extra,e->len,
+                                                   &e->fonts,data,bytes);
+        if (result==DOC_OK) return 0;
+        if (result==DOC_LIMIT) return "RTF exceeds the 8 MiB save limit.";
+        if (result==DOC_MEMORY) return "Insufficient memory for RTF.";
+        return "Invalid formatting or text in the RTF document.";
+    }
+    if (!is_doc(path)) return "Choose a .DOC, .RTF or .DOCX file.";
+    if (wordpad_has_extra(e)) return "Use RTF or DOCX to keep fonts, sizes and alignment.";
+    wordpad_doc_result result=wordpad_doc_write(e->data,e->styles215,e->len,data,bytes);
+    return result==DOC_OK?0:doc_error(result);
+}
+
+static int save_wordpad(document159 *e, fat32 *fs, const char *raw, const char *path,unsigned drive)
+{
+    fatfile file;
+    if (fat_open(fs,raw,&file) || file.size>WORDPAD_DOC_LIMIT) {
+        status(e,"Original document unavailable. Use Save As.");
+        return 0;
+    }
+    void *data;
+    unsigned bytes;
+    const char *error=encode_wordpad(e,path,&data,&bytes);
+    if (error) {
+        status(e,error);
+        return 0;
+    }
+    void *previous=HeapAlloc(GetProcessHeap(),0,file.size ? file.size : 1);
+    u32 got=0;
+    int ok=0;
+    if (previous && !fat_read(&file,previous,file.size,&got) && got==file.size) {
+        rede_store250 payload={(uint32_t)(uintptr_t)data,(uint32_t)(uintptr_t)previous,file.size+1};
+        rede_request54 request={.version=REDE54_ABI,.op=R54_STORE250,
+            .length=bytes,.buffer=(u32)(uintptr_t)&payload,.flags=e->generation364};
+        unsigned prefix=0;
+        if (drive>='E') {
+            request.path[0]=(char)drive;
+            request.path[1]=':';
+            prefix=2;
+        }
+        strcopy(request.path+prefix,raw,sizeof request.path-prefix);
+        ok=!RedeFsCall(&request) && request.result==bytes;
+    }
+    if (previous) HeapFree(GetProcessHeap(),0,previous);
+    HeapFree(GetProcessHeap(),0,data);
+    if (!ok) status(e,"Save failed. Original file and edits retained.");
+    return ok;
+}
+#endif
+
 static int save(document159 *e, fat32 *fs, const char *path)
 {
     char raw[128];
+#ifndef REDE_WORDPAD367
     fatfile file;
     u32 got = 0, total = 0;
     char chunk[4096];
     u32 n = 0;
+#endif
     const char *local = path;
     u32 drive = 'C';
     if (path[0] && path[1] == ':')
@@ -958,10 +1216,24 @@ static int save(document159 *e, fat32 *fs, const char *path)
         status(e, "WARNING: CD-ROM is read-only; use Save As");
         return 0;
     }
-    if (!fs || !mount166(fs, drive) || !fs->write || !shortpath(local, raw) || !raw[0] ||
+    if (!fs || !mount166(fs, drive) || !fs->write ||
+        (drive>='E' && e->generation364 && (fs->fat<<REDE69_GENERATION_SHIFT)!=e->generation364) ||
+#ifdef REDE_WORDPAD367
+        !wordpad_path369(local,raw) || !raw[0] ||
+#else
+        !shortpath(local,raw) || !raw[0] ||
+#endif
         same(raw, "HIVEA   DAT") || same(raw, "HIVEB   DAT") || same(raw, "PAGEFILESYS") || same(raw, "WIN32      /HIVESA  R32") || same(raw, "WIN32      /HIVESB  R32") ||
-        same(raw, "WIN32      /HIVES   R32") || !writable(fs, raw))
+        same(raw, "WIN32      /HIVES   R32") ||
+#ifdef REDE_WORDPAD367
+        !(docx_path369(raw) || writable(fs,raw)))
+#else
+        !writable(fs,raw))
+#endif
         goto fail;
+#ifdef REDE_WORDPAD367
+    if (!save_wordpad(e,fs,raw,path,drive)) return 0;
+#else
     if(!rpt215(path)&&formatted215(e)){status(e,"Use Save As with .RPT to preserve formatting");return 0;}
     if(rpt215(path)){
         char *markup=HeapAlloc(GetProcessHeap(),0,1048576u);if(!markup)goto fail;
@@ -992,7 +1264,9 @@ static int save(document159 *e, fat32 *fs, const char *path)
     if (fat_truncate(&file, total))
         goto fail;
 saved215:
+#endif
     strcopy(e->path, path, sizeof e->path);
+    e->generation364=drive>='E'?fs->fat<<REDE69_GENERATION_SHIFT:0;
     e->dirty = 0;
     e->saved = e->revision;
     status(e, "Saved");
@@ -1002,12 +1276,22 @@ fail:
     status(e, "WARNING: Save failed; document retained");
     return 0;
 }
-static int load(document159 *e, fat32 *fs, const char *path)
+static int load_selected364(document159 *e,fat32 *fs,const char *path,
+                            const REDE_OPENFILE_RESULTA *selection)
 {
     char raw[128];
     fatfile file;
-    u32 got = 0, n = 0;
+    fat32 selected_volume={0};
+    u32 got = 0, n = 0, capacity;
     char *fresh = 0; uint16_t *freshstyles=0;
+    const char *error="WARNING: Open failed or insufficient memory";
+#ifdef REDE_WORDPAD367
+    int docx=docx_ending369(path),rich=docx||is_rtf(path);
+    if (!rich && !is_doc(path)) {
+        status(e,"Choose a .DOC, .RTF or .DOCX file.");
+        return 0;
+    }
+#endif
     const char *local = path;
     u32 drive = 'C', size = 0;
     if (path[0] && path[1] == ':')
@@ -1024,14 +1308,33 @@ static int load(document159 *e, fat32 *fs, const char *path)
     }
     else
     {
-        if (!fs || !mount166(fs, drive) || !shortpath(local, raw) || !raw[0] ||
-            fat_open(fs, raw, &file))
-            goto fail;
+        if (selection) {
+            if (drive>='E') {
+                selected_volume.ctx=(void *)(uintptr_t)drive;
+                selected_volume.fat=selection->generation>>REDE69_GENERATION_SHIFT;
+            }
+            if (fat_open(&selected_volume,selection->path,&file)) goto fail;
+        } else {
+#ifdef REDE_WORDPAD367
+            int packed=wordpad_path369(local,raw);
+#else
+            int packed=shortpath(local,raw);
+#endif
+            if (!fs || !mount166(fs,drive) || !packed || !raw[0] || fat_open(fs,raw,&file))
+                goto fail;
+        }
         size = file.size;
     }
     if (size == 0xffffffffu)
         goto fail;
-    fresh = HeapAlloc(GetProcessHeap(), 0, size + 1);
+#ifdef REDE_WORDPAD367
+    if (size>WORDPAD_DOC_LIMIT) {
+        error=doc_error(DOC_LIMIT);
+        goto fail;
+    }
+#endif
+    capacity=size+1;
+    fresh = HeapAlloc(GetProcessHeap(), 0, capacity);
     if (!fresh)
         goto fail;
     if (drive == 'D')
@@ -1054,6 +1357,35 @@ static int load(document159 *e, fat32 *fs, const char *path)
     }
     else if (fat_read(&file, fresh, size, &got) || got != size)
         goto fail;
+#ifdef REDE_WORDPAD367
+    wordpad_document doc;
+    wordpad_rich_document formatted;
+    wordpad_doc_result result=docx ? wordpad_docx_read(fresh,got,&formatted) :
+        rich ? wordpad_rtf_read(fresh,got,&formatted) : wordpad_doc_read(fresh,got,&doc);
+    if (result!=DOC_OK) {
+        error=docx ? (result==DOC_LIMIT ? "DOCX exceeds the import limit." :
+                     result==DOC_VERSION ? "Unsupported DOCX package." :
+                     result==DOC_PASSWORD ? "Encrypted DOCX documents are unsupported." :
+                     result==DOC_MEMORY ? "Insufficient memory for DOCX." :
+                     "Invalid or incomplete DOCX document.") : rich ? (result==DOC_LIMIT ? "RTF document exceeds the import limit." :
+                     result==DOC_VERSION ? "Unsupported RTF code page." :
+                     result==DOC_MEMORY ? "Insufficient memory for RTF." :
+                     "Invalid or incomplete RTF document.") : doc_error(result);
+        goto fail;
+    }
+    if (e->extra) HeapFree(GetProcessHeap(),0,e->extra);
+    e->extra=0; e->extra_capacity=0;
+    if (rich) {
+        doc=formatted.doc; e->fonts=formatted.fonts;
+        e->extra=formatted.attrs; e->extra_capacity=doc.capacity;
+    } else wordpad_fonts_init(&e->fonts);
+    HeapFree(GetProcessHeap(),0,fresh);
+    fresh=doc.text; freshstyles=doc.styles; n=doc.length; capacity=doc.capacity;
+    /* Confirm replacement the first time an imported file is changed.
+       WordPad only reads the supported main-document formatting. */
+    e->imported_doc=1;
+    e->measured_px=0;
+#else
     for (u32 i = 0; i < got; i++)
     {
         if (!fresh[i])
@@ -1064,31 +1396,50 @@ static int load(document159 *e, fat32 *fs, const char *path)
     }
     if(n>0x7ffffffeu)goto fail;
     freshstyles=HeapAlloc(GetProcessHeap(),0,(n+1)*2);if(!freshstyles)goto fail;
-    if(rpt215(path)){if(!r215_decode(fresh,n,freshstyles,&n)){status(e,"Unsupported or invalid RPT format");goto fail;}}
+    if(rpt215(path)){if(!r215_decode(fresh,n,freshstyles,&n)){error="Unsupported or invalid RPT format";goto fail;}}
     else for(u32 i=0;i<n;i++)freshstyles[i]=0;
     fresh[n] = 0;
+#endif
     if(e->styles215)HeapFree(GetProcessHeap(),0,e->styles215);
     e->styles215=freshstyles;e->stylecap215=n+1;e->typing215=0;
     if (e->data)
         HeapFree(GetProcessHeap(), 0, e->data);
     e->data = fresh;
-    e->capacity = size + 1;
+    e->capacity = capacity;
     index_reset160(e);
     reset_history161(e);
     e->len = n;
     e->cursor = e->first = e->manual = 0;
     e->dirty = 0;
     strcopy(e->path, path, sizeof e->path);
+    e->generation364=drive>='E'?(selection?selection->generation:fs->fat<<REDE69_GENERATION_SHIFT):0;
     e->mode = e->pending = 0;
+#ifdef REDE_WORDPAD367
+    e->anchor=e->selecting=e->left=e->total_cols=0;
+    typing_at_cursor(e);
+    status(e,docx?"DOCX document loaded.":rich?"RTF document loaded.":
+             "DOC imported with basic character formatting.");
+#else
     status(e, "File loaded");
+#endif
     return 1;
 fail:
     if (fresh)
         HeapFree(GetProcessHeap(), 0, fresh);
     if(freshstyles)HeapFree(GetProcessHeap(),0,freshstyles);
-    status(e, "WARNING: Open failed or insufficient memory");
+    status(e,error);
     return 0;
 }
+static int load(document159 *e,fat32 *fs,const char *path)
+{
+    return load_selected364(e,fs,path,0);
+}
+#ifndef REDE_LEGACY_FILE_PICKER_TEST
+#ifdef REDE_WORDPAD367
+static void format_rtf(document159 *e,unsigned cmd,unsigned font);
+#endif
+#include "editor_dialog364.h"
+#endif
 static void request(document159 *e, fat32 *fs, u32 cmd)
 {
     if (e->mode)
@@ -1120,7 +1471,11 @@ static void request(document159 *e, fat32 *fs, u32 cmd)
             status(e, "Unchanged - save skipped");
             break;
         }
-        if (e->path[0] && !(e->path[0] == 'D' && e->path[1] == ':'))
+        if (e->path[0] && !(e->path[0] == 'D' && e->path[1] == ':')
+#ifdef REDE_WORDPAD367
+            && !e->imported_doc && !(is_doc(e->path) && wordpad_has_extra(e))
+#endif
+            )
             save(e, fs, e->path);
         else
             dialog(e, fs, 2);
@@ -1175,7 +1530,11 @@ static void click(document159 *e, fat32 *fs, u32 id)
     {
         if (id == 1)
         {
-            if (e->path[0] && !(e->path[0] == 'D' && e->path[1] == ':'))
+            if (e->path[0] && !(e->path[0] == 'D' && e->path[1] == ':')
+#ifdef REDE_WORDPAD367
+            && !e->imported_doc && !(is_doc(e->path) && wordpad_has_extra(e))
+#endif
+            )
             {
                 if (!save(e, fs, e->path))
                     e->mode = 3;
@@ -1303,7 +1662,13 @@ static unsigned format_value215(unsigned s,unsigned cmd){
 }
 static void format215(document159 *e,u32 cmd){
     u32 a,b;span161(e,&a,&b);unsigned v=format_value215(a<b?style215(e,a):e->typing215,cmd);
-    if(a==b){e->typing215=v;status(e,"Typing format changed");return;}
+    if(a==b){
+        e->typing215=v;
+#ifdef REDE_WORDPAD367
+        if (cmd==19) e->typing_extra=WP_DEFAULT_ATTR;
+#endif
+        status(e,"Typing format changed");return;
+    }
     while(a&&((u8)e->data[a]&0xc0)==0x80)a--;
     while(b<e->len&&((u8)e->data[b]&0xc0)==0x80)b++;
     unsigned oldtyping=e->typing215;unsigned n=b-a;
@@ -1314,10 +1679,79 @@ static void format215(document159 *e,u32 cmd){
             if(cmd>=20||cmd==19)next=format_value215(old,cmd);
             else {unsigned mask=1u<<(cmd-13);next=(old&~mask)|(v&mask);if(cmd==17)next&=~R215_SUP;if(cmd==18)next&=~R215_SUB;}
             e->styles215[a+i]=(uint16_t)next;c->bytes[k+2*n]=(char)next;c->bytes[k+2*n+1]=(char)(next>>8);
+#ifdef REDE_WORDPAD367
+            uint32_t attrs=edit_extra(c,i);
+            if (cmd==19) attrs=(attrs&(WP_ALIGN_MASK|WP_SOFT_BREAK))|WP_DEFAULT_ATTR;
+            e->extra[a+i]=attrs;
+            set_edit_extra(c,n+i,e->extra[a+i]);
+#endif
         }
+#ifdef REDE_WORDPAD367
+        e->extra[e->len]=c->tail_after=c->tail_before;
+        if (cmd==19) e->typing_extra=WP_DEFAULT_ATTR;
+#endif
         e->anchor=a;e->cursor=b;e->selecting=1;e->typing215=v;status(e,"Formatting applied");
     }else {e->typing215=oldtyping;status(e,"WARNING: Formatting failed");}
 }
+#ifdef REDE_WORDPAD367
+static void format_rtf(document159 *e,unsigned cmd,unsigned font)
+{
+    u32 a,b;
+    span161(e,&a,&b);
+    int align=cmd>=WP_ALIGN_COMMAND;
+    uint32_t value, mask;
+    if (align) {
+        value=(cmd-WP_ALIGN_COMMAND)<<24; mask=WP_ALIGN_MASK;
+    } else if (cmd>=WP_SIZE_COMMAND) {
+        value=(uint32_t)wp_sizes[cmd-WP_SIZE_COMMAND]<<8; mask=65535u<<8;
+    } else {
+        value=font; mask=127;
+    }
+    if (!align && a==b) {
+        if (a==e->len && (!a || hard_break(e,a-1))) {
+            if (!replace161(e,a,0,0,0)) {
+                status(e,"WARNING: Formatting failed.");
+                return;
+            }
+            e->extra[a]=e->undo->tail_after=(e->undo->tail_before&~mask)|value;
+        }
+        e->typing_extra=(e->typing_extra&~mask)|value;
+        status(e,cmd>=WP_SIZE_COMMAND?"Typing size changed.":"Typing font changed.");
+        return;
+    }
+    u32 cursor=e->cursor, anchor=e->anchor, selecting=e->selecting;
+    if (align) {
+        a=paragraph_start(e,a);
+        if (b==a || !b || !hard_break(e,b-1) || cursor==anchor || !selecting) {
+            while (b<e->len && !hard_break(e,b)) ++b;
+            if (b<e->len) ++b;
+        }
+    }
+    int tail=align && b==e->len && (a==b || !b || !hard_break(e,b-1));
+    if (align && cursor==e->len && !selecting) tail=1;
+    u32 n=b-a;
+    if (!replace161(e,a,n,n?e->data+a:0,n)) {
+        status(e,"WARNING: Formatting failed.");
+        return;
+    }
+    change161 *c=e->undo;
+    for (u32 i=0;i<n;++i) {
+        u32 k=2*n+2*i;
+        uint16_t old=(uint16_t)((u8)c->bytes[k]|((u8)c->bytes[k+1]<<8));
+        e->styles215[a+i]=old;
+        c->bytes[k+2*n]=(char)old; c->bytes[k+2*n+1]=(char)(old>>8);
+        uint32_t next=(edit_extra(c,i)&~mask)|value;
+        e->extra[a+i]=next;
+        set_edit_extra(c,n+i,next);
+    }
+    c->tail_after=tail?(c->tail_before&~mask)|value:c->tail_before;
+    e->extra[e->len]=c->tail_after;
+    e->cursor=cursor; e->anchor=anchor; e->selecting=selecting;
+    if (!align) e->typing_extra=(e->typing_extra&~mask)|value;
+    status(e,align?"Paragraph alignment applied.":"Character formatting applied.");
+}
+#endif
+
 static void print215(document159 *e){
     e->job215=0;
 #ifdef REDE_RICH215
@@ -1337,6 +1771,16 @@ static void edit_command161(document159 *e, u32 cmd)
     int ok = 1;
     if(cmd>=13&&cmd<=27){format215(e,cmd);return;}
     if(cmd==28){print215(e);return;}
+#ifdef REDE_WORDPAD367
+    if (cmd>=WP_FONT_COMMAND && cmd<WP_ALIGN_COMMAND+4) {
+        format_rtf(e,cmd,cmd-WP_FONT_COMMAND);
+        return;
+    }
+    if (cmd==WP_TTF_COMMAND) {
+        editor_begin364(e,3);
+        return;
+    }
+#endif
     switch (cmd)
     {
     case 6:
@@ -1370,17 +1814,46 @@ static void edit_command161(document159 *e, u32 cmd)
         {
             for (u32 i = 0; i < n; i++)
             {
-                if (!p[i])
+                if (!p[i]
+#ifdef REDE_WORDPAD367
+                    || ((u8)p[i]<32 && p[i]!='\r' && p[i]!='\n' && p[i]!='\t')
+#endif
+                   )
                 {
                     ok = 0;
                     break;
                 }
                 if (p[i] == '\r' && i + 1 < n && p[i + 1] == '\n')
                     continue;
-                p[k++] = p[i];
+#ifdef REDE_WORDPAD367
+                p[k++]=p[i]=='\r' ? '\n' : p[i];
+#else
+                p[k++]=p[i];
+#endif
             }
-            if (ok)
-                ok = replace161(e, a, b - a, p, k);
+#ifdef REDE_WORDPAD367
+            if (ok) {
+                unsigned i=0;
+                while (i<k) {
+                    unsigned c, bytes=wordpad_utf8_read(p+i,k-i,&c);
+                    if (!bytes) break;
+                    i+=bytes;
+                }
+                if (i<k) {
+                    char *utf8=k<=WORDPAD_DOC_LIMIT/3 ? HeapAlloc(GetProcessHeap(),0,k*3) : 0;
+                    ok=0;
+                    if (utf8) {
+                        unsigned bytes=0;
+                        for (i=0; i<k; ++i)
+                            bytes+=wordpad_utf8_write(utf8+bytes,wordpad_keyboard_char((u8)p[i]));
+                        ok=replace161(e,a,b-a,utf8,bytes);
+                        HeapFree(GetProcessHeap(),0,utf8);
+                    }
+                } else ok=replace161(e,a,b-a,p,k);
+            }
+#else
+            if (ok) ok=replace161(e,a,b-a,p,k);
+#endif
         }
         HeapFree(GetProcessHeap(), 0, p);
         break;
@@ -1391,6 +1864,7 @@ static void edit_command161(document159 *e, u32 cmd)
         e->selecting = 1;
         e->manual = 0;
         return;
+#ifndef REDE_WORDPAD367
     case 12:
         e->total_cols = 0;
         e->nowrap ^= 1;
@@ -1398,6 +1872,7 @@ static void edit_command161(document159 *e, u32 cmd)
         e->manual = 0;
         e->index_cols = 0;
         return;
+#endif
     default:
         return;
     }
@@ -1405,6 +1880,81 @@ static void edit_command161(document159 *e, u32 cmd)
            ok ? (e->dirty ? "Modified" : "Ready") : "WARNING: Edit or clipboard operation failed");
 }
 static u32 point161(document159 *, u32, u32);
+#ifdef REDE_WORDPAD367
+static unsigned wordpad_px(uint32_t attrs)
+{
+    unsigned h=(wp_size(attrs)*2+1)/3; /* Half-points at 96 DPI. */
+    return h<6 ? 6 : h>48 ? 48 : h;
+}
+static unsigned wordpad_code(const document159 *e,u32 offset)
+{
+    unsigned code=0xfffd;
+    (void)wordpad_utf8_read(e->data+offset,e->len-offset,&code);
+    return code;
+}
+static u32 wordpad_advance(document159 *e,u32 offset)
+{
+    uint32_t attrs=extra_at(e,offset);
+    unsigned code=wordpad_code(e,offset), slot=wp_font(attrs);
+    unsigned px=wordpad_px(attrs), style=style215(e,offset);
+    unsigned width=wp_ttf_advance(&e->fonts,code,slot,px,style);
+    u32 next=next_cell(e,offset,e->len);
+    if (code<32 || next==e->len || (u8)e->data[next]<32)
+        return width;
+    uint32_t following=extra_at(e,next);
+    /* Bold, italic, subscript and superscript change the face or its scale.
+       Colour and decorations leave the glyph pair intact. */
+    const unsigned face_style=R215_B|R215_I|R215_SUB|R215_SUP;
+    if (wp_size(attrs)!=wp_size(following) || ((style^style215(e,next))&face_style))
+        return width;
+    int adjust=wp_ttf_pair_adjust(&e->fonts,code,wordpad_code(e,next),
+                                  slot,wp_font(following),px,style);
+    return (u32)((int)width+adjust);
+}
+static u32 wordpad_width(document159 *e,u32 start,u32 end)
+{
+    u32 width=0;
+    for (u32 i=start;i<end;i=next_cell(e,i,end))
+        width+=wordpad_advance(e,i);
+    return width;
+}
+static u32 wordpad_line_width(document159 *e,u32 line)
+{
+    line160 *index=&e->index[line];
+    if (!index->pixel_width_plus_one)
+        index->pixel_width_plus_one=1+wordpad_width(e,index->start,index->start+line_length160(e,line));
+    return index->pixel_width_plus_one-1;
+}
+static u32 wordpad_indent(document159 *e,u32 line)
+{
+    u32 first=line;
+    while (first && !hard_break(e,e->index[first].start-1)) --first;
+    unsigned align=wp_align(extra_at(e,e->index[first].start));
+    if (align!=WP_CENTER && align!=WP_RIGHT)
+        return 0;
+    unsigned width=wordpad_line_width(e,line);
+    if (width>=e->cols)
+        return 0;
+    unsigned spare=e->cols-width;
+    return align==WP_CENTER ? spare/2 : spare-1;
+}
+static u32 wordpad_column(document159 *e,u32 line,u32 offset)
+{
+    return wordpad_indent(e,line)+wordpad_width(e,e->index[line].start,offset);
+}
+static u32 wordpad_point(document159 *e,u32 line,u32 target)
+{
+    u32 x=wordpad_indent(e,line), start=e->index[line].start, end=start+line_length160(e,line);
+    for (u32 i=start;i<end;i=next_cell(e,i,end))
+    {
+        u32 width=wordpad_advance(e,i);
+        if (target<x+(width+1)/2)
+            return i;
+        x+=width;
+    }
+    return end;
+}
+#endif
 static void key(document159 *e, fat32 *fs, u32 ch, u32 scan)
 {
     if (e->mode)
@@ -1494,28 +2044,43 @@ static void key(document159 *e, fat32 *fs, u32 ch, u32 scan)
             if (a != b && (scan == 0x4b || scan == 0x4d))
             {
                 e->cursor = scan == 0x4b ? a : b;
+#ifdef REDE_WORDPAD367
+                typing_at_cursor(e);
+#endif
                 return;
             }
         }
         if (scan == 0x4b && e->cursor)
-            e->cursor--;
+            e->cursor=previous_cell(e,e->cursor);
         else if (scan == 0x4d && e->cursor < e->len)
-            e->cursor++;
+            e->cursor=next_cell(e,e->cursor,e->len);
         else if (index_build160(e))
         {
-            u32 line = index_find160(e, e->cursor, 0), col = e->cursor - e->index[line].start;
+#ifdef REDE_WORDPAD367
+            u32 line=index_find160(e,e->cursor,0);
+            if (scan==0x47)
+                e->cursor=e->index[line].start;
+            else if (scan==0x4f)
+                e->cursor=e->index[line].start+line_length160(e,line);
+            else if ((scan==0x48 && line) || (scan==0x50 && line+1<e->index_count))
+            {
+                u32 x=wordpad_column(e,line,e->cursor);
+                e->cursor=wordpad_point(e,scan==0x48 ? line-1 : line+1,x);
+            }
+#else
+            u32 line = index_find160(e, e->cursor, 0), col = cell_count(e,e->index[line].start,e->cursor);
             if (!e->nowrap && e->cols && (scan == 0x48 || scan == 0x50) && e->visual_count)
             {
                 u32 vr = visual_find161(e, e->cursor, line, e->cols),
-                    vc = e->cursor - e->visual_offsets[vr];
+                    vc = cell_count(e,e->visual_offsets[vr],e->cursor);
                 if ((scan == 0x48 && vr) || (scan == 0x50 && vr + 1 < e->visual_count))
                 {
                     vr = scan == 0x48 ? vr - 1 : vr + 1;
                     u32 start = e->visual_offsets[vr], l = index_find160(e, start, 0),
                         end = e->index[l].start + line_length160(e, l);
                     if (vr + 1 < e->visual_count && e->visual_offsets[vr + 1] < end)
-                        end = e->visual_offsets[vr + 1] - 1;
-                    e->cursor = start + (vc < end - start ? vc : end - start);
+                        end = previous_cell(e,e->visual_offsets[vr+1]);
+                    e->cursor = cell_offset(e,start,end,vc);
                 }
                 return;
             }
@@ -1527,9 +2092,13 @@ static void key(document159 *e, fat32 *fs, u32 ch, u32 scan)
             {
                 line = scan == 0x48 ? line - 1 : line + 1;
                 u32 n = line_length160(e, line);
-                e->cursor = e->index[line].start + (col < n ? col : n);
+                e->cursor = cell_offset(e,e->index[line].start,e->index[line].start+n,col);
             }
+#endif
         }
+#ifdef REDE_WORDPAD367
+        typing_at_cursor(e);
+#endif
         return;
     }
     if (ch == 8 || (!ch && scan == 0x53))
@@ -1537,9 +2106,9 @@ static void key(document159 *e, fat32 *fs, u32 ch, u32 scan)
         if (a == b)
         {
             if (ch == 8 && a)
-                a--;
+                a=previous_cell(e,a);
             else if (!ch && b < e->len)
-                b++;
+                b=next_cell(e,b,e->len);
         }
         if (a == b)
             return;
@@ -1553,8 +2122,14 @@ static void key(document159 *e, fat32 *fs, u32 ch, u32 scan)
         ch = 10;
     if (ch != 10 && ch != 9 && (ch < 32 || ch > 255))
         return;
+#ifdef REDE_WORDPAD367
+    char utf8[4];
+    unsigned bytes=wordpad_utf8_write(utf8,wordpad_keyboard_char(ch));
+    if (!replace161(e,a,b-a,utf8,bytes))
+#else
     char c = (char)ch;
     if (!replace161(e, a, b - a, &c, 1))
+#endif
         status(e, "Insufficient document memory");
     else
         status(e, e->dirty ? "Modified" : "Ready");
@@ -1562,7 +2137,12 @@ static void key(document159 *e, fat32 *fs, u32 ch, u32 scan)
 /* Visual row and physical line are separate; scrolling does not move caret. */
 static void layout(document159 *e, u32 cols, u32 rows, int wheel)
 {
-    if (!cols || !rows || cols > 100 || rows > 34)
+#ifdef REDE_WORDPAD367
+    unsigned max_cols=WP_VIEW_WIDTH;
+#else
+    unsigned max_cols=100;
+#endif
+    if (!cols || !rows || cols > max_cols || rows > 34)
         return;
     e->cols = cols;
     e->rows = rows;
@@ -1575,7 +2155,13 @@ static void layout(document159 *e, u32 cols, u32 rows, int wheel)
     row = e->nowrap ? e->index_count - 1 : visual_end160(e, wrap);
     u32 line = index_find160(e, e->cursor, 0);
     cr = visual_find161(e, e->cursor, line, wrap);
-    cc = e->cursor - visual_start161(e, cr, line, wrap);
+    u32 start=visual_start161(e,cr,line,wrap);
+#ifdef REDE_WORDPAD367
+    (void)start;
+    cc=wordpad_column(e,line,e->cursor);
+#else
+    cc=cell_count(e,start,e->cursor);
+#endif
     if (e->nowrap)
     {
         u32 max = cc + 1;
@@ -1586,7 +2172,11 @@ static void layout(document159 *e, u32 cols, u32 rows, int wheel)
             max = 0;
             for (u32 i = 0; i < e->index_count; i++)
             {
-                u32 n = line_length160(e, i) + 1;
+#ifdef REDE_WORDPAD367
+                u32 n=wordpad_line_width(e,i)+1;
+#else
+                u32 start=e->index[i].start, n=cell_count(e,start,start+line_length160(e,i))+1;
+#endif
                 if (n > max)
                     max = n;
             }
@@ -1638,18 +2228,39 @@ static void layout(document159 *e, u32 cols, u32 rows, int wheel)
                  : 0xffffffffu;
     e->col = cc >= e->left && cc - e->left < cols ? cc - e->left : 0;
 }
+#ifndef REDE_WORDPAD367
 static u32 row_end161(document159 *e, u32 row, u32 line, u32 start)
 {
     u32 end = e->index[line].start + line_length160(e, line);
     if (!e->nowrap)
     {
         u32 next = e->visual_count && row + 1 < e->visual_count ? e->visual_offsets[row + 1]
-                                                                : start + e->cols;
+                                                                : cell_offset(e,start,end,e->cols);
         if (next < end)
             end = next;
     }
     return end;
 }
+#else
+static unsigned wordpad_height(document159 *e)
+{
+    if (!e->measured_px || e->metric_revision!=e->revision) {
+        unsigned px=12;
+        if (e->extra) for (u32 i=0;i<e->len;i=next_cell(e,i,e->len)) {
+            unsigned h=wordpad_px(extra_at(e,i));
+            if (h>px) px=h;
+            if (px==48) break;
+        }
+        else px=wordpad_px(WP_DEFAULT_ATTR);
+        e->measured_px=px;
+        e->metric_revision=e->revision;
+    }
+    unsigned typed=wordpad_px(e->typing_extra);
+    return typed>e->measured_px ? typed : e->measured_px;
+}
+
+#endif
+
 static u32 point161(document159 *e, u32 row, u32 col)
 {
     if (!index_build160(e) || !e->cols)
@@ -1657,12 +2268,15 @@ static u32 point161(document159 *e, u32 row, u32 col)
     u32 v = e->first + row;
     if (v >= e->total_rows)
         return e->len;
+#ifdef REDE_WORDPAD367
+    return wordpad_point(e,v,e->left+col);
+#else
     u32 line = e->nowrap ? v : index_find160(e, v, 1), start = visual_start161(e, v, line, e->cols),
-        end = row_end161(e, v, line, start), n = end - start;
-    u32 off = e->left + col;
-    if (!e->nowrap && end < e->index[line].start + line_length160(e, line) && n)
-        n--;
-    return start + (off < n ? off : n);
+        end = row_end161(e, v, line, start);
+    if (!e->nowrap && end < e->index[line].start + line_length160(e,line) && end>start)
+        end=previous_cell(e,end);
+    return cell_offset(e,start,end,e->left+col);
+#endif
 }
 /* Compute bars in the application, not via multiple ring transitions. */
 static void relayout161(document159 *e, int wheel)
@@ -1723,6 +2337,84 @@ static char *number(char *p, u32 n)
         *p++ = tmp[--i];
     return p;
 }
+#ifdef REDE_WORDPAD367
+static wordpad_draw *wordpad_push(document159 *e,editor159_wire *w)
+{
+    if (w->wordpad_draw_count==e->draw_capacity)
+    {
+        unsigned capacity=e->draw_capacity ? e->draw_capacity*2 : 256;
+        const unsigned limit=(WP_VIEW_WIDTH+2*WP_MASK_WIDTH+4)*34;
+        if (capacity>limit) capacity=limit;
+        if (capacity<=w->wordpad_draw_count)
+            return 0;
+        wordpad_draw *draw=HeapReAlloc(GetProcessHeap(),0,e->draw,capacity*sizeof *draw);
+        if (!draw)
+            return 0;
+        e->draw=draw;
+        e->draw_capacity=capacity;
+    }
+    return &e->draw[w->wordpad_draw_count++];
+}
+static void wordpad_snapshot(document159 *e,editor159_wire *w,u32 a,u32 b)
+{
+    unsigned px=wordpad_height(e);
+    /* Each tile has room for a left overhang and up to two ems of ink. */
+    w->wordpad_cell=2*px+WP_MASK_PAD;
+    w->wordpad_line=px+4;
+    w->wordpad_draw_va=w->wordpad_draw_count=0;
+    clear(w->wordpad_rows,sizeof w->wordpad_rows);
+    wp_ttf_begin(w);
+    if (e->cols && index_build160(e))
+        for (u32 r=0;r<e->rows && e->first+r<e->total_rows;r++)
+        {
+            u32 line=e->first+r, start=e->index[line].start, end=start+line_length160(e,line);
+            u32 x=wordpad_indent(e,line), limit=e->left+e->cols;
+            wordpad_draw_row *row=&w->wordpad_rows[r];
+            row->start=w->wordpad_draw_count;
+            for (u32 i=start;i<end && x<limit+WP_MASK_PAD;i=next_cell(e,i,end))
+            {
+                u32 width=wordpad_advance(e,i), right=x+width;
+                int selected=a<b && i>=a && i<b;
+                // Include ink overhang from the glyph just outside the viewport.
+                if (right+WP_MASK_PAD>e->left)
+                {
+                    if (selected && x<limit && right>e->left)
+                    {
+                        if (!row->select_hi)
+                            row->select_lo=x>e->left ? (uint16_t)(x-e->left) : 0;
+                        row->select_hi=(uint16_t)((right<limit ? right : limit)-e->left);
+                    }
+                    unsigned code=wordpad_code(e,i), style=style215(e,i);
+                    if ((code!=' ' && code!='\t') || (style&12))
+                    {
+                        wordpad_draw *draw=wordpad_push(e,w);
+                        if (!draw)
+                            break;
+                        uint32_t attrs=extra_at(e,i);
+                        unsigned slot=wp_font(attrs), glyph_px=wordpad_px(attrs);
+                        unsigned face=slot<e->fonts.count?e->fonts.entries[slot].family:WP_SERIF;
+                        int relative=x>=e->left ? (int)(x-e->left) : -(int)(e->left-x);
+                        *draw=(wordpad_draw){.x=(int16_t)relative,
+                            .style=(uint16_t)(style|(selected?512u:0)),
+                            .fallback=(u8)wordpad_rtf_display(code), .px=(u8)((face<<6)|glyph_px)};
+                        wp_ttf_cell(w,draw,&e->fonts,code,slot,glyph_px,style);
+                    }
+                }
+                x=right;
+            }
+            if (a<b && end<e->len && a<=end && b>end && x>=e->left && x<limit)
+            {
+                if (!row->select_hi)
+                    row->select_lo=(uint16_t)(x-e->left);
+                row->select_hi=(uint16_t)(x-e->left+1);
+            }
+            row->count=w->wordpad_draw_count-row->start;
+        }
+    if (w->wordpad_draw_count)
+        w->wordpad_draw_va=(u32)(uintptr_t)e->draw;
+    wp_ttf_end(w);
+}
+#endif
 static void snapshot(document159 *e, editor159_wire *w)
 {
     clear(&w->view, sizeof w->view);
@@ -1769,32 +2461,39 @@ static void snapshot(document159 *e, editor159_wire *w)
     {
         w->sel_lo[r] = w->sel_hi[r] = 0;
     }
-    u32 n = 0;
-    clear(w->styles215,sizeof w->styles215);w->job215=e->job215;e->job215=0;
+    w->job215=e->job215;e->job215=0;
+#ifdef REDE_WORDPAD367
+    wordpad_snapshot(e,w,a,b);
+#else
+    u32 n=0;
+    clear(w->styles215,sizeof w->styles215);
+    w->wordpad_cell=w->wordpad_line=w->wordpad_mask_va=w->wordpad_masks=0;
+    w->wordpad_draw_va=w->wordpad_draw_count=0;
     if (e->cols && index_build160(e))
     {
         u32 wrap = e->cols;
         for (u32 r = 0; r < e->rows && e->first + r < e->total_rows; r++)
         {
             u32 v = e->first + r, l = e->nowrap ? v : index_find160(e, v, 1),
-                origin = visual_start161(e, v, l, wrap), end = row_end161(e, v, l, origin),
-                start = e->left < end - origin ? origin + e->left : end, k = end - start;
-            if (k > e->cols)
-                k = e->cols;
-            u32 mark = k;
-            if (end == e->index[l].start + line_length160(e, l) && end < e->len &&
-                start + k == end && k < e->cols)
-                mark++;
-            if (a < b && a < start + mark && b > start)
-            {
-                w->sel_lo[r] = a > start ? a - start : 0;
-                w->sel_hi[r] = b < start + mark ? b - start : mark;
+                origin = visual_start161(e, v, l, wrap);
+            u32 end=row_end161(e,v,l,origin),
+                start=cell_offset(e,origin,end,e->left),stop=cell_offset(e,start,end,e->cols);
+            u32 mark=stop;
+            if (end==e->index[l].start+line_length160(e,l) && end<e->len &&
+                stop==end && cell_count(e,start,stop)<e->cols)
+                ++mark;
+            if (a<b && a<mark && b>start) {
+                w->sel_lo[r]=a>start ? cell_count(e,start,a) : 0;
+                w->sel_hi[r]=cell_count(e,start,b<mark ? b : mark);
             }
-            for (u32 i = 0; i < k && n < ED158_CAP - 2; i++)
-                {w->styles215[n]=(uint16_t)style215(e,start+i);w->view.data[n++] = e->data[start + i];}
+            for (u32 i=start; i<stop && n<ED158_CAP-2; i=next_cell(e,i,stop)) {
+                w->styles215[n]=(uint16_t)style215(e,i);
+                w->view.data[n++]=e->data[i];
+            }
             w->view.data[n++] = '\n';
         }
     }
+#endif
     w->view.view = 0;
     w->view.row = e->row;
     w->view.col = e->col;
@@ -1802,7 +2501,7 @@ static void snapshot(document159 *e, editor159_wire *w)
     if (index_build160(e))
     {
         line = index_find160(e, e->cursor, 0) + 1;
-        col = e->cursor - e->index[line - 1].start + 1;
+        col = cell_count(e,e->index[line-1].start,e->cursor)+1;
     }
     else
         for (u32 i = 0; i < e->cursor; i++)
@@ -1822,14 +2521,51 @@ static void snapshot(document159 *e, editor159_wire *w)
     p = number(p, col);
     *p = 0;
 }
+#if defined(REDE_WORDPAD367) && !defined(REDE_LEGACY_FILE_PICKER_TEST)
+static unsigned wp_question379;
+
+static void wp_ask379(document159 *e,unsigned mode)
+{
+    static rede_app_dialog379 dialog;
+    dialog=(rede_app_dialog379){.buttons=mode==45?1u:mode==3?3u:2u,.title="WordPad"};
+    strcopy(dialog.label,mode==45?"WordPad for ReactOS DE":
+            mode==3?"Save changes to the document?":"Replace the existing file?",sizeof dialog.label);
+    if (mode==45) strcopy(dialog.detail,"Ersteller: Jens Kallup",sizeof dialog.detail);
+    strcopy(dialog.caption[0],mode==45?"OK":"Yes",sizeof dialog.caption[0]);
+    strcopy(dialog.caption[1],"No",sizeof dialog.caption[1]);
+    strcopy(dialog.caption[2],"Cancel",sizeof dialog.caption[2]);
+    if (file_dialog364(APP379_START,&dialog,sizeof dialog)<0) {
+        if (mode!=45) { e->mode=0; e->pending=0; }
+        status(e,"Could not open the WordPad dialog.");
+    } else wp_question379=mode;
+}
+
+static int wp_answer379(document159 *e)
+{
+    if (!wp_question379) return 0;
+    static rede_dialog_answer379 answer;
+    int result=file_dialog364(APP379_RESULT,&answer,sizeof answer);
+    if (result==REDE_SAVE_WAITING) return 1;
+    unsigned mode=wp_question379;
+    wp_question379=0;
+    if (mode!=45) click(e,&volume,result==REDE_SAVE_WRITTEN?answer.choice:3);
+    return 1;
+}
+#endif
+
 /* Serialized PE entry; only a snapshot, never the document pointer, leaves Ring 3. */
 u32 graph_editor_entry(editor159_wire *w)
 {
-    if (!w || w->version != ED159_ABI || w->op > 11)
+    if (!w || w->version != ED159_ABI || w->op > ED_FILE_EVENT364)
         return 1;
     document159 *e = &document;
+#ifdef REDE_WORDPAD367
+    wp_ttf_event();
+#endif
     e->slot193=w->slot;
-    switch (w->op)
+    u32 op=w->op;
+    if (e->file_dialog_mode364 && op!=0 && op!=5 && op!=ED_FILE_EVENT364) op=1;
+    switch (op)
     {
     case 0:
         free_lists166(e);
@@ -1841,7 +2577,20 @@ u32 graph_editor_entry(editor159_wire *w)
         if (e->data)
             HeapFree(GetProcessHeap(), 0, e->data);
         if(e->styles215)HeapFree(GetProcessHeap(),0,e->styles215);
+#ifdef REDE_WORDPAD367
+        if (e->extra) HeapFree(GetProcessHeap(),0,e->extra);
+        wp_ttf_reset();
+        if (e->draw) HeapFree(GetProcessHeap(),0,e->draw);
+#endif
         clear(e, sizeof *e);
+#ifdef REDE_WORDPAD367
+        e->typing_extra=WP_DEFAULT_ATTR;
+        e->nowrap=1;
+        wordpad_fonts_init(&e->fonts);
+#ifndef REDE_LEGACY_FILE_PICKER_TEST
+        wp_question379=0;
+#endif
+#endif
         status(e, "New document");
         break;
     case 2:
@@ -1849,6 +2598,9 @@ u32 graph_editor_entry(editor159_wire *w)
         key(e, &volume, w->a, w->b);
         break;
     case 3:
+#if defined(REDE_WORDPAD367) && !defined(REDE_LEGACY_FILE_PICKER_TEST)
+        if (w->a==45 && !e->mode && !wp_question379) { wp_ask379(e,45); break; }
+#endif
         if (w->a >= 6 && !e->mode)
             edit_command161(e, w->a);
         else
@@ -1857,8 +2609,13 @@ u32 graph_editor_entry(editor159_wire *w)
     case 4:
         click(e, &volume, w->a);
         break;
-    case 5:
-        if ((w->a & 65535) && (w->a & 65535) <= 100 && (w->b & 65535) && (w->b & 65535) <= 34)
+    case 5: {
+#ifdef REDE_WORDPAD367
+        const unsigned max_cols=WP_VIEW_WIDTH;
+#else
+        const unsigned max_cols=100;
+#endif
+        if ((w->a & 65535) && (w->a & 65535) <= max_cols && (w->b & 65535) && (w->b & 65535) <= 34)
         {
             e->base_cols = w->a & 65535;
             e->base_rows = w->b & 65535;
@@ -1871,6 +2628,7 @@ u32 graph_editor_entry(editor159_wire *w)
             relayout161(e, 0);
         }
         break;
+    }
     case 6:
         layout(e, e->cols, e->rows, (int)w->a);
         break;
@@ -1884,6 +2642,9 @@ u32 graph_editor_entry(editor159_wire *w)
                 e->selecting = 1;
             }
             e->cursor = target;
+#ifdef REDE_WORDPAD367
+            typing_at_cursor(e);
+#endif
             e->manual = 1;
             layout(e, e->cols, e->rows, 0);
         }
@@ -1910,12 +2671,26 @@ u32 graph_editor_entry(editor159_wire *w)
             page166(e);
         }
         break;
+#ifndef REDE_LEGACY_FILE_PICKER_TEST
+    case ED_FILE_EVENT364:
+#ifdef REDE_WORDPAD367
+        if (!w->a && wp_answer379(e)) break;
+#endif
+        editor_dialog_event364(e,&volume,w->a);
+        break;
+#endif
     default:
         break;
     }
-    if (!e->mode && (w->op == 2 || w->op == 3 || w->op == 4))
+    if (!e->mode && (w->op == 2 || w->op == 3 || w->op == 4 || w->op==ED_FILE_EVENT364))
         relayout161(e, 0);
     e->slot193=w->slot;
+#if defined(REDE_WORDPAD367) && !defined(REDE_LEGACY_FILE_PICKER_TEST)
+    if (!wp_question379 && (e->mode==3 || e->mode==4)) wp_ask379(e,e->mode);
+#endif
     snapshot(e, w);
+#if defined(REDE_WORDPAD367) && !defined(REDE_LEGACY_FILE_PICKER_TEST)
+    if (wp_question379) w->view.mode=0;
+#endif
     return 0;
 }

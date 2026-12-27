@@ -77,9 +77,6 @@ static void reset_view(panel159_wire *w)
     zero160(w->lines, sizeof w->lines);
     w->status[0] = 0;
 }
-#ifdef REDE_DISPLAY350
-#include "display_panel350.h"
-#endif
 #if APP160_ROLE==6 || APP160_ROLE==8
 static char path[256], names[12][256];
 static unsigned attrs[12], sizes[12], page, count, sel, cd, preview;
@@ -866,10 +863,7 @@ nc_view296:;
         cal_input168(cal_keys168[a - 100]);
     cal_view168(w);
 #else
-#if defined(REDE_DISPLAY350)
-    display350_panel(w,op,a);
-    return 0;
-#elif defined(REDE_GFXMON296)
+#if defined(REDE_GFXMON296)
     const video292_sample *s=(const video292_sample *)(w+1);
     cp(w->lines[0],48,"Graphics performance | PIT 100 Hz");
     if(s->size!=60||s->abi!=1){cp(w->status,96,"Statistics unavailable");return 0;}

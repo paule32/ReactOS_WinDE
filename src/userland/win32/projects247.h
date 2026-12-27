@@ -5,20 +5,20 @@ static void project_dialog247(int mode);
 #else
 static void project_dialog247(int mode) { (void)mode; }
 #endif
-static void project247(const char *path, int mode)
+static int project247(const char *path, int mode)
 {
     static Group241 previous[7];
     static unsigned char snapshot[PROJECT_CAP241];
     char old[PATH241], priorBase[PATH241];
     copy(priorBase, PATH241, projectBase259);
     if (!valid241(7, path))
-        return;
+        return 0;
     if (mode != 2)
     {
         if (pendingProject261)
         {
             status("Save the current project before switching projects.");
-            return;
+            return 0;
         }
         for (int j = 0; j < count; j++)
         {
@@ -27,7 +27,7 @@ static void project247(const char *path, int mode)
                 (id == DESIGN && table.dirty) || (id == VIEWER && viewer.dirty))
             {
                 status("Save or close modified documents before switching projects.");
-                return;
+                return 0;
             }
         }
     }
@@ -70,7 +70,7 @@ static void project247(const char *path, int mode)
             catalog[i] = previous[i];
         if (!mode)
             status("Invalid or unavailable project. Previous project retained.");
-        return;
+        return 0;
     }
     if (mode != 2)
     {
@@ -86,4 +86,5 @@ static void project247(const char *path, int mode)
     char display[128];
     path_text241(display, sizeof display, projectName241);
     append(message, sizeof message, display);
+    return 1;
 }

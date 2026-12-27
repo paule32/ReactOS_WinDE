@@ -1,6 +1,7 @@
 ; Private cdecl interface, fixed module loaded by BIOS. Boot/idle only.
 NATIVE_BASE equ NATIVE_LOAD_BASE
 NATIVE_STACK equ NATIVE_STACK_TOP
+NATIVE_START_IDE_IO381 equ -10 ; See native.h.
 %macro NC_ENTER 0
  pushad
  mov ebp,esp
@@ -36,12 +37,22 @@ native_boot:
  ; Text-mode DOS owns primary slave exclusively; no stale registry handles.
  cmp dword [BI+BI_TARGET],BOOT_TARGET_TEXTUI
  je .done
+.attach381:
 %endif
  NC_ENTER
  push dword cm_next
  push dword CM_KBASE
  call [NATIVE_BASE+8]
  NC_EXIT
+%if STAGE >= 30
+ ; A failed initial IDENTIFY or sector-zero read has made no disk writes.
+ ; The boot recovery gate permits at most one reset across both checks.
+ cmp eax,NATIVE_START_IDE_IO381
+ jne .result381
+ call ata_boot_recover381
+ jc .attach381
+.result381:
+%endif
  cmp eax,-2
  je .mirror
  test eax,eax

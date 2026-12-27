@@ -35,23 +35,22 @@ int ping_pe_map(const u8 *f, u32 n, const u8 *trusted, u32 tn, u8 *image, u32 ca
         if (o[i])
             return -1;
     u32 vs = le32(s + 8), raw = le32(s + 16), logical = raw;
-    int packed = le32(o + 52) == PE299_MARKER;
-    if (!raw || raw > 4096 || (raw & 511) || le32(s + 12) != 4096 ||
-        le32(s + 20) != 512 || n != 512 + raw || le32(s + 36) != 0x60000020)
-        return -1;
-    if (packed) logical = pe299_size(f + 512, raw, 512);
-    if (!vs || vs > logical || logical > 4096) return -1;
-    for (u32 i = 0; i < 8192; i++) image[i] = 0;
-    copy(image, f, 512);
-    if (packed)
-    {
-        if (!pe299_decode(f + 512, raw, 512, image + 4096, logical)) return -1;
-        for (u32 i=0;i<4;i++) {
+    unsigned marker=le32(o+52), disk=n-512;
+    int packed=marker==PE299_MARKER || marker==PE361_MARKER;
+    if ((marker && !packed) || !raw || raw>4096 || (raw&511) || le32(s+12)!=4096 ||
+        le32(s+20)!=512 || le32(s+36)!=0x60000020 ||
+        (marker!=PE361_MARKER && disk!=raw)) return -1;
+    if (marker==PE299_MARKER) logical=pe299_size(f+512,disk,512);
+    if (!vs || vs>logical || logical>4096) return -1;
+    for (u32 i=0;i<8192;++i) image[i]=0;
+    copy(image,f,512);
+    if (packed) {
+        if (!pe299_decode(f+512,disk,512,image+4096,logical)) return -1;
+        for (u32 i=0;i<4;++i) {
             image[0x98+52+i]=0;
             image[0x98+224+16+i]=(u8)(logical>>(8*i));
         }
-    }
-    else copy(image + 4096, f + 512, logical);
+    } else copy(image+4096,f+512,logical);
     return 0;
 }
 int ping_pe_read(fat32 *fs, u8 *out, u32 cap, u32 *n)

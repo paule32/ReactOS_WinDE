@@ -44,7 +44,8 @@ int ul_pe_range(const ul_pe *p, ul32 r, ul32 n)
 int PE_PARSE91(const ul8 *f, ul32 n, ul_pe *p)
 {
     ul32 h, o, t, i, j, nd, sa, fa;
-    int exec = 0, full299;
+    int exec = 0, full299, full361;
+    ul32 raw_end = 4096;
     if (!f || !p || n < 64 || g16(f) != 0x5a4d)
         return 0;
     h = ul_get32(f + 60);
@@ -70,6 +71,7 @@ int PE_PARSE91(const ul8 *f, ul32 n, ul_pe *p)
         p->base > 0xffffffffu - p->size || nd > 16)
         return 0;
     full299 = ul_get32(f + o + 52) == PE299_MARKER;
+    full361 = ul_get32(f + o + 52) == PE361_MARKER;
     t += o;
     if (!range(t, p->count * 40, p->headers))
         return 0;
@@ -84,7 +86,7 @@ int PE_PARSE91(const ul8 *f, ul32 n, ul_pe *p)
         s->flags = ul_get32(q + 36);
         ul32 disk = s->size;
         if (disk && ((s->raw & (fa - 1)) || (disk & (fa - 1)) || s->raw < p->headers ||
-                     !range(s->raw, disk, n)))
+                     !range(s->raw, disk, full361 ? UL_MAX_IMAGE + 4096u : n)))
             return 0;
         if (full299 && disk)
         {
@@ -97,6 +99,8 @@ int PE_PARSE91(const ul8 *f, ul32 n, ul_pe *p)
             return 0;
         if ((s->flags & 0xa0000000u) == 0xa0000000u)
             return 0;
+        if (s->size && s->va + s->size > raw_end)
+            raw_end = s->va + s->size;
         for (j = 0; j < i; j++)
         {
             const ul_section *a = &p->sec[j];
@@ -109,6 +113,9 @@ int PE_PARSE91(const ul8 *f, ul32 n, ul_pe *p)
         if ((s->flags & 0x20000000u) && p->entry >= s->va && p->entry - s->va < s->size)
             exec = 1;
     }
+    if (full361 && (raw_end == 4096 ||
+        pe299_size(f + p->headers, n - p->headers, fa) != raw_end - 4096))
+        return 0;
     if (!exec && (!(p->flags & UL_DLL) || p->entry))
         return 0;
     for (i = 0; i < 16; i++)
@@ -128,6 +135,32 @@ int PE_PARSE91(const ul8 *f, ul32 n, ul_pe *p)
     }
     return 1;
 }
+static int map_image361(const ul8 *packet,ul32 disk,ul32 fa,const ul_pe *p,ul8 *m)
+{
+    ul32 expected=4096;
+    for (ul32 i=0;i<p->count;++i) {
+        const ul_section *s=&p->sec[i];
+        if (!range(s->va,s->span,p->size) || s->va<4096 || s->size>s->span)
+            return 0;
+        if (s->size && s->va+s->size>expected) expected=s->va+s->size;
+    }
+    if (!pe299_decode(packet,disk,fa,m+4096,expected-4096)) return 0;
+    /* Restore zero-filled virtual gaps and BSS even for a hand-made packet.
+       Walk by RVA so section-table order does not affect the result. */
+    ul32 cursor=4096;
+    while (cursor<expected) {
+        const ul_section *next=0;
+        for (ul32 i=0;i<p->count;++i) {
+            const ul_section *s=&p->sec[i];
+            if (s->size && s->va>=cursor && (!next || s->va<next->va)) next=s;
+        }
+        ul32 end=next?next->va:expected;
+        for (ul32 i=cursor;i<end;++i) m[i]=0;
+        cursor=next?next->va+next->size:expected;
+    }
+    return 1;
+}
+
 int PE_MAP91(const ul8 *f, ul32 n, const ul_pe *p, ul8 *m, ul32 cap, ul32 base)
 {
     ul32 i, j, r, end, delta;
@@ -138,15 +171,16 @@ int PE_MAP91(const ul8 *f, ul32 n, const ul_pe *p, ul8 *m, ul32 cap, ul32 base)
         m[i] = 0;
     for (i = 0; i < p->headers; i++)
         m[i] = f[i];
-    /* The on-disk sections contain independent DEFLATE streams in P299.
-     * Restore them before interpreting .reloc or any imports/exports. */
+    /* Restore packed data before interpreting relocations or imports. */
     ul32 h = ul_get32(f + 60), o = h + 24, table, fa, raw_off = p->headers;
     if (!range(h, 24 + 224, p->headers)) return 0;
     table = o + g16(f + h + 20);
     fa = ul_get32(f + o + 36);
     if (!range(table, p->count * 40, p->headers) || fa < 512 || fa > 4096 || (fa & (fa - 1))) return 0;
     int full299 = ul_get32(f + o + 52) == PE299_MARKER;
-    for (i = 0; i < p->count; i++)
+    int full361 = ul_get32(f + o + 52) == PE361_MARKER;
+    if (full361 && !map_image361(f+p->headers,n-p->headers,fa,p,m)) return 0;
+    if (!full361) for (i = 0; i < p->count; i++)
     {
         const ul_section *s = &p->sec[i];
         ul32 disk = ul_get32(f + table + i * 40 + 16);
@@ -166,7 +200,7 @@ int PE_MAP91(const ul8 *f, ul32 n, const ul_pe *p, ul8 *m, ul32 cap, ul32 base)
             for (j = 0; j < s->size; j++) m[s->va + j] = f[s->raw + j];
         }
     }
-    if (full299) ul_put32(m + o + 52, 0);
+    if (full299 || full361) ul_put32(m + o + 52, 0);
     delta = base - p->base;
     if (!delta)
         return 1;

@@ -418,7 +418,7 @@ static int alloc_from(fat32 *f, u32 hint, u32 *out)
 /* Allocate a contiguous run in a single FAT sector. Keep mirror verification
  * and zero every sector before linking the run to a visible file. */
 static int alloc_run179(fat32 *f, u32 hint, u32 limit, u32 *first, u32 *last, u32 *count,
-                        fat_init250 init, void *ctx)
+                        fat_init250 init, void *ctx, u32 predecessor, int *joined)
 {
     u8 a[512], b[512], z[512] = {0};
     u32 c = valid(f, hint) ? hint : 2, scanned = 0;
@@ -475,6 +475,16 @@ static int alloc_run179(fat32 *f, u32 hint, u32 limit, u32 *first, u32 *last, u3
         {
             u8 *p = a + (idx + i + j) * 4;
             put32(p, (le(p) & 0xf0000000) | (j + 1 == run ? 0xfffffff : begin + j + 1));
+        }
+        /* For a complete append in the same FAT sector, publish the old
+           tail link together with the new extent. Data is already durable.
+           Never do this for a partial allocation that may need rollback. */
+        if (predecessor && run == limit && predecessor / 128 == begin / 128)
+        {
+            u8 *p = a + (predecessor % 128) * 4;
+            if ((le(p) & 0xfffffff) < 0xffffff8) goto fail;
+            put32(p, (le(p) & 0xf0000000) | begin);
+            *joined = 1;
         }
         if (f->write(f->ctx, l, a) || (f->nf == 2 && f->write(f->ctx, l + f->spf, a)))
             goto fail;
@@ -791,9 +801,63 @@ static int commit_size(fatfile *f, u32 first, u32 size)
     f->cursor_cluster = 0;
     return 0;
 }
+typedef struct
+{
+    fat32 *fs;
+    const u8 *data;
+    u32 left;
+} fat_append_input;
+
+/* Initialize unreachable sectors with the upload itself. Only the slack
+ * past EOF needs zeros. The entire extent is durable before FAT publication. */
+static int append_extent(void *ctx, u32 lba, u32 sectors)
+{
+    fat_append_input *in = ctx;
+    u8 tail[512] = {0};
+    while (sectors && in->left >= 512)
+    {
+        u32 count = 1;
+#if defined(REDE_KMOD91) && defined(REDE_TEXTUI_MODULE) && defined(REDE_FREESTANDING)
+        if (in->fs->write == ata_pio_write)
+        {
+            count = in->left / 512;
+            if (count > sectors) count = sectors;
+            if (count > ATA_BATCH295) count = ATA_BATCH295;
+            if (ata_batch253(in->fs->ctx, lba, (void *)in->data, count,
+                             count == sectors ? ATA_COMMIT253 : ATA_STAGE253))
+                return -1;
+        }
+        else
+#endif
+        if (in->fs->write(in->fs->ctx, lba, (void *)in->data))
+            return -1;
+        in->data += count * 512;
+        in->left -= count * 512;
+        lba += count;
+        sectors -= count;
+    }
+    if (sectors && in->left)
+    {
+        for (u32 i = 0; i < in->left; i++) tail[i] = in->data[i];
+        if (in->fs->write(in->fs->ctx, lba, tail)) return -1;
+        in->data += in->left;
+        in->left = 0;
+        lba++;
+        sectors--;
+        for (u32 i = 0; i < sizeof tail; i++) tail[i] = 0;
+    }
+#if defined(REDE_KMOD91) && defined(REDE_TEXTUI_MODULE) && defined(REDE_FREESTANDING)
+    if (sectors && in->fs->write == ata_pio_write)
+        return ata_zero295(in->fs->ctx, lba, sectors);
+#endif
+    while (sectors--)
+        if (in->fs->write(in->fs->ctx, lba++, tail)) return -1;
+    return 0;
+}
+
 /* Append a separately allocated chain. Commit the directory size last.
    After an ambiguous media failure, prefer leaked allocation to cross-links. */
-static int grow250(fatfile *f, u32 size, fat_init250 init, void *ctx)
+static int grow250(fatfile *f, u32 size, fat_init250 init, void *ctx, const u8 *append)
 {
     fat32 *v = f->fs;
     u32 cb = v->spc * 512, need = size / cb + (size % cb != 0), c = f->first, last = 0, count = 0,
@@ -817,6 +881,9 @@ static int grow250(fatfile *f, u32 size, fat_init250 init, void *ctx)
             return -1;
     }
     u32 old = f->size, pos = f->pos;
+    fat_append_input input = {v, append, size - old};
+    if (append && count < old / cb + (old % cb != 0))
+        return -1;
     u32 existing = count > 0xffffffffu / cb ? 0xffffffffu : count * cb;
     if (existing > size)
         existing = size;
@@ -825,19 +892,37 @@ static int grow250(fatfile *f, u32 size, fat_init250 init, void *ctx)
         fatfile z = *f;
         z.size = existing;
         z.pos = old;
-        while (z.pos < existing)
+        if (append)
         {
-            u32 bytes = existing - z.pos, done;
-            if (bytes > 512)
-                bytes = 512;
-            if (fat_write(&z, zero, bytes, &done) || done != bytes)
+            u32 bytes = existing - old, done;
+            if (fat_write(&z, append, bytes, &done) || done != bytes)
                 return -1;
+            input.data += bytes;
+            input.left -= bytes;
+        }
+        else
+        {
+            while (z.pos < existing)
+            {
+                u32 bytes = existing - z.pos, done;
+                if (bytes > 512)
+                    bytes = 512;
+                if (fat_write(&z, zero, bytes, &done) || done != bytes)
+                    return -1;
+            }
         }
     }
+    if (append)
+    {
+        init = append_extent;
+        ctx = &input;
+    }
+    int joined = 0;
     while (count < need)
     {
         u32 end, run;
-        if (alloc_run179(v, tail ? tail + 1 : last + 1, need - count, &n, &end, &run, init, ctx))
+        if (alloc_run179(v, tail ? tail + 1 : last + 1, need - count, &n, &end, &run, init, ctx,
+                         append && !head ? last : 0, &joined))
         {
             free_chain(v, head);
             return -1;
@@ -852,7 +937,7 @@ static int grow250(fatfile *f, u32 size, fat_init250 init, void *ctx)
         tail = end;
         count += run;
     }
-    if (head && last && setnext(v, last, head))
+    if (head && last && !joined && setnext(v, last, head))
         return -1;
     if (commit_size(f, f->first ? f->first : head, size))
         return -1;
@@ -861,13 +946,13 @@ static int grow250(fatfile *f, u32 size, fat_init250 init, void *ctx)
 }
 int fat_grow(fatfile *f, u32 size)
 {
-    return grow250(f, size, 0, 0);
+    return grow250(f, size, 0, 0, 0);
 }
 int fat_seed250(fatfile *f, u32 size, fat_init250 init, void *ctx)
 {
     if (!init || f->first || f->size || !size)
         return -1;
-    return grow250(f, size, init, ctx);
+    return grow250(f, size, init, ctx, 0);
 }
 int fat_truncate(fatfile *f, u32 size)
 {
@@ -896,8 +981,16 @@ int fat_truncate(fatfile *f, u32 size)
 int fat_write_extend(fatfile *f, const void *b, u32 n, u32 *done)
 {
     *done = 0;
-    if (n > 0xffffffffu - f->pos)
+    if ((n && !b) || n > 0xffffffffu - f->pos)
         return -1;
+    if (n && f->pos == f->size)
+    {
+        if (grow250(f, f->pos + n, 0, 0, b))
+            return -1;
+        f->pos += n;
+        *done = n;
+        return 0;
+    }
     if (f->pos + n > f->size && fat_grow(f, f->pos + n))
         return -1;
     return fat_write(f, b, n, done);
@@ -1015,39 +1108,12 @@ static int tail117(fat32 *f, u32 c, u32 *last)
     }
     return -1;
 }
-/* Same-directory short-file rename/replace. A replacement keeps the old
- * file intact until the upload has ended. If the two entries occupy
- * different sectors, detach the temporary entry before publishing its
- * chain at the target. An interruption can leak clusters but must never
- * create two live entries for the same chain. Ambiguous writes lock FAT. */
-int fat_rename117(fat32 *f, const char *from, const char *to, int replace)
+static int replace_entry117(fat32 *f,const u8 *a,u32 l,u32 o,
+                            const u8 *z,u32 dl,u32 doff)
 {
-    u32 dir, dst, l, o, dl = 0, doff = 0, old = 0, first, last1, last2;
-    const char *n, *dn;
-    u8 a[32], z[32], b[512], db[512];
-    if (!f->write || parent(f, from, &dir, &n) || parent(f, to, &dst, &dn) || dir != dst ||
-        find117(f, dir, n, a, &l, &o) != 1 || (a[11] & 25))
-        return -1;
-    int found = find117(f, dir, dn, z, &dl, &doff);
-    if (found < 0)
-        return -1;
-    if (!replace)
-    {
-        if (found || f->read(f->ctx, l, b))
-            return -1;
-        for (u32 j = 0; j < 11; j++)
-        {
-            b[o + j] = (u8)dn[j];
-        }
-        if (f->write(f->ctx, l, b))
-        {
-            f->write = 0;
-            return -1;
-        }
-        return 0;
-    }
-    if (found != 1 || (z[11] & 25) || (l == dl && o == doff))
-        return -1;
+    u32 first,old,last1,last2;
+    u8 b[512],db[512];
+    if ((z[11]&25) || (l==dl && o==doff)) return -1;
     first = entry_cluster(a);
     old = entry_cluster(z);
     if ((le(a + 28) && !first) || (le(z + 28) && !old) || tail117(f, first, &last1) ||
@@ -1069,6 +1135,44 @@ int fat_rename117(fat32 *f, const char *from, const char *to, int replace)
     }
     return 0;
 }
+/* Same-directory short-file rename/replace. A replacement keeps the old
+ * file intact until the upload has ended. If the two entries occupy
+ * different sectors, detach the temporary entry before publishing its
+ * chain at the target. An interruption can leak clusters but must never
+ * create two live entries for the same chain. Ambiguous writes lock FAT. */
+int fat_rename117(fat32 *f, const char *from, const char *to, int replace)
+{
+    u32 dir, dst, l, o, dl = 0, doff = 0;
+    const char *n, *dn;
+    u8 a[32], z[32], b[512];
+    if (!f->write || parent(f, from, &dir, &n) || parent(f, to, &dst, &dn) || dir != dst ||
+        find117(f, dir, n, a, &l, &o) != 1 || (a[11] & 25))
+        return -1;
+    int found = find117(f, dir, dn, z, &dl, &doff);
+    if (found < 0)
+        return -1;
+    if (!replace)
+    {
+        if (found || f->read(f->ctx, l, b))
+            return -1;
+        for (u32 j = 0; j < 11; j++)
+        {
+            b[o + j] = (u8)dn[j];
+        }
+        if (f->write(f->ctx, l, b))
+        {
+            f->write = 0;
+            return -1;
+        }
+        return 0;
+    }
+    if (found != 1)
+        return -1;
+    return replace_entry117(f,a,l,o,z,dl,doff);
+}
+
+#include "fat_docx369.inc"
+
 int fat_remove_dir130(fat32 *f, const char *p)
 {
     return fat_rmdir(f, p);

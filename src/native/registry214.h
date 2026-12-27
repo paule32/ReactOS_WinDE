@@ -46,7 +46,8 @@ static inline int reg214_valid(const u8 *p)
         u32 id = reg214_get(v), type = reg214_get(v + 4), len = reg214_get(v + 8);
         if (!id)
             continue;
-        if (id >= n || !reg214_get(k + (id - 1) * 40) || !reg214_name(v + 12) || !len || len > 64)
+        if (id >= n || !reg214_get(k + (id - 1) * 40) ||
+            (v[12] && !reg214_name(v + 12)) || len > 64 || (!len && type != 3))
             return 0;
         if (type == 4 && len != 4)
             return 0;

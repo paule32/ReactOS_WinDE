@@ -9,7 +9,7 @@ typedef unsigned int ul32;
 /* All buffers are caller-owned, disjoint, and accessible to the kernel. */
 typedef struct
 {
-    /* raw: disk offset; size: decoded initialized bytes (P299 or plain). */
+    /* raw: section file offset in the plain headers, size: initialized bytes. */
     ul32 va, span, raw, size, flags;
 } ul_section;
 typedef struct
@@ -24,7 +24,7 @@ int ul_pe_range(const ul_pe *, ul32, ul32);
 ul32 ul_get32(const ul8 *);
 void ul_put32(ul8 *, ul32);
 /* After a successful PE parse. Only the old CAB120 wrapper requires the
- * cooperative loader. P299 is already decoded by ul_pe_map and can be
+ * cooperative loader. The full PE formats are decoded by ul_pe_map and can be
  * used by the standalone loader, with its normal import-free policy. */
 static inline int ul_pe_packed120(const ul_pe *p, const ul8 *f)
 {

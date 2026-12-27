@@ -1272,10 +1272,9 @@ static void paint(void)
             draw_child(id, frames246[id]);
         }
         coverStart246 = -1;
-        /* Leave room for the file picker, its tree, file icons and popup. */
-        int picker = dialog241 == EDITOR_SAVE252;
-        if (out->count < MDI_COMMANDS - (picker ? 680u : 175u) &&
-            out->used < MDI_TEXT - (picker ? 2500u : 1300u) && nhits < 440)
+        /* Leave room for the outer frame, status bar and menus. */
+        if (out->count < MDI_COMMANDS - 175u &&
+            out->used < MDI_TEXT - 1300u && nhits < 440)
             break;
     }
     bind246(active);
@@ -1313,19 +1312,6 @@ static void paint(void)
         button(a + 122, b + 63, 94, 27, "Discard", CONFIRM, 2);
         button(a + 229, b + 63, 94, 27, "Cancel", CONFIRM, 0);
     }
-#if APP160_ROLE == 17
-    if (dialog241 == EDITOR_SAVE252)
-    {
-        /* Even a dense syntax view must leave space for the modal controls. */
-        if (out->count > MDI_COMMANDS - 590 || out->used > MDI_TEXT - 1600)
-        {
-            out->count = out->used = 0;
-            fill(4, 23, full.w, full.h, DESK);
-        }
-        editorDialog252();
-        return;
-    }
-#endif
     if (!pending_close)
         draw_manage241(full);
     if (sysId >= 0)
@@ -2104,6 +2090,25 @@ uint32_t panel_entry159(panel159_wire *p)
     int x = (int16_t)p->a, y = (int16_t)(p->a >> 16);
     p->mode = 0;
     p->adapter = p->automatic = p->selected = 0;
+#if APP160_ROLE == 17
+    if (ide_picker365.mode && p->op>=MDI_DOWN && p->op<=MDI_WHEEL)
+    {
+        out->run.action=0;
+        ide_event365(p);
+        if (ide_picker365.dbf_pending && p->op==MDI_WHEEL && p->b==REDE_FILE_PREPARE364)
+        {
+            p->help=2;
+            p->focus=0;
+            out->count=priorFrame242.count;
+            out->used=priorFrame242.used;
+            p->mode=2;
+            return 0;
+        }
+        if (p->op==MDI_WHEEL && p->b==REDE_FILE_DIALOG_EVENT && !p->mode)
+            p->mode=4;
+        goto publish;
+    }
+#endif
     if (save242.phase && p->op > 1)
     {
         if (p->op == MDI_WHEEL && p->b == 0x53415645u)
@@ -2124,14 +2129,6 @@ uint32_t panel_entry159(panel159_wire *p)
     }
     if (p->op != MDI_REPLY)
         out->run.action = 0;
-#if APP160_ROLE == 17
-    if (dialog241 == EDITOR_SAVE252 && p->op >= MDI_DOWN && p->op <= MDI_WHEEL)
-    {
-        wire=out;
-        dialogInput252(p);
-        goto publish;
-    }
-#endif
     switch (p->op)
     {
     case 0:
@@ -2461,13 +2458,6 @@ publish:
     paint();
     p->help = cursor245(p->op == MDI_DOWN || p->op == MDI_MOVE || p->op == MDI_UP ? x : -1,
                         p->op == MDI_DOWN || p->op == MDI_MOVE || p->op == MDI_UP ? y : -1);
-#if APP160_ROLE == 17
-    if (dialog241 == EDITOR_SAVE252)
-    {
-        p->focus = sf.grab != 0;
-        p->help = (sf.menuOpen ? 5 : 8) | ((sf.hover || sf.grab == GRIP250) ? 16 : 0);
-    }
-#endif
     if (!out->run.action || out->run.action == RUN_STOP)
         damage242();
     return 0;

@@ -17,6 +17,7 @@ DATA_NAMES=(b".data", b".rdata", b".idata")
 MAX_IMAGE=32*1024*1024
 FULL299=0x39393250  # P299 in reserved PE Win32VersionValue
 PACKET299=b"KCD3"
+FULL361=0x31363350  # P361, one KCD3 packet for the initialized image
 RX=0x60000020
 RO=0x40000040
 RW_BSS=0xc0000080
@@ -33,7 +34,9 @@ class PE:
         if len(data)<64 or data[:2]!=b'MZ':raise ValueError('not MZ')
         self.pe=u32(data,60);self.opt=self.pe+24
         if self.pe<64 or self.opt+224>len(data) or data[self.pe:self.pe+6]!=b'PE\0\0L\1' or u16(data,self.opt)!=0x10b:raise ValueError('not i386 PE32')
-        self.full299=u32(data,self.opt+52)==FULL299
+        marker=u32(data,self.opt+52)
+        self.full299=marker==FULL299
+        self.full361=marker==FULL361
         self.count=u16(data,self.pe+6);self.os=u16(data,self.pe+20);self.flags=u16(data,self.pe+22)
         self.st=self.opt+self.os;self.fa=u32(data,self.opt+36);self.sa=u32(data,self.opt+32)
         self.size=u32(data,self.opt+56);self.headers=u32(data,self.opt+60);self.base=u32(data,self.opt+28);self.entry=u32(data,self.opt+16)
@@ -42,8 +45,9 @@ class PE:
         self.sections=[]
         for i in range(self.count):
             h=self.st+40*i;name=data[h:h+8].rstrip(b'\0');vs,va,rs,rp=struct.unpack_from('<4I',data,h+8);fl=u32(data,h+36)
-            if rs and (rp<self.headers or rp%self.fa or rs%self.fa or rp+rs>len(data)):raise ValueError('invalid raw section')
-            raw=data[rp:rp+rs]
+            raw_limit=MAX_IMAGE+4096 if self.full361 else len(data)
+            if rs and (rp<self.headers or rp%self.fa or rs%self.fa or rp+rs>raw_limit):raise ValueError('invalid raw section')
+            raw=b'' if self.full361 else data[rp:rp+rs]
             logical=packet_size299(raw,self.fa) if self.full299 and rs else rs
             if fl&0xa0000000==0xa0000000 or va%4096 or va<4096 or not max(vs,logical) or va+max(vs,logical)>self.size:raise ValueError('invalid section')
             self.sections.append(dict(name=name,vs=vs,va=va,rs=rs,rp=rp,logical=logical,flags=fl,raw=raw,header=data[h:h+40]))
@@ -51,6 +55,13 @@ class PE:
             for b in self.sections[i+1:]:
                 if a['va']<b['va']+max(b['vs'],b['logical']) and b['va']<a['va']+max(a['vs'],a['logical']):raise ValueError('section overlap')
                 if a['rs'] and b['rs'] and a['rp']<b['rp']+b['rs'] and b['rp']<a['rp']+a['rs']:raise ValueError('raw overlap')
+        self.image361=None
+        if self.full361:
+            raw_end=max((s['va']+s['rs'] for s in self.sections if s['rs']), default=4096)
+            packet=data[self.headers:]
+            if not raw_end>4096 or packet_size299(packet,self.fa)!=raw_end-4096:
+                raise ValueError('invalid packed image extent')
+            self.image361=unpack_packet299(packet,self.fa)
     def byname(self,name):
         s=[s for s in self.sections if s['name']==name]
         if len(s)!=1:raise ValueError('missing or duplicate section '+repr(name))
@@ -61,6 +72,9 @@ class PE:
                 off=rva-s['va'];return self.decoded299(s)[off:off+size]
         raise ValueError('RVA not backed by raw data')
     def decoded299(self,section):
+        if self.full361:
+            off=section['va']-4096
+            return self.image361[off:off+section['rs']]
         return unpack_packet299(section['raw'],self.fa) if self.full299 and section['rs'] else section['raw']
     def mapped(self,base=None):
         base=self.base if base is None else base
@@ -72,10 +86,10 @@ class PE:
             if self.full299:
                 p32(image,self.st+40*i+16,len(raw));p32(image,self.st+40*i+20,raw_off if raw else 0)
                 raw_off+=len(raw)
-        if self.full299:p32(image,self.opt+52,0)
+        if self.full299 or self.full361:p32(image,self.opt+52,0)
         # Decode the stored data just as the ReactOS DE loader does before
         # binding. This keeps PE.mapped() usable by offline import inspectors.
-        for name, raw in ({} if self.full299 else self.stored_data()).items():
+        for name, raw in ({} if self.full299 or self.full361 else self.stored_data()).items():
             va = self.byname(name)['va']
             image[va:va + len(raw)] = raw
         if base!=self.base:
@@ -84,7 +98,7 @@ class PE:
         return image
     def stored_data(self):
         """Return verified original data sections without running the image."""
-        if self.full299:
+        if self.full299 or self.full361:
             return {s['name']:self.decoded299(s) for s in self.sections if s['rs']}
         if not any(s['name'] == b'.packed' for s in self.sections):
             return {}
@@ -148,7 +162,7 @@ class PE:
 
 def is_packed(data):
     p=PE(data)
-    return p.full299 or any(s['name']==b'.packed' for s in p.sections)
+    return p.full299 or p.full361 or any(s['name']==b'.packed' for s in p.sections)
 
 def wrapper(va,meta,iat,entry,dll):
     # pushfd/pushad, PIC base via call/pop, call cabinet cdecl, restore args.
@@ -207,7 +221,7 @@ def _data_packets(p, extended):
 
 def pack(data, *, extended=True):
     p=PE(data)
-    if p.full299 or any(s['name'] in (b'.loader',b'.packed',b'.scratch') for s in p.sections):raise ValueError('already packed or reserved section')
+    if p.full299 or p.full361 or any(s['name'] in (b'.loader',b'.packed',b'.scratch') for s in p.sections):raise ValueError('already packed or reserved section')
     if any((r or n) for i,(r,n) in enumerate(p.dirs) if i not in (0,1,5,12)):raise ValueError('unsupported directory (e.g. TLS/signature)')
     if not p.flags&2 or p.count>93:raise ValueError('not executable image or too many sections')
     if u32(data,p.pe+12) or u32(data,p.pe+16):raise ValueError('COFF symbols unsupported')
@@ -315,10 +329,9 @@ def unpack_packet299(raw,fa):
     return out
 
 
-def pack_full299(data):
-    """Compress every raw section before relocation; no entry wrapper or DLL dependency."""
+def full_pack_input(data):
     p=PE(data)
-    if p.full299 or any(s['name'] in (b'.loader',b'.packed',b'.scratch') for s in p.sections):
+    if p.full299 or p.full361 or any(s['name'] in (b'.loader',b'.packed',b'.scratch') for s in p.sections):
         raise ValueError('already packed or reserved section')
     if u32(data,p.opt+52) or not p.flags&2 or any((r or n) for i,(r,n) in enumerate(p.dirs) if i not in (0,1,5,12)):
         raise ValueError('unsupported PE directory or reserved header')
@@ -336,6 +349,12 @@ def pack_full299(data):
         if bool(r)!=bool(n):raise ValueError('invalid PE directory')
         if r:p.at(r,n)
     p.relocs()
+    return p
+
+
+def pack_full299(data):
+    """Write the older per-section PE transport."""
+    p=full_pack_input(data)
     out=bytearray(data[:p.headers]);p32(out,p.opt+52,FULL299);p32(out,p.opt+64,0)
     for i,s in enumerate(p.sections):
         if not s['rs']:
@@ -351,15 +370,39 @@ def pack_full299(data):
     return result
 
 
+def pack_full361(data):
+    """One DEFLATE stream per PE, with the original RVA layout intact."""
+    p=full_pack_input(data)
+    initialized=[s for s in p.sections if s['rs']]
+    if not initialized:
+        raise ValueError('no initialized PE sections')
+    end=max(s['va']+s['rs'] for s in initialized)
+    image=bytearray(end-4096)
+    for s in initialized:
+        offset=s['va']-4096
+        image[offset:offset+s['rs']]=s['raw']
+    c=zlib.compressobj(9,zlib.DEFLATED,-15)
+    body=c.compress(image)+c.flush()
+    packet=PACKET299+struct.pack('<III',len(image),16+len(body),checksum(image))+body
+    header=bytearray(data[:p.headers])
+    p32(header,p.opt+52,FULL361)
+    p32(header,p.opt+64,0)
+    result=bytes(header)+packet.ljust(align(len(packet),p.fa),b'\0')
+    q=PE(result)
+    if any(q.decoded299(after)!=before['raw'] for before,after in zip(p.sections,q.sections)):
+        raise ValueError('packed PE image round trip failed')
+    return result
+
+
 def pack_directory(directory,names,*,full=True):
     directory=Path(directory);results=[];reports=[]
     for name in dict.fromkeys(names):
         if not full and name.upper()=='CABINET.DLL':continue
         path=directory/name;raw=path.read_bytes();p=PE(raw)
         reports.append(' / '.join(s['name'].decode('ascii','replace') for s in p.sections if s['rs']) if full else section_report(p))
-        results.append((path,pack_full299(raw) if full else pack(raw),len(raw)))
+        results.append((path,pack_full361(raw) if full else pack(raw),len(raw)))
     # All inputs validated before any file is replaced.
-    tag='PE299' if full else 'PE244'
+    tag='PE361' if full else 'PE244'
     for (path,packed,n),report in zip(results,reports):
         path.write_bytes(packed);print(f'{tag} {path.name}: {n} -> {len(packed)} bytes ({report})')
     print(f'{tag} total: {len(results)} images, {sum(n for _,_,n in results)} -> {sum(len(p) for _,p,_ in results)} bytes')
@@ -369,4 +412,4 @@ if __name__=='__main__':
     a=argparse.ArgumentParser(description=__doc__);a.add_argument('source',type=Path);a.add_argument('target',type=Path);a.add_argument('--legacy',action='store_true',help='Use old CABINET wrapper (no .reloc compression)');args=a.parse_args()
     if args.source.resolve()==args.target.resolve():a.error('distinct output path required')
     if args.legacy and args.source.name.upper()=='CABINET.DLL':a.error('legacy bootstrap CABINET.DLL must remain uncompressed')
-    args.target.write_bytes(pack(args.source.read_bytes()) if args.legacy else pack_full299(args.source.read_bytes()))
+    args.target.write_bytes(pack(args.source.read_bytes()) if args.legacy else pack_full361(args.source.read_bytes()))

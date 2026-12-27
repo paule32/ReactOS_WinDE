@@ -40,8 +40,7 @@ static void text_table270(const char *dbfPath, const char *dbtPath)
     send(1, 748, 522);
     assert(active == DESIGN && table.count == 1 && table.fields[0].type == 'M');
     save_as246();
-    save_to246("LARGE   DBF");
-    complete242();
+    assert(save_dialog_file365("LARGE   DBF"));
     assert(lookup("LARGE   DBT") && lookup("TEXT    DBT")->size == 512);
     open_viewer242();
     send(1, 748, 522);
@@ -171,8 +170,7 @@ int main(int argc, char **argv)
     tap242(RECORD242, 6, 0);
     check270(1, "other");
     save_as246();
-    save_to246("COPY    DBF");
-    complete242();
+    assert(save_dialog_file365("COPY    DBF"));
     assert(lookup("COPY    DBT") && !memcmp(lookup("COPY    DBT")->data + 8, "COPY    ", 8));
     assert(!memcmp(lookup("COPY    DBT")->data + 512, lookup(side)->data + 512,
                    lookup(side)->size - 512));

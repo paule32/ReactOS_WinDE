@@ -3,7 +3,14 @@
 wm_raise:
  pushad
 %ifdef SHELL54
+ cmp eax,[save_owner362]
+ jne .focus
+ cmp dword [save_child362],0
+ je .focus
+ mov eax,[save_child362]
+.focus:
  call btn_focus_change167
+ call mdi_focus_leave359
 %endif
  mov [wm_focus],eax
  xor ecx,ecx
@@ -31,13 +38,20 @@ wm_pick_focus:
 .loop:
  movzx eax,byte [wm_zorder+ecx]
  call sh_visible
- jnc .found
+ jc .next155
+%ifdef SHELL54
+ cmp eax,[save_owner362]
+ je .next155
+%endif
+ jmp .found
+.next155:
  dec ecx
  jns .loop
  xor eax,eax
 .found:
 %ifdef SHELL54
  call btn_focus_change167
+ call mdi_focus_leave359
 %endif
  mov [wm_focus],eax
  popad
@@ -207,23 +221,23 @@ wm_system_draw:
  mov esi,18
  call wm_popup_highlight358
 .text:
- add eax,7
+ add eax,7+16
  inc ebx
  mov ecx,[wm_system_x]
  add ecx,176
  mov esi,[wm_system_labels164+ebp*4]
- call ui_menu_normal
+ call ui_arial_normal221
  cmp ebp,3
  jne .next
  mov esi,wm_sys_short164
- call ui_menu_width153
+ call ui_arial_width221
  mov ecx,[wm_system_x]
  add ecx,176
  sub ecx,eax
  mov eax,ecx
  mov ecx,[wm_system_x]
  add ecx,176
- call ui_menu_normal
+ call ui_arial_normal221
 .next:
  inc ebp
  cmp ebp,4

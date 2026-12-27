@@ -1534,6 +1534,7 @@ void *retro_wb_exchange174(unsigned op)
     if (op == 12) return (void *)(uintptr_t)pcm190_hda_mmio;
 #if defined(REDE_RETRO30)
     if (op == 14) return (void *)(uintptr_t)ata_cache_bind291;
+    if (op == 15) return (void *)(uintptr_t)ata_legacy_bind370;
 #endif
 #endif
     if (op == 13)

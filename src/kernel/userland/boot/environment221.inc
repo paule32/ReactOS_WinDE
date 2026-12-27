@@ -60,6 +60,7 @@ static void environment_commit221(shell_state54 *s,unsigned target)
     remote_stop278(s);
 #endif
     v351_drop(&s->service.video351,0);
+    wallpaper_drop361(s);
     s->service.video_ticks351=0;
     gui_policy_abort219(s);
     desktop153=0;

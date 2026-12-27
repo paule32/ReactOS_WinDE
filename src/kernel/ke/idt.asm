@@ -70,7 +70,7 @@ idt_common:
  ; kernel CR3; all other user exceptions keep the original abort path.
  cmp dword [esp+32],14
  jne .ul_abort
- cmp dword [ul_boot_module50+4],4
+ cmp dword [ul_boot_module50+4],5
  jne .ul_abort
  mov edx,[esp+36]
  mov eax,edx

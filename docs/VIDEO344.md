@@ -1,0 +1,3 @@
+# Stage 297 / Project 344
+Logical graphics settings foundation, separate from VGA text DisplayMode registry.
+video_settings297.h validates topology, 16/24/32 bpp and dimensions up to 4096x2160 per monitor, rebases coordinates when changing primary, and supports a timed logical preview with confirm/cancel. Timeout uses unsigned PIT tick differences (100 Hz assumed), maximum 6000 ticks. No hardware changes, GUI, registry serialization or kernel integration yet. Existing BIOS graphics path unchanged. Caller must serialize access. Host test covers primary rebasing, timer wrap, confirmation and invalid settings.

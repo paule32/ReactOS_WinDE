@@ -41,6 +41,14 @@ ED_NAMEFOCUS193 equ ED_NAMECUR193+4
 ED_DIRSELECT193 equ ED_NAMEFOCUS193+4
 ED_STYLES215 equ ED_DIRSELECT193+4
 %ifdef SHELL54
+ED_WP_CELL368 equ ED_STYLES215+8192+4
+ED_WP_LINE368 equ ED_WP_CELL368+4
+ED_WP_ATLAS371 equ ED_WP_LINE368+4
+ED_WP_COUNT371 equ ED_WP_ATLAS371+4
+ED_WP_DRAW372 equ ED_WP_COUNT371+4
+ED_WP_ROWS372 equ ED_WP_DRAW372+8
+ED_WP_PAD372 equ 16
+ED_WP_MAX372 equ 4096
 ED_CELL161 equ 9
 ED_LINE161 equ 17
 %else
@@ -61,6 +69,41 @@ ed_is158:
  ret
 .no: stc
  ret
+%ifdef SHELL54
+; EAX window handle -> CF for a live WordPad editor.
+ed_wordpad368:
+ call ed_is158
+ jc .no
+ push edx
+ mov edx,[ed_views161+eax*4-4]
+ test edx,edx
+ jz .pop_no
+ cmp dword [edx+ED_WP_CELL368],0
+ je .pop_no
+ pop edx
+ stc
+ ret
+.pop_no: pop edx
+.no: clc
+ ret
+
+; EAX editor snapshot. Set the current drawing and hit-test metrics.
+ed_metrics368:
+ push edx
+ mov dword [ed_px_cell368],ED_CELL161
+ mov dword [ed_px_line368],ED_LINE161
+ test eax,eax
+ jz .done
+ mov edx,[eax+ED_WP_CELL368]
+ test edx,edx
+ jz .done
+ mov [ed_px_cell368],edx
+ mov edx,[eax+ED_WP_LINE368]
+ mov [ed_px_line368],edx
+.done:
+ pop edx
+ ret
+%endif
 ; EAX operation, EBP window, ECX and EDX parameters. Return EAX state pointer.
 ed_call158:
  cmp byte [comp_ready],1
@@ -83,6 +126,7 @@ ed_call158:
  jne .not_reset161
  mov dword [ed_grid161+ebp*4-4],0
  mov dword [ed_base161+ebp*4-4],0
+ mov dword [ed_used_metrics368+ebp*4-4],0
  mov byte [ed_bars161+ebp-1],0
  mov byte [ed_child166+ebp-1],0
  mov byte [ed_combo166+ebp-1],0
@@ -175,6 +219,17 @@ ed_changed158:
  ret
 .live:
 %ifdef SHELL54
+ mov edx,[eax+ED_FLAGS161]
+ shr edx,8
+ test edx,edx
+ jz .legacy_dialog364
+ mov dword [ed_owner158],0
+ push edx
+ call wm_menu_close
+ pop edx
+ call file_dialog_open364
+ jmp .dirty
+.legacy_dialog364:
  cmp dword [eax+ED_MODE158],1
  je .file166
  cmp dword [eax+ED_MODE158],2
@@ -304,6 +359,17 @@ ed_key158:
 .handle:
  test dword [edi+12],1
  jnz .used
+%ifdef SHELL54
+ cmp dword [edi+4],0x3b
+ jne .normal_key379
+ mov eax,ebp
+ call ed_wordpad368
+ jnc .normal_key379
+ mov eax,5
+ call sm_action155
+ jmp .used
+.normal_key379:
+%endif
  cmp dword [edi+4],0x3e
  jne .normal
  test dword [edi+12],4
@@ -636,7 +702,7 @@ ed_rich_line215:
  mov dx,WIN95_HIGHLIGHT
 .ink:
  mov eax,edi
- imul eax,ED_CELL161
+ imul eax,[ed_px_cell368]
  add eax,9
  mov ecx,[gfx_width]
  sub ecx,8
@@ -800,6 +866,9 @@ ed_src215 dd 0
 ed_row_src215 dd 0
 ed_palette215 dw 0x0000,0xf800,0x0400,0x001f,0x4208,0x8010,0xfc00,0x0410
 ed_mask215 times 256 db 0
+ed_px_cell368 dd ED_CELL161
+ed_px_line368 dd ED_LINE161
+%include "wordpad368.asm"
 %endif
 
 ; Common text and raised button helpers; EAX/EBX x/y, ESI caption.
@@ -912,20 +981,39 @@ ed_draw158:
 %ifdef SHELL54
  ; Only resize invokes a layout PE entry. The app computes both
  ; scrollbar visibility and the actual grid in a single request.
+ mov eax,edi
+ call ed_metrics368
  mov eax,[gfx_height]
  shl eax,16
  or eax,[gfx_width]
+ mov ecx,[ed_px_cell368]
+ shl ecx,8
+ or ecx,[ed_px_line368]
  cmp eax,[ed_base161+ebp*4-4]
+ jne .apply_grid368
+ cmp ecx,[ed_used_metrics368+ebp*4-4]
  je .grid_ready161
+.apply_grid368:
+ mov [ed_used_metrics368+ebp*4-4],ecx
  mov [ed_base161+ebp*4-4],eax
  mov eax,[gfx_width]
  sub eax,17
  jbe .status
+ mov esi,100
+ mov ecx,[ed_px_cell368]
+ cmp dword [edi+ED_WP_CELL368],0
+ je .width_unit372
+ mov ecx,1
+ mov esi,ED_WP_MAX372
+.width_unit372:
  xor edx,edx
- mov ecx,ED_CELL161
  div ecx
  test eax,eax
  jz .status
+ cmp eax,esi
+ jbe .base_cols368
+ mov eax,esi
+.base_cols368:
  mov [ed_cols158],eax
  mov eax,[gfx_width]
  sub eax,31
@@ -936,16 +1024,24 @@ ed_draw158:
  jnz .packx161
 .smallx161: mov eax,1
 .packx161:
+ cmp eax,esi
+ jbe .small_cols368
+ mov eax,esi
+.small_cols368:
  shl eax,16
  or [ed_cols158],eax
  mov eax,[gfx_height]
  sub eax,72
  jbe .status
  xor edx,edx
- mov ecx,ED_LINE161
+ mov ecx,[ed_px_line368]
  div ecx
  test eax,eax
  jz .status
+ cmp eax,34
+ jbe .base_rows368
+ mov eax,34
+.base_rows368:
  mov [ed_rows158],eax
  mov eax,[gfx_height]
  sub eax,86
@@ -956,6 +1052,10 @@ ed_draw158:
  jnz .packy161
 .smally161: mov eax,1
 .packy161:
+ cmp eax,34
+ jbe .small_rows368
+ mov eax,34
+.small_rows368:
  shl eax,16
  or eax,[ed_rows158]
  mov edx,eax
@@ -976,6 +1076,11 @@ ed_draw158:
  jz .status
  mov al,[ed_bars161+ebp-1]
  mov [ed_calc_bars161],al
+ cmp dword [edi+ED_WP_CELL368],0
+ je .grid_text372
+ call ed_wordpad_document372
+ jmp .caret161
+.grid_text372:
  mov esi,edi
  add esi,ED_DATA158
  mov ebx,49
@@ -1028,12 +1133,12 @@ ed_draw158:
  mov [ed_sel_start161],ecx
  mov [ed_sel_end161],esi
  mov eax,ecx
- imul eax,ED_CELL161
+ imul eax,[ed_px_cell368]
  add eax,9
  sub esi,ecx
- imul esi,ED_CELL161
+ imul esi,[ed_px_cell368]
  mov ecx,esi
- mov esi,ED_LINE161
+ mov esi,[ed_px_line368]
  mov dx,WIN95_ACTIVE_TITLE
  call gfx_fillrect
  jmp .styled161
@@ -1044,20 +1149,24 @@ ed_draw158:
  call ed_rich_line215
  pop esi
  inc dword [ed_row161]
- add ebx,ED_LINE161
+ add ebx,[ed_px_line368]
  cmp byte [esi],0
  jne .line161
 .caret161:
  cmp dword [edi+ED_ROW158],-1
  je .scroll161
  mov eax,[edi+ED_COL158]
- imul eax,ED_CELL161
+ cmp dword [edi+ED_WP_CELL368],0
+ jne .caret_pixels372
+ imul eax,[ed_px_cell368]
+.caret_pixels372:
  add eax,9
  mov ebx,[edi+ED_ROW158]
- imul ebx,ED_LINE161
+ imul ebx,[ed_px_line368]
  add ebx,49
  mov ecx,1
- mov esi,15
+ mov esi,[ed_px_line368]
+ sub esi,2
  xor edx,edx
  call gfx_fillrect
 .scroll161:
@@ -1305,6 +1414,8 @@ ed_overwrite158 db 'Overwrite existing file?',0
 ; Dirty focused window: no lower windows, desktop icons or taskbar render.
 ; All competing overlays/geometry changes fall back to the full compositor.
 ed_safe161:
+ cmp dword [reg_menu_owner377],0
+ jne .bad
  cmp byte [comp_first],1
  jne .bad
  cmp byte [comp_ready],1
@@ -1802,10 +1913,19 @@ ed_mouse161:
  jns .ypos
  xor ebx,ebx
 .ypos:
+ mov eax,[ed_views161+ebp*4-4]
+ call ed_metrics368
+ mov edx,eax
  mov eax,ecx
+ test edx,edx
+ jz .point_grid372
+ cmp dword [edx+ED_WP_CELL368],0
+ jne .point_pixels372
+.point_grid372:
  xor edx,edx
- mov ecx,ED_CELL161
+ mov ecx,[ed_px_cell368]
  div ecx
+.point_pixels372:
  mov ecx,[ed_grid161+ebp*4-4]
  and ecx,0xffff
  cmp eax,ecx
@@ -1814,7 +1934,7 @@ ed_mouse161:
 .cx: push eax
  mov eax,ebx
  xor edx,edx
- mov ecx,ED_LINE161
+ mov ecx,[ed_px_line368]
  div ecx
  mov ecx,[ed_grid161+ebp*4-4]
  shr ecx,16
@@ -3550,6 +3670,7 @@ ed_flags161 times WM_MAX155 dd 0
 ed_tracklen164 dd 0
 ed_grid161 times WM_MAX155 dd 0
 ed_base161 times WM_MAX155 dd 0
+ed_used_metrics368 times WM_MAX155 dd 0
 ed_bars161 times WM_MAX155 db 0
 ed_calc_bars161 db 0
 ed_row161 dd 0

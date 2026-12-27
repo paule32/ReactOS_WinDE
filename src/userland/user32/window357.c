@@ -10,17 +10,22 @@ _Static_assert(sizeof(REDE_MSG)==32 && sizeof(REDE_PAINTSTRUCT)==64,
 #endif
 
 enum { WINDOW_COUNT=32, CLASS_COUNT=8, MESSAGE_COUNT=64, COMBO_ITEMS=32 };
-enum { REDE_SPIN=REDE_TAB+1, REDE_COMBO };
+enum { REDE_SPIN=REDE_TAB+1, REDE_COMBO, REDE_LABEL, REDE_GROUP, REDE_LIST, REDE_TRACK, REDE_TABS };
 typedef struct { char name[32]; REDE_WNDPROC procedure; } registered_class;
 typedef struct {
     uint32_t generation,live,destroying,style,checked;
     REDE_HWND parent;
     REDE_WNDPROC procedure;
     REDE_CONTROL control;
+    char edit_text[192];
     unsigned anchor,caret,font_height,font_flags,combo_count;
     int text_scroll,combo_selected,combo_first,spin_pressed;
+    int list_drag;
     int32_t spin_min,spin_max;
+    int track_pos,track_max;
     char choices[COMBO_ITEMS][64];
+    REDE_LISTTEXTA list_text;
+    void *list_ctx;
 } window;
 static registered_class classes[CLASS_COUNT];
 static window windows[WINDOW_COUNT];
@@ -29,6 +34,7 @@ static REDE_MSG queue[MESSAGE_COUNT];
 static unsigned pending,painting;
 static REDE_RECT dirty,paint_rect,present;
 static REDE_HWND armed;
+static int armed_item=-1;
 static uint16_t *front;
 static unsigned front_stride;
 static struct { GDIHANDLE dc,bitmap; uint32_t *pixels; int32_t width,height; } surface;
@@ -96,22 +102,30 @@ static void mark(REDE_RECT r) { accumulate(&dirty,intersection(r,client_rect()))
 #include "menu358.inc"
 #include "edit358.inc"
 #include "combo358.inc"
+#include "widgets359.inc"
 
 static void disarm(void)
 {
     window *w=get(armed);
     if (w) mark(bounds(w));
     armed=0;
+    armed_item=-1;
 }
 
 static unsigned builtin(const char *name,uint32_t style)
 {
-    if (equal(name,"BUTTON"))
-        return (style&15u)==REDE_BS_AUTOCHECKBOX || (style&15u)==2 ? REDE_CHECKBOX : REDE_BUTTON;
+    if (equal(name,"BUTTON")) {
+        unsigned kind=style&15u;
+        if (kind==REDE_BS_GROUPBOX) return REDE_GROUP;
+        return kind==REDE_BS_AUTOCHECKBOX || kind==2 ? REDE_CHECKBOX : REDE_BUTTON;
+    }
     if (equal(name,"EDIT")) return REDE_EDIT;
     if (equal(name,"SpinEdit")) return REDE_SPIN;
     if (equal(name,"COMBOBOX")) return REDE_COMBO;
     if (equal(name,"SysTabControl32")) return REDE_TAB;
+    if (equal(name,"STATIC")) return REDE_LABEL;
+    if (equal(name,"LISTBOX")) return REDE_LIST;
+    if (equal(name,"msctls_trackbar32")) return REDE_TRACK;
     return 0;
 }
 
@@ -138,7 +152,7 @@ REDE_HWND REDE_GDI_CALL CreateWindowExA(uint32_t ex_style,const char *class_name
 {
     unsigned type=class_name ? builtin(class_name,style) : 0;
     int auto_height=type==REDE_EDIT || type==REDE_SPIN;
-    if (!class_name || !class_name[0] || w<(type==REDE_SPIN || type==REDE_COMBO?22:8) ||
+    if (!class_name || !class_name[0] || w<(type==REDE_SPIN || type==REDE_COMBO || type==REDE_TRACK?22:8) ||
         (!auto_height && (h<9 || h>4096)) || w>4096 ||
         x < -4096 || y < -4096 || x>4096 || y>4096 ||
         (parent ? (parent!=root || !get(parent) || get(parent)->destroying ||
@@ -159,14 +173,15 @@ REDE_HWND REDE_GDI_CALL CreateWindowExA(uint32_t ex_style,const char *class_name
         if (item->live) continue;
         uint32_t generation=(item->generation+1u)&0x00ffffffu;
         *item=(window){.generation=generation?generation:1,.live=1,.style=style,
-            .combo_selected=-1,.spin_max=100};
+            .combo_selected=-1,.spin_max=100,.track_max=100,.list_drag=-1};
         item->parent=parent; item->procedure=procedure;
-        item->control.type=type;
+        item->control.type=type==REDE_TAB && (!title || !*title) ? REDE_TABS : type;
         item->control.id=(uint32_t)menu;
         item->control.flags=0;
         item->control.x=x; item->control.y=y; item->control.w=w;
         item->control.h=auto_height?font_height(item)+2*EDIT_MARGIN:h;
-        item->caret=item->anchor=copy(item->control.text,sizeof item->control.text,title);
+        item->caret=item->anchor=auto_height ? copy(item->edit_text,edit_capacity(item),title) :
+                                              copy(item->control.text,sizeof item->control.text,title);
         if (auto_height) reveal_caret(item);
         REDE_HWND hwnd=handle(item);
         if (!parent) {
@@ -227,6 +242,46 @@ int REDE_GDI_CALL DestroyWindow(REDE_HWND h)
     return 1;
 }
 
+int REDE_GDI_CALL EnableWindow(REDE_HWND h,int enable)
+{
+    window *w=get(h);
+    if (!w || !w->parent) return 0;
+    int disabled=(w->style&REDE_WS_DISABLED)!=0;
+    if (enable) w->style&=~REDE_WS_DISABLED;
+    else {
+        w->style|=REDE_WS_DISABLED;
+        if (armed==h) disarm();
+        if (focus==h) SetFocus(root);
+        if (capture==h) {
+            SendMessageA(h,REDE_WM_CANCELMODE,0,0);
+            capture=0;
+        }
+    }
+    if (disabled==(enable!=0)) mark(bounds(w));
+    return disabled;
+}
+
+int REDE_GDI_CALL ShowWindow(REDE_HWND h,int command)
+{
+    window *w=get(h);
+    if (!w || !w->parent || (command!=REDE_SW_SHOW && command!=REDE_SW_HIDE)) return 0;
+    int visible=(w->style&REDE_WS_VISIBLE)!=0;
+    if (visible==(command==REDE_SW_SHOW)) return visible;
+    if (command==REDE_SW_SHOW) w->style|=REDE_WS_VISIBLE;
+    else {
+        w->style&=~REDE_WS_VISIBLE;
+        if (combo_open==h) close_combo();
+        if (armed==h) disarm();
+        if (capture==h) {
+            SendMessageA(h,REDE_WM_CANCELMODE,0,0);
+            capture=0;
+        }
+        if (focus==h) SetFocus(root);
+    }
+    mark(bounds(w));
+    return visible;
+}
+
 int REDE_GDI_CALL IsWindow(REDE_HWND h) { return get(h)!=0; }
 
 int REDE_GDI_CALL GetClientRect(REDE_HWND h,REDE_RECT *r)
@@ -236,6 +291,8 @@ int REDE_GDI_CALL GetClientRect(REDE_HWND h,REDE_RECT *r)
     *r=(REDE_RECT){0,0,w->control.w,w->control.h};
     return 1;
 }
+
+REDE_HWND REDE_GDI_CALL RedeGetFocus(void) { return focus; }
 
 REDE_HWND REDE_GDI_CALL SetFocus(REDE_HWND h)
 {
@@ -273,6 +330,11 @@ REDE_LPARAM REDE_GDI_CALL DefWindowProcA(REDE_HWND h,uint32_t m,REDE_WPARAM a,RE
 {
     window *w=get(h);
     if (!w) return 0;
+    if (w->control.type==REDE_TABS || w->control.type==REDE_LIST || w->control.type==REDE_TRACK) {
+        if (m!=REDE_WM_CLOSE && m!=REDE_WM_DESTROY && m!=REDE_WM_SETTEXT &&
+            m!=REDE_WM_GETTEXT && m!=REDE_WM_GETTEXTLENGTH)
+            return widget_message359(h,w,m,a,b);
+    }
     if (w->control.type==REDE_COMBO && ((m>=0x140 && m<=0x15f) || m==REDE_WM_KEYDOWN))
         return combo_message(h,w,m,a,b);
     if (is_edit(w) && !(w->style&REDE_WS_DISABLED)) {
@@ -299,18 +361,27 @@ REDE_LPARAM REDE_GDI_CALL DefWindowProcA(REDE_HWND h,uint32_t m,REDE_WPARAM a,RE
         (void)EndPaint(h,&ps);
         return 0;
     }
-    case REDE_WM_SETTEXT:
-        w->caret=w->anchor=copy(w->control.text,sizeof w->control.text,(const char *)(uintptr_t)b);
+    case REDE_WM_SETTEXT: {
+        char *target=is_edit(w)?w->edit_text:w->control.text;
+        unsigned cap=is_edit(w)?edit_capacity(w):sizeof w->control.text;
+        if (b) {
+            const char *text=(const char *)(uintptr_t)b;
+            unsigned i=0;
+            while (i+1<cap && text[i] && text[i]==target[i]) ++i;
+            if (text[i]==target[i]) return 1;
+        }
+        w->caret=w->anchor=copy(target,cap,(const char *)(uintptr_t)b);
         if (is_edit(w)) reveal_caret(w);
         mark(w->parent?bounds(w):client_rect());
         return 1;
+    }
     case REDE_WM_GETTEXT:
     case REDE_WM_GETTEXTLENGTH: {
         const char *text=w->control.type==REDE_COMBO && w->combo_selected>=0
-            ? w->choices[w->combo_selected] : w->control.text;
+            ? w->choices[w->combo_selected] : is_edit(w)?w->edit_text:w->control.text;
         if (m==REDE_WM_GETTEXTLENGTH) return text_length(text);
         if (!a || !b) return 0;
-        return copy((char *)(uintptr_t)b,a>64?64:(unsigned)a,text);
+        return copy((char *)(uintptr_t)b,(unsigned)a,text);
     }
     case REDE_UDM_SETRANGE32:
         if (w->control.type==REDE_SPIN && (int32_t)a<=(int32_t)b) {
@@ -422,12 +493,25 @@ int REDE_GDI_CALL EndPaint(REDE_HWND h,const REDE_PAINTSTRUCT *ps)
             REDE_HWND child=handle(w);
             if (is_edit(w)) paint_edit(&p,w,child);
             else if (w->control.type==REDE_COMBO) paint_combo(&p,w,child);
+            else if (w->control.type>=REDE_LABEL) paint_widget359(&p,w,child);
             else {
                 REDE_CONTROL c=w->control;
                 c.flags=(w->checked?REDE_CONTROL_SELECTED:0) |
                     (w->style&REDE_WS_DISABLED?REDE_CONTROL_DISABLED:0) |
                     (armed==child?REDE_CONTROL_PRESSED:0);
                 rede_draw_control(&p,&c);
+                if (focus==child && (w->style&REDE_WS_TABSTOP)) {
+                    int left=c.x+(c.type==REDE_CHECKBOX?18:2), right=c.x+c.w-2;
+                    int top=c.y+2, bottom=c.y+c.h-3;
+                    rede_fill(&p,left,top,right-left,1,NAVY);
+                    rede_fill(&p,left,bottom,right-left,1,NAVY);
+                    rede_fill(&p,left,top,1,bottom-top,NAVY);
+                    rede_fill(&p,right-1,top,1,bottom-top,NAVY);
+                }
+                if (w->control.type==REDE_BUTTON && (w->style&REDE_BS_FOLDERADD)) {
+                    int down=(c.flags&REDE_CONTROL_PRESSED)!=0;
+                    rede_folder_icon362(&p,c.x+(c.w-14)/2+down,c.y+(c.h-12)/2+down,1);
+                }
             }
         }
         paint_combo_list(&p);
@@ -474,10 +558,34 @@ static REDE_HWND mouse_target(int32_t x,int32_t y)
         window *w=&windows[i-1];
         const REDE_CONTROL *c=&w->control;
         if (w->live && w->parent==root && (w->style&REDE_WS_VISIBLE) &&
-            x>=c->x && x<c->x+c->w && y>=c->y && y<c->y+c->h)
+            c->type!=REDE_LABEL && c->type!=REDE_GROUP &&
+            (c->type!=REDE_TABS || y<c->y+tab_height(w)) && x>=c->x && x<c->x+c->w && y>=c->y && y<c->y+c->h)
             return w->style&REDE_WS_DISABLED ? root : handle(w);
     }
     return root;
+}
+
+int REDE_GDI_CALL RedeHostPopupActive(REDE_HWND h)
+{
+    return h && h==root && (popup.id || combo_open);
+}
+
+int REDE_GDI_CALL RedeHostPopupRect(REDE_HWND h,REDE_RECT *r)
+{
+    if (!r || !h || h!=root || !popup.id) return 0;
+    *r=popup.rect;
+    return 1;
+}
+
+int REDE_GDI_CALL RedeMoveChild(REDE_HWND h,int32_t x,int32_t y)
+{
+    window *w=get(h);
+    if (!w || !w->parent || x<0 || y<0 || x>surface.width-w->control.w ||
+        y>surface.height-w->control.h) return 0;
+    mark(bounds(w));
+    w->control.x=x; w->control.y=y;
+    mark(bounds(w));
+    return 1;
 }
 
 int REDE_GDI_CALL RedeHostInput(REDE_HWND host,uint32_t m,REDE_WPARAM a,REDE_LPARAM b)
@@ -497,14 +605,23 @@ int REDE_GDI_CALL RedeHostInput(REDE_HWND host,uint32_t m,REDE_WPARAM a,REDE_LPA
         int32_t x=(int16_t)b,y=(int16_t)((uint32_t)b>>16);
         if (menu_input(m,x,y) || combo_input(m,x,y,(int16_t)(a>>16)/120)) return 1;
         REDE_HWND hovered=mouse_target(x,y), target=capture?capture:hovered;
-        if (m==REDE_WM_MOUSEMOVE && armed!=hovered) disarm();
+        if (m==REDE_WM_MOUSEMOVE && armed) {
+            window *w=get(armed);
+            if (!w || armed!=hovered || (armed_item>=0 &&
+                item_at(w,x-w->control.x,y-w->control.y)!=armed_item)) disarm();
+        }
         if (m==REDE_WM_LBUTTONDOWN) {
             capture=target;
             SetFocus(target);
             window *w=get(target);
             if (w && (w->control.type==REDE_BUTTON || w->control.type==REDE_CHECKBOX ||
-                w->control.type==REDE_TAB || w->control.type==REDE_COMBO)) {
+                w->control.type==REDE_TAB || w->control.type==REDE_COMBO ||
+                w->control.type==REDE_TABS || w->control.type==REDE_LIST)) {
                 armed=target;
+                if (w->control.type==REDE_TABS || w->control.type==REDE_LIST) {
+                    armed_item=item_at(w,x-w->control.x,y-w->control.y);
+                    if (armed_item<0) disarm();
+                }
                 mark(bounds(w));
             }
         } else if (m==REDE_WM_RBUTTONDOWN || m==REDE_WM_RBUTTONUP) SetFocus(target);
@@ -516,11 +633,18 @@ int REDE_GDI_CALL RedeHostInput(REDE_HWND host,uint32_t m,REDE_WPARAM a,REDE_LPA
         }
         SendMessageA(target,m,a,b);
         if (m==REDE_WM_LBUTTONUP) {
-            int invoke=armed && armed==hovered;
+            int item=armed_item;
+            int invoke=armed && armed==hovered &&
+                (item<0 || (w && item_at(w,x,y)==item));
             capture=0;
             disarm();
             if (invoke && (w=get(hovered))) {
-                if (w->control.type==REDE_TAB) {
+                if (w->control.type==REDE_TABS || w->control.type==REDE_LIST) {
+                    if (w->control.type==REDE_LIST && (w->style&REDE_LBS_CLICKAGAIN) &&
+                        item==w->combo_selected)
+                        SendMessageA(w->parent,REDE_WM_COMMAND,w->control.id|(1u<<16),(REDE_LPARAM)hovered);
+                    else select_item359(hovered,w,item,1);
+                } else if (w->control.type==REDE_TAB) {
                     for (unsigned i=0;i<WINDOW_COUNT;++i) {
                         window *tab=&windows[i];
                         if (tab->live && tab->parent==root && tab->control.type==REDE_TAB && tab->checked) {

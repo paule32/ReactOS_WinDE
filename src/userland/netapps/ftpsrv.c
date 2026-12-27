@@ -10,6 +10,8 @@ static char ini122[SHARE122_CAP];
 /* The kernel timer_ticks clock runs at 100 Hz. */
 #define FTP117_DATA_IDLE ((config122.data_timeout?config122.data_timeout:FTP129_TIMEOUT_DEFAULT)*100u)
 #define FTP117_TAG(i) (((uint32_t)(i)+1u)<<16)
+#define FTP_UPLOAD_READS 16u
+#define FTP_UPLOAD_BLOCK REDE298_IO
 enum
 {
     FTP117_LIST = 1,
@@ -32,12 +34,14 @@ enum
 typedef struct
 {
     int ctrl, passive, data, auth, username, binary, epsv_only, transfer, closing, quit;
-    int detailed, upload_created, overwrite, list_writable;
+    int detailed, upload_created, overwrite, list_writable, upload_eof;
+    unsigned upload_job, upload_create_tries;
     unsigned mls_facts;
     uint32_t peer, local_ip, adapter, passport, deadline, offset, total;
-    unsigned queued, used, rxn, rxi, pending, failures;
+    unsigned queued, used, rxn, rxi, pending, failures, upload_pending;
     char home[256], cwd[256], path[256], temp[256], rename_from[256], line[256];
     uint8_t tx[512], rx[512], payload[512];
+    uint8_t upload[FTP_UPLOAD_BLOCK];
 } ftp117_session;
 typedef struct
 {
@@ -90,16 +94,22 @@ static void release117(int *h)
 }
 static void data_reset117(ftp117_session *s)
 {
-    if (s->upload_created)
+    rede_request54 f;
+    if (s->upload_job)
     {
-        rede_request54 f;
-        (void)fs72(R54_DELETE, s->temp, 0, 0, 0, &f);
+        if (!fs72(R54_FTP_CANCEL370, s->temp, 0, 0, 0, &f) && f.result == FTP_IO_READY370)
+            s->upload_created = s->upload_job == R54_FTP_CREATE370 ||
+                                s->upload_job == R54_FTP_APPEND370;
     }
+    if (s->upload_created)
+        (void)fs72(R54_DELETE, s->temp, 0, 0, 0, &f);
     s->upload_created = s->overwrite = 0;
     release117(&s->data);
     release117(&s->passive);
     s->transfer = s->closing = 0;
     s->pending = 0;
+    s->upload_pending = s->upload_job = s->upload_create_tries = 0;
+    s->upload_eof = 0;
     s->path[0] = s->temp[0] = 0;
 }
 static void client_reset117(ftp117_session *s)
@@ -282,7 +292,7 @@ static int busy117(const ftp117_session *s, const char *p)
         ftp117_session *t = &clients[i];
         if (t == s || !t->ctrl || !t->transfer)
             continue;
-        if (equal117(p, t->path) || (t->upload_created && equal117(p, t->temp)))
+        if (equal117(p, t->path) || ((t->upload_created || t->upload_job == R54_FTP_CREATE370) && equal117(p, t->temp)))
             return 1;
     }
     return 0;
@@ -302,7 +312,7 @@ static int rename117(unsigned op, const char *from, const char *to)
     rede_request54 f;
     return fs72(op, from, 0, (void *)to, len70(to) + 1, &f);
 }
-static int create_temp117(ftp117_session *s)
+static int select_temp117(ftp117_session *s)
 {
     unsigned n = len70(s->path);
     if (n < 12)
@@ -310,8 +320,9 @@ static int create_temp117(ftp117_session *s)
     unsigned parent = n - 11; /* includes the final slash */
     for (unsigned i = 0; i < parent; i++)
         s->temp[i] = s->path[i];
-    for (unsigned trial = 0; trial < 16; trial++)
+    while (s->upload_create_tries < 16)
     {
+        s->upload_create_tries++;
         uint32_t v = ++serial;
         s->temp[parent] = 'F';
         s->temp[parent + 1] = 'T';
@@ -323,12 +334,7 @@ static int create_temp117(ftp117_session *s)
         s->temp[parent + 11] = 0;
         if (equal117(s->path, s->temp) || busy117(s, s->temp))
             continue;
-        rede_request54 f;
-        if (!fs72(R54_CREATE, s->temp, 0, 0, 0, &f))
-        {
-            s->upload_created = 1;
-            return 0;
-        }
+        return 0;
     }
     s->temp[0] = 0;
     return -1;
@@ -339,7 +345,8 @@ static int hidden_temp117(const char *dir, const char *name)
     for (unsigned i = 0; i < FTP117_CLIENTS; i++)
     {
         ftp117_session *s = &clients[i];
-        if (!s->upload_created || len70(s->temp) != n + 12 || !prefix117(dir, s->temp))
+        if ((!s->upload_created && s->upload_job != R54_FTP_CREATE370) ||
+            len70(s->temp) != n + 12 || !prefix117(dir, s->temp))
             continue;
         unsigned j = 0;
         while (j < 11 && s->temp[n + 1 + j] == name[j])
@@ -928,16 +935,6 @@ static void transfer_error117(ftp117_session *s, const char *msg)
 }
 static void transfer_done117(ftp117_session *s)
 {
-    if (s->transfer == FTP117_STOR)
-    {
-        if (!s->upload_created ||
-            rename117(s->overwrite ? R54_REPLACE117 : R54_RENAME117, s->temp, s->path))
-        {
-            transfer_error117(s, "451 Upload commit failed; check disk\r\n");
-            return;
-        }
-        s->upload_created = 0;
-    }
     data_reset117(s);
     answer117(s, "226 Transfer complete\r\n");
     s->deadline = tick + FTP117_IDLE;
@@ -954,39 +951,109 @@ static int send_buffer117(int h, uint8_t *b, unsigned *n)
         b[i] = b[i + (unsigned)rc];
     return 1;
 }
+static const char *upload_error117(unsigned op)
+{
+    if (op == R54_FTP_CREATE370)
+        return "550 Cannot create temporary upload\r\n";
+    if (op == R54_FTP_APPEND370)
+        return "452 Write failed; check disk\r\n";
+    return "451 Upload commit failed; check disk\r\n";
+}
+static void submit_upload117(ftp117_session *s, unsigned op, void *b, unsigned n, unsigned off)
+{
+    rede_request54 f;
+    if (fs72(op, s->temp, off, b, n, &f))
+    {
+        transfer_error117(s, upload_error117(op));
+        return;
+    }
+    if (f.result == FTP_IO_READY370)
+    {
+        s->upload_job = op;
+        s->deadline = tick + FTP117_DATA_IDLE;
+    }
+}
 static void upload117(ftp117_session *s)
 {
-    if (!s->closing)
+    if (s->upload_job)
     {
         rede_request54 f;
-        if (!s->upload_created && create_temp117(s))
+        unsigned job = s->upload_job;
+        if (fs72(R54_FTP_POLL370, s->temp, 0, 0, 0, &f))
         {
-            transfer_error117(s, "550 Cannot create temporary upload\r\n");
+            transfer_error117(s, "451 Upload status failed; check disk\r\n");
             return;
         }
-        int n = RedeSocketRecv(s->data, s->payload, sizeof s->payload);
-        if (n > 0)
+        if (!f.result)
+            return;
+        s->upload_job = 0;
+        if (job == R54_FTP_CREATE370)
         {
-            if ((unsigned)n > sizeof s->payload || s->offset > 0xffffffffu - (unsigned)n ||
-                fs72(R54_EXTEND, s->temp, s->offset, s->payload, (unsigned)n, &f) ||
-                f.result != (unsigned)n)
+            s->upload_created = f.result == FTP_IO_READY370;
+            if (!s->upload_created)
+                s->temp[0] = 0;
+        }
+        else if (f.result != FTP_IO_READY370)
+        {
+            transfer_error117(s, upload_error117(job));
+            return;
+        }
+        else if (job != R54_FTP_APPEND370)
+        {
+            s->upload_created = 0;
+            transfer_done117(s);
+            return;
+        }
+        else
+        {
+            s->offset += s->upload_pending;
+            s->upload_pending = 0;
+            s->deadline = tick + FTP117_DATA_IDLE;
+        }
+    }
+
+    if (!s->upload_created)
+    {
+        if (!s->temp[0] && select_temp117(s))
+            transfer_error117(s, upload_error117(R54_FTP_CREATE370));
+        else
+            submit_upload117(s, R54_FTP_CREATE370, 0, 0, 0);
+        return;
+    }
+    if (!s->upload_eof)
+    {
+        /* No disk wait in the receive loop. Unconsumed data stays in TCP
+         * when the staging buffer or the supervisor queue is full. */
+        for (unsigned i = 0; i < FTP_UPLOAD_READS && s->upload_pending < sizeof s->upload; i++)
+        {
+            unsigned available = sizeof s->upload - s->upload_pending;
+            unsigned want = available < REDE_NET70_DATA ? available : REDE_NET70_DATA;
+            int n = RedeSocketRecv(s->data, s->upload + s->upload_pending, want);
+            if (n == N70_AGAIN)
+                break;
+            if (n > 0 && (unsigned)n <= want)
             {
-                transfer_error117(s, "452 Write failed; check disk\r\n");
+                s->upload_pending += (unsigned)n;
+                s->deadline = tick + FTP117_DATA_IDLE;
+                continue;
+            }
+            if (n || RedeSocketStatus(s->data) != WS_CLOSE_WAIT)
+            {
+                transfer_error117(s, "426 Upload disconnected\r\n");
                 return;
             }
-            s->offset += (unsigned)n;
-            s->deadline = tick + FTP117_DATA_IDLE;
-            return;
+            s->upload_eof = 1;
+            break;
         }
-        if (n == N70_AGAIN)
-            return;
-        if (n || RedeSocketStatus(s->data) != WS_CLOSE_WAIT)
-        {
-            transfer_error117(s, "426 Upload disconnected\r\n");
-            return;
-        }
-        s->closing = 1;
     }
+    if (s->upload_pending && (s->upload_eof || s->upload_pending == sizeof s->upload))
+    {
+        submit_upload117(s, R54_FTP_APPEND370, s->upload, s->upload_pending, s->offset);
+        return;
+    }
+    if (!s->upload_eof)
+        return;
+
     int st = RedeSocketStatus(s->data);
     if (st == WS_CLOSE_WAIT)
     {
@@ -995,7 +1062,8 @@ static void upload117(ftp117_session *s)
             transfer_error117(s, "426 Upload close failed\r\n");
     }
     else if (st == WS_CLOSED || st == WS_TIME_WAIT)
-        transfer_done117(s);
+        submit_upload117(s, s->overwrite ? R54_FTP_REPLACE370 : R54_FTP_RENAME370,
+                         s->path, len70(s->path) + 1, 0);
     else if (st != WS_LAST_ACK)
         transfer_error117(s, "426 Upload connection failed\r\n");
 }
@@ -1290,6 +1358,7 @@ static void start_client117(ftp117_session *s, unsigned adapter, unsigned slot, 
 }
 static void server_tick117(void)
 {
+    static unsigned first_client;
     (void)refresh117(0);
     for (unsigned a = 0; a < FTP117_ADAPTERS; a++)
     {
@@ -1320,16 +1389,33 @@ static void server_tick117(void)
         }
     }
     for (unsigned i = 0; i < FTP117_CLIENTS; i++)
-        client_step117(&clients[i]);
+        client_step117(&clients[(first_client + i) % FTP117_CLIENTS]);
+    first_client = (first_client + 1) % FTP117_CLIENTS;
     for (unsigned i = 0; i < FTP117_ADAPTERS; i++)
         client_step117(&rejects[i]);
 }
 static void status117(rede_app70 *r)
 {
-    out70(r, background ? "FTP Stage 131 (background)\n" : "FTP Stage 131 (foreground)\n");
+    out70(r, background ? "FTP Stage 321 Fix 5 (background)\n" : "FTP Stage 321 Fix 5 (foreground)\n");
     out70(r, "Clients: ");
     num70(r, active117());
-    out70(r, "/32\nPassive ports: ");
+    uint32_t largest_upload = 0;
+    unsigned uploads = 0;
+    for (unsigned i = 0; i < FTP117_CLIENTS; i++)
+        if (clients[i].transfer == FTP117_STOR)
+        {
+            uploads++;
+            uint32_t bytes = clients[i].offset;
+            unsigned pending = clients[i].upload_pending;
+            bytes = pending > 0xffffffffu - bytes ? 0xffffffffu : bytes + pending;
+            if (bytes > largest_upload)
+                largest_upload = bytes;
+        }
+    out70(r, "/32\nUploads active: ");
+    num70(r, uploads);
+    out70(r, "\nLargest upload received (bytes): ");
+    num70(r, largest_upload);
+    out70(r, "\nPassive ports: ");
     num70(r, passive_base122());
     out70(r, "-");
     num70(r, passive_limit129());

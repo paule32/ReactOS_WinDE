@@ -9,7 +9,8 @@ ROOT=pathlib.Path(__file__).resolve().parents[1]
 def build(base,cc=None,ld=None,objcopy=None,out=None,shell=False,iso_only=False,usb_storage=False,usb_boot=False):
     if iso_only and not shell:raise ValueError('ISO-only mode requires shell')
     if str(ROOT) not in sys.path:sys.path.insert(0,str(ROOT))
-    from boot_layout import KERNEL_BASE_30, kernel_bytes, TEXTUI_BASE, validate_boot_api
+    from boot_layout import KERNEL_BASE_30, kernel_bytes, TEXTUI_BASE
+    from tools.boot_api50 import validate_boot_api
     limit=KERNEL_BASE_30+kernel_bytes(30) if shell else TEXTUI_BASE
     if not 0x100000 <= base < limit or base&15:raise ValueError('invalid userland module base')
     cc=cc or os.getenv('NATIVE_CC','gcc');ld=ld or os.getenv('NATIVE_LD','ld');objcopy=objcopy or os.getenv('NATIVE_OBJCOPY','objcopy')

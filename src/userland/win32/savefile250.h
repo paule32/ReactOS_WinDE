@@ -2,6 +2,7 @@
    commands on top of the immutable canvas and the union of damaged cells. */
 static void canvas250(void);
 static void file247(int op);
+static void begin250(int loading);
 static struct
 {
     char file[PATH241], drive;
@@ -9,6 +10,7 @@ static struct
     int previous, phase;
     byte247 *snapshot;
 } job250;
+#ifdef REDE_LEGACY_FILE_PICKER_TEST
 static int imageName250(const char *s)
 {
     int n = length(s);
@@ -136,6 +138,7 @@ static void begin250(int loading)
 
     revealFolder252(root, path);
 }
+#endif
 static void clearJob250(void)
 {
     if (job250.snapshot)
@@ -151,7 +154,9 @@ static void queue250(const char *f, char drive, unsigned ticket, int previous)
     job250.previous = previous;
     job250.phase = 1;
     status("Saving and verifying picture ...");
+#ifdef REDE_LEGACY_FILE_PICKER_TEST
     note250(message);
+#endif
 }
 static void finish250(void)
 {
@@ -160,9 +165,13 @@ static void finish250(void)
     clearJob250();
     if (!saved)
     {
+#ifdef REDE_LEGACY_FILE_PICKER_TEST
         if (dialog != 3)
             begin250(0);
         note250(message);
+#else
+        begin250(0);
+#endif
         return;
     }
     int q = after;
@@ -172,6 +181,7 @@ static void finish250(void)
     if (!wire->panel.mode)
         wire->panel.mode = 4;
 }
+#ifdef REDE_LEGACY_FILE_PICKER_TEST
 static void openPicture251(const node250 *node, const char *file)
 {
     if (!load251(file, node->drive, node->ticket, 0))
@@ -370,6 +380,10 @@ static void click250(int i)
     if (i == 3)
         sf.modal = TIPS250;
 }
+#else
+#include "file_overlay364.h"
+#include "paint_dialog364.h"
+#endif
 static int saveInput250(panel159_wire *p)
 {
     if (p->op <= 1)
@@ -380,10 +394,11 @@ static int saveInput250(panel159_wire *p)
             finish250();
         return 1;
     }
-    if (dialog != 3)
-        return 0;
-
-    return dialogInput252(p);
+#ifndef REDE_LEGACY_FILE_PICKER_TEST
+    return picture_dialog_event364(p);
+#else
+    return dialog==3 && dialogInput252(p);
+#endif
 }
 /* Double-buffered command lists. The overlay has no direct access to either
    framebuffer. Text must be compared by value, not just by string offset. */
@@ -436,13 +451,16 @@ static void render250(void)
     {
         p->focus = hold != 0;
         p->help = menu >= 0;
+#ifdef REDE_LEGACY_FILE_PICKER_TEST
         if (dialog == 3)
         {
             p->focus = sf.grab != 0;
             p->help = (sf.menuOpen ? 5 : 8) | ((sf.hover || sf.grab == GRIP250) ? 16 : 0);
             drawSave250();
         }
-        else if (dialog == 6)
+        else
+#endif
+        if (dialog == 6)
             prompt();
         else if (menu >= 0)
             drawMenu251();

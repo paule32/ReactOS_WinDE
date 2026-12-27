@@ -25,6 +25,7 @@ enum
     WM_ALL243 = 1,
     WM_TIPS243 = 256
 };
+enum { WDM_POPUP_ICON361=16, WDM_POPUP_WIDTH361=207+WDM_POPUP_ICON361 };
 typedef struct
 {
     int role, active, state, selected, count, allow, first, page;
@@ -198,11 +199,12 @@ WDM242 void WdmMenuBuild243(WdmMenu243 *m, const WdmContext243 *c, int kind, int
         wdmAdd243(m, "Help", "F1", TEXT_ITEM243, WM_TIPS243, 1);
         break;
     }
-    m->w = kind == WM_NEW246                             ? 138
-           : kind == WM_ICONS243                         ? 142
-           : kind == WM_FIELD243 || kind == WM_SOURCE243 || kind == WM_FILENAME250 ? 191
-           : kind == WM_WINDOW243                        ? 242
-                                                         : 207;
+    m->w = kind == WM_NEW246             ? 138 + WDM_POPUP_ICON361
+           : kind == WM_ICONS243         ? 142 + WDM_POPUP_ICON361
+           : kind == WM_FIELD243 || kind == WM_SOURCE243 || kind == WM_FILENAME250
+                                         ? 191 + WDM_POPUP_ICON361
+           : kind == WM_WINDOW243        ? 242 + WDM_POPUP_ICON361
+                                         : WDM_POPUP_WIDTH361;
     m->h = 6;
     for (int i = 0; i < m->count; i++)
         m->h += m->rows[i].name ? 22 : 8;
@@ -211,8 +213,8 @@ WDM242 void WdmMenuBuild243(WdmMenu243 *m, const WdmContext243 *c, int kind, int
         x = hx[kind];
         y = 44;
     }
-    if (kind == WM_NEW246 && x + m->w + 7 > width && x >= 204 + m->w)
-        x -= 203 + m->w;
+    if (kind == WM_NEW246 && x + m->w + 7 > width && x >= WDM_POPUP_WIDTH361-3 + m->w)
+        x -= WDM_POPUP_WIDTH361-4 + m->w;
     if (x + m->w + 7 > width)
         x = width - m->w - 7;
     if (y + m->h + 8 > height)

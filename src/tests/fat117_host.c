@@ -4,6 +4,7 @@
 #include <stdio.h>
 static u8 disk[128][512];
 static int fail = -1;
+static unsigned fat_writes;
 static int rd(void *c, u32 l, void *b)
 {
     (void)c;
@@ -17,6 +18,7 @@ static int wr(void *c, u32 l, void *b)
     (void)c;
     if (l >= 128 || (int)l == fail)
         return -1;
+    if (l == 1 || l == 2) fat_writes++;
     memcpy(disk[l], b, 512);
     return 0;
 }
@@ -41,6 +43,22 @@ int main(void)
     memset(disk[1] + 8, 255, 4);
     memcpy(disk[2], disk[1], 512);
     fatfile a;
+    { /* two complete cluster appends, second needs only one mirrored update */
+        u8 data[512], got[1024]; u32 n;
+        memset(data, 0x5a, sizeof data);
+        assert(!fat_create(&f, "APPEND  BIN", &a));
+        assert(!fat_write_extend(&a, data, sizeof data, &n) && n == sizeof data);
+        fat_writes = 0;
+        assert(!fat_open(&f, "APPEND  BIN", &a));
+        assert(!fat_seek(&a, 512));
+        assert(!fat_write_extend(&a, data, sizeof data, &n) && n == sizeof data);
+        assert(fat_writes == 2);
+        assert(!fat_seek(&a, 0));
+        assert(!fat_read(&a, got, sizeof got, &n) && n == sizeof got);
+        for (unsigned i = 0; i < sizeof got; i++) assert(got[i] == 0x5a);
+        assert(!memcmp(disk[1], disk[2], 512));
+        assert(!fat_delete(&f, "APPEND  BIN"));
+    }
     add(&f, "OLD     TXT", "old");
     add(&f, "TEMP    TMP", "new");
     assert(fat_rename117(&f, "TEMP    TMP", "OLD     TXT", 0));

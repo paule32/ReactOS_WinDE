@@ -1,0 +1,2 @@
+# Stage 300 / Project 347
+Logical QXL 2D drawing plans for RGB565 fill, copy and same-surface copy bits. Destination/source clipping preserves translation, with 64-bit intermediate coordinates. Software reference implementation handles overlapping same-surface copies. Surface backing is caller-owned; distinct surfaces must not alias. No hardware wire drawable serialization, release-chain handling, cursor commands or compositor integration yet. ABI 2 and qxl.sys unchanged. Host tests qxl294, qxl299, qxl300 passed. NASM/QEMU unavailable.

@@ -66,7 +66,8 @@ def validate_layout():
             0x194000 <= LOAD_BASE < CODE_END < BSS_END <= 0x210000 and
             all(x % 4096 == 0 for x in (STAGE_BASE, LOAD_BASE, CODE_END, BSS_END))):
         raise ValueError('native layout overlaps staging, DMA, stack or PMM reservation')
-    if 17 + 384 + 64 + SECTORS + 256 + 9 + 256 > 2880:
+    # Keep the separate native and optional boot payloads inside 1.44 MiB.
+    if 17 + 416 + 64 + SECTORS + 256 + 9 + 256 + 16 + 56 > 2880:
         raise ValueError('native layout exceeds floppy geometry')
 
 

@@ -42,8 +42,47 @@ uint32_t RedeGetDate(void)
 {
     return (46 << 9) | (12 << 5) | 13;
 }
+static rede_save_options364 requested365;
+static REDE_OPENFILE_RESULTA picked365;
+static rede_save_payload364 published365;
+static unsigned operation365, outcome365, reports365, requests365;
+static uint32_t ide_service_fixture365(rede_request54 *r)
+{
+    void *buf=(void *)(uintptr_t)r->buffer;
+    switch (r->offset) {
+    case OPEN364_START:
+    case SAVE364_START:
+        assert(r->length==sizeof requested365);
+        requested365=*(const rede_save_options364 *)buf;
+        operation365=r->offset;
+        outcome365=0;
+        ++requests365;
+        return 0;
+    case OPEN363_RESULT:
+        assert(operation365==OPEN364_START && r->length==sizeof picked365);
+        if (outcome365==REDE_OPEN_SELECTED) *(REDE_OPENFILE_RESULTA *)buf=picked365;
+        r->result=outcome365;
+        return 0;
+    case SAVE364_TARGET:
+        assert(operation365==SAVE364_START && r->length==sizeof picked365);
+        *(REDE_OPENFILE_RESULTA *)buf=picked365;
+        return 0;
+    case SAVE365_PUBLISHED:
+        assert(operation365==SAVE364_START && r->length==sizeof published365);
+        published365=*(const rede_save_payload364 *)buf;
+        ++reports365;
+        return 0;
+    case SAVE362_RESULT:
+        assert(operation365==SAVE364_START && !r->length);
+        r->result=outcome365;
+        return 0;
+    }
+    assert(0);
+    return REDE54_ERR;
+}
 uint32_t RedeFsCall(rede_request54 *r)
 {
+    if (r->op==R54_SAVE_DIALOG362) return ide_service_fixture365(r);
     TestFile *f = lookup(r->path);
     void *buf = (void *)(uintptr_t)r->buffer;
     switch (r->op)
@@ -184,8 +223,39 @@ static void send(unsigned op, unsigned a, unsigned b)
         draw240 d = packet.items[i];
         assert(d.x >= 4 && d.y >= 23 && d.x + d.w <= width - 4 && d.y + d.h <= height - 4);
         assert(d.style < 4 ||
-               (d.h == 16 && (d.style & 0x3fff) >= 4 && (d.style & 0x3fff) < 4 + packet.used));
+               ((d.h==16 || d.h==MDI_MENU_LINE361) &&
+                (d.style & 0x3fff)>=4 && (d.style & 0x3fff)<4+packet.used));
     }
+}
+static void cancel_dialog365(void)
+{
+    assert(ide_picker365.mode);
+    outcome365=REDE_SAVE_CANCELLED;
+    send(MDI_WHEEL,0,REDE_FILE_DIALOG_EVENT);
+    assert(!ide_picker365.mode);
+}
+static void open_dialog_file365(char drive,const char *path)
+{
+    assert(ide_picker365.mode && operation365==OPEN364_START);
+    picked365=(REDE_OPENFILE_RESULTA){.drive=drive};
+    copy(picked365.path,sizeof picked365.path,path);
+    outcome365=REDE_OPEN_SELECTED;
+    send(MDI_WHEEL,0,REDE_FILE_DIALOG_EVENT);
+    assert(!ide_picker365.mode);
+}
+static int save_dialog_file365(const char *path)
+{
+    assert(ide_picker365.mode && operation365==SAVE364_START);
+    picked365=(REDE_OPENFILE_RESULTA){.drive='C'};
+    copy(picked365.path,sizeof picked365.path,path);
+    unsigned reports=reports365;
+    for (unsigned i=0;i<400 && reports==reports365;++i)
+        send(MDI_WHEEL,0,REDE_FILE_PREPARE364);
+    assert(reports365==reports+1);
+    if (published365.error[0]) return 0;
+    outcome365=REDE_SAVE_WRITTEN;
+    send(MDI_WHEEL,0,REDE_FILE_DIALOG_EVENT);
+    return 1;
 }
 static void popup(int x, int y)
 {

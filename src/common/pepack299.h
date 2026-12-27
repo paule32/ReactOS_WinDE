@@ -3,6 +3,7 @@
 /* Transport encoding for ReactOS DE PE32 files. All original initialized
  * sections are KCD3 packets. The optional header marker is cleared on map. */
 #define PE299_MARKER 0x39393250u /* P299, Win32VersionValue */
+#define PE361_MARKER 0x31363350u /* P361, one initialized image packet */
 #define PE299_PACKET 0x3344434bu /* KCD3 */
 #define PE299_LIMIT (32u*1024u*1024u)
 #include "inflate244.h"

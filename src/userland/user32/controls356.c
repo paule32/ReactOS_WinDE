@@ -1,12 +1,13 @@
 #include "paint358.h"
 #include "bitmap356.h"
+#include "../shell32/abi.h"
 
 _Static_assert(sizeof(REDE_CONTROL)==92,"control list ABI");
 
 static const GDICOLOR colors[BRUSH_COUNT]={
     GDI_RGB(210,214,220), GDI_RGB(255,255,255), GDI_RGB(109,115,128),
     GDI_RGB(22,28,40), GDI_RGB(0,103,112), GDI_RGB(105,111,118),
-    GDI_RGB(0,0,128)
+    GDI_RGB(0,0,128), GDI_RGB(255,215,48)
 };
 
 static int valid_control(const REDE_CONTROL *c)
@@ -64,45 +65,130 @@ static const unsigned char *glyph(unsigned char ch)
     return 0;
 }
 
-void rede_glyph(control_painter *p,int x,int y,unsigned char ch,unsigned color,
-    int width,int height,int right)
+/* The desktop ISO carries one rasterized Arial Regular face. The 16px line
+ * contains a 10pt em (13 1/3px at 96 DPI) and coverage for Windows-1252. */
+enum { GLYPH_COUNT=224, GLYPH_STRIDE=1+REDE_UI_LINE_HEIGHT*REDE_UI_LINE_HEIGHT };
+static uint8_t arial[GLYPH_COUNT][GLYPH_STRIDE];
+static int font_checked, arial_ready;
+
+static void load_font(void)
 {
+    if (font_checked) return;
+    font_checked=1;
+    static uint8_t header[4];
+    rede_cd56 read={.path="D:/WIN32/FONTS/ui10.a8", .length=sizeof header,
+                    .buffer=(uint32_t)(uintptr_t)header};
+    if (RedeCdRead(&read) || read.result!=sizeof header ||
+        read.size!=sizeof arial+sizeof header ||
+        header[0]!='U' || header[1]!='I' || header[2]!='1' || header[3]!='0') return;
+    for (unsigned off=0;off<sizeof arial;) {
+        unsigned n=sizeof arial-off;
+        if (n>REDE54_IO) n=REDE54_IO;
+        read.offset=sizeof header+off;
+        read.length=n;
+        read.buffer=(uint32_t)(uintptr_t)((uint8_t *)arial+off);
+        if (RedeCdRead(&read) || read.result!=n) return;
+        off+=n;
+    }
+    for (unsigned i=0;i<GLYPH_COUNT;++i)
+        if (!arial[i][0] || arial[i][0]>REDE_UI_LINE_HEIGHT) return;
+    arial_ready=1;
+}
+
+int rede_char_width(unsigned char ch,int height)
+{
+    load_font();
+    if (ch<32) ch='?';
+    int base=arial_ready ? arial[ch-32][0] : 6;
+    int width=(base*height+REDE_UI_LINE_HEIGHT/2)/REDE_UI_LINE_HEIGHT;
+    return width>0 ? width : 1;
+}
+
+static GDICOLOR mix(GDICOLOR ink,GDICOLOR paper,unsigned coverage)
+{
+    GDICOLOR result=0;
+    for (unsigned shift=0;shift<24;shift+=8) {
+        unsigned a=(ink>>shift)&255u,b=(paper>>shift)&255u;
+        result|=((a*coverage+b*(255u-coverage)+127u)/255u)<<shift;
+    }
+    return result;
+}
+
+static void paint_glyph(control_painter *p,int x,int y,unsigned char ch,unsigned color,
+    int height,int right,int first_row,int last_row)
+{
+    GDICOLOR ink=colors[color];
+    if (arial_ready) {
+        if (ch<32) ch='?';
+        const uint8_t *mask=arial[ch-32]+1;
+        for (int j=first_row;j<last_row;++j) {
+            unsigned row=(unsigned)(j*REDE_UI_LINE_HEIGHT/height)*REDE_UI_LINE_HEIGHT;
+            for (int k=0;k<height && x+k<right;++k) {
+                unsigned a=mask[row+k*REDE_UI_LINE_HEIGHT/height];
+                if (a) {
+                    GDICOLOR pixel=a==255 ? ink : mix(ink,GetPixel(p->dc,x+k,y+j),a);
+                    (void)SetPixel(p->dc,x+k,y+j,pixel);
+                }
+            }
+        }
+        return;
+    }
     const unsigned char *rows=glyph(ch);
     if (!rows) rows=glyph('?');
     if (!rows) return;
-    for (int j=0;j<height;++j)
+    int width=rede_char_width(ch,height);
+    if (width>1) --width;
+    for (int j=first_row;j<last_row;++j) {
+        int row=j*REDE_UI_LINE_HEIGHT/height-4;
+        if (row<0 || row>=7) continue;
         for (int k=0;k<width && x+k<right;++k)
-            if (rows[j*7/height]&(16u>>(k*5/width)))
-                (void)SetPixel(p->dc,x+k,y+j,colors[color]);
+            if (rows[row]&(16u>>(k*5/width)))
+                (void)SetPixel(p->dc,x+k,y+j,ink);
+    }
 }
 
-void rede_text(control_painter *p,int x,int y,int right,const char *s,unsigned color)
+void rede_glyph(control_painter *p,int x,int y,unsigned char ch,unsigned color,int height,int right)
 {
-    for (unsigned i=0;i<64 && s[i] && s[i]!='\t' && x+5<=right && !p->failed;++i,x+=6)
-        rede_glyph(p,x,y,(unsigned char)s[i],color,5,7,right);
+    load_font();
+    paint_glyph(p,x,y,ch,color,height,right,0,height);
+}
+
+void rede_text(control_painter *p,int x,int y,int right,int height,const char *s,unsigned color)
+{
+    if (height<=0) return;
+    int top=(height-REDE_UI_LINE_HEIGHT)/2;
+    int first=top<0 ? -top : 0;
+    int end=height-top;
+    if (end>REDE_UI_LINE_HEIGHT) end=REDE_UI_LINE_HEIGHT;
+    for (unsigned i=0;i<64 && s[i] && s[i]!='\t' && !p->failed;++i) {
+        unsigned char ch=(unsigned char)s[i];
+        int advance=rede_char_width(ch,REDE_UI_LINE_HEIGHT);
+        if (x+advance>right) break;
+        paint_glyph(p,x,y+top,ch,color,REDE_UI_LINE_HEIGHT,right,first,end);
+        x+=advance;
+    }
 }
 
 int rede_text_width(const char *s)
 {
-    int n=0;
-    while (s[n] && s[n]!='\t') ++n;
-    return n*6;
+    int width=0;
+    for (unsigned i=0;i<64 && s[i] && s[i]!='\t';++i)
+        width+=rede_char_width((unsigned char)s[i],REDE_UI_LINE_HEIGHT);
+    return width;
 }
 
 void rede_draw_control(control_painter *p,const REDE_CONTROL *c)
 {
     int x=c->x,y=c->y,w=c->w,h=c->h;
-    int text_x=x+4,text_y=y+(h-7)/2;
+    int text_x=x+4,text_y=y+1,text_height=h-2;
     unsigned ink=(c->flags&REDE_CONTROL_DISABLED)?MUTED:INK;
     rede_fill(p,x,y,w,h,c->type==REDE_EDIT?LIGHT:FACE);
     switch (c->type) {
     case REDE_BUTTON: {
-        int length=0;
-        while (length<64 && c->text[length]) ++length;
-        if (w>=6*length+8) text_x=x+(w-6*length)/2;
+        int label_width=rede_text_width(c->text);
+        text_x=x+(w>label_width ? (w-label_width)/2 : 2);
         int down=!!(c->flags&REDE_CONTROL_PRESSED);
         rede_edges(p,x,y,w,h,down,0);
-        text_x+=down; text_y+=down;
         break;
     }
     case REDE_EDIT:
@@ -131,7 +217,7 @@ void rede_draw_control(control_painter *p,const REDE_CONTROL *c)
         break;
     }
     }
-    rede_text(p,text_x,text_y,x+w-3,c->text,ink);
+    rede_text(p,text_x,text_y,x+w-3,text_height,c->text,ink);
 }
 
 int rede_painter_open(control_painter *p,GDIHANDLE dc)

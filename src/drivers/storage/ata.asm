@@ -2,6 +2,20 @@
 ; EAX=LBA, EDI=destination. CF error. All GPR preserved.
 ata_read:
  pushad
+%ifdef SHELL54
+ cmp byte [ul_disk_pending370],0
+ je .select
+ call ul_ftp_disk_fence370
+ mov dx,0x3f6
+ in al,dx
+ cmp al,0xff
+ je .restore_lba
+ test al,0x88
+ jnz .bad
+.restore_lba:
+ mov eax,[esp+28]
+.select:
+%endif
  cmp eax,0x0fffffff
  ja .bad
  mov ebx,eax
@@ -83,3 +97,61 @@ ata_read:
  popad
  stc
  ret
+
+%if STAGE >= 30
+; Called only before storage I/O at boot or after a failed read-only boot
+; probe. Confirm DRQ persists with BSY, DF and ERR clear. CF reports that
+; the one permitted primary channel reset was performed.
+ata_boot_recover381:
+ pushad
+ cmp byte [ata_boot_reset381],0
+ jne .done
+ mov dx,0x3f6
+ in al,dx
+ and al,0xa9
+ cmp al,8
+ jne .done
+ pushfd
+ sti
+ call ata_boot_delay381
+ in al,dx
+ and al,0xa9
+ cmp al,8
+ jne .restore
+ mov byte [ata_boot_reset381],1
+ mov al,6                   ; SRST + nIEN
+ out dx,al
+ call ata_boot_delay381
+ mov al,2                   ; Release SRST, retain polled mode (nIEN).
+ out dx,al
+ call ata_boot_delay381
+ popfd
+ mov esi,ata_boot_reset_msg381
+ call debug_string
+ popad
+ stc
+ ret
+.restore:
+ popfd
+.done:
+ popad
+ clc
+ ret
+
+; Two PIT ticks guarantee at least one full 10 ms interval after the call.
+; Bound the wait in case the timer ceases to deliver interrupts.
+ata_boot_delay381:
+ mov ebx,[timer_ticks]
+ mov ecx,0x1000000
+.wait:
+ mov eax,[timer_ticks]
+ sub eax,ebx
+ cmp eax,2
+ jae .done
+ loop .wait
+.done:
+ ret
+
+ata_boot_reset381 db 0
+ata_boot_reset_msg381 db 'ATA381 PRIMARY IDE RESET AFTER STALE BOOT DRQ',10,0
+%endif

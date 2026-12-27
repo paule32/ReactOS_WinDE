@@ -11,6 +11,11 @@ static void fatlink295(unsigned c,unsigned next)
 #include "../kernel/userland/shell_service.h"
 #include "../kernel/userland/boot/pagefile.h"
 #include "../native/textui/format.h"
+#include "../common/docx_path369.h"
+static int open_file369(fat32 *fs, const char *path, fatfile *out)
+{
+    return docx_path369(path) ? fat_open_docx369(fs, path, out, 0) : fat_open(fs, path, out);
+}
 static void storage_format_reference295(void) __attribute__((unused));
 static void storage_format_reference295(void){(void)format_volume;}
 static u8 user295[160*1024];
@@ -87,6 +92,27 @@ static void pagefile_test295(ata_disk *d)
     before=commands;assert(ul_pagefile_write144(&p,0,in) && commands-before==4);
     before=commands;assert(ul_pagefile_read144(&p,0,out) && commands-before==2 && !memcmp(in,out,4096));
     stop();puts("PAGEFILE: contiguous 4-KiB transfer 1 command, fragmented 2 commands, no cache pollution");
+}
+static void append_test(ata_disk *d)
+{
+    static u8 in[32768 + 1536 + 19], out[sizeof in];
+    fat32 fs = {d, ata_pio_read, ata_pio_write, 4096, 1, 16, 500, 2, 4, 1, 2};
+    fatfile f;
+    u32 done;
+    memset(image295, 0, sizeof image295);
+    fatlink295(2, 0xfffffffu);
+    for (unsigned i = 0; i < sizeof in; i++) in[i] = (u8)(i ^ (i >> 8));
+    assert(!fat_create(&fs, "FTP     TMP", &f));
+    unsigned before = writes295;
+    assert(!fat_write_extend(&f, in, 32768, &done) && done == 32768);
+    assert(writes295 - before == 4); /* Data, two FAT copies, directory. */
+    assert(!fat_write_extend(&f, in + 32768, 19, &done) && done == 19);
+    assert(!fat_write_extend(&f, in + 32768 + 19, 1536, &done) && done == 1536);
+    assert(f.pos == sizeof in && f.size == sizeof in);
+    assert(!fat_seek(&f, 0));
+    assert(!fat_read(&f, out, sizeof out, &done) && done == sizeof out);
+    assert(!memcmp(in, out, sizeof in) && !memcmp(image295[1], image295[5], 4 * 512));
+    puts("FAT append: upload data written once, short final block preserved");
 }
 static unsigned bulk_cd295;
 static int cd_bulk(void *ctx,u32 l,void *buf,u32 n)
@@ -167,6 +193,6 @@ int main(void)
     for(unsigned i=1000;i<1064;i++)for(unsigned j=0;j<512;j++)assert(!image295[i][j]);
     fail_cmd=0xe7;assert(ata_zero295(&d,1000,64));
     puts("64 zero sectors: 8 data commands, 1 flush; flush failure reported");
-    stream_test295(&d);pagefile_test295(&d);
+    stream_test295(&d);pagefile_test295(&d);append_test(&d);
     return 0;
 }

@@ -1,7 +1,7 @@
 Format: LZMA
 Unpacked bytes: 196608
-Stored bytes: 80629
-Saved bytes: 115979
+Stored bytes: 82082
+Saved bytes: 114526
 Load address: 0x1A0000
-Disk LBA: 465
-Read sectors: 158
+Disk LBA: 497
+Read sectors: 161

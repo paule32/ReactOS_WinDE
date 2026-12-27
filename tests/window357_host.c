@@ -1,4 +1,5 @@
 #include "../src/userland/user32/window357.h"
+#include "../src/userland/user32/paint358.h"
 #include <assert.h>
 #include <stdlib.h>
 #include <string.h>
@@ -87,12 +88,12 @@ static void controls358(void)
     REDE_RECT r;
     assert(RedeHostUpdate565(h,frame,250,230,&r) && r.right==250 && r.bottom==230);
     assert(RedeHostUpdate565(h,frame,250,230,&r) && r.bottom==0);
-    assert(GetClientRect(child_edit,&r) && r.bottom==16);
-    assert(GetClientRect(child_spin,&r) && r.bottom==16);
+    assert(GetClientRect(child_edit,&r) && r.bottom==REDE_UI_LINE_HEIGHT+4);
+    assert(GetClientRect(child_spin,&r) && r.bottom==REDE_UI_LINE_HEIGHT+4);
     assert(RedeSetControlFont(child_spin,9,REDE_FONT_UNDERLINE|REDE_FONT_OVERLINE));
     assert(GetClientRect(child_spin,&r) && r.bottom==13);
     assert(RedeSetControlFont(0,14,0) && GetClientRect(child_edit,&r) && r.bottom==18);
-    assert(RedeSetControlFont(0,12,0));
+    assert(RedeSetControlFont(0,REDE_UI_LINE_HEIGHT,0));
 
     unsigned raised=frame[26*250+15];
     pointer_event(h,REDE_WM_LBUTTONDOWN,30,30);
@@ -108,9 +109,10 @@ static void controls358(void)
            r.left==10 && r.top==26 && r.right==70 && r.bottom==48);
     assert(frame[26*250+15]==raised);
 
+    unsigned end=12+(unsigned)rede_text_width("abc");
     pointer_event(h,REDE_WM_LBUTTONDOWN,12,66);
-    pointer_event(h,REDE_WM_MOUSEMOVE,45,66);
-    pointer_event(h,REDE_WM_LBUTTONUP,45,66);
+    pointer_event(h,REDE_WM_MOUSEMOVE,end,66);
+    pointer_event(h,REDE_WM_LBUTTONUP,end,66);
     assert(SendMessageA(child_edit,REDE_EM_GETSEL,0,0)==(3u<<16));
     assert(RedeHostUpdate565(h,frame,250,230,&r) && frame[61*250+13]==0x0010);
     pointer_event(h,REDE_WM_RBUTTONDOWN,40,67);
@@ -124,6 +126,15 @@ static void controls358(void)
     assert(SendMessageA(child_edit,REDE_WM_PASTE,0,0));
     assert(SendMessageA(child_edit,REDE_WM_GETTEXT,sizeof text,(REDE_LPARAM)(uintptr_t)text)==6);
     assert(!strcmp(text,"abcdef"));
+    if (getenv("REDE_TEST_UI_FONT")) {
+        assert(rede_text_width("WWW")>rede_text_width("iii")*2);
+        assert(SendMessageA(child_edit,REDE_WM_SETTEXT,0,(REDE_LPARAM)(uintptr_t)"iiWi"));
+        end=12+(unsigned)rede_text_width("iiW");
+        pointer_event(h,REDE_WM_LBUTTONDOWN,12,66);
+        pointer_event(h,REDE_WM_MOUSEMOVE,end,66);
+        pointer_event(h,REDE_WM_LBUTTONUP,end,66);
+        assert(SendMessageA(child_edit,REDE_EM_GETSEL,0,0)==(3u<<16));
+    }
     click_at(h,17,105);
     assert(SetFocus(child_spin)==child_spin);
     pointer_event(h,REDE_WM_LBUTTONDOWN,12,105);
@@ -143,7 +154,7 @@ static void controls358(void)
     assert(RedeHostUpdate565(h,frame,250,230,&r));
     assert(frame[80*250+130]==0x10e5 && frame[81*250+132]==0x0010);
     assert(RedeHostInput(h,REDE_WM_MOUSEWHEEL,(uint32_t)(uint16_t)-240<<16,point(150,90)));
-    assert(RedeHostUpdate565(h,frame,250,230,&r) && r.top==80 && r.bottom==187);
+    assert(RedeHostUpdate565(h,frame,250,230,&r) && r.top==80 && r.bottom==80+2+7*(REDE_UI_LINE_HEIGHT+1));
     click_at(h,150,90);
     assert(SendMessageA(child_combo,REDE_CB_GETCURSEL,0,0)==2 && action358==(24u|(1u<<16)));
     click_at(h,214,67);

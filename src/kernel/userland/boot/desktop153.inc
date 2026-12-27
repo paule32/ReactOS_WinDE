@@ -31,6 +31,7 @@ static void desktop_stop153(shell_state54 *s)
 {
     boot_env50 *e = s->env;
     v351_drop(&s->service.video351,0);
+    wallpaper_drop361(s);
     ul_transfer_drop300(&s->service,&s->shared.platform);
 #ifdef REDE_RDP278
     remote_stop278(s);
@@ -119,11 +120,11 @@ static int desktop_reply153(const wdm_request153 *r)
 #define UI_BRAND157 ((ul8*)0x54353000u)
 #define UI_BRAND_BYTES157 (24u*240u)
 static int desktop_asset157(shell_state54 *s, const char *path, const char *magic, ul8 *out,
-                            ul32 bytes)
+                            ul32 bytes, ul32 payload)
 {
     iso_node55 f;
     ul8 hdr[4];
-    if (!iso_lookup55(&s->iso, path, &f) || (f.flags & 2) || f.size != bytes + 4u ||
+    if (!iso_lookup55(&s->iso, path, &f) || (f.flags & 2) || f.size != payload + 4u || bytes > payload ||
         !iso_read55(&s->iso, &f, 0, hdr, 4))
         return 0;
     for (ul32 i = 0; i < 4; i++)
@@ -136,14 +137,14 @@ static void desktop_assets157(shell_state54 *s)
     *UI_ICONS_READY157 = 0;
     UI_BRAND157[UI_BRAND_BYTES157] = 0;
     if (desktop_asset157(s, "/WIN32/ICONS/desktop16.rgb", "IC57", UI_ICON16_157,
-                         18u * 16u * 16u * 2u) &&
+                         18u * 16u * 16u * 2u, 18u * 16u * 16u * 2u) &&
         desktop_asset157(s, "/WIN32/ICONS/desktop32.rgb", "IC57", UI_ICON32_157,
-                         18u * 32u * 32u * 2u))
+                         18u * 32u * 32u * 2u, 18u * 32u * 32u * 2u))
     {
         *UI_ICONS_READY157 = 1;
         message("UI157 ISO ICON CACHE READY\n");
     }
-    if (desktop_asset157(s, "/WIN32/FONTS/brand.a8", "BR57", UI_BRAND157, UI_BRAND_BYTES157))
+    if (desktop_asset157(s, "/WIN32/FONTS/brand.a8", "BR57", UI_BRAND157, UI_BRAND_BYTES157, UI_BRAND_BYTES157))
     {
         UI_BRAND157[UI_BRAND_BYTES157] = 1;
         message("UI157 SMOOTH BRAND READY\n");
@@ -153,6 +154,13 @@ static void desktop_arial221(shell_state54 *s)
 {
     ul8 *atlas=(ul8*)0x54835000u;
     atlas[UI_BYTES156]=0;
+    /* Same 10 pt strike loaded by USER32. Share the existing regular slot. */
+    const ul32 regular_bytes=UI_BYTES156/3u;
+    if (desktop_asset157(s, "/WIN32/FONTS/ui10.a8", "UI10",
+                         atlas+2u*regular_bytes, regular_bytes, 224u*257u)) {
+        atlas[UI_BYTES156]=1;
+        return;
+    }
     const volatile ul32 *n=(const volatile ul32*)NATIVE_LOAD_BASE;
     iso_node55 f;
     if(n[0]!=0x344e4452u || n[1]!=1 || n[0x9c/4]!=0x36464e55u ||

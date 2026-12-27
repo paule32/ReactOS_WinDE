@@ -26,7 +26,7 @@ def build_bundle(directory, recovery=False):
     names=PACKED_NAMES if any(is_packed((directory/n).read_bytes()) for n in NAMES) else NAMES
     if recovery: names=RECOVERY235
     pieces=[(directory/n).read_bytes() for n in names]
-    if len(names)>=4 and is_packed(pieces[3]) and not PE(pieces[3]).full299:raise ValueError('CABINET.DLL cannot depend on its own legacy wrapper')
+    if len(names)>=4 and is_packed(pieces[3]) and not (PE(pieces[3]).full299 or PE(pieces[3]).full361):raise ValueError('CABINET.DLL cannot depend on its own legacy wrapper')
     header=12+24*len(names);total=header+sum(map(len,pieces))
     if total>(EXPANDED235 if recovery else LIMIT) or any(not p.startswith(b'MZ') for p in pieces):raise ValueError('invalid shell PE bundle or expanded size')
     out=bytearray(struct.pack('<4sII',MAGIC,total,len(names)));offset=header

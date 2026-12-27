@@ -174,8 +174,9 @@ int native_start(void *keys, u32 *next)
     u8 b[512];
     disk = (ata_disk){0x1f0, 0x3f6, 1, 0, 0};
     mounted = 0;
-    if (ata_pio_identify(&disk) || ata_pio_read(&disk, 0, b) || !equal(b + 3, "REDE2026", 8) ||
-        get(b + 67) != 0x52454445u)
+    if (ata_pio_identify(&disk) || ata_pio_read(&disk, 0, b))
+        return NATIVE_START_IDE_IO381;
+    if (!equal(b + 3, "REDE2026", 8) || get(b + 67) != 0x52454445u)
         return -1;
     disk.writable = 1;
     int result = native_attach(&disk, ata_pio_read, ata_pio_write, disk.sectors, keys, next);

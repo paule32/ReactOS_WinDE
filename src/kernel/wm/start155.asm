@@ -147,6 +147,10 @@ sm_window_icon155:
 %ifdef SHELL54
  push ecx
  movzx ecx,byte [sm_window_kind155+eax-1]
+ cmp ecx,DISPLAY_KIND359
+ jne .standard_icon359
+ mov ecx,10
+.standard_icon359:
  cmp ecx,3
  jb .help159
  cmp ecx,14
@@ -821,6 +825,11 @@ sm_action155:
  jb .legacy160
  cmp eax,12
  jbe .direct190
+ cmp eax,22
+ jne .not_wordpad367
+ mov eax,19
+ jmp .direct190
+.not_wordpad367:
  cmp eax,21
  jne .hostwin_next357
  mov eax,18
@@ -999,6 +1008,24 @@ sm_action155:
  mov edx,260
  jmp .create159
 .not_cal168:
+ cmp ebp,DISPLAY_KIND359
+ jne .mdi_size359
+ mov edx,424
+ mov edi,[comp_width259]
+ sub edi,ecx
+ jc .create159
+ cmp eax,edi
+ jbe .clamp_display_y359
+ mov eax,edi
+.clamp_display_y359:
+ mov edi,[comp_work_h352]
+ sub edi,edx
+ jc .create159
+ cmp ebx,edi
+ jbe .create159
+ mov ebx,edi
+ jmp .create159
+.mdi_size359:
  cmp ebp,17
  jb .not_ide_size240
  mov eax,26
@@ -1014,6 +1041,11 @@ sm_action155:
  mov ecx,580
  mov edx,400
 .not_exp168:
+ cmp ebp,5
+ jne .not_reg374
+ mov ecx,560
+ jmp .create159
+.not_reg374:
  cmp ebp,8
  jne .create159
  mov edx,360
@@ -1141,8 +1173,8 @@ sm_extra_key155:
  test dword [edi+12],1
  jz .key_press357
 %ifdef SHELL54
- cmp byte [sm_window_kind155+ebp-1],22
- jne .used
+ cmp byte [sm_window_kind155+ebp-1],HOSTWIN_KIND359
+ jb .used
  call panel_key159
 %endif
  jmp .used
@@ -2437,7 +2469,16 @@ sm_settings155 dd 2,sm_control_name155,SM_ICON_SETTINGS,3,sm_font_name155,SM_ICO
 %endif
 sm_find155 dd 2,sm_browse_name155,SM_ICON_EXPLORER,2,sm_search_name155,SM_ICON_FIND,0
 sm_run155 dd 6,sm_console_name155,SM_ICON_CONSOLE,1,sm_explorer_name155,SM_ICON_EXPLORER,2,sm_font_name155,SM_ICON_FONT,4,sm_window_name155,SM_ICON_WINDOW,7,sm_text_name155,SM_ICON_TEXT,10,sm_calc_name155,SM_ICON_CALCULATOR,11
-sm_accessories155 dd 7,sm_font_name155,SM_ICON_FONT,4,sm_info_name155,SM_ICON_INFO,6,sm_window_name155,SM_ICON_WINDOW,7,sm_calc_name155,SM_ICON_CALCULATOR,11,sm_help_name155,SM_ICON_HELP,5,sm_volume190,SM_ICON_SETTINGS,14,sm_print207,SM_ICON_SETTINGS,15
+%ifdef SHELL54
+sm_accessories155 dd 8
+ dd sm_wordpad_name367,SM_ICON_TEXT,22
+%else
+sm_accessories155 dd 7
+%endif
+ dd sm_font_name155,SM_ICON_FONT,4,sm_info_name155,SM_ICON_INFO,6,sm_window_name155,SM_ICON_WINDOW,7,sm_calc_name155,SM_ICON_CALCULATOR,11,sm_help_name155,SM_ICON_HELP,5,sm_volume190,SM_ICON_SETTINGS,14,sm_print207,SM_ICON_SETTINGS,15
+%ifdef SHELL54
+sm_wordpad_name367 db 'WordPad',0
+%endif
 sm_startup155 dd 1,sm_empty_name155,SM_ICON_PROGRAMS,0
 sm_programs_name155 db 'Program',0
 sm_documents_name155 db 'Documents',0
@@ -2532,11 +2573,13 @@ sm_clock_tick155 dd 0
 
 %ifdef SHELL54
 %include "modal221.asm"
+%include "savefile362.asm"
 %endif
 
 %ifdef SHELL54
 align 4
-sm_app_names160 dd sm_cmd160,sm_exp160,sm_set160,sm_font160,sm_help160,sm_sys160,sm_win160,sm_net160,sm_rec160,sm_edit160,sm_calc160,sm_reg160,sm_vol160,sm_print160,sm_ide240,sm_paint247,sm_display350_exe,sm_hostwin_exe357
+sm_app_names160 dd sm_cmd160,sm_exp160,sm_set160,sm_font160,sm_help160,sm_sys160,sm_win160,sm_net160,sm_rec160,sm_edit160,sm_calc160,sm_reg160,sm_vol160,sm_print160,sm_ide240,sm_paint247,sm_display350_exe,sm_hostwin_exe357,sm_wordpad_exe367
+sm_wordpad_exe367 db 'WORDPAD.EXE',0
 sm_hostwin_exe357 db 'HWNDEMO.EXE',0
 sm_display350_exe db 'DISPLAY.EXE',0
 sm_paint247 db 'PAINT.EXE',0

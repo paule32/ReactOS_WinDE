@@ -1,105 +1,98 @@
+/* Exercise the IDE against the shared dialog event contract and real IDE writers. */
 #define FIXTURE_ONLY243
 #include "dbf242_host.c"
 
 static void menuSaveAs252(void)
 {
-    tap242(HEADER, 0, 0);
-    tap242(MENUITEM, 3, 0);
-    assert(dialog241 == EDITOR_SAVE252 && saveOwner252 == active);
+    tap242(HEADER,0,0);
+    tap242(MENUITEM,3,0);
+    assert(ide_picker365.mode && !dialog241 && ide_picker365.owner==active);
 }
-static void addDir252(const char *path)
-{
-    TestFile *dir = lookup("");
-    strcpy(dir->name, path);
-    dir->dir = 1;
-}
-static void tapPoint252(int x, int y)
-{
-    at242(MDI_DOWN, x, y);
-    at242(MDI_UP, x, y);
-}
-static void typeName252(const char *s)
-{
-    send(MDI_KEY, 1, 0);
-    type242(s);
-}
+
 int main(void)
 {
-    const char *work = "WORK       ", *src = "WORK       /SRC        ";
-    const char *target = "WORK       /SRC        /COPY    PRG";
-    const char *other = "WORK       /BEFORE  PRG";
-    addDir252(work);
-    addDir252(src);
-    assert(publish241(fatnames[1], code, sizeof code - 1, NULL, -1));
-    assert(publish241(other, code, sizeof code - 1, NULL, -1));
-    send(0, 0, 0);
-    selected = 1;
-    send(MDI_KEY, 0, 0x3f);
-    assert(document246(active) && equal(edit241.path, fatnames[1]));
-    int editor = active;
-    typeName252("return 123");
+    const char *work="WORK       ", *target="WORK       /COPY    PRG";
+    const char *original="WORK       /SOURCE  PRG";
+    assert(fat_call(R54_MKDIR,work,0,0,0)==0);
+    assert(publish241(original,code,sizeof code-1,0,-1));
+    send(0,0,0);
+
+    send(MDI_KEY,15,0);
+    assert(!dialog241 && ide_picker365.mode==IDE_OPEN365 && requested365.cd_root[0]);
+    assert(!strcmp(requested365.choices.extensions[1],"PRG") &&
+           !strcmp(requested365.extra_extensions[3],"PRJ"));
+    open_dialog_file365('C',original);
+    assert(document246(active) && equal(edit241.path,original));
+    int editor=active;
+    send(MDI_KEY,1,0);
+    type242("return 123");
     assert(edit241.dirty);
+
     menuSaveAs252();
-    assert(sf.nt == 2 && sf.nf == 1 && equal(name, "PROGRAM1.PRG"));
-    int x = sf.x, y = sf.y;
-    at242(MDI_DOWN, x + 90, y + 11);
-    at242(MDI_MOVE, x + 101, y + 19);
-    at242(MDI_UP, x + 101, y + 19);
-    assert(sf.x == x + 11 && sf.y == y + 8);
-    tv_rect t = pane250(0);
-    tapPoint252(t.x + 49, t.y + 32);
-    assert(sf.cur == 1 && sf.nt == 3 && sf.nf == 1 && equal(sf.directory, "C:/WORK"));
-    tv_rect icon = pane250(1);
-    tapPoint252(icon.x + 20, icon.y + 18);
-    assert(equal(name, "BEFORE.PRG"));
-    send(MDI_KEY, 13, 0);
-    assert(dialog241 && edit241.dirty && lookup(other)->size == sizeof code - 1);
-    tapPoint252(t.x + 52, t.y + 52);
-    assert(equal(sf.directory, "C:/WORK/SRC"));
-    tv_rect box = input250();
-    tapPoint252(box.x + 15, box.y + 8);
-    typeName252("copy");
-    diskFull = 1;
-    send(MDI_KEY, 13, 0);
-    assert(dialog241 && !lookup(target) && !lookup("WORK       /SRC        /DB241   TMP"));
-    assert(equal(edit241.path, fatnames[1]) && edit241.dirty);
-    diskFull = 0;
-    tv_rect s = btn250(0);
-    tapPoint252(s.x + 20, s.y + 9);
-    assert(active == editor && !dialog241 && !edit241.dirty && equal(edit241.path, target));
-    assert(position241(1, target) >= 0 && position241(1, fatnames[1]) >= 0);
-    assert(lookup(target)->size == 10 && !memcmp(lookup(target)->data, "return 123", 10));
-    typeName252("return 456");
-    send(MDI_KEY, 19, 0);
-    assert(!edit241.dirty && !memcmp(lookup(target)->data, "return 456", 10));
-    assert(lookup(fatnames[1])->size == sizeof code - 1 &&
-           !memcmp(lookup(fatnames[1])->data, code, sizeof code - 1));
+    assert(equal(requested365.choices.filename,"SOURCE.PRG") &&
+           equal(requested365.initial_file.path,original) &&
+           requested365.flags==(REDE_FILE_NEW_ONLY365|REDE_FILE_OWNER_WRITES365));
+    send(MDI_KEY,'x',0);
+    assert(edit241.n==10);
+    cancel_dialog365();
+    assert(edit241.dirty && equal(edit241.path,original));
+
     menuSaveAs252();
-    assert(equal(sf.directory, "C:/WORK/SRC") && equal(name, "COPY.PRG"));
-    tv_rect d = directoryBox252();
-    tapPoint252(d.x + 20, d.y + 10);
-    typeName252("c:/missing");
-    send(MDI_KEY, 13, 0);
-    assert(sf.editDir && dialog241 && equal(edit241.path, target));
-    typeName252("c:\\work");
-    send(MDI_KEY, 13, 0);
-    assert(!sf.editDir && equal(sf.directory, "C:/WORK"));
-    typeName252("invalid.wfm");
-    send(MDI_KEY, 13, 0);
-    assert(dialog241 && !lookup("WORK       /INVALID WFM"));
-    typeName252("new.prg");
-    send(MDI_KEY, 13, 0);
-    assert(!dialog241 && lookup("WORK       /NEW     PRG"));
-    menuSaveAs252();
-    typeName252("C:/WORK/SRC/MORE.PRG");
-    send(MDI_KEY, 13, 0);
-    assert(!dialog241 && lookup("WORK       /SRC        /MORE    PRG"));
-    typeName252("keep edits");
-    menuSaveAs252();
-    send(MDI_KEY, 27, 0);
-    assert(!dialog241 && edit241.dirty && !strcmp((char *)edit241.data, "keep edits"));
-    load_catalog241();
-    assert(position241(1, target) >= 0 && position241(1, "WORK       /NEW     PRG") >= 0);
-    puts(
-        "Stage 252: F5/Save As, folder tree, typed paths, conflict, failed write, cancel, Ctrl+S and project reload OK");
+    assert(!save_dialog_file365(original) && edit241.dirty);
+    assert(!save_dialog_file365("WORK       /WRONG   WFM") && edit241.dirty);
+    diskFull=1;
+    assert(!save_dialog_file365(target) && !lookup(target) && edit241.dirty);
+    diskFull=0;
+    assert(save_dialog_file365(target));
+    assert(active==editor && !edit241.dirty && equal(edit241.path,target) && !ide_picker365.mode);
+    assert(lookup(target)->size==10 && !memcmp(lookup(target)->data,"return 123",10));
+    assert(lookup(original)->size==sizeof code-1 && position241(1,target)>=0);
+
+    assert(changeBase259(work) && save_catalog241());
+    reveal(PROJECT);
+    send(1,748,522);
+    tap242(PROJECT_FILE261,2,0);
+    assert(ide_picker365.mode==IDE_SAVE_PROJECT365 &&
+           !strcmp(requested365.choices.extensions[0],"PRJ"));
+    assert(save_dialog_file365("COPY    PRJ"));
+    assert(equal(projectName241,"COPY    PRJ") && equal(projectBase259,work));
+    assert(lookup("COPY    PRJ") && !memcmp(lookup("COPY    PRJ")->data,"DBIDE02",7));
+    tap242(PROJECT_FILE261,0,0);
+    assert(ide_picker365.mode==IDE_OPEN_PROJECT365 && requested365.drives==IDE_DRIVE_C365);
+    open_dialog_file365('C',"DBIDE   PRJ");
+    assert(equal(projectName241,"DBIDE   PRJ") && equal(projectBase259,work) &&
+           position241(1,"WORK       /WORK       /COPY    PRG")>=0);
+
+    new_doc246(2);
+    assert(active==DESIGN);
+    add_field();
+    set_type(table.fields+1,'M');
+    save_as246();
+    assert(ide_picker365.mode==IDE_SAVE365 && requested365.drives==IDE_DRIVE_C365);
+    picked365=(REDE_OPENFILE_RESULTA){.drive='C',.path="WORK       /MEMOS   DBF"};
+    unsigned reports=reports365;
+    send(MDI_WHEEL,0,REDE_FILE_PREPARE364);
+    assert(ide_picker365.dbf_pending && save242.phase && reports365==reports);
+    diskFull=1;
+    for (unsigned i=0;i<400 && reports==reports365;++i)
+        send(MDI_WHEEL,0,REDE_FILE_PREPARE364);
+    assert(reports365==reports+1 && published365.error[0] && ide_picker365.mode &&
+           !lookup(picked365.path) && !lookup("WORK       /DB242   TMP") && table.dirty);
+    diskFull=0;
+    assert(save_dialog_file365("WORK       /MEMOS   DBF"));
+    assert(!table.dirty && lookup("WORK       /MEMOS   DBF") &&
+           lookup("WORK       /MEMOS   DBT") && position241(2,"WORK       /MEMOS   DBF")>=0);
+
+    new_doc246(1);
+    assert(document246(active) && edit241.fresh);
+    int unsaved=active;
+    close_child(unsaved);
+    answer246(1);
+    assert(ide_picker365.mode==IDE_SAVE365 && ide_picker365.after==SAVE_CLOSE259);
+    cancel_dialog365();
+    assert(children[unsaved].state && edit241.dirty);
+    close_child(unsaved);
+    answer246(1);
+    assert(save_dialog_file365("WORK       /CLOSED  PRG") && !children[unsaved].state);
+    puts("Project 365: shared IDE dialogs, project base, unused destinations, DBF/DBT retry, and save-before-close OK");
 }

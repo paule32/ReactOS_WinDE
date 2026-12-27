@@ -4,11 +4,14 @@
 #include "../../../userland/win32/panel159.h"
 #include "../../../userland/win32/registry160.h"
 #include "../../../userland/win32/apps160.h"
-#include "../../../userland/win32/display_menu358.h"
+#include "../../../userland/win32/display359_wire.h"
 #include "../../../userland/win32/gfxmon296.h"
 _Static_assert(sizeof(editor158) == 4644, "legacy view offsets");
 _Static_assert(offsetof(editor159_wire,styles215)-offsetof(editor159_wire,view)==7236,"rich wire raster offset");
+_Static_assert(offsetof(editor159_wire,wordpad_cell)-offsetof(editor159_wire,view)==15432,
+               "WordPad grid raster offset");
 #include "../../../userland/win32/mdi240.h"
+static void pci_snapshot359(dev295_snapshot *);
 typedef struct graph_slot159
 {
     struct graph_slot159 *runtime[2];
@@ -16,6 +19,10 @@ typedef struct graph_slot159
     remote_slot278 *remote;
 #endif
     void *pixels247;
+    u8 *wordpad_atlas;
+    unsigned wordpad_atlas_capacity;
+    u8 *wordpad_draw;
+    unsigned wordpad_draw_capacity;
     unsigned origin247,pid247;
     char catalog247[96];
     app_slot117 app, network160;
@@ -25,15 +32,23 @@ typedef struct graph_slot159
     {
         editor159_wire wire;
         panel159_wire panel;
-        display358_view display;
         font160_wire font;
         dos164_wire dos;
         explorer168_wire explorer;
+        reg374_presentation registry;
         mdi240 mdi;
     };
 } graph_slot159;
 #define GRAPH_LIMIT238 (WDM155_MAX_WINDOWS-3u)
 static graph_slot159 *graph159[GRAPH_LIMIT238];
+_Static_assert(offsetof(editor159_wire,wordpad_mask_va)-offsetof(editor159_wire,view)==15440,
+               "WordPad TTF atlas offset");
+_Static_assert(offsetof(editor159_wire,wordpad_rows)-offsetof(editor159_wire,view)==15456 &&
+               sizeof(wordpad_draw)==8 && sizeof(wordpad_draw_row)==12,
+               "WordPad proportional presentation wire");
+_Static_assert(sizeof(editor159_wire)<UL_STACK_SIZE/2,"Editor wire leaves room for the PE stack");
+_Static_assert(sizeof(registry160_wire)<UL_STACK_SIZE/2,"Registry wire leaves room for the PE stack");
+#include "savefile362.inc"
 static const struct graph_desc160 *pending160;
 #include "launch160.h"
 static unsigned boot_fat_subsystem160(shell_state54 *s, const char *name)
@@ -165,7 +180,8 @@ static const struct graph_desc160 *boot_launch160(const char *name)
     if (area != 2)
     {
         for (unsigned i = 0; i < sizeof graph_apps160 / sizeof graph_apps160[0]; i++)
-            if (graph_apps160[i].kind!=DBRUN267 && app_equal70(upper, graph_apps160[i].name))
+            if (graph_apps160[i].kind!=DBRUN267 && graph_apps160[i].kind!=SAVE362_KIND &&
+                app_equal70(upper, graph_apps160[i].name))
             {
                 unsigned subsystem = boot_subsystem160(desktop153, "/WIN32/APPS/", upper);
                 if (subsystem == 3)
@@ -186,6 +202,18 @@ static void graph_release159(shell_state54 *s, graph_slot159 *g)
     if (!g)
         return;
     if(g->pixels247){release(s->env,g->pixels247);g->pixels247=0;}
+    if (g->wordpad_atlas)
+    {
+        release(s->env,g->wordpad_atlas);
+        g->wordpad_atlas=0;
+        g->wordpad_atlas_capacity=0;
+    }
+    if (g->wordpad_draw)
+    {
+        release(s->env,g->wordpad_draw);
+        g->wordpad_draw=0;
+        g->wordpad_draw_capacity=0;
+    }
     for(unsigned i=0;i<2;i++)if(g->runtime[i]){
         graph_release159(s,g->runtime[i]);
         release(s->env,g->runtime[i]);
@@ -231,11 +259,25 @@ static ul32 interpreter_call263(void *ctx, ul_platform43 *p, ul32 space, ul32 fn
     s->service.poll_read263 = 0;
     return result;
 }
-/* Only the hash-bound DISPLAY.EXE loader has this extension. The
- * permission is scoped to its syscall, never inherited by other guests. */
-static ul32 display_call351(void *ctx,ul_platform43 *p,ul32 space,ul32 fn,ul32 a,ul32 b){
+/* Hosted clients use the file dialog broker. Video and wallpaper changes
+ * still require the hash-bound DISPLAY.EXE address space. */
+static ul32 hosted_call362(void *ctx,ul_platform43 *p,ul32 space,ul32 fn,ul32 a,ul32 b){
     shell_state54 *s=ctx;
-    s->service.video_ui_space351=space;
+    int display=0;
+    for (unsigned i=0;i<GRAPH_LIMIT238;++i) {
+        graph_slot159 *g=graph159[i];
+        if (g && g->display350 && g->app.loader && g->app.loader->space==space) { display=1; break; }
+    }
+    if (fn==REDE54_FS && !b) {
+        rede_request54 r;
+        if (ul_user_range(p,space,a,sizeof r,0) && ul_copy46(p,space,a,&r,sizeof r,0)) {
+            if (r.op==R54_SAVE_DIALOG362) return save_service362(s,p,space,a,&r);
+            if (r.op==R54_WALLPAPER361)
+                return display && r.version==REDE54_ABI &&
+                       r.length==sizeof(wallpaper361_request) ? wallpaper_set361(s,p,space,r.buffer) : REDE54_ERR;
+        }
+    }
+    s->service.video_ui_space351=display?space:0;
     ul32 rc=ul_shell_service54(&s->service,p,space,fn,a,b);
     s->service.video_ui_space351=0;return rc;
 }
@@ -279,7 +321,7 @@ static int graph_start159(shell_state54 *s, graph_slot159 *g, unsigned kind)
     g->app.invoke.service.loader = g->app.loader;
     g->app.invoke.service.extension = ul_shell_service54;
     g->app.invoke.service.extension_ctx = &s->service;
-    if(g->display350){g->app.invoke.service.extension=display_call351;g->app.invoke.service.extension_ctx=s;}
+    if(file_dialog_owner364(kind) || kind==SAVE362_KIND){g->app.invoke.service.extension=hosted_call362;g->app.invoke.service.extension_ctx=s;}
     if (kind == RUN240 || kind == DBRUN267)
     {
         g->app.invoke.service.extension = interpreter_call263;
@@ -295,7 +337,7 @@ static int graph_start159(shell_state54 *s, graph_slot159 *g, unsigned kind)
         return 0;
     }
     g->app.pid = p->pid;
-    if(kind==RUN240 || kind==DBRUN267 || kind==PAINT247 || kind==HELP254 || kind==HOSTWIN357){
+    if(kind==RUN240 || kind==DBRUN267 || kind==PAINT247 || kind==HELP254 || kind==HOSTWIN357 || kind==DISPLAY359 || kind==SAVE362_KIND){
         ul_backend *b=&s->processes.ops;
         if(!b->map(b->ctx,p->space,UL_DBASE_STACK_BASE201,0,UL_DBASE_STACK_SIZE201,0xc0000000u)){
             graph_release159(s,g);
@@ -330,15 +372,63 @@ static void graph_print215(shell_state54 *s,graph_slot159 *g,ul32 caller,unsigne
         zero(g->wire.view.status,64);for(unsigned i=0;m[i];i++)g->wire.view.status[i]=m[i];
     }
 }
+static ul32 wordpad_copy372(shell_state54 *s,ul32 space,ul32 va,unsigned bytes,
+                              u8 **buffer,unsigned *allocated)
+{
+    if (!va || !bytes || !ul_user_range(&s->shared.platform,space,va,bytes,0))
+        return 0;
+    if (bytes>*allocated)
+    {
+        unsigned capacity=*allocated ? *allocated*2 : 8192;
+        if (capacity<bytes) capacity=bytes;
+        u8 *fresh=allocate(s->env,capacity);
+        if (!fresh) return 0;
+        if (*buffer) release(s->env,*buffer);
+        *buffer=fresh;
+        *allocated=capacity;
+    }
+    return ul_copy46(&s->shared.platform,space,va,*buffer,bytes,0) ?
+           (ul32)(uintptr_t)*buffer : 0;
+}
+static void wordpad_snapshot372(shell_state54 *s, graph_slot159 *g, ul32 space)
+{
+    editor159_wire *w=&g->wire;
+    if (!w->wordpad_cell) return;
+    unsigned stride=w->wordpad_cell*w->wordpad_line;
+    if (w->wordpad_masks && w->wordpad_masks<=WP_TTF_MASK_LIMIT/stride)
+        w->wordpad_mask_va=wordpad_copy372(s,space,w->wordpad_mask_va,w->wordpad_masks*stride,
+                                            &g->wordpad_atlas,&g->wordpad_atlas_capacity);
+    else w->wordpad_mask_va=0;
+    if (!w->wordpad_mask_va) w->wordpad_masks=0;
+
+    unsigned limit=(w->cols+2*WP_MASK_WIDTH+4)*w->rows;
+    if (w->wordpad_draw_count<=limit)
+        w->wordpad_draw_va=wordpad_copy372(s,space,w->wordpad_draw_va,
+                            w->wordpad_draw_count*sizeof(wordpad_draw),
+                            &g->wordpad_draw,&g->wordpad_draw_capacity);
+    else w->wordpad_draw_va=0;
+    if (!w->wordpad_draw_va) w->wordpad_draw_count=0;
+    for (unsigned r=0;r<w->rows;r++)
+    {
+        wordpad_draw_row *row=&w->wordpad_rows[r];
+        if (row->start>w->wordpad_draw_count || row->count>w->wordpad_draw_count-row->start)
+            row->start=row->count=0;
+        if (row->select_lo>row->select_hi || row->select_hi>w->cols)
+            row->select_lo=row->select_hi=0;
+    }
+}
 static editor158 *boot_editor159(const ul32 *q)
 {
     shell_state54 *s = desktop153;
-    if (!s || !q || q[0] > 11 || q[1] < 4 || q[1] > WDM155_MAX_WINDOWS)
+    if (!s || !q || q[0] > ED_FILE_EVENT364 || q[1] < 4 || q[1] > WDM155_MAX_WINDOWS)
         return 0;
     ul32 op = q[0], slot = q[1], a = q[2], b = q[3];
     graph_slot159 *g = graph159[slot - 4];
+    if (op==ED_FILE_EVENT364 && !a && save362.owner==slot &&
+        save362.opening && !save362.helper) save_complete362(s,REDE_SAVE_FAILED);
     if (op == 7)
     {
+        save_window_closed362(s,slot);
         if (g)
         {
             if (g->kind==HOSTWIN357 && g->app.loader) {
@@ -378,21 +468,27 @@ static editor158 *boot_editor159(const ul32 *q)
     g->wire.slot = slot;
     g->wire.a = a;
     g->wire.b = b;
+    g->wire.wordpad_mask_va = g->wire.wordpad_masks = 0;
+    g->wire.wordpad_draw_va = g->wire.wordpad_draw_count = 0;
     if (!p || !ul_copy46(&s->shared.platform, p->space, va, &g->wire, sizeof g->wire, 1) ||
         !ul_call_entry50(&g->app.invoke, p->pid, p->entry, &va, 1, 0, &result) || result ||
         !ul_copy46(&s->shared.platform, p->space, va, &g->wire, sizeof g->wire, 0) ||
         g->wire.version != ED159_ABI || g->wire.op != op || g->wire.slot != slot ||
         g->wire.a != a || g->wire.b != b || g->wire.view.mode > 4 || g->wire.view.nd > 5 ||
         g->wire.view.nf > 5 || g->wire.view.closed > 1 || g->wire.view.view != 0 ||
-        g->wire.view.col > 100 || (g->wire.view.row > 34 && g->wire.view.row != 0xffffffffu) ||
-        g->wire.cols > 100 || g->wire.rows > 34 || g->wire.flags > 63 || !g->wire.dialog_rows ||
-        g->wire.dialog_rows > ED166_LIST_ROWS || g->wire.drive < 'C' || g->wire.drive > 'Z')
+        g->wire.view.col > (g->wire.wordpad_cell ? WP_VIEW_WIDTH : 100u) ||
+        (g->wire.view.row > 34 && g->wire.view.row != 0xffffffffu) ||
+        g->wire.cols > (g->wire.wordpad_cell ? WP_VIEW_WIDTH : 100u) || g->wire.rows > 34 || g->wire.flags > 63 || !g->wire.dialog_rows ||
+        g->wire.dialog_rows > ED166_LIST_ROWS || g->wire.drive < 'C' || g->wire.drive > 'Z' ||
+        (g->wire.wordpad_cell ? (g->wire.wordpad_cell<6 || g->wire.wordpad_cell>WP_MASK_WIDTH ||
+            g->wire.wordpad_line<16 || g->wire.wordpad_line>52) : g->wire.wordpad_line!=0))
     {
         graph_release159(s, g);
         zero(&g->wire, sizeof g->wire);
         g->wire.view.closed = 1;
         return &g->wire.view;
     }
+    wordpad_snapshot372(s,g,p->space);
     editor158 *v = &g->wire.view;
     if (v->dp > g->wire.dir_total)
         v->dp = g->wire.dir_total;
@@ -458,6 +554,8 @@ static editor158 *boot_editor159(const ul32 *q)
     else if(g->wire.job215 && ((op==3&&a==28)||(op==2&&a==16)))
         graph_print215(s,g,p->space,g->wire.job215);
     g->wire.job215=0;
+    if (!v->closed)
+        g->wire.flags|=(unsigned)file_dialog_mode364(slot)<<ED_FILE_SHIFT364;
     return v;
 }
 
@@ -465,6 +563,21 @@ static editor158 *boot_editor159(const ul32 *q)
 /* A nested NC32 owns a distinct PE process, but shares its parent DOS
  * window. The supervisor temporarily routes the same slot to that child.
  * No foreign pointers or IPC addresses are accepted from the application. */
+static void pci_snapshot359(dev295_snapshot *snap)
+{
+    zero(snap,sizeof *snap);
+    unsigned flags,old;
+    __asm__ volatile("pushfl; popl %0; cli":"=r"(flags)::"memory");
+    old=pci_in32(0xcf8);
+    for(unsigned d=0;d<32;d++)for(unsigned f=0;f<8;f++) {
+        unsigned bdf=(d<<11)|(f<<8), addr=0x80000000u|bdf, ids=pci_read56(addr,0);
+        if((ids&65535u)==65535u || !(ids&65535u))continue;
+        if(snap->count==64){snap->truncated=1;continue;}
+        snap->rows[snap->count++]=(dev295_record){bdf,ids,pci_read56(addr,8),pci_read56(addr,0x3c)&255u};
+    }
+    pci_out32(0xcf8,old);
+    __asm__ volatile("pushl %0; popfl"::"r"(flags):"memory","cc");
+}
 static const char *nc_paths296;
 static panel159_wire *boot_panel159(const ul32 *q)
 {
@@ -472,7 +585,14 @@ static panel159_wire *boot_panel159(const ul32 *q)
     if (!s || !q || q[0] > 7 || q[1] < 4 || q[1] > WDM155_MAX_WINDOWS || !panel159_valid_kind(q[4]))
         return 0;
     ul32 op = q[0], slot = q[1], kind = q[4];
+    unsigned prepare_before=save362.prepare;
     graph_slot159 *g = graph159[slot - 4];
+    if (kind==SAVE362_KIND && op==0 && (!save362.opening || q[2]!=save362.owner || save362.helper))
+        return 0;
+    if (op==7) save_window_closed362(s,slot);
+    if (op==6 && q[3]==REDE_FILE_DIALOG_EVENT && save362.owner==slot &&
+        save362.opening && !save362.helper) save_complete362(s,REDE_SAVE_FAILED);
+
     if(g&&kind==APP160_DOS&&op!=0&&op!=7&&g->runtime[0]){
         graph_slot159 *child=g->runtime[0];
         graph159[slot-4]=child;
@@ -487,6 +607,13 @@ static panel159_wire *boot_panel159(const ul32 *q)
     {
         if (g)
         {
+            if ((g->kind==HOSTWIN357 || g->kind==DISPLAY359 || g->kind==SAVE362_KIND) && g->app.loader) {
+                ul_process *owner=ul_process_find(&s->processes,g->app.pid);
+                ul32 stack=UL_STACK_TOP-UL_STACK_SIZE, result;
+                panel159_wire closing={.version=PANEL159_ABI,.op=7,.kind=g->kind,.slot=slot};
+                if (owner && ul_copy46(&s->shared.platform,owner->space,stack,&closing,sizeof closing,1))
+                    (void)ul_call_entry50(&g->app.invoke,owner->pid,owner->entry,&stack,1,0,&result);
+            }
             graph_release159(s, g);
             release(s->env, g);
             graph159[slot - 4] = 0;
@@ -509,8 +636,13 @@ static panel159_wire *boot_panel159(const ul32 *q)
         if (!graph_start159(s, g, kind))
             return 0;
     }
-    if (!g || !g->app.loader || g->kind != kind || op > (kind >= IDE240 ? 6u : (kind == APP160_DOS || kind == APP160_EXPLORER) ? 5u : 3u))
+    int registry_file=kind==REG160_KIND && op==MDI_WHEEL && q[3]==REDE_FILE_DIALOG_EVENT;
+    if (!g || !g->app.loader || g->kind != kind ||
+        (!registry_file && op > (kind >= IDE240 ? 6u :
+            (kind == APP160_DOS || kind == APP160_EXPLORER) ? 5u : 3u)))
         return 0;
+    if (registry_file && save362.owner==slot && save362.opening && !save362.helper)
+        save_complete362(s,REDE_SAVE_FAILED);
     if (op == 1 && (kind == 3 || kind == APP160_CALC))
         return &g->panel;
     if (op == 1 && kind == APP160_FONT)
@@ -537,15 +669,46 @@ static panel159_wire *boot_panel159(const ul32 *q)
     w->kind = kind;
     w->slot = slot;
     w->a = q[2];
-    /* The preview clock uses PIT ticks for DISPLAY view and mouse events.
-     * Keyboard events retain their original scancode in b. */
-    const ul32 argument_b = g->display350 && (op == 1 || op == 2) && s->env->ticks
-        ? *s->env->ticks : q[3];
-    w->b = argument_b;
+    w->b = q[3];
     if(kind==APP160_DOS&&op==0&&q[2]==NC296_NESTED&&nc_paths296){
         for(unsigned i=0;i<512;i++)((char *)w->lines)[i]=nc_paths296[i];
     }
-    if(kind>=IDE240)return mdi_panel240(s,g,p,va);
+    if (kind==SAVE362_KIND && op==0 && p) {
+        save362.helper=slot; save362.helper_space=p->space; save362.opening=0;
+    }
+    if (kind>=IDE240) {
+        panel159_wire *reply=mdi_panel240(s,g,p,va);
+        if (!reply && kind==SAVE362_KIND && !op) save_complete362(s,REDE_SAVE_FAILED);
+        if (reply && kind==SAVE362_KIND && slot==save362.helper && save362.prepare==1) {
+            int delegated=(save362.config.flags&REDE_FILE_OWNER_WRITES365)!=0;
+            if (delegated && prepare_before && (op!=MDI_WHEEL || q[3]!=REDE_FILE_IDLE365))
+                return reply;
+            unsigned owner=save362.owner;
+            graph_slot159 *document=graph159[owner-4];
+            int answered=0;
+            if (document && document->kind==1) {
+                ul32 request[]={ED_FILE_EVENT364,owner,1,0};
+                answered=boot_editor159(request)!=0;
+            } else if (document) {
+                ul32 request[]={MDI_WHEEL,owner,0,REDE_FILE_PREPARE364,document->kind};
+                answered=boot_panel159(request)!=0;
+            }
+            if (save362.prepare==1 && delegated && answered)
+                return reply; /* The helper's next idle event advances the transaction. */
+            if (save362.prepare==1) {
+                static const char error[]="Application could not prepare the document.";
+                for (unsigned i=0;i<sizeof error;++i) save362.payload.error[i]=error[i];
+                save362.prepare=2;
+            }
+            ul32 resume[]={MDI_WHEEL,slot,0,REDE_FILE_PREPARE364,kind};
+            return boot_panel159(resume);
+        }
+        int file_mode=file_dialog_mode364(slot);
+        if (reply && op>1 && file_mode &&
+            (reply->mode==0 || reply->mode==4 || (kind==IDE240 && reply->mode==2)))
+            reply->mode=(unsigned)file_mode;
+        return reply;
+    }
     /* REGEDIT receives a read-only snapshot of the live kernel CM records.
   * The process never gets a kernel pointer or the ability to write them. */
     if (p && kind == REG160_KIND &&
@@ -560,27 +723,19 @@ static panel159_wire *boot_panel159(const ul32 *q)
         if(s->env->video_stats296)s->env->video_stats296(&snap);
         if(!ul_copy46(&s->shared.platform,p->space,va+sizeof *w,&snap,sizeof snap,1)){graph_release159(s,g);return 0;}
     }
-    if(p && (g->devmgr295||(g->display350&&(op==0||(op==3&&(q[2]=='r'||q[2]=='R'))||(op==2&&q[2]==400u+'R'))))) {
-        dev295_snapshot snap; zero(&snap,sizeof snap);
-        unsigned flags,old;
-        __asm__ volatile("pushfl; popl %0; cli":"=r"(flags)::"memory");
-        old=pci_in32(0xcf8);
-        for(unsigned d=0;d<32;d++)for(unsigned f=0;f<8;f++) {
-            unsigned bdf=(d<<11)|(f<<8), addr=0x80000000u|bdf, ids=pci_read56(addr,0);
-            if((ids&65535u)==65535u || !(ids&65535u))continue;
-            if(snap.count==64){snap.truncated=1;continue;}
-            snap.rows[snap.count++]=(dev295_record){bdf,ids,pci_read56(addr,8),pci_read56(addr,0x3c)&255u};
+    if (p && g->devmgr295) {
+        dev295_snapshot snap;
+        pci_snapshot359(&snap);
+        if (!ul_copy46(&s->shared.platform,p->space,va+sizeof *w,&snap,sizeof snap,1)) {
+            graph_release159(s,g);
+            return 0;
         }
-        pci_out32(0xcf8,old);
-        __asm__ volatile("pushl %0; popfl"::"r"(flags):"memory","cc");
-        if(!ul_copy46(&s->shared.platform,p->space,va+sizeof *w,&snap,sizeof snap,1)){graph_release159(s,g);return 0;}
     }
     if (!p || !ul_copy46(&s->shared.platform, p->space, va, w, sizeof *w, 1) ||
         !ul_call_entry50(&g->app.invoke, p->pid, p->entry, &va, 1, 0, &result) || result ||
         !ul_copy46(&s->shared.platform, p->space, va, w, sizeof *w, 0) ||
         w->version != PANEL159_ABI || w->op != op || w->kind != kind || w->slot != slot ||
-        w->a != q[2] || w->b != argument_b ||
-        (g->display350 && w->focus > 3) ||
+        w->a != q[2] || w->b != q[3] ||
         (!(kind == 3 && (w->mode == 3 || w->mode == 4)) &&
          w->mode > (kind == APP160_DOS ? NC296_MODE : kind == APP160_EXPLORER ? 2u : 1u)) ||
         (kind==APP160_DOS&&w->mode==NC296_MODE&&op!=3) ||
@@ -592,23 +747,6 @@ static panel159_wire *boot_panel159(const ul32 *q)
     {
         graph_release159(s, g);
         return 0;
-    }
-    /* Kind 10 is shared. Only the authenticated DISPLAY app owns tabs. */
-    if (kind == 10)
-        w->help = !!g->display350;
-    if (g->display350) {
-        display358_menu *m=&g->display.menu;
-        if (!ul_copy46(&s->shared.platform,p->space,va+offsetof(display358_request,menu),m,sizeof *m,0) ||
-            m->x<4 || (unsigned)m->x+m->width>800 || m->width<64 ||
-            m->y<23 || m->height<16 || (unsigned)m->y+m->height>43 ||
-            m->command[0]!=1 || m->command[1]!=56) {
-            zero(m,sizeof *m);
-        }
-        for (unsigned i=0;i<2;++i) {
-            m->heading[i][23]=0;
-            m->label[i][23]=0;
-            m->key[i][23]=0;
-        }
     }
     for (unsigned i = 0; i < 5; i++)
     {
@@ -625,8 +763,6 @@ static panel159_wire *boot_panel159(const ul32 *q)
         /* In a file launch these are two bounded paths, not display rows. */
         if (!(kind == APP160_DOS && ((w->mode == 3 && w->selected >= FIRST_FILE261)||w->mode==NC296_MODE)))
             w->lines[i][47] = 0;
-        if (kind == REG160_KIND)
-            w->lines[i][23] = 0;
         if(kind==15) {w->lines[i][43]=0;if((unsigned char)w->lines[i][44]>100)w->lines[i][44]=100;if((unsigned char)w->lines[i][45]>100)w->lines[i][45]=100;w->lines[i][46]=!!w->lines[i][46];}
     }
     if (kind == APP160_DOS)
@@ -659,6 +795,116 @@ static panel159_wire *boot_panel159(const ul32 *q)
         {
             graph_release159(s, g);
             return 0;
+        }
+    }
+    if (kind == REG160_KIND)
+    {
+        reg374_view *v=&g->registry.view;
+        if (op==0)
+        {
+            g->view_w168=REG374_DEFAULT_W;
+            g->view_h168=REG374_DEFAULT_H;
+        }
+        if (op==1 && q[2] && q[3] && q[2]<=REG374_LIMIT && q[3]<=REG374_LIMIT)
+        {
+            g->view_w168=q[2];
+            g->view_h168=q[3];
+        }
+        if (!ul_copy46(&s->shared.platform,p->space,va+offsetof(registry160_wire,view),
+                       v,sizeof *v,0) || !reg374_view_valid(v,g->view_w168,g->view_h168))
+        {
+            graph_release159(s,g);
+            return 0;
+        }
+        for (unsigned i=0; i<v->tree_visible; i++)
+        {
+            reg374_tree_row *r=&v->tree[i];
+            r->name[sizeof r->name-1]=0;
+            if (r->branch>REG374_CLOSED) r->branch=REG374_LEAF;
+            if (r->depth>=REG160_KEYS) r->depth=REG160_KEYS-1;
+        }
+        for (unsigned i=0; i<v->value_visible; i++)
+        {
+            reg374_value_row *r=&v->values[i];
+            r->name[sizeof r->name-1]=r->type[sizeof r->type-1]=r->data[sizeof r->data-1]=0;
+        }
+        reg379_popup *popup=&g->registry.popup;
+        if (!ul_copy46(&s->shared.platform,p->space,va+offsetof(registry160_wire,popup),
+                       popup,sizeof *popup,0) || popup->w>272 || popup->h>140 ||
+            popup->x>g->view_w168 || popup->y>g->view_h168 ||
+            popup->w>g->view_w168-popup->x || popup->h>g->view_h168-popup->y)
+            popup->w=popup->h=0;
+        if (popup->w && popup->h)
+            popup->pixels=wordpad_copy372(s,p->space,popup->pixels,2u*popup->w*popup->h,
+                                         &g->wordpad_draw,&g->wordpad_draw_capacity);
+        if (!popup->pixels) popup->w=popup->h=0;
+        reg379_scrolls *bars=&g->registry.scroll;
+        if (!ul_copy46(&s->shared.platform,p->space,va+offsetof(registry160_wire,scroll),
+                       bars,sizeof *bars,0) || bars->tree_rows>REG374_LIMIT/REG374_LINE ||
+            bars->tree_total>REG160_KEYS || bars->value_total>REG374_MAX_VALUES ||
+            bars->tree_top>bars->tree_total || bars->value_top>bars->value_total ||
+            bars->tree_max>32 || bars->value_max>REG374_DATA ||
+            bars->tree_left>bars->tree_max || bars->value_left>bars->value_max)
+            zero(bars,sizeof *bars);
+        reg375_dialog *dialog=&g->registry.dialog;
+        if (!ul_copy46(&s->shared.platform,p->space,va+offsetof(registry160_wire,dialog),
+                       dialog,sizeof *dialog,0) ||
+            w->mode != (dialog->type!=0) ||
+            dialog->action>REG379_FIND ||
+            (dialog->type && dialog->type!=REG375_SZ && dialog->type!=REG375_BINARY &&
+             dialog->type!=REG375_DWORD))
+        {
+            graph_release159(s,g);
+            return 0;
+        }
+        dialog->name[sizeof dialog->name-1]=dialog->text[sizeof dialog->text-1]=
+            dialog->message[sizeof dialog->message-1]=0;
+        unsigned len=0;
+        while (dialog->text[len]) ++len;
+        if (dialog->caret>len) dialog->caret=len;
+        if (dialog->first>dialog->caret) dialog->first=dialog->caret;
+        dialog->flags&=REG375_BASE_HEX|REG375_SELECT_ALL;
+        dialog->menu_mask&=15;
+        if (w->mode && (registry_file || (op==2 && q[2]==REG375_OK) || (op==3 && q[3]==0x1c)))
+        {
+            if (dialog->action==REG378_CONFIRM_IMPORT)
+            {
+                u32 packet[2], status=REG378_SYNTAX;
+                if (!ul_copy46(&s->shared.platform,p->space,
+                               va+offsetof(registry160_wire,import_address),packet,sizeof packet,0))
+                    return 0;
+                if (packet[1] && packet[1]<=REG378_LIMIT)
+                {
+                    u8 *data=allocate(s->env,packet[1]);
+                    status=REG378_IO;
+                    if (data)
+                    {
+                        if (ul_copy46(&s->shared.platform,p->space,packet[0],data,packet[1],0))
+                            status=ul_registry_import378(&s->service,(u8 *)(uintptr_t)0x30000,
+                                                        (u32 *)(uintptr_t)q[5],data,packet[1]);
+                        release(s->env,data);
+                    }
+                }
+                if (packet[1]) {
+                    ul32 answer[]={2,slot,REG378_RESULT,status,REG160_KIND};
+                    return boot_panel159(answer);
+                }
+            }
+            reg375_edit edit;
+            if (!ul_copy46(&s->shared.platform,p->space,va+offsetof(registry160_wire,edit),
+                           &edit,sizeof edit,0))
+                return 0;
+            if (edit.key)
+            {
+                unsigned status=REG375_INVALID;
+                u8 *live=(u8 *)(uintptr_t)0x30000;
+                if (edit.action && edit.action==dialog->action)
+                    status=ul_registry_manage377(&s->service,live,(u32 *)(uintptr_t)q[5],&edit);
+                else if (!edit.action && !dialog->action && edit.type==dialog->type)
+                    status=ul_registry_edit375(&s->service,live,&edit);
+                ul32 answer[]={2,slot,REG375_RESULT,status,REG160_KIND};
+                return boot_panel159(answer);
+            }
         }
     }
     if (kind == APP160_EXPLORER)
@@ -776,6 +1022,11 @@ static panel159_wire *boot_panel159(const ul32 *q)
         }
     }
 
+    if (kind==REG160_KIND)
+    {
+        int file_mode=file_dialog_mode364(slot);
+        if (file_mode && op>1) w->mode=(unsigned)file_mode;
+    }
     return w;
 }
 
@@ -790,8 +1041,51 @@ static unsigned graph_hash160(const void *data, unsigned n)
         h = (h ^ *p++) * 16777619u;
     return h;
 }
+/* Desktop FTP steps are independent of window drag/resize. The worker is
+ * entered from kernel idle after input and paint, outside every PE call. */
+static int boot_ftp_idle370(void)
+{
+    static unsigned next_ftp;
+    static int native_fence;
+    shell_state54 *s = desktop153;
+    if (s && s->ftp117.pid && s->ftp117.background && s->env->ticks)
+    {
+        unsigned now = *s->env->ticks;
+        if ((int)(now - next_ftp) >= 0)
+        {
+            next_ftp = now + 1;
+            ftp_tick232(s);
+        }
+    }
+
+    if (!native_fence)
+    {
+        const volatile ul32 *n = (const volatile ul32 *)NATIVE_LOAD_BASE;
+        if (n[0] == 0x344e4452u && n[1] == 1 &&
+            n[0xe4/4] >= NATIVE_LOAD_BASE && n[0xe4/4] < NATIVE_CODE_END)
+        {
+            void *(*exchange)(unsigned) = (void *(*)(unsigned))(uintptr_t)n[0xe4/4];
+            uintptr_t bind = (uintptr_t)exchange(15);
+            if (bind >= NATIVE_LOAD_BASE && bind < NATIVE_CODE_END)
+            {
+                ((void (*)(void (*)(void)))bind)(ul_ftp_disk_sync370);
+                native_fence = 1;
+            }
+        }
+        if (!native_fence)
+            native_fence = -1; /* A legacy image cannot share a suspended command. */
+    }
+    return ul_ftp_disk_tick370(native_fence > 0);
+}
 static int boot_graph_tick160(const ul32 *unused)
 {
+    if ((uintptr_t)unused == 370)
+        return boot_ftp_idle370();
+    if ((uintptr_t)unused == 371)
+    {
+        ul_ftp_disk_sync370();
+        return 0;
+    }
     (void)unused;
     shell_state54 *s = desktop153;
     if (!s || !s->env->ticks)
@@ -807,7 +1101,6 @@ static int boot_graph_tick160(const ul32 *unused)
     if ((int)(now - graph_due160) < 0)
         return 0;
     graph_due160 = now + 1;
-    ftp_tick232(s);
     ul_transfer_tick300(&s->service,&s->shared.platform);
     if (s->env->mouse_yield357) s->env->mouse_yield357();
     for (unsigned i = 0; i < GRAPH_LIMIT238; i++)

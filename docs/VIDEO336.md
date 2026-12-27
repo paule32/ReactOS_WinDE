@@ -1,0 +1,2 @@
+# Stage 289 / Project 336
+Adds little-endian 2D request encoding and response validation for VirtIO GPU. B8G8R8X8_UNORM, one contiguous backing entry, 32-bit physical addresses. No live submission, resource ID allocator, or ABI change. Caller must obtain actual used length (stage 287 wait does not expose it), pin DMA, serialize, and track successful resource transitions. Existing desktop remains unchanged. No hardware testing.

@@ -167,8 +167,8 @@ mdi_hover242:
  jb .done
  cmp ebp,WM_MAX155
  ja .done
- cmp byte [sm_window_kind155+ebp-1],22
- je .hostwin357
+ cmp byte [sm_window_kind155+ebp-1],HOSTWIN_KIND359
+ jae .hostwin357
  test byte [mdi_work242+ebp-1],9
  jz .done
  jmp .hover_flags357
@@ -207,9 +207,27 @@ mdi_hover242:
 .done: popad
  ret
 
+; Schedule cancellation after leaving a hosted window. The idle dispatcher,
+; not the focus change itself, can safely call the application.
+mdi_focus_leave359:
+ push ebx
+ mov ebx,[wm_focus]
+ cmp ebx,eax
+ je .done
+ cmp ebx,4
+ jb .done
+ cmp ebx,WM_MAX155
+ ja .done
+ cmp byte [sm_window_kind155+ebx-1],HOSTWIN_KIND359
+ jb .done
+ mov byte [mdi_blur359+ebx-1],1
+.done: pop ebx
+ ret
+
 ; One bounded step per desktop round, including minimized DBIDE windows.
 mdi_service242:
  pushad
+ call save_dialog_notify362
  mov ebp,[mdi_round242]
  mov edi,WM_MAX155-3
 .next:
@@ -218,6 +236,8 @@ mdi_service242:
  jbe .check
  mov ebp,4
 .check:
+ cmp byte [mdi_blur359+ebp-1],0
+ jne .cancel_focus359
  test byte [mdi_work242+ebp-1],2
  jnz .found
  dec edi
@@ -228,6 +248,15 @@ mdi_service242:
  mov [mdi_round242],ebp
  cmp byte [sm_window_kind155+ebp-1],17
  jb .stop
+ cmp byte [sm_window_kind155+ebp-1],DISPLAY_KIND359
+ jne .send_service359
+ mov eax,[timer_ticks]
+ sub eax,[mdi_clock359]
+ cmp eax,4
+ jb .done
+ mov eax,[timer_ticks]
+ mov [mdi_clock359],eax
+.send_service359:
  mov eax,6
  xor ecx,ecx
  mov edx,0x53415645
@@ -236,9 +265,22 @@ mdi_service242:
  jz .stop
  call panel_changed159
  jmp .done
+.cancel_focus359:
+ mov [mdi_round242],ebp
+ mov byte [mdi_blur359+ebp-1],0
+ mov eax,5
+ mov ecx,0x80008000
+ xor edx,edx
+ call panel_call159
+ test eax,eax
+ jz .done
+ call panel_changed159
+ jmp .done
 .stop: mov byte [mdi_work242+ebp-1],0
  jmp .done
 
+mdi_blur359 times WM_MAX155 db 0
+mdi_clock359 dd 0
 mdi_round242 dd 3
 mdi_owner242 dd 0
 mdi_frames242 dd 0

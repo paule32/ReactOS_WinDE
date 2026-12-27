@@ -194,18 +194,18 @@ static void viewer_dialog242(Rect full)
         button(x + w - 125, y + 88, 105, 26, "Cancel", VCONF242, 0);
     }
 }
-static void finish_save242(void)
+static int finish_save242(void)
 {
     int rc = service_save242();
     if (!rc)
-        return;
+        return 0;
     int intent = save242.after, kind = save242.kind;
     save242.phase = 0;
     clear_pending271();
     if (rc < 0)
     {
         dbTarget246[0] = 0;
-        return;
+        return -1;
     }
     int add = *dbTarget246 || (newTable246 && kind == WRITE_SCHEMA242);
     if (*dbTarget246)
@@ -252,6 +252,7 @@ static void finish_save242(void)
     }
     if (cleanupWarning271)
         status("Saved. Old backup could not be removed. Check .DT0 / .MX0 / .NX0.");
+    return 1;
 }
 static void table_key242(unsigned c, unsigned sc)
 {

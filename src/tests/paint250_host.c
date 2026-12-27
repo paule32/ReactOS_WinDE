@@ -3,6 +3,9 @@
 #include <assert.h>
 #include <stdio.h>
 #define APP160_ROLE 19
+#ifndef TEST_SHARED_FILE_DIALOG364
+#define REDE_LEGACY_FILE_PICKER_TEST
+#endif
 #include "../userland/win32/paint247.c"
 static mdi240 packet;
 static int blocked;
@@ -21,8 +24,56 @@ uint32_t RedeCdRead(rede_cd56 *r)
     (void)r;
     return 1;
 }
+#ifdef TEST_SHARED_FILE_DIALOG364
+static unsigned open_calls,save_calls,payload_calls;
+static unsigned simulated_result;
+static uint8_t test_png[FILE_MAX247];
+static unsigned test_png_size;
+static REDE_OPENFILE_RESULTA test_target={.drive='C',.path="NEW     PNG"};
+static rede_save_payload364 submitted;
+#endif
 uint32_t RedeFsCall(rede_request54 *r)
 {
+#ifdef TEST_SHARED_FILE_DIALOG364
+    if (r->op==R54_SAVE_DIALOG362) {
+        void *buffer=(void *)(uintptr_t)r->buffer;
+        switch (r->offset) {
+        case OPEN364_START:
+        case SAVE364_START: {
+            const rede_save_options364 *options=buffer;
+            assert(r->length==sizeof *options && !strcmp(options->extra_extensions[0],"GIF"));
+            if (r->offset==OPEN364_START) ++open_calls;
+            else ++save_calls;
+            return 0;
+        }
+        case SAVE364_TARGET:
+            *(REDE_OPENFILE_RESULTA *)buffer=test_target;
+            return 0;
+        case SAVE364_SUPPLY:
+            submitted=*(const rede_save_payload364 *)buffer;
+            ++payload_calls;
+            if (submitted.size) {
+                test_png_size=submitted.size;
+                assert(test_png_size<=sizeof test_png);
+                assert(submitted.data==(uint32_t)(uintptr_t)encoded);
+                memcpy(test_png,encoded,test_png_size);
+            }
+            return 0;
+        case OPEN363_RESULT:
+            if (simulated_result==REDE_OPEN_SELECTED) *(REDE_OPENFILE_RESULTA *)buffer=test_target;
+            /* fall through */
+        case SAVE362_RESULT:
+            r->result=simulated_result;
+            return 0;
+        }
+    }
+    if (r->op==R54_FETCH250 && !strcmp(r->path,test_target.path) && test_png_size) {
+        assert(r->buffer==(uint32_t)(uintptr_t)encoded);
+        memcpy(encoded,test_png,test_png_size);
+        r->result=test_png_size;
+        return 0;
+    }
+#endif
     if (r->op == R54_DIR)
         return 0;
     if (r->op == R54_LIST)
@@ -79,6 +130,37 @@ static void tap250(int x, int y)
     if (packet.panel.focus)
         move250(MDI_UP, x, y, 0);
 }
+#ifdef TEST_SHARED_FILE_DIALOG364
+int main(void)
+{
+    send250(0,0,0);
+    tap250(CX,CY);
+    assert(dirty && pic[0]==fg);
+    send250(MDI_KEY,19,0); /* Ctrl+S on an unnamed picture opens Save As. */
+    assert(save_calls==1 && picture_dialog364==PICTURE_SAVE364 && dialog==0);
+    send250(MDI_WHEEL,0,REDE_FILE_PREPARE364);
+    assert(payload_calls==1 && submitted.size>8 && !submitted.error[0]);
+    assert(!memcmp(test_png,"\x89PNG",4) && dirty && !*path);
+    simulated_result=REDE_SAVE_CANCELLED;
+    send250(MDI_WHEEL,0,REDE_FILE_DIALOG_EVENT);
+    assert(!picture_dialog364 && dirty && !*path);
+    send250(MDI_KEY,19,0);
+    send250(MDI_WHEEL,0,REDE_FILE_PREPARE364);
+    simulated_result=REDE_SAVE_WRITTEN;
+    send250(MDI_WHEEL,0,REDE_FILE_DIALOG_EVENT);
+    assert(save_calls==2 && !dirty && !strcmp(path,test_target.path) && packet.run.action==RUN_LINK247);
+    send250(MDI_KEY,15,0);
+    assert(open_calls==1 && picture_dialog364==PICTURE_OPEN364);
+    simulated_result=REDE_OPEN_SELECTED;
+    send250(MDI_WHEEL,0,REDE_FILE_DIALOG_EVENT);
+    assert(!picture_dialog364 && !dirty && pic[0]==fg && strstr(message,"Picture opened"));
+    protectOriginal=1;
+    file247(4);
+    send250(MDI_WHEEL,0,REDE_FILE_PREPARE364);
+    assert(!submitted.size && strstr(submitted.error,"preserve the original"));
+    puts("Project 364: Paint uses the owned Open and Save dialogs, preserves cancellation and encodes the selected format");
+}
+#else
 static void type250(const char *s)
 {
     send250(MDI_KEY, 1, 0);
@@ -166,3 +248,5 @@ int main(void)
         "Stage 250: white canvas, modal Save File, drag, split, icons, clipboard, damage, failure, retry and discard OK");
     return 0;
 }
+
+#endif

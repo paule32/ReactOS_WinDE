@@ -10,6 +10,12 @@
 #define fat_write mock_fat_write
 #define fat_alloc_cluster mock_fat_alloc_cluster
 #define fat_dos_date mock_fat_dos_date
+#define fat_dos_time296 mock_fat_dos_time296
+#define fat_touch296 mock_fat_touch296
+#define fat_stat296 mock_fat_stat296
+#define fat_list_docx369 mock_fat_list_docx369
+#define fat_open_docx369 mock_fat_open_docx369
+#define fat_publish_docx369 mock_fat_publish_docx369
 #define fat_create mock_fat_create
 #define fat_mkdir mock_fat_mkdir
 #define fat_delete mock_fat_delete
@@ -153,8 +159,44 @@ static void visit130(void *ctx, const char *n, u8 a, u16 created, u16 date, u32 
     e->base.size = size;
     e->created = created;
 }
+static rede_request54 upload_job;
+static u8 upload_copy[REDE298_IO];
+static int upload_polled;
+
+static uint32_t upload_service(rede_request54 *r)
+{
+    r->result = 0;
+    if (r->op <= R54_FTP_REPLACE370)
+    {
+        if (upload_job.op)
+            return 0;
+        upload_job = *r;
+        static const unsigned disk_ops[] = {R54_CREATE, R54_EXTEND, R54_RENAME117, R54_REPLACE117};
+        upload_job.op = disk_ops[r->op - R54_FTP_CREATE370];
+        if (r->length)
+        {
+            assert(r->length <= sizeof upload_copy);
+            memcpy(upload_copy, ptr122(r->buffer, r), r->length);
+            upload_job.buffer = (uint32_t)(uintptr_t)upload_copy;
+        }
+        upload_polled = 0;
+        r->result = FTP_IO_READY370;
+        return 0;
+    }
+    assert(upload_job.op && !strcmp(upload_job.path, r->path));
+    if (r->op == R54_FTP_CANCEL370)
+        upload_job.op = 0;
+    else if (upload_polled++)
+    {
+        r->result = RedeFsCall(&upload_job) ? FTP_IO_FAILED370 : FTP_IO_READY370;
+        upload_job.op = 0;
+    }
+    return 0;
+}
 uint32_t RedeFsCall(rede_request54 *r)
 {
+    if (r->op >= R54_FTP_CREATE370 && r->op <= R54_FTP_CANCEL370)
+        return upload_service(r);
     if (r->op == fail_op122)
     {
         fail_op122 = 0;

@@ -169,6 +169,7 @@ wm_destroy:
  call console_close_state
 .not_console:
 %ifdef SHELL54
+ call save_dialog_teardown362
  call frame_destroy221
  call btn_destroy167
  call ed_is158

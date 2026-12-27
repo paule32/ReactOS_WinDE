@@ -34,7 +34,244 @@ static int issue197(unsigned op197)
     return call(&r) == 0;
 }
 #include "../native/registry_blob214.h"
+#include "../native/registry_edit375.h"
+#include "../native/registry_import378.h"
 static int memory_read214(void *c,u32 off,void *b,u32 n){memcpy(b,(u8*)c+off,n);return 0;}
+static void check_regedit375(const u8 *prior)
+{
+    u8 live[REG160_BYTES], reloaded[REG214_SIZE];
+    memcpy(live,prior+4,sizeof live);
+    reg375_edit string={.key=12,.type=REG375_SZ,.length=6,.data="hello"};
+    reg375_edit binary={.key=11,.type=REG375_BINARY,.before=17,.length=4,
+                       .name="OtherBinary",.data={0x00,0x11,0xfe,0xff}};
+    u8 boot[REG214_SIZE];
+    memcpy(boot,prior,sizeof boot);
+    u8 old_binary[16]={1,2};
+    assert(!reg214_set(boot,"OtherBinary",3,old_binary,sizeof old_binary));
+    memcpy(live,boot+4,sizeof live);
+    memcpy(binary.old_data,old_binary,sizeof old_binary);
+    u8 *mode=reg214_value(boot,"DisplayMode",0);
+    assert(mode && reg214_get(mode+4)==4 && reg214_get(mode+8)==4);
+    reg375_edit number={.key=11,.type=REG375_DWORD,.before=5,.length=4,
+                        .name="DisplayMode",.data={0xff,0xff,0xff,0xff}};
+    memcpy(number.old_data,mode+44,4);
+    assert(ul_registry_edit375(&service,live,&string)==REG375_SAVED);
+    assert(ul_registry_edit375(&service,live,&string)==REG375_CHANGED);
+    deny_write228=1;
+    assert(ul_registry_edit375(&service,live,&binary)==REG375_STORAGE);
+    deny_write228=0;
+    assert(ul_registry_edit375(&service,live,&binary)==REG375_SAVED);
+    assert(ul_registry_edit375(&service,live,&number)==REG375_SAVED);
+
+    fat32 reopened;
+    assert(!fat_mount(&reopened,0,read197,write197,TEST_SECTORS197));
+    u32 seq; int which;
+    assert(!reg214_load(&reopened,reloaded,&seq,&which));
+    assert(!strcmp((char *)reg214_value(reloaded,"OtherSetting",0)+44,"preserved"));
+    u8 *found=reg214_value(reloaded,"OtherBinary",0);
+    assert(found && reg214_get(found+8)==4 && !memcmp(found+44,binary.data,4));
+    found=reg214_value(reloaded,"DisplayMode",0);
+    assert(found && reg214_get(found+44)==UINT32_MAX);
+    string.before=7;
+    memcpy(string.old_data,string.data,6);
+    string.length=1;
+    string.data[0]=0;
+    assert(ul_registry_edit375(&service,live,&string)==REG375_SAVED);
+    assert(!reg214_load(&reopened,reloaded,&seq,&which));
+    unsigned slot;
+    string.before=2; string.old_data[0]=0;
+    assert(reg375_slot(reloaded+4,&string,&slot)==REG375_SAVED);
+    binary.before=5;
+    memcpy(binary.old_data,binary.data,4);
+    binary.length=0;
+    assert(ul_registry_edit375(&service,live,&binary)==REG375_SAVED);
+    assert(!reg214_load(&reopened,reloaded,&seq,&which));
+    assert(!reg214_get(reg214_value(reloaded,"OtherBinary",0)+8));
+    puts("Registry editor: durable string, unnamed default, bytes, DWORD, failed write and stale draft OK");
+}
+
+static void check_manage377(void)
+{
+    u8 live[REG160_BYTES], reloaded[REG214_SIZE], backup[REG160_BYTES];
+    u32 seq; int which;
+    assert(!reg214_load(&service.fs,reloaded,&seq,&which));
+    memcpy(live,reloaded+4,sizeof live);
+    u32 next=reg214_get(reloaded);
+    unsigned key=next, child=key+1;
+    reg375_edit change={.action=REG377_KEY_CREATE,.key=11,.new_name="Example"};
+    assert(ul_registry_manage377(&service,live,&next,&change)==(key<<8));
+    assert(next==child);
+    strcpy(change.new_name,"example");
+    assert(ul_registry_manage377(&service,live,&next,&change)==REG377_DUPLICATE);
+    change.key=key;
+    strcpy(change.new_name,"Child");
+    assert(ul_registry_manage377(&service,live,&next,&change)==(child<<8));
+    assert(next==child+1);
+
+    change=(reg375_edit){.action=REG377_KEY_RENAME,.key=key,.parent=11,
+                         .name="Example",.new_name="Renamed"};
+    memcpy(backup,live,sizeof live);
+    deny_write228=1;
+    assert(ul_registry_manage377(&service,live,&next,&change)==REG375_STORAGE);
+    assert(!memcmp(backup,live,sizeof live));
+    deny_write228=0;
+    assert(ul_registry_manage377(&service,live,&next,&change)==(key<<8));
+    assert(!strcmp((char *)reg377_key_at(live,key)+4,"Renamed"));
+    assert(reg214_get(reg377_key_at(live,child))==key);
+    assert(ul_registry_manage377(&service,live,&next,&change)==REG375_CHANGED);
+
+    const unsigned types[]={REG375_SZ,REG375_BINARY,REG375_DWORD};
+    const unsigned lengths[]={1,0,4};
+    const char *names[]={"String","Bytes","Number"};
+    unsigned slots[3];
+    for (unsigned i=0; i<3; ++i)
+    {
+        change=(reg375_edit){.action=REG377_VALUE_CREATE,.key=child,.type=types[i]};
+        strcpy(change.new_name,names[i]);
+        unsigned result=ul_registry_manage377(&service,live,&next,&change);
+        assert(!(result&255) && (result>>8)>0);
+        slots[i]=(result>>8)-1;
+        const u8 *v=reg377_value_at(live,slots[i]);
+        assert(reg214_get(v)==child && reg214_get(v+4)==types[i] &&
+               reg214_get(v+8)==lengths[i] && !reg214_get(v+44));
+    }
+    change=(reg375_edit){.action=REG377_VALUE_RENAME,.key=child,.name="Bytes",
+                         .type=REG375_BINARY,.before=1,.new_name="number"};
+    assert(ul_registry_manage377(&service,live,&next,&change)==REG377_DUPLICATE);
+    strcpy(change.new_name,"Octets");
+    assert(ul_registry_manage377(&service,live,&next,&change)==((slots[1]+1)<<8));
+    change.action=REG377_VALUE_DELETE;
+    strcpy(change.name,"Octets");
+    assert(ul_registry_manage377(&service,live,&next,&change)==REG375_SAVED);
+    assert(!reg214_get(reg377_value_at(live,slots[1])));
+
+    fat32 reopened;
+    assert(!fat_mount(&reopened,0,read197,write197,TEST_SECTORS197));
+    assert(!reg214_load(&reopened,reloaded,&seq,&which));
+    assert(reg214_get(reloaded)==next);
+    assert(!strcmp((char *)reg377_key_at(reloaded+4,key)+4,"Renamed"));
+    change=(reg375_edit){.key=child,.name="Number"};
+    unsigned empty, found=reg375_find(reloaded+4,&change,&empty);
+    assert(found<REG160_VALUES && reg214_get(reg377_value_at(reloaded+4,found)+4)==REG375_DWORD);
+    strcpy(change.name,"Octets");
+    assert(reg375_find(reloaded+4,&change,&empty)==REG160_VALUES);
+
+    change=(reg375_edit){.action=REG377_KEY_DELETE,.key=key,.parent=11,.name="Renamed"};
+    const uint32_t mask=reg377_tree(live,key);
+    change.stamp=reg377_stamp(live,mask);
+    u8 *value=reg377_value_at(live,slots[2]);
+    value[44]=1;
+    assert(ul_registry_manage377(&service,live,&next,&change)==REG375_CHANGED);
+    value[44]=0;
+    assert(ul_registry_manage377(&service,live,&next,&change)==(11u<<8));
+    assert(!reg214_get(reg377_key_at(live,key)) && !reg214_get(reg377_key_at(live,child)));
+    assert(!reg214_load(&reopened,reloaded,&seq,&which));
+    assert(!reg214_get(reg377_key_at(reloaded+4,key)) &&
+           !reg214_get(reg377_key_at(reloaded+4,child)));
+    for (unsigned i=0; i<REG160_VALUES; ++i)
+        assert(!reg377_contains(mask,reg214_get(reg377_value_at(reloaded+4,i))));
+    assert(!strcmp((char *)reg214_value(reloaded,"OtherSetting",0)+44,"preserved"));
+    change=(reg375_edit){.action=REG377_KEY_CREATE,.key=11,.new_name="After deletion"};
+    assert(ul_registry_manage377(&service,live,&next,&change)==((child+1)<<8));
+    change=(reg375_edit){.action=REG377_KEY_DELETE,.key=2,.parent=1,.name="HKEY_LOCAL_MACHINE"};
+    assert(ul_registry_manage377(&service,live,&next,&change)==REG377_PROTECTED);
+    puts("Registry context actions: FAT reload, duplicate names, stale subtree, rollback and monotonic keys OK");
+}
+
+static unsigned lookup_value378(const u8 *cm, unsigned key, const char *name)
+{
+    reg375_edit find={.key=key};
+    strcpy(find.name,name);
+    unsigned empty, found=reg375_find(cm,&find,&empty);
+    assert(found<REG160_VALUES);
+    return found;
+}
+
+static void check_import_export378(void)
+{
+    static registry160_wire view;
+    static u8 exported[REG378_LIMIT], copy[REG378_LIMIT];
+    static const char legacy[]=
+        "REGEDIT4\r\n"
+        "; import a selected branch\r\n"
+        "[HKEY_CURRENT_USER\\Environment\\ImportTest]\r\n"
+        "@=\"Default\"\r\n"
+        "\"Quoted\"=\"A \\\\ B \\\"C\\\"\"\r\n"
+        "\"Bytes\"=hex:00,11,\\\r\n"
+        "  ff\r\n"
+        "\"EmptyBinary\"=hex:\r\n"
+        "\"Number\"=dword:fedcba98\r\n"
+        "\"List\"=hex(7):41,00,42,00,00\r\n"
+        "\"RawString\"=hex(1):41,00,42,00\r\n"
+        "[HKEY_CURRENT_USER\\Environment\\ImportTest\\EmptyChild]\r\n";
+    u8 live[REG160_BYTES], before[REG160_BYTES], reloaded[REG214_SIZE];
+    u32 seq; int which;
+    assert(!reg214_load(&service.fs,reloaded,&seq,&which));
+    memcpy(live,reloaded+4,sizeof live);
+    u32 next=reg214_get(reloaded);
+    unsigned key=next, child=next+1;
+    assert(ul_registry_import378(&service,live,&next,(const u8 *)legacy,sizeof legacy-1)==REG378_OK);
+    assert(next==child+1 && reg214_get(reg377_key_at(live,child))==key);
+    assert(ul_registry_import378(&service,live,&next,(const u8 *)legacy,sizeof legacy-1)==REG378_EMPTY);
+
+    fat32 reopened;
+    assert(!fat_mount(&reopened,0,read197,write197,TEST_SECTORS197));
+    assert(!reg214_load(&reopened,reloaded,&seq,&which));
+    memcpy(view.keys,reloaded+4,sizeof view.keys);
+    memcpy(view.values,reloaded+4+sizeof view.keys,sizeof view.values);
+    unsigned omitted, size=reg378_export(&view,key,exported,sizeof exported,&omitted);
+    assert(size>2 && !omitted && exported[0]==0xff && exported[1]==0xfe);
+    char ascii[4096];
+    assert(size/2<=sizeof ascii);
+    for (unsigned i=1; i<size/2; ++i) ascii[i-1]=(char)exported[i*2];
+    ascii[size/2-1]=0;
+    assert(strstr(ascii,"[HKEY_CURRENT_USER\\Environment\\ImportTest\\EmptyChild]"));
+    assert(!strstr(ascii,"[HKEY_LOCAL_MACHINE]"));
+    assert(strstr(ascii,"@=\"Default\"") && strstr(ascii,"dword:FEDCBA98"));
+    assert(strstr(ascii,"hex:00,11,FF") && strstr(ascii,"hex(7):41,00,00,00,42,00,00,00,00,00"));
+
+    fatfile file;
+    assert(!fat_create(&service.fs,"BRANCH  REG",&file) && !fat_grow(&file,size));
+    assert(!reg214_write(&file,0,exported,size));
+    assert(!fat_open(&reopened,"BRANCH  REG",&file) && !reg214_read(&file,0,copy,size));
+    assert(!memcmp(exported,copy,size));
+
+    static const char invalid[]="REGEDIT4\n[HKEY_CURRENT_USER\\Environment\\ImportTest]\n"
+                                "\"Number\"=dword:12345678\n\"Bad\"=hex:0Q\n";
+    memcpy(before,live,sizeof live);
+    u32 old_seq=seq;
+    unsigned rc=ul_registry_import378(&service,live,&next,(const u8 *)invalid,sizeof invalid-1);
+    assert((rc&255)==REG378_SYNTAX && (rc>>8)==4);
+    assert(!memcmp(live,before,sizeof live) && !reg214_load(&reopened,reloaded,&seq,&which) && seq==old_seq);
+    static const char token[]="REGEDIT4\n[HKEY_CURRENT_USER\\SOFTWARE]\n\"PrintToken\"=-\n";
+    rc=ul_registry_import378(&service,live,&next,(const u8 *)token,sizeof token-1);
+    assert((rc&255)==REG378_PROTECTED && !memcmp(live,before,sizeof live));
+
+    static const char erase[]="REGEDIT4\n[HKEY_CURRENT_USER\\Environment\\ImportTest]\n"
+                              "\"Bytes\"=-\n[-HKEY_CURRENT_USER\\Environment\\ImportTest\\EmptyChild]\n";
+    deny_write228=1;
+    assert(ul_registry_import378(&service,live,&next,(const u8 *)erase,sizeof erase-1)==REG378_IO);
+    assert(!memcmp(live,before,sizeof live));
+    deny_write228=0;
+    assert(ul_registry_import378(&service,live,&next,(const u8 *)erase,sizeof erase-1)==REG378_OK);
+    assert(!reg214_get(reg377_key_at(live,child)));
+    assert(!reg214_load(&reopened,reloaded,&seq,&which));
+    assert(!reg214_get(reg377_key_at(reloaded+4,child)));
+    assert(ul_registry_import378(&service,live,&next,copy,size)==REG378_OK);
+    assert(next==child+2 && reg214_get(reg377_key_at(live,child+1))==key);
+    assert(!reg214_load(&reopened,reloaded,&seq,&which));
+    const u8 *raw=reg377_value_at(reloaded+4,lookup_value378(reloaded+4,key,"RawString"));
+    assert(reg214_get(raw+8)==4 && !memcmp(raw+44,"A\0B",4));
+    const u8 *bytes=reg377_value_at(reloaded+4,lookup_value378(reloaded+4,key,"Bytes"));
+    assert(reg214_get(bytes+8)==3 && !memcmp(bytes+44,"\0\x11\xff",3));
+    assert(!strcmp((char *)reg214_value(reloaded,"OtherSetting",0)+44,"preserved"));
+
+    memcpy(view.keys,reloaded+4,sizeof view.keys);
+    memcpy(view.values,reloaded+4+sizeof view.keys,sizeof view.values);
+    assert(reg378_export(&view,1,copy,sizeof copy,&omitted)>size && omitted==1);
+    assert(!reg378_export(&view,1,copy,8,&omitted));
+    puts(".reg: selected branch, full export, encoding, FAT remount, typed values and transactional errors OK");
+}
 int main(void){
     disk197=calloc(TEST_SECTORS197,512);assert(disk197);
     ul_backend backend;assert(ul_platform_backend(&p,&backend)&&backend.create(backend.ctx,&space));assert(backend.map(backend.ctx,space,req,0,4096,0xc0000000u));
@@ -87,6 +324,9 @@ int main(void){
     deny_write228=1;assert(!ul_registry_flush228(&service));deny_write228=0;
     assert(ul_registry_flush228(&service));
     service.locked=1;assert(!ul_registry_flush228(&service));service.locked=0;
+    check_regedit375(snap);
+    check_manage377();
+    check_import_export378();
     assert(!fat_open(fs,REG214_A,&f)&&!reg214_write(&f,0,old,512));
     assert(!fat_open(fs,REG214_B,&f)&&!reg214_write(&f,0,old,512));
     unsigned before=writes197;assert(!ul_registry_flush228(&service)&&writes197==before);

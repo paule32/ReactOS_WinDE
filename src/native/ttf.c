@@ -110,6 +110,16 @@ int ttf_outline(ttf *f, u32 g, u32 *p, u32 *n)
     *n = e - a;
     return 0;
 }
+int ttf_bounds(ttf *f, u32 glyph, int box[4])
+{
+    u32 offset, size;
+    u8 b[10];
+    if (ttf_outline(f, glyph, &offset, &size) || (size && (size < sizeof b || get(f, offset, b, sizeof b))))
+        return -1;
+    for (unsigned i = 0; i < 4; i++)
+        box[i] = size ? (int16_t)s(b + 2 + i * 2) : 0;
+    return box[0] > box[2] || box[1] > box[3] ? -1 : 0;
+}
 int ttf_advance(ttf *f, u32 g, u16 *out)
 {
     u8 b[2];
@@ -120,6 +130,18 @@ int ttf_advance(ttf *f, u32 g, u16 *out)
     if (get(f, f->hmtx + g * 4, b, 2))
         return -1;
     *out = s(b);
+    return 0;
+}
+int ttf_bearing(ttf *f, u32 glyph, int *out)
+{
+    if (glyph >= f->count)
+        return -1;
+    u8 b[2];
+    u32 offset = glyph < f->metrics ? glyph * 4 + 2 :
+                 f->metrics * 4 + (glyph - f->metrics) * 2;
+    if (get(f, f->hmtx + offset, b, sizeof b))
+        return -1;
+    *out = (int16_t)s(b);
     return 0;
 }
 /* Unicode cmap format 4 and 12; bounded table reads. */

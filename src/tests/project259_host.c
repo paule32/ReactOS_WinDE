@@ -100,11 +100,11 @@ int main(void)
     tap242(PROJECT_BROWSE259, 0, 1);
     assert(!dialog241);
     tap242(PROJECT_BROWSE259, 0, 0);
-    assert(sf.folderOnly && sf.nt == 2 && sf.focus == TREE250);
-    send(MDI_KEY, 0, 80);
-    assert(equal(sf.directory, "C:/WORK"));
-    send(MDI_KEY, 27, 0);
-    assert(!dialog241 && !*projectBase259);
+    assert(ide_picker365.mode==IDE_PROJECT_FOLDER366 && !dialog241 &&
+           (requested365.flags&REDE_FILE_FOLDER366) && requested365.drives==IDE_DRIVE_C365 &&
+           !requested365.initial_file.path[0]);
+    cancel_dialog365();
+    assert(!*projectBase259);
     tap242(PROJECT_PATH259, 0, 0);
     type242("c:/missing");
     enter259();
@@ -114,9 +114,12 @@ int main(void)
     enter259();
     assert(equal(projectBase259, src) && !pathFocus259);
     tap242(PROJECT_BROWSE259, 0, 0);
-    assert(equal(sf.directory, "C:/WORK/SRC"));
-    send(MDI_KEY, 0, 72);
-    enter259();
+    assert(ide_picker365.mode==IDE_PROJECT_FOLDER366 &&
+           equal(requested365.initial_file.path,src));
+    open_dialog_file365('C',"");
+    assert(!dialog241 && !projectBase259[0]);
+    tap242(PROJECT_BROWSE259,0,0);
+    open_dialog_file365('C',work);
     assert(!dialog241 && equal(projectBase259, work));
     assert(equal(chosen241(1), program));
     save259();
@@ -143,18 +146,18 @@ int main(void)
     send(MDI_KEY, 0, 0x52);
     assert(document246(active) && edit241.fresh && edit241.cat == 1);
     save259();
-    assert(sf.folderOnly == 0 && dialog241 == EDITOR_SAVE252 && equal(sf.directory, "C:/WORK"));
-    send(MDI_KEY, 27, 0);
-    assert(!dialog241 && edit241.fresh && edit241.dirty && !lookup(edit241.path));
+    assert(ide_picker365.mode==IDE_SAVE365 && !dialog241 &&
+           !strncmp(requested365.initial_file.path,"WORK       /",12));
+    cancel_dialog365();
+    assert(edit241.fresh && edit241.dirty && !lookup(edit241.path));
     tap242(HEADER, 0, 0);
     tap242(MENUITEM, 2, 0);
-    assert(dialog241 == EDITOR_SAVE252);
-    type242("src/demo");
+    assert(ide_picker365.mode==IDE_SAVE365);
     diskFull = 1;
-    enter259();
-    assert(dialog241 && edit241.dirty && edit241.fresh);
+    assert(!save_dialog_file365("WORK       /SRC        /DEMO    PRG") &&
+           edit241.dirty && edit241.fresh);
     diskFull = 0;
-    enter259();
+    assert(save_dialog_file365("WORK       /SRC        /DEMO    PRG"));
     assert(!dialog241 && !edit241.dirty &&
            equal(edit241.path, "WORK       /SRC        /DEMO    PRG"));
     type242("abc");
@@ -167,17 +170,17 @@ int main(void)
     close_child(PROGRAM);
     new_doc246(0);
     send(MDI_KEY, 0, 0x3c);
-    assert(dialog241 == EDITOR_SAVE252 && !packet.run.action);
-    enter259();
+    assert(ide_picker365.mode==IDE_SAVE365 && !packet.run.action);
+    assert(save_dialog_file365(edit241.path));
     assert(packet.run.action == RUN_OPEN && lookup(packet.run.path));
     close_child(FORM);
     new_doc246(0);
     send(MDI_KEY, 0, 0x203e);
     assert(dialog241 == ASK241);
     enter259();
-    assert(dialog241 == EDITOR_SAVE252);
+    assert(ide_picker365.mode==IDE_SAVE365);
     int id = active;
-    enter259();
+    assert(save_dialog_file365(edit241.path));
     assert(!dialog241 && !children[id].state);
     puts("Project 259: selection, Insert, wheel, folder, relative paths, menu, F2/F5 and save OK");
     return 0;

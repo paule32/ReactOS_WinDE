@@ -1,0 +1,2 @@
+# Stage 278 / Project 325
+Explicit offline VMware activation transaction. CDECL callbacks claim BDF, size BAR2 and release BDF with owner 12. Start requires caller-confirmed offline state; no boot invocation. Retain ownership on active or quarantined binding, release after successful stop. Cleanup refuses while owned. No automatic hardware quiescence, no runtime test. Existing BIOS display unchanged.

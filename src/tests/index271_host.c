@@ -206,8 +206,7 @@ int main(void)
     assert(viewer.order == 1 && viewer.ordinal == 1);
     export271();
     save_as246();
-    save_to246("COPY    DBF");
-    complete242();
+    assert(save_dialog_file365("COPY    DBF"));
     assert(lookup("COPY    MDX") && lookup("COPY    NDX") && lookup("COPY    DBT"));
     close271();
     open_file(2);

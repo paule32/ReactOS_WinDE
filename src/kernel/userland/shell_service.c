@@ -1,5 +1,6 @@
 #include "../../userland/shell32/heap.h"
 #include "shell_service.h"
+#include "atapi.h"
 #include "../../common/cabinet.h"
 /* Only this supervisor component uses native FAT32 and format operations. */
 #if defined(REDE_TEXTUI_MODULE) || defined(REDE_DOS_HOST)
@@ -46,6 +47,28 @@ static void stamp296(ul_shell54 *s)
 _Static_assert(sizeof(rede_request54) == 304, "ABI size");
 _Static_assert(sizeof(rede_dirent54) == 20, "ABI dirent size");
 _Static_assert(sizeof(rede_cd56) == 544, "CD ABI size");
+#include "../../common/docx_path369.h"
+
+static int open_file369(fat32 *fs,const char *path,fatfile *out)
+{
+    return docx_path369(path)?fat_open_docx369(fs,path,out,0):fat_open(fs,path,out);
+}
+
+typedef struct {
+    rede_dirent369 *entries;
+    unsigned skip,count,limit;
+} listing369;
+
+static int visit369(void *ctx,const char *name,unsigned attr)
+{
+    listing369 *list=ctx;
+    if (list->skip) { --list->skip; return 0; }
+    rede_dirent369 *item=&list->entries[list->count++];
+    *item=(rede_dirent369){.attr=attr};
+    for (unsigned i=0;i<sizeof item->name-1 && name[i];++i) item->name[i]=name[i];
+    return list->count==list->limit;
+}
+
 static int validpath(const char *p, int root)
 {
     unsigned n = 0;
@@ -315,6 +338,9 @@ fat32 *ul_shell_dos_volume288(ul_shell54 *s,const char *path,int write,ul32 *epo
 {
     if(!s||!epoch||!validpath(path,0)||s->format_pending||ul_swap_path144(path)||
        (write&&(regpath160(path)||ul_transfer_protect300(s,'C',path,0))))return 0;
+#if defined(REDE_FREESTANDING) && defined(REDE_KMOD91) && defined(__i386__)
+    ul_ftp_disk_sync370();
+#endif
     if(!s->mounted){rede_request54 r={0};if(mount(s,&r))return 0;}
     if(write&&!s->fs.write)return 0;
     if(write)stamp296(s);
@@ -383,6 +409,10 @@ static int fileop(ul_shell54 *s, ul_platform43 *p, ul32 space, rede_request54 *r
     ul8 b[REDE54_IO], a = 0;
     ul32 got = 0;
     int rc = -1;
+#if defined(REDE_FREESTANDING) && defined(REDE_KMOD91) && defined(__i386__)
+    if (r->op != R54_CLOCK298 && (r->op != R54_MOUNT || r->flags != REDE290_MOUNT_REUSE))
+        ul_ftp_disk_sync370();
+#endif
     if(r->op==R54_FTP_GET214||r->op==R54_FTP_SET214)return ftp_registry214(s,p,space,r);
     if(r->op==R54_GRAPHICS_GET350||r->op==R54_GRAPHICS_SET350)return graphics_registry350(s,p,space,r);
     if(r->op==R54_DISPLAY_GET213||r->op==R54_DISPLAY_SET213)
@@ -415,9 +445,12 @@ static int fileop(ul_shell54 *s, ul_platform43 *p, ul32 space, rede_request54 *r
                    : format(s, r->op);
     if (!s->mounted || s->format_pending)
         return -1;
-    if (!validpath(r->path, r->op == R54_LIST130 || r->op == R54_LIST || r->op == R54_DIR ||
-                                r->op == R54_FREE))
+    int docx=(r->op==R54_OPEN || r->op==R54_READ || r->op==R54_FETCH250 ||
+              r->op==R54_STORE250) && docx_path369(r->path);
+    if (!docx && !validpath(r->path,r->op==R54_LIST130 || r->op==R54_LIST ||
+                           r->op==R54_LIST_DOCX369 || r->op==R54_DIR || r->op==R54_FREE))
         return -1;
+    if (docx && r->op==R54_STORE250 && ul_transfer_busy300(s)) return -1;
     if(space&&writes300(r)&&ul_transfer_protect300(s,'C',r->path,space))return -1;
     if (ul_swap_path144(r->path) && (r->op != R54_ATTR || r->flags))
         return -1;
@@ -434,7 +467,7 @@ static int fileop(ul_shell54 *s, ul_platform43 *p, ul32 space, rede_request54 *r
         rc = stream250(s, p, space, r, b);
         break;
     case R54_OPEN:
-        if (!fat_open(&s->fs, r->path, &f))
+        if (!open_file369(&s->fs,r->path,&f))
         {
             r->size = f.size;
             rc = 0;
@@ -457,7 +490,8 @@ static int fileop(ul_shell54 *s, ul_platform43 *p, ul32 space, rede_request54 *r
     {
         if (!r->length || r->length > REDE298_IO ||
             !range300(p, space, r->buffer, r->length, r->op == R54_READ,local) ||
-            fat_open(&s->fs, r->path, &f) || fat_seek(&f, r->offset))
+            (docx?open_file369(&s->fs,r->path,&f):fat_open(&s->fs,r->path,&f)) ||
+            fat_seek(&f,r->offset))
             break;
         ul8 *io=local?local:b;
         if(!local&&r->length>sizeof b){if(!p->alloc||!p->release||!(io=p->alloc(p->ctx,r->length)))break;}
@@ -508,6 +542,17 @@ release298:
         if (!rc && !copy300(p, space, r->buffer, entries, l.count * sizeof(*entries), 1,local))
             rc = -1;
         r->result = l.count;
+        break;
+    }
+    case R54_LIST_DOCX369:
+    {
+        rede_dirent369 entries[REDE54_LIST];
+        listing369 list={entries,r->offset,0,r->length};
+        if (!r->length || r->length>REDE54_LIST ||
+            !range300(p,space,r->buffer,r->length*sizeof *entries,1,local)) break;
+        rc=fat_list_docx369(&s->fs,r->path,visit369,&list);
+        if (!rc && !copy300(p,space,r->buffer,entries,list.count*sizeof *entries,1,local)) rc=-1;
+        r->result=list.count;
         break;
     }
     case R54_LIST130:
@@ -610,6 +655,8 @@ static int cd_path56(char *p)
     }
     return 0;
 }
+#include "ftp_disk370.inc"
+
 static ul32 cd_service56(ul_shell54 *s, ul_platform43 *p, ul32 space, ul32 a)
 {
     rede_cd56 r;
@@ -664,7 +711,8 @@ static int usb_request69(ul_shell54 *s, ul_platform43 *p, ul32 space, rede_reque
     if (drive < 'E' || drive > 'Z' || !s->usb_fs || !r->op ||
         (r->op > R54_USB_EJECT69 && r->op != R54_LIST130 && r->op != R54_RENAME_DIR130 &&
          r->op != R54_REMOVE_DIR130 && r->op != R54_RENAME117 && r->op != R54_REPLACE117 && r->op != R54_DATE193 &&
-         r->op != R54_FETCH250 && r->op != R54_STORE250) ||
+         r->op != R54_FETCH250 && r->op != R54_STORE250 && r->op != R54_CHECK115 &&
+         r->op != R54_LIST_DOCX369) ||
         (r->op >= R54_FORMAT_PREPARE && r->op <= R54_FORMAT_CANCEL))
         return -1;
     rede_request54 inner = *r;
@@ -688,6 +736,18 @@ static int usb_request69(ul_shell54 *s, ul_platform43 *p, ul32 space, rede_reque
         return -1;
     if (r->op == R54_USB_EJECT69)
         return s->usb_eject ? s->usb_eject(s->usb_ctx, drive, generation) : -1;
+    if (r->op == R54_CHECK115) {
+        if (inner.path[0]) return -1;
+        int checked=fat_check115(f,&r->size,&r->buffer);
+        r->result=checked==0?D115_OK:checked==FAT_MOUNT_IO?D115_FATIO:
+                  checked==FAT_MOUNT_ROOT?D115_ROOT_CHAIN:D115_SCAN;
+        r->flags=generation<<REDE69_GENERATION_SHIFT;
+        r->capacity=f->total;
+        r->spc=f->spc;
+        r->writable=f->write!=0;
+        return checked? -1 : 0;
+    }
+    if(inner.op==R54_STORE250 && docx_path369(inner.path) && ul_transfer_busy300(s)) return -1;
     if(space&&writes300(&inner)){
         if(ul_transfer_protect300(s,(unsigned)drive,inner.path,space))return -1;
         if(inner.op==R54_RENAME117||inner.op==R54_REPLACE117||inner.op==R54_RENAME_DIR130){
@@ -1082,6 +1142,19 @@ ul32 ul_shell_service54(void *ctx, ul_platform43 *p, ul32 space, ul32 fn, ul32 a
             return rc351?REDE54_ERR:0;
         }
         int rc;
+#if defined(REDE_FREESTANDING) && defined(REDE_KMOD91) && defined(__i386__)
+        if (r.op >= R54_FTP_CREATE370 && r.op <= R54_FTP_CANCEL370)
+        {
+            rc = ftp_disk_request(s, p, space, &r);
+            if (!ul_copy46(p, space, a, &r, sizeof r, 1))
+            {
+                if (!rc && r.result == FTP_IO_READY370 && r.op <= R54_FTP_REPLACE370)
+                    ftp_disk->state = FTP_DISK_EMPTY;
+                return REDE54_ERR;
+            }
+            return rc ? REDE54_ERR : 0;
+        }
+#endif
         if (r.op != R54_PRINT_GET209 && r.op != R54_PRINT_SET209 && r.path[0] && r.path[1] == ':')
             rc = usb_request69(s, p, space, &r,0);
         else

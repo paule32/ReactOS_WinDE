@@ -18,6 +18,8 @@ ui_font_finish156:
  mov byte [ui_font_ready],1
  jmp .redraw157
 .assets157:
+ cmp byte [COMP_ARIAL221+3*UI_STYLE],1
+ je .redraw157
  cmp byte [COMP_ICONS_READY157],1
  je .redraw157
  cmp byte [COMP_BRAND_READY157],1

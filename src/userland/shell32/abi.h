@@ -89,8 +89,20 @@ enum
     R54_CLOCK298, /* seconds since midnight + 1; zero if unavailable */
     R54_TRANSFER300, /* buffer = rede_transfer300; local console only */
     R54_GRAPHICS_GET350, R54_GRAPHICS_SET350, /* 464-byte graphics preference, offset=generation */
-    R54_VIDEO_QUERY351, R54_VIDEO_BEGIN351, R54_VIDEO_CONFIRM351, R54_VIDEO_CANCEL351
+    R54_VIDEO_QUERY351, R54_VIDEO_BEGIN351, R54_VIDEO_CONFIRM351, R54_VIDEO_CANCEL351,
+    R54_WALLPAPER361 /* DISPLAY.EXE only */,
+    R54_SAVE_DIALOG362, R54_LIST_DOCX369,
+    /* The trusted FTP process submits a copy of the input. Poll/cancel use
+     * the same temporary path. A zero result means busy/pending. */
+    R54_FTP_CREATE370, R54_FTP_APPEND370, R54_FTP_RENAME370, R54_FTP_REPLACE370,
+    R54_FTP_POLL370, R54_FTP_CANCEL370
 };
+enum { FTP_IO_READY370 = 1, FTP_IO_FAILED370 };
+typedef struct {
+    char name[64]; /* A verified DOCX leaf or packed 8.3 component. */
+    uint32_t attr;
+} rede_dirent369;
+
 /* STORE: buffer points to this descriptor. length is the new file size.
  * expectedPlusOne = 0 requires absence, otherwise compare the old bytes.
  * FETCH: buffer is the destination and length is its capacity. */

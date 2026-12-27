@@ -41,6 +41,8 @@ console_wheel153:
  cmp eax,3
  je .console159
 %ifdef SHELL54
+ cmp eax,[save_owner362]
+ je .done166
  call ed_dialog_wheel166
  jc .done166
  call ed_is158
@@ -54,8 +56,8 @@ console_wheel153:
  mov edx,0
  cmp byte [sm_window_kind155+eax-1],17
  je .pointer358
- cmp byte [sm_window_kind155+eax-1],22
- jne .wheel_send276
+ cmp byte [sm_window_kind155+eax-1],HOSTWIN_KIND359
+ jb .wheel_send276
 .pointer358:
  call sh_visible
  jc .pass
@@ -73,6 +75,8 @@ console_wheel153:
  call panel_changed159
  jmp .done166
 .other240:
+ call reg_wheel374
+ jc .done166
  call font_wheel237
  jc .done166
  call exp_wheel168

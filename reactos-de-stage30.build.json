@@ -1,10 +1,10 @@
 {
-  "built_utc": "2026-12-26T02:20:43.305766+00:00",
+  "built_utc": "2026-12-27T12:18:10.972516+00:00",
   "format": 1,
   "gmp32": true,
   "image": "reactos-de-stage30.img",
-  "image_sha256": "3a6945703a539fdd2c644a7382293cb9998dce894ae5a29d377367068719a197",
+  "image_sha256": "15c35601b89c97cc66ee194f6a112177f427dab24b8247e748dbe320f7dc48a7",
   "rdp_accounts": 16,
-  "release": "Stage 309",
-  "source_sha256": "850c415e08888b4412020e23d3573498acf503a2504755efdda5c00fe9693fd6"
+  "release": "Stage 330 Fix 2",
+  "source_sha256": "87980de4b8d481cdf882b58f4b1f63ba668924511db3856b36fd13eaf4af9dd8"
 }

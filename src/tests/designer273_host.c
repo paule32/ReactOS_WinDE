@@ -113,8 +113,7 @@ static void extra273(void)
     gesture_test273(d->client.x+83,d->client.y+39,90,25);
     layout273(1,83,39,90,25);
     send(MDI_KEY,19,0);
-    send(MDI_KEY,13,0);
-    assert(!edit241.dirty);
+    assert(save_dialog_file365(edit241.path) && !edit241.dirty);
     export273("LEGACY.WFM");
     send(MDI_KEY,0,0x3e);
     replace243(0, edit241.n, (const unsigned char *)computed, sizeof computed-1);
@@ -208,8 +207,8 @@ int main(void)
     tap242(SWITCH273,0,0);
     layout273(1,200,95,90,27);
     tap242(SAVE_DOC246,0,0);
-    assert(dialog241 == EDITOR_SAVE252);
-    send(MDI_KEY,13,0);
+    assert(ide_picker365.mode==IDE_SAVE365);
+    assert(save_dialog_file365(edit241.path));
     assert(!dialog241 && !edit241.fresh && !edit241.dirty);
     export273("NEW.WFM");
     tap242(EDIT_EXEC,0,0);

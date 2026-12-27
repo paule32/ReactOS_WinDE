@@ -1,0 +1,2 @@
+# Stage 285 / Project 332
+VIRTGPU.SYS service 13 ABI 1: read-only modern PCI capability snapshot parser (1af4:1050, display class), VERSION_1 feature selection and split ring size calculation. No hardware writes, DMA, queue activation or boot loading. BAR aperture sizes, MMIO ownership, alignment, DMA addresses, feature status handshake and GPU commands remain to be implemented. Driver publishes service when explicitly loaded by module broker. Build and manifest include driver. Existing display paths unchanged. Host test and PE32 build verified; NASM/QEMU unavailable.

@@ -1,4 +1,5 @@
 #include "rtl8139.h"
+_Static_assert(RTL_TX_OFFSET + 4u * 2048u <= RTL105_DMA_BYTES, "RTL8139 DMA layout");
 #include "../../include/bootinfo.h"
 /* PCI I/O BAR, QEMU-compatible RTL8139, polled single-owner driver.
  * DMA is physical, not a virtual heap address. No IRQ is unmasked. */
@@ -108,11 +109,12 @@ static void configure(rtl8139 *d)
     d->rx_offset = d->tx_next = 0;
     out32(p + 0x30, d->dma);
     for (u32 i = 0; i < 4; i++)
-        out32(p + 0x20 + i * 4, d->dma + 0x4000u + i * 2048);
+        out32(p + 0x20 + i * 4, d->dma + RTL_TX_OFFSET + i * 2048);
     out16(p + 0x3e, 0xffff);
     out16(p + 0x38, 0xfff0);
-    out8(p + 0x37, 0x0c); /* 8K ring, linear spill, broadcast+own unicast, max FIFO/DMA. */
-    out32(p + 0x44, 0x0000e78a);
+    out8(p + 0x37, 0x0c);
+    /* 32 KiB ring with linear spill, broadcast and own unicast. */
+    out32(p + 0x44, 0x0000e78a | (2u << 11));
     out32(p + 0x40, 0x03000600);
     out16(p + 0x3c, 0);
 }
@@ -184,7 +186,7 @@ int rtl8139_send(rtl8139 *d, const u8 *f, u32 n)
             out32(d->io + 0x40, in32(d->io + 0x40) | 1u);
             d->errors++;
         }
-        volatile u8 *dst = (volatile u8 *)(uintptr_t)(d->dma + 0x4000u + slot * 2048);
+        volatile u8 *dst = (volatile u8 *)(uintptr_t)(d->dma + RTL_TX_OFFSET + slot * 2048);
         for (u32 k = 0; k < n; k++)
             dst[k] = f[k];
         __asm__ volatile("" ::: "memory");

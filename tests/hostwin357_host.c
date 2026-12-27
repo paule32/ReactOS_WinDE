@@ -67,7 +67,7 @@ int main(void)
     event(MDI_DOWN,(151u<<16)|315u,0);
     event(MDI_UP,(151u<<16)|315u,0);
     event(MDI_WHEEL,(uint32_t)-2,(181u<<16)|188u);
-    assert(wire.panel.available>>16==166 && wire.panel.selected>>16==273);
+    assert(wire.panel.available>>16==166 && wire.panel.selected>>16==287);
     event(MDI_DOWN,UINT32_MAX,0);
     assert(wire.panel.mode==1 && !wire.panel.selected && !wire.count);
     event(7,0,0);

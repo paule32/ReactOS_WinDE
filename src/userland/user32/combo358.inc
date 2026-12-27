@@ -1,4 +1,4 @@
-enum { COMBO_ROWS=7, COMBO_ROW_H=15, COMBO_SCROLL_W=15 };
+enum { COMBO_ROWS=7, COMBO_ROW_H=REDE_UI_LINE_HEIGHT+1, COMBO_SCROLL_W=15 };
 static REDE_HWND combo_open;
 static int combo_hover=-1, combo_press=-1, combo_grab=-1;
 static REDE_RECT combo_area;
@@ -202,7 +202,7 @@ static void paint_combo(control_painter *p,window *w,REDE_HWND h)
     rede_edges(p,r.left,r.top,w->control.w,w->control.h,1,0);
     if (focus==h) rede_fill(p,r.left+1,r.top+1,inner-r.left-1,w->control.h-2,NAVY);
     const char *label=w->combo_selected>=0 ? w->choices[w->combo_selected] : w->control.text;
-    rede_text(p,r.left+3,r.top+(w->control.h-7)/2,inner-2,label,focus==h?LIGHT:INK);
+    rede_text(p,r.left+3,r.top+1,inner-2,w->control.h-2,label,focus==h?LIGHT:INK);
     rede_fill(p,inner,r.top,COMBO_SCROLL_W,w->control.h,FACE);
     rede_edges(p,inner,r.top,COMBO_SCROLL_W,w->control.h,combo_open==h,0);
     arrow_glyph(p,inner+COMBO_SCROLL_W/2,r.top+(w->control.h-4)/2,0,INK);
@@ -222,7 +222,7 @@ static void paint_combo_list(control_painter *p)
         int y=r.top+1+i*COMBO_ROW_H, index=w->combo_first+i;
         int selected=index==(combo_hover>=0?combo_hover:w->combo_selected);
         if (selected) rede_fill(p,r.left+1,y,right-r.left-1,COMBO_ROW_H,NAVY);
-        rede_text(p,r.left+4,y+4,right-2,w->choices[index],selected?LIGHT:INK);
+        rede_text(p,r.left+4,y,right-2,COMBO_ROW_H,w->choices[index],selected?LIGHT:INK);
     }
     if (!scrollbar) return;
     rede_fill(p,right,r.top+1,COMBO_SCROLL_W,r.bottom-r.top-2,FACE);

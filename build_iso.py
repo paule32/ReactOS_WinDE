@@ -19,9 +19,12 @@ import argparse
 from export_fixtures import export_fixtures
 from boot_layout import (
     KERNEL_LBA, TEXTUI_OFFSET, TEXTUI_SIGNATURE, KERNEL_BASE_30,
-    SHELL_BOOT_API_ALIGNMENT, SHELL_BOOT_API_SIGNATURE, SHELL_BOOT_API_VERSION,
     native_lba, amiga_png_lba, AMIGA_PNG_MAX, SECTOR_BYTES, c64_rom_lba,
-    C64_ROM_BYTES, kernel_bytes, kernel_disk_bytes, validate_boot_api,
+    C64_ROM_BYTES, kernel_bytes, kernel_disk_bytes,
+)
+from tools.boot_api50 import (
+    SHELL_BOOT_API_ALIGNMENT, SHELL_BOOT_API_SIGNATURE, SHELL_BOOT_API_VERSION,
+    validate_boot_api,
 )
 from amiga_asset import SIGNATURE
 from tools.pack_kernel import unpack_kernel_image, packed_info, METHODS, MAGICS

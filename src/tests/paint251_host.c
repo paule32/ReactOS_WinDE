@@ -2,6 +2,7 @@
 #include <assert.h>
 #include <stdio.h>
 #define APP160_ROLE 19
+#define REDE_LEGACY_FILE_PICKER_TEST
 #include "../userland/win32/paint247.c"
 static mdi240 packet;
 static unsigned char bmp[65536];

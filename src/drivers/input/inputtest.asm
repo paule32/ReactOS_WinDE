@@ -165,6 +165,8 @@ input_idle:
  jne .global_switch169
  call launch_message_key160
  jc .key_log
+ call reg_menu_key377
+ jc .key_log
 .global_switch169:
 %endif
  call wm_switch_key154

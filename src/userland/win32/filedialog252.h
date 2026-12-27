@@ -8,14 +8,7 @@ static void fileMessage252(int, int, int);
 static void folderChanged252(int);
 static int accepts252(const char *);
 static int enterDirectory252(void);
-static int sameBytes250(const void *x, const void *y, unsigned n)
-{
-    const unsigned char *a = x, *b = y;
-    for (unsigned i = 0; i < n; i++)
-        if (a[i] != b[i])
-            return 0;
-    return 1;
-}
+#include "file_entry366.h"
 enum
 {
     TREE250,
@@ -57,10 +50,10 @@ static struct
     int x, y, w, h, split, body, rows, cols;
     int grab, dx, dy, button, hover, modal, menuOpen, mx, my, hot, wheelPane;
     unsigned tick, iconTick;
-    int loading, editDir, scroll, folderOnly;
+    int loading, editDir, folderOnly;
     const char *caption261;
     char directory[128];
-    int caret, anchor;
+    file_entry366 entry;
     char note[96];
     tv_press242 press;
     WdmMenu243 popup;
@@ -230,7 +223,7 @@ static void choose250(int row, int toggle)
     if (sf.loading && sf.selected >= 0)
     {
         name[0] = 0;
-        sf.caret = sf.anchor = 0;
+        sf.entry.caret = sf.entry.anchor = 0;
     }
     sf.selected = -1;
     sf.top[1] = 0;
@@ -250,10 +243,10 @@ static void choose250(int row, int toggle)
 }
 static void setName250(const char *s)
 {
-    sf.editDir = sf.scroll = 0;
+    sf.editDir = sf.entry.scroll = 0;
     copy(name, sizeof name, s);
-    sf.anchor = 0;
-    sf.caret = length(name);
+    sf.entry.anchor = 0;
+    sf.entry.caret = length(name);
 }
 
 static void initPicker252(int loading)
@@ -274,7 +267,7 @@ static void initPicker252(int loading)
     sf.y = (H - low(390, H - 40)) / 2;
     layout250();
 
-    sf.editDir = sf.scroll = sf.cur = 0;
+    sf.editDir = sf.entry.scroll = sf.cur = 0;
     sf.directory[0] = 0;
 }
 static void revealFolder252(int root, const char *path)
@@ -338,16 +331,6 @@ static int thumb250(int side, int *len, int *range)
     *len = high(14, track * rows / (rows + m));
     *range = track - *len;
     return p.y + 18 + *range * sf.top[side] / high(1, m);
-}
-static void box250(int x, int y, int w, int h, int color, int style)
-{
-    if (w > 0 && h > 0 && x >= 4 && y >= 23 && x + w <= W && y + h <= H &&
-        wire->count < MDI_COMMANDS)
-        wire->items[wire->count++] = (draw240){x, y, w, h, color, style};
-}
-static void ink250(int x, int y, int w, int h, int color)
-{
-    box250(x, y, w, h, color, 0);
 }
 static void button250(int i, const char *label)
 {
@@ -473,39 +456,14 @@ static void field252(int dir)
     if (dir != sf.editDir)
     {
         sf.editDir = dir;
-        sf.tick = sf.anchor = sf.scroll = 0;
-        sf.caret = length(entry252());
+        sf.tick = sf.entry.anchor = sf.entry.scroll = 0;
+        sf.entry.caret = length(entry252());
     }
     sf.focus = NAME250;
 }
-static void drawEntry252(tv_rect a, int dir)
+static void drawEntry252(tv_rect a,int dir)
 {
-    const char *s = dir ? sf.directory : name;
-    int n = length(s), cells = high(1, (a.w - 11) / 8);
-    int current = dir == sf.editDir;
-    int l = current ? low(sf.caret, sf.anchor) : 0;
-    int r = current ? high(sf.caret, sf.anchor) : 0;
-    int first = dir ? high(0, n - cells) : 0;
-    if (current)
-    {
-        sf.scroll = limit(sf.scroll, high(0, sf.caret - cells), low(sf.caret, high(0, n - cells)));
-        first = sf.scroll;
-    }
-    int start = high(first, l), stop = low(first + cells, r);
-    box250(a.x, a.y, a.w, a.h, WHITE, 2);
-    if (start < stop)
-        ink250(a.x + 5 + (start - first) * 8, a.y + 4, (stop - start) * 8, 17,
-               sf.focus == NAME250 ? NAVY : GRAY);
-    for (int i = first; i < n && i < first + cells; i++)
-    {
-        char c[2] = {s[i], 0};
-        unsigned ix = wire->count;
-        text(a.x + 5 + (i - first) * 8, a.y + 4, 8, c, i >= l && i < r ? WHITE : BLACK);
-        if (wire->count > ix)
-            wire->items[ix].style |= 0x4000;
-    }
-    if (current && l == r && sf.focus == NAME250)
-        ink250(a.x + 5 + (l - first) * 8, a.y + 4, 1, 17, BLACK);
+    draw_file_entry366(a,dir?sf.directory:name,&sf.entry,dir==sf.editDir,sf.focus==NAME250,dir);
 }
 static void drawSave250(void)
 {
@@ -573,85 +531,17 @@ static void drawSave250(void)
         fileMessage252(x, y, w);
     }
 }
-static void edit250(unsigned c, int flags)
+static void edit250(unsigned c,int flags)
 {
-    char *value = entry252();
-    int cap = sf.editDir ? sizeof sf.directory : sizeof name;
-    int sc = flags & 255, n = length(value), lo = low(sf.anchor, sf.caret),
-        hi = high(sf.anchor, sf.caret);
-    if (c == WM_TIPS243)
-    {
-        sf.modal = TIPS250;
+    if (c==WM_TIPS243) {
+        sf.modal=TIPS250;
         return;
     }
-    if (c == 1)
-    {
-        sf.anchor = 0;
-        sf.caret = n;
-        return;
-    }
-    if (sc == 0x47 || sc == 0x4f || sc == 0x4b || sc == 0x4d)
-    {
-        int shift = flags & 0x800;
-        sf.caret = sc == 0x47   ? 0
-                   : sc == 0x4f ? n
-                   : sc == 0x4b ? (!shift && lo != hi ? lo : high(0, sf.caret - 1))
-                                : (!shift && lo != hi ? hi : low(n, sf.caret + 1));
-        if (!shift)
-            sf.anchor = sf.caret;
-        return;
-    }
-    if (c == 3 || c == 24)
-    {
-        if (lo == hi)
-            return;
-        memcpy(wire->panel.lines, value + lo, hi - lo);
-        wire->panel.automatic = hi - lo;
-        if (c == 3)
-            return;
-    }
-    char insert[128];
-    int k = 0;
-    if (c == 8)
-    {
-        if (lo == hi && lo > 0)
-            lo--;
-    }
-    else if (c == 127 || sc == 83)
-    {
-        if (lo == hi && hi < n)
-            hi++;
-    }
-    else if (c != 24)
-    {
-        char ch[2] = {(char)c, 0};
-        const char *src = c == 22 ? (const char *)wire->panel.lines : ch;
-        if (!*src)
-            return;
-        while (*src)
-        {
-            unsigned u = (unsigned char)*src++;
-            if (u >= 'a' && u <= 'z')
-                u -= 32;
-            int separator = APP160_ROLE == 17 && (u == '/' || u == '\\' || u == ':');
-            if (k >= cap - 1 || (!legal241(u) && u != '.' && !separator))
-            {
-                note250("Use letters, digits, a dash or underscore and a file extension.");
-                return;
-            }
-            insert[k++] = u;
-        }
-    }
-    if (n + k - (hi - lo) >= cap)
-    {
-        note250("File name is too long. Use 8.3 format.");
-        return;
-    }
-    memmove(value + lo + k, value + hi, n - hi + 1);
-    if (k)
-        memcpy(value + lo, insert, k);
-    sf.caret = sf.anchor = lo + k;
-    sf.selected = -1;
+    const char *error;
+    if (file_entry_key366(&sf.entry,entry252(),sf.editDir?sizeof sf.directory:sizeof name,
+                          APP160_ROLE==17,c,flags,&error))
+        sf.selected=-1;
+    if (error) note250(error);
 }
 static void select250(int i)
 {
@@ -806,7 +696,7 @@ static void key250(unsigned c, int flags)
 }
 static int char250(int x)
 {
-    return limit(sf.scroll + (x - input250().x - 1) / 8, 0, length(entry252()));
+    return limit(sf.entry.scroll + (x - input250().x - 1) / 8, 0, length(entry252()));
 }
 static void pointer250(int x, int y, int op, int right, unsigned tick)
 {
@@ -838,7 +728,7 @@ static void pointer250(int x, int y, int op, int right, unsigned tick)
             layout250();
         }
         else if (g == EDIT250)
-            sf.caret = char250(x);
+            sf.entry.caret = char250(x);
         else
         {
             int side = g - SCROLL250, len, travel;
@@ -925,13 +815,13 @@ static void pointer250(int x, int y, int op, int right, unsigned tick)
         int at = char250(x);
         if (sf.focus == NAME250 && sf.tick && tick - sf.tick <= 45 && abs(sf.dx - x) <= 4)
         {
-            sf.anchor = 0;
-            sf.caret = length(entry252());
+            sf.entry.anchor = 0;
+            sf.entry.caret = length(entry252());
             sf.tick = 0;
         }
         else
         {
-            sf.caret = sf.anchor = at;
+            sf.entry.caret = sf.entry.anchor = at;
             sf.tick = tick;
             sf.dx = x;
             sf.grab = EDIT250;

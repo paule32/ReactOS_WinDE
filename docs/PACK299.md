@@ -1,5 +1,9 @@
 # Project 299 - Full-section PE32 compression
 
+Stage 313 uses PE361 by default. It includes a single DEFLATE stream per
+application or DLL and still accepts the historical PE299 format described
+below. The existing `--pack-pe` and standalone packer commands use PE361.
+
 Base: Project 298 / Stage 254. The normal Stage 30 build option `--pack-pe`
 now uses P299. This is a private ReactOS DE transport format, not a Windows
 portable compression wrapper or an encryption mechanism.

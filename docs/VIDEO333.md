@@ -1,0 +1,3 @@
+# Stage 286 / Project 333
+VirtIO modern PCI common configuration transport helpers. Validate capability containment against caller-supplied BAR size; reset with bounded polling; negotiate VERSION_1 only; verify FEATURES_OK. DRIVER_OK is intentionally not set until queues are configured. Failure marks FAILED; reset timeout leaves device state unknown. Native volatile MMIO adapter requires aligned uncached mapping and exclusive device ownership. No boot integration, BAR sizing, mapping, DMA or service ABI change in this stage. Existing graphics path unchanged.
+Host test: gcc -Wall -Wextra -Werror tests/virtgpu286_mmio_host.c -o test && ./test

@@ -262,12 +262,16 @@ static void new_doc246(int cat)
 }
 static void open_dialog246(void)
 {
+#if APP160_ROLE == 17
+    ide_open365(0);
+#else
     opening246 = 1;
     dialog241 = ADD241;
     pickPage241 = 0;
     copy(folder241, PATH241, projectBase259);
     status("Open a file from C: or a sample from the CD.");
     browse241();
+#endif
 }
 static void save_active246(void)
 {
@@ -292,7 +296,7 @@ static void save_active246(void)
         record_action242(0);
 }
 #if APP160_ROLE == 17
-#include "editorsave252.h"
+#include "projectpath259.h"
 #endif
 static void save_as246(void)
 {
@@ -302,12 +306,9 @@ static void save_as246(void)
         return;
     }
 #if APP160_ROLE == 17
-    if (document246(active))
-    {
-        beginEditor252();
-        return;
-    }
-#endif
+    if (document246(active) || active==DESIGN || active==VIEWER)
+        ide_save365(ONLY_SAVE259);
+#else
     if (!document246(active) && active != DESIGN && active != VIEWER)
         return;
     saving246 = 1;
@@ -319,8 +320,9 @@ static void save_as246(void)
     typedAll241 = 1;
     typedClick243 = 0;
     status("Save as a new 8.3 file on C:. Existing files are protected.");
+#endif
 }
-static void save_to246(const char *path)
+static int save_to246(const char *path)
 {
     int ownDraft = document246(active) && edit241.fresh && equal(edit241.path, path);
     if (!valid241(targetCat246, path) || (!ownDraft && reserved246(path)) ||
@@ -328,12 +330,12 @@ static void save_to246(const char *path)
         fat_call(R54_OPEN, path, 0, 0, 0) >= 0)
     {
         status("Choose a different unused file name.");
-        return;
+        return 0;
     }
     if (document246(active))
     {
         if (!save_editor246(path))
-            return;
+            return 0;
         number246();
     }
     else
@@ -351,11 +353,15 @@ static void save_to246(const char *path)
         if (!save242.phase)
         {
             *dbTarget246 = 0;
-            return;
+            return 0;
         }
     }
     saving246 = dialog241 = 0;
+    return 1;
 }
+#if APP160_ROLE == 17
+#include "ide_dialog365.h"
+#endif
 static int permissions246(void)
 {
     if (!document246(active))

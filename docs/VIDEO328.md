@@ -1,0 +1,2 @@
+# Stage 281 / Project 328
+Optional VMware rectangle acceleration helper, with capability, bounds, ABI and FIFO state checks and bounded synchronization. Host tests cover rejection, fill, copy and quarantine. Not wired to live compositor: authoritative backbuffer and shadow must be committed consistently, and copy must run before source scanout changes. No automatic FIFO activation. A failed hardware synchronization must not be treated as proof that pending writes have stopped. NASM/QEMU tests outstanding.

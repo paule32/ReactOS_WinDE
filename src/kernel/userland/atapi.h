@@ -8,6 +8,7 @@ typedef struct
     ul8 slave, packet_size;
     ul32 blocks;
 } atapi55;
+void atapi_set_fence370(void (*fence)(void));
 int atapi_probe55(atapi55 *);
 int atapi_read55(void *, ul32, void *);
 int atapi_read295(void *,ul32,void *,ul32);

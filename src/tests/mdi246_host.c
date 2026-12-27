@@ -46,22 +46,8 @@ static void type246(const char *s)
 static void reopen246(const char *path)
 {
     control246(15);
-    assert(opening246);
-    do
-    {
-        for (int i = 0; i < picks241; i++)
-            if (equal(pick241[i].file.path, path))
-            {
-                tap242(DLG_ROW, i, 0);
-                send(MDI_KEY, 13, 0);
-                assert(!dialog241);
-                return;
-            }
-        if (!more241)
-            break;
-        send(MDI_KEY, 0, 0x51);
-    } while (1);
-    assert(0);
+    assert(ide_picker365.mode==IDE_OPEN365 && !dialog241);
+    open_dialog_file365('C',path);
 }
 int main(void)
 {
@@ -84,9 +70,9 @@ int main(void)
     menu246(1, 4);
     assert(equal(clipboard242, "abc"));
     control246(19);
-    assert(dialog241 == EDITOR_SAVE252 && edit241.fresh);
-    send(MDI_KEY, 13, 0);
+    assert(ide_picker365.mode==IDE_SAVE365 && edit241.fresh);
     const char *path = "PROG1   PRG";
+    assert(save_dialog_file365(path));
     assert(lookup(path) && position241(1, path) >= 0 && !edit241.dirty);
     reopen246(path);
     int second = active;
@@ -106,8 +92,7 @@ int main(void)
     control246(19);
     assert(edit241.dirty && lookup(path)->size == 1);
     menu246(0, 3);
-    type246("copy");
-    send(MDI_KEY, 13, 0);
+    assert(save_dialog_file365("COPY    PRG"));
     assert(lookup("COPY    PRG") && lookup("COPY    PRG")->size == 4 && !edit241.dirty &&
            !dialog241);
     menu246(2, 1);
@@ -150,9 +135,7 @@ int main(void)
     complete242();
     assert(lookup("TABLE2  DBF"));
     menu246(0, 3);
-    type246("people");
-    send(MDI_KEY, 13, 0);
-    complete242();
+    assert(save_dialog_file365("PEOPLE  DBF"));
     assert(lookup("PEOPLE  DBF") && equal(opened241[2].path, "PEOPLE  DBF"));
     f4();
     open_viewer242();
@@ -172,12 +155,10 @@ int main(void)
            equal(packet.run.path, "ART     PNG"));
     menu246(0, 0);
     tap242(SUBITEM246, 6, 0);
-    type246("empty.prj");
-    send(MDI_KEY, 13, 0);
+    assert(ide_picker365.mode==IDE_NEW_PROJECT366 && save_dialog_file365("EMPTY   PRJ"));
     assert(lookup("EMPTY   PRJ") && equal(projectName241, "EMPTY   PRJ") && !catalog[1].count);
     menu246(0, 3);
-    type246("second");
-    send(MDI_KEY, 13, 0);
+    assert(save_dialog_file365("SECOND  PRJ"));
     assert(lookup("SECOND  PRJ") && equal(projectName241, "SECOND  PRJ"));
     strcpy(lookup("")->name, "ART     PNG");
     strcpy(packet.run.path, "ART     PNG");

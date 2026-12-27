@@ -283,7 +283,11 @@ wm_input:
  call mdi_capture240
  jc .done
  call mdi_hover242
+ call reg_drag374
+ jc .done
  call exp_capture168
+ jc .done
+ call reg_menu_mouse377
  jc .done
  call ed_folder_mouse193
  jc .done
@@ -362,6 +366,14 @@ wm_input:
  call wm_click_reset
  jmp .done
 .window_hit:
+%ifdef SHELL54
+ cmp eax,[save_owner362]
+ jne .dispatch362
+ call wm_raise
+ call wm_click_reset
+ jmp .redraw
+.dispatch362:
+%endif
  cmp eax,[wm_focus]
  je .same_focus152
  mov byte [comp_dirty],1

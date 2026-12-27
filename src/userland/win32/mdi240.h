@@ -15,6 +15,7 @@ enum
     MDI_LINK247 = 10,
     MDI_COMMANDS = 1792,
     MDI_TEXT = 8192,
+    MDI_MENU_LINE361 = 17,
     MDI_DOWN = 2,
     MDI_KEY = 3,
     MDI_MOVE = 4,

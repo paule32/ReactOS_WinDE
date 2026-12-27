@@ -65,7 +65,7 @@ int main(void)
     for (unsigned i = 0; i < 4096; i++)
         assert(stage[CODE_BYTES + i] == 0x5a && dest[HIGH_BYTES + i] == 0xa5);
     for (unsigned i = 0; i < NATIVE_SECTORS; i++)
-        assert(native_sector119(465 + i) == NATIVE_STAGE_BASE + i * 512);
+        assert(native_sector119(NATIVE_DISK_LBA119 + i) == NATIVE_STAGE_BASE + i * 512);
     map_count = 0;
     assert(usable119() == 1);
     map_count = 1;

@@ -4,6 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <stdio.h>
+#define REDE_LEGACY_FILE_PICKER_TEST
 #include "../userland/win32/editor159.c"
 static int deny_alloc, deny_write, exists, deny_mount;
 static unsigned mounts, lists, iso_calls;

@@ -36,6 +36,12 @@ static void build_menu243(WdmMenu243 *m, int kind, int x, int y, int lit, int en
     }
     WdmMenuBuild243(m, &ctx, kind, x, y, width, height, lit);
 }
+static void menu_label361(int x,int y,int w,const char *name,int color)
+{
+    unsigned before=out->count;
+    label(x,y,w,name,color);
+    if (out->count>before) out->items[before].h=MDI_MENU_LINE361;
+}
 static void draw_menu243(int kind, int x, int y, int lit, int enabled)
 {
     int bar = kind == WM_HEAD243;
@@ -59,9 +65,10 @@ static void draw_menu243(int kind, int x, int y, int lit, int enabled)
         }
         fill(r->x, r->y, r->w, r->h, r->bg);
         int key = *r->key ? min(r->w / 2, 8 + (int)length(r->key) * 7) : 0;
-        label(r->x + (bar ? 6 : 9), r->y + (r->h - 16) / 2, r->w - key - 10, r->name, r->fg);
+        int inset=bar?6:9+WDM_POPUP_ICON361;
+        menu_label361(r->x+inset,r->y+(r->h-16)/2,r->w-key-inset-4,r->name,r->fg);
         if (key)
-            label(r->x + r->w - key, r->y + 3, key - 3, r->key, r->fg);
+            menu_label361(r->x+r->w-key,r->y+3,key-3,r->key,r->fg);
         if (r->action == NEW_MENU246)
             for (int j = 0; j < 5; j++)
                 fill(r->x + r->w - 14 + j, r->y + 7 + j, 1, 9 - 2 * j, r->fg);

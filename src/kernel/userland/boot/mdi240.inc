@@ -168,6 +168,14 @@ static panel159_wire *mdi_panel240(shell_state54 *s, graph_slot159 *g, ul_proces
     if (g->kind == IDE240 && op == MDI_KEY && (m->panel.b & 255) == 0x52 &&
         (m->panel.b & 0x2800))
         qkey242 = m->panel.a = (m->panel.b & 0x2000) ? 3 : 22;
+    const int hosted=g->kind==HOSTWIN357 || g->kind==DISPLAY359 || g->kind==SAVE362_KIND;
+    const unsigned default_w=g->kind==DISPLAY359?DISPLAY359_WIDTH:g->kind==SAVE362_KIND?
+        (save362.config.app.buttons ? (save362.config.app.input?APP379_INPUT_WIDTH:APP379_QUESTION_WIDTH) :
+         SAVE362_WIDTH):748u;
+    const unsigned default_h=g->kind==DISPLAY359?DISPLAY359_HEIGHT:g->kind==SAVE362_KIND?
+        (save362.config.app.checks.count ? APP380_OPTIONS_HEIGHT : save362.config.app.buttons ?
+         (save362.config.app.input?APP379_INPUT_HEIGHT:APP379_QUESTION_HEIGHT) : SAVE362_HEIGHT):522u;
+    const int raster=hosted || g->kind==PAINT247 || g->kind==HELP254;
     unsigned oldCount242 = m->count, oldUsed242 = m->used;
     if (op == 1 && ((!m->panel.a && !m->panel.b) ||
                     (g->view_w168 == m->panel.a && g->view_h168 == m->panel.b)))
@@ -193,7 +201,7 @@ static panel159_wire *mdi_panel240(shell_state54 *s, graph_slot159 *g, ul_proces
             to[i] = clipText242[i];
         to[n] = 0;
     }
-    if (g->kind == PAINT247 || g->kind == HELP254 || g->kind == HOSTWIN357)
+    if (raster)
     {
         if (!op)
         {
@@ -212,6 +220,17 @@ static panel159_wire *mdi_panel240(shell_state54 *s, graph_slot159 *g, ul_proces
         }
         m->panel.adapter = 0;
     }
+    if (g->kind==DISPLAY359) {
+        ul32 address=va+offsetof(display359_packet,input);
+        ul32 ticks=s->env->ticks?*s->env->ticks:0;
+        if (!p) goto bad;
+        if (!op) {
+            display359_input input;
+            input.ticks=ticks;
+            pci_snapshot359(&input.pci);
+            if (!ul_copy46(&s->shared.platform,p->space,address,&input,sizeof input,1)) goto bad;
+        } else if (!ul_copy46(&s->shared.platform,p->space,address,&ticks,sizeof ticks,1)) goto bad;
+    }
     for (unsigned pass = 0; pass < 2 + COMMAND_MAX285 / COMMAND_PAGE285 + 2 + DB_FORM_COMPONENTS293 / RUN_PAGE_SIZE293; pass++)
     {
         ul32 result;
@@ -220,6 +239,11 @@ static panel159_wire *mdi_panel240(shell_state54 *s, graph_slot159 *g, ul_proces
             !ul_copy46(&s->shared.platform, p->space, va, m, offsetof(mdi240, items), 0) ||
             m->panel.version != PANEL159_ABI || m->panel.kind != g->kind || m->panel.op != op ||
             m->count > MDI_COMMANDS || m->used > MDI_TEXT)
+            goto bad;
+        if (hosted && ((m->panel.mode>1 &&
+            !(g->kind==DISPLAY359 && op>1 && m->panel.mode==4)) || m->panel.focus>1 ||
+            (m->count!=(m->panel.mode==1?0u:1u)) || m->used ||
+            (m->panel.help&~((g->kind==DISPLAY359 || g->kind==SAVE362_KIND)?2u:0u))))
             goto bad;
         if (g->kind == IDE240 && !pass && m->panel.mode == 2 && !m->panel.selected &&
             (m->panel.help == 2 || op == MDI_MOVE) && oldCount242 == m->count &&
@@ -234,22 +258,23 @@ static panel159_wire *mdi_panel240(shell_state54 *s, graph_slot159 *g, ul_proces
             clipText242[n] = 0;
             *clip242 = n;
         }
-        if (g->kind == PAINT247 || g->kind == HELP254 || g->kind == HOSTWIN357)
+        if (raster)
         {
             unsigned w = g->view_w168, h = g->view_h168;
             if (!w || !h)
             {
-                w = 748;
-                h = 522;
+                w = default_w;
+                h = default_h;
             }
             if (w > 800 || h > 600 || !g->pixels247)
                 goto bad;
-            if (g->kind == HOSTWIN357) {
+            if (hosted) {
                 unsigned l=m->panel.available&65535u,t=m->panel.available>>16;
                 unsigned r=m->panel.selected&65535u,b=m->panel.selected>>16;
                 if (r || b) {
                     if (l<4 || t<24 || l>=r || t>=b || r>w-4 || b>h-4 ||
-                        m->panel.adapter>UINT32_MAX-w*h*2)
+                        m->panel.adapter>UINT32_MAX-w*h*2 ||
+                        (op<=1 && (l!=4 || t!=24 || r!=w-4 || b!=h-4)))
                         goto bad;
                     uint16_t *pixels=(uint16_t *)g->pixels247;
                     for (unsigned row=t;row<b;++row) {
@@ -315,13 +340,20 @@ static panel159_wire *mdi_panel240(shell_state54 *s, graph_slot159 *g, ul_proces
         {
             draw240 *d = m->items + i;
             if (d->style == 3 &&
-                ((g->kind != PAINT247 && g->kind != HELP254 && g->kind != HOSTWIN357) || d->x + d->w > (g->view_w168 ? g->view_w168 : 748) ||
-                 d->y + d->h > (g->view_h168 ? g->view_h168 : 522)))
+                (!raster || d->x + d->w > (g->view_w168 ? g->view_w168 : default_w) ||
+                 d->y + d->h > (g->view_h168 ? g->view_h168 : default_h)))
                 goto bad;
             if (d->x < 4 || d->y < 23 || d->x + d->w > 800 || d->y + d->h > 600 ||
                 (d->style & 0x3fff) > m->used + 3 ||
-                (d->style >= 4 && (d->h != 16 || (d->style & 0x3fff) < 4)))
+                (d->style >= 4 && ((d->h != 16 && d->h != MDI_MENU_LINE361) ||
+                                  (d->style & 0x3fff) < 4)))
                 goto bad;
+        }
+        if (hosted && !op) {
+            /* The initial reply already contains a complete client raster
+             * at the default size. A first paint at that size uses it. */
+            g->view_w168 = default_w;
+            g->view_h168 = default_h;
         }
         return &m->panel;
     }

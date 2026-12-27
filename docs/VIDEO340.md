@@ -1,0 +1,2 @@
+# Stage 293 / Project 340
+Boot monitor catalog registers the existing BIOS framebuffer after gfx_init. The 16-slot catalog currently exposes one primary monitor; PCI identity is unknown. The C topology helper validates one primary at origin, unique adapter/scanout pairs, signed bounds and clips dirty rectangles in desktop coordinates. Overlapping logical monitors are allowed. No additional framebuffer allocation, scanout activation, window placement or GUI is wired. C helpers are host tested; NASM and QEMU runtime are not verified.

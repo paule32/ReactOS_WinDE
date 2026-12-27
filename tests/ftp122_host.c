@@ -10,6 +10,8 @@ static unsigned pending_clients[2], nextsock[2], reject_count;
 static int data_state = WS_ESTABLISHED;
 static char sent[4096];
 static unsigned sent_len;
+static const unsigned char *upload_bytes;
+static unsigned upload_left;
 uint32_t RedeGetDate(void)
 {
     return 0x5d83;
@@ -78,10 +80,22 @@ int RedeSocketSend(int h, const void *p, uint32_t n)
 }
 int RedeSocketRecv(int h, void *p, uint32_t n)
 {
-    (void)h;
-    (void)p;
-    (void)n;
-    return N70_AGAIN;
+    if (h != 0x100f0 || !upload_bytes)
+        return N70_AGAIN;
+    if (!upload_left)
+    {
+        upload_bytes = 0;
+        data_state = WS_CLOSE_WAIT;
+        return 0;
+    }
+    if (n > 499)
+        n = 499;
+    if (n > upload_left)
+        n = upload_left;
+    memcpy(p, upload_bytes, n);
+    upload_bytes += n;
+    upload_left -= n;
+    return (int)n;
 }
 int RedeSocketStatus(int h)
 {
@@ -127,6 +141,61 @@ static void listing128(ftp117_session *s, const char *cmd)
     assert(!s->transfer && s->queued == strlen("226 Transfer complete\r\n") &&
            !memcmp(s->tx, "226 Transfer complete\r\n", s->queued));
     s->queued = 0;
+}
+static void buffered_upload(ftp117_session *s)
+{
+    static unsigned char payload[2 * FTP_UPLOAD_BLOCK + 17];
+    static char saved[sizeof payload + 1];
+    const char *path = "SHARE      /000002     /UPLOAD  BIN";
+    for (unsigned i = 0; i < sizeof payload; i++)
+        payload[i] = (unsigned char)(i ^ (i >> 8));
+
+    command(s, "TYPE I", "200");
+    s->data = 0x100f0;
+    data_state = WS_ESTABLISHED;
+    command(s, "STOR UPLOAD.BIN", "150");
+    upload_bytes = payload;
+    upload_left = sizeof payload;
+    upload117(s);
+    assert(s->upload_job == R54_FTP_CREATE370 && upload_left == sizeof payload);
+    upload117(s);
+    assert(!s->upload_created && !s->queued);
+    for (unsigned i = 0; i < 50 && s->transfer; i++)
+    {
+        assert(mock_read122(path, saved, sizeof saved) == -1);
+        upload117(s);
+    }
+    assert(!s->transfer && !memcmp(s->tx, "226", 3));
+    assert(mock_read122(path, saved, sizeof saved) == sizeof payload);
+    assert(!memcmp(saved, payload, sizeof payload));
+    s->queued = 0;
+
+    s->data = 0x100f0;
+    data_state = WS_ESTABLISHED;
+    command(s, "STOR UPLOAD.BIN", "150");
+    upload_bytes = payload;
+    upload_left = 17;
+    mock_fail_next122(R54_EXTEND);
+    for (unsigned i = 0; i < 20 && s->transfer; i++)
+        upload117(s);
+    assert(!s->transfer && !s->upload_created && !memcmp(s->tx, "452", 3));
+    assert(mock_read122(path, saved, sizeof saved) == sizeof payload);
+    assert(!memcmp(saved, payload, sizeof payload));
+    s->queued = 0;
+
+    s->data = 0x100f0;
+    data_state = WS_ESTABLISHED;
+    command(s, "STOR UPLOAD.BIN", "150");
+    upload_bytes = payload;
+    upload_left = 17;
+    for (unsigned i = 0; i < 20 && s->upload_job != R54_FTP_APPEND370; i++)
+        upload117(s);
+    assert(s->upload_job == R54_FTP_APPEND370 && !s->offset);
+    command(s, "ABOR", "226");
+    assert(!s->transfer && !s->upload_job);
+    assert(mock_read122(path, saved, sizeof saved) == sizeof payload);
+    assert(!memcmp(saved, payload, sizeof payload));
+    command(s, "DELE UPLOAD.BIN", "250");
 }
 static void protocol128(ftp117_session *a, ftp117_session *b)
 {
@@ -352,6 +421,7 @@ static void server_test(void)
     assert(!c->auth);
     assert(!strcmp(a->home, "SHARE      /000002     ") &&
            !strcmp(b->home, "SHARE      /000003     "));
+    buffered_upload(a);
     protocol128(a, b);
     command(a, "PWD", "257 \"/\"");
     command(a, "CWD SUB", "250");

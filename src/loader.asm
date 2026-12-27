@@ -1320,7 +1320,10 @@ protected:
  ; Both images are verified. Release the temporary code and workspace.
  mov edi,BOOTCODEC223_BASE
  xor eax,eax
- mov ecx,(KERNEL_STAGE_BASE-BOOTCODEC223_BASE)/4
+ mov ecx,BOOTCODEC223_BYTES/4
+ rep stosd
+ mov edi,BOOTCODEC223_WORKSPACE_BASE
+ mov ecx,BOOTCODEC223_WORKSPACE_BYTES/4
  rep stosd
  mov eax,[boot_progress_total224]
  call boot_progress_update_bytes

@@ -56,8 +56,12 @@ static int wait(atapi55 *d)
     }
     return -1;
 }
+static void (*ata_fence)(void);
+void atapi_set_fence370(void (*fence)(void)) { ata_fence = fence; }
 static int select_cd(atapi55 *d)
 {
+    if (ata_fence && d->io == 0x1f0)
+        ata_fence();
     int s = in8(d->ctrl);
     if (s != 255 && s != 0)
     {

@@ -29,7 +29,7 @@ static byte247 *raw, *encoded;
 static char disk250 = 'C';
 static unsigned ticket250;
 static int original = -1, protectOriginal, snapshotSize250;
-static char path[PATH241], name[13], cdTitle251[64];
+static char path[PATH241], name[13], cdTitle251[64], cdPath364[256];
 static unsigned short screen[800 * 600];
 static mdi240 *wire;
 static unsigned palette[28] = {0,        0x808080, 0x800000, 0x808000, 0x008000, 0x008080,
@@ -86,6 +86,13 @@ static void text(int x, int y, int w, const char *s, int color)
     copy(wire->text + wire->used, n, s);
     wire->used += n;
 }
+static void menu_text361(int x,int y,int w,const char *s,int color)
+{
+    unsigned before=wire->count;
+    text(x,y,w,s,color);
+    if (wire->count>before) wire->items[before].h=MDI_MENU_LINE361;
+}
+
 static void line(int x, int y, int u, int v, int size, unsigned c, int raster)
 {
     int dx = abs(u - x), dy = -abs(v - y), h = x < u ? 1 : -1, k = y < v ? 1 : -1, e = dx + dy;
@@ -304,7 +311,7 @@ static void blank(int w, int h)
     for (int i = 0; i < w * h; i++)
         pic[i] = 0xffffffffu;
     reset247();
-    path[0] = cdTitle251[0] = 0;
+    path[0] = cdTitle251[0] = cdPath364[0] = 0;
     disk250 = 'C';
     ticket250 = 0;
     dirty = 0;
@@ -370,6 +377,7 @@ static int load251(const char *file, char drive, unsigned generation, int sample
     ih = h;
     copy(path, PATH241, cd ? "" : file);
     copy(cdTitle251, sizeof cdTitle251, cd ? leaf241(file) : "");
+    copy(cdPath364,sizeof cdPath364,cd?file:"");
     dirty = 0;
     reset247();
     status(cd ? "Opened from CD-ROM. Use Save As to save a copy."
@@ -378,21 +386,8 @@ static int load251(const char *file, char drive, unsigned generation, int sample
                : "Picture opened.");
     return 1;
 }
-static int write247(const char *file, char drive, unsigned generation, const byte247 *expected,
-                    int previous)
+static int encode_picture364(const char *ext,int *scaled)
 {
-    int same = drive == disk250 && generation == ticket250 && equal(file, path);
-    if (!valid241(5, file))
-    {
-        status("Choose BMP, ICO, PNG, JPG or GIF.");
-        return 0;
-    }
-    const char *ext = leaf241(file) + 8;
-    if (same && protectOriginal)
-    {
-        status("Use Save As for GIF and ICO to preserve additional images.");
-        return 0;
-    }
     int w = iw, h = ih;
     unsigned *source = pic, *tmp = 0;
     if (ext[0] == 'I' && (iw > 256 || ih > 256))
@@ -418,8 +413,12 @@ static int write247(const char *file, char drive, unsigned generation, const byt
         status("Could not encode picture.");
         return 0;
     }
-    if (!store250(drive, generation, file, n, expected, previous))
-        return 0;
+    *scaled=w!=iw || h!=ih;
+    return n;
+}
+
+static void saved_picture364(const char *file,char drive,unsigned generation,int n,int scaled)
+{
     memcpy(raw, encoded, n);
     original = snapshotSize250 = n;
     protectOriginal = 0;
@@ -427,7 +426,7 @@ static int write247(const char *file, char drive, unsigned generation, const byt
     oldDirty = 1;
     if (file != path)
         copy(path, PATH241, file);
-    cdTitle251[0] = 0;
+    cdTitle251[0] = cdPath364[0] = 0;
     disk250 = drive;
     ticket250 = generation;
     if (drive == 'C')
@@ -436,8 +435,28 @@ static int write247(const char *file, char drive, unsigned generation, const byt
     char saved[112];
     path_text241(saved, sizeof saved, path);
     saved[0] = drive;
-    status(w != iw || h != ih ? "Saved icon (scaled) " : "Saved ");
+    status(scaled ? "Saved icon (scaled) " : "Saved ");
     append(message, sizeof message, saved);
+}
+static int write247(const char *file, char drive, unsigned generation, const byte247 *expected,
+                    int previous)
+{
+    int same = drive == disk250 && generation == ticket250 && equal(file, path);
+    if (!valid241(5, file))
+    {
+        status("Choose BMP, ICO, PNG, JPG or GIF.");
+        return 0;
+    }
+    const char *ext = leaf241(file) + 8;
+    if (same && protectOriginal)
+    {
+        status("Use Save As for GIF and ICO to preserve additional images.");
+        return 0;
+    }
+    int scaled=0;
+    int n=encode_picture364(ext,&scaled);
+    if (!n || !store250(drive,generation,file,n,expected,previous)) return 0;
+    saved_picture364(file,drive,generation,n,scaled);
     return 1;
 }
 static void fill247(int x, int y)
@@ -759,12 +778,12 @@ static int rowCount251(int m)
 }
 enum
 {
-    MENU_KEY251 = 134,
+    MENU_KEY251 = 134 + WDM_POPUP_ICON361,
     MENU_ROW251 = 22
 };
 static tv_rect dropdown251(int m)
 {
-    int w = m < 2 ? 236 : 176;
+    int w = (m < 2 ? 236 : 176) + WDM_POPUP_ICON361;
     return (tv_rect){low(hx[m], W - w - 8), 44, w, 6 + rowCount251(m) * MENU_ROW251};
 }
 static const char *tools247[] = {"Free selection", "Select",    "Eraser",  "Fill",
@@ -997,7 +1016,7 @@ static void canvas250(void)
     text(W - 244, H - 26, 123, v, 0);
     text(W - 109, H - 26, 96, tools247[tool], 0);
     for (int i = 0; i < 6; i++)
-        text(hx[i] + 6, 26, hx[i + 1] - hx[i] - 7, heads[i], BLACK);
+        menu_text361(hx[i] + 6, 26, hx[i + 1] - hx[i] - 7, heads[i], BLACK);
     if (dialog && dialog != 3 && dialog != 6)
         prompt();
 }
@@ -1008,7 +1027,7 @@ static void drawMenu251(void)
     tv_rect a = dropdown251(menu);
     int x = a.x, y = a.y, w = a.w;
     ink250(hx[menu], 24, hx[menu + 1] - hx[menu], 20, NAVY);
-    text(hx[menu] + 6, 26, hx[menu + 1] - hx[menu] - 7, heads[menu], WHITE);
+    menu_text361(hx[menu] + 6, 26, hx[menu + 1] - hx[menu] - 7, heads[menu], WHITE);
     ink250(x + 3, y + 3, w, a.h, GRAY);
     box250(x, y, w, a.h, FACE, 1);
     for (int i = 0; i < rowCount251(menu); i++)
@@ -1016,9 +1035,9 @@ static void drawMenu251(void)
         int top = y + 3 + i * MENU_ROW251, fgColor = i == hot ? WHITE : BLACK;
         const paintRow251 *r = &rows[menu][i];
         ink250(x + 3, top, w - 6, MENU_ROW251, i == hot ? NAVY : FACE);
-        text(x + 11, top + 3, (r->key ? MENU_KEY251 : w) - 18, r->label, fgColor);
+        menu_text361(x+11+WDM_POPUP_ICON361,top+3,(r->key?MENU_KEY251:w)-18-WDM_POPUP_ICON361,r->label,fgColor);
         if (r->key)
-            text(x + MENU_KEY251, top + 3, w - MENU_KEY251 - 7, r->key, fgColor);
+            menu_text361(x + MENU_KEY251, top + 3, w - MENU_KEY251 - 7, r->key, fgColor);
     }
 }
 static void file247(int op)

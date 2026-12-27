@@ -1,0 +1,2 @@
+# Stage 302 / Project 349
+GFXMON adds a 32-sample manual FPS history (ASCII intensity levels), interval mean changed-publish duration and lifetime min/max publish duration. PIT resolution 10 ms; these are not display refresh or frame interval measurements. R samples again; no automatic timer, colored graph or benchmark implemented. History resets on open or invalid time interval. Existing bounded rate arithmetic retained. Host tests gfxmon296 and gfxmon302 passed; standalone PE32 compiled and linked. Full kernel and QEMU not tested.

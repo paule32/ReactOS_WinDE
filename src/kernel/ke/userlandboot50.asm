@@ -1,7 +1,7 @@
 ; Opt-in only. C module is linked at the aligned end of the raw NASM image.
 ; All work serialized with the existing kernel scheduler disabled.
 %ifdef SHELL54
-; C boot API v3: one persistent process, serialized calls from input_idle.
+; C boot API v5: one persistent process, serialized calls from input_idle.
 ul_shell_start54:
  mov eax,8
  mov edx,ul_boot_env50
@@ -80,6 +80,32 @@ ul_graph_tick160:
  ; Dispatch the real graph tick; never fall through into video present.
  jmp ul_shell_call54
 
+; Called from IRQ-enabled kernel idle after input, drawing and network.
+; A pending ATA command gets another slice without waiting for IRQ0.
+ul_ftp_idle370:
+ pushad
+ mov eax,44
+ mov edx,370
+ call ul_shell_call54
+ cmp eax,1
+ sete byte [ul_disk_pending370]
+ popad
+ ret
+ul_disk_pending370 db 0
+
+; The raw legacy ATA reader normally runs at boot only. If it is used while
+; an FTP worker owns the primary channel, finish that transaction first.
+ul_ftp_disk_fence370:
+ cmp byte [ul_disk_pending370],0
+ je .done
+ pushad
+ mov eax,44
+ mov edx,371
+ call ul_shell_call54
+ popad
+.done:
+ ret
+
 ; Skip nested supervisor calls and non-kernel address spaces.
 ul_video_present280:
  pushfd
@@ -101,7 +127,7 @@ ul_shell_call54:
  pushad
  cmp dword [ul_boot_module50],0x35424c55
  jne .bad
- cmp dword [ul_boot_module50+4],4
+ cmp dword [ul_boot_module50+4],5
  jne .bad
  mov ecx,[page_directory]
  mov [ul_boot_env50],ecx

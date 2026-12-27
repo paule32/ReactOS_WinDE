@@ -47,6 +47,34 @@ enum
 };
 static ata_diagnostic diag;
 static ata_stats295 stats295;
+static void (*cursor_yield)(void);
+static void (*ata_checkpoint)(int);
+static void (*ata_fence)(void);
+void ata_set_checkpoint370(void (*checkpoint)(int)) { ata_checkpoint = checkpoint; }
+void ata_set_fence370(void (*fence)(void)) { ata_fence = fence; }
+static void ata_enter370(void)
+{
+    if (ata_fence)
+        ata_fence();
+    if (ata_checkpoint)
+        ata_checkpoint(0);
+}
+static void ata_wait370(u32 tries)
+{
+    if (ata_checkpoint && tries && !(tries & 127u))
+        ata_checkpoint(1);
+}
+void ata_set_cursor_yield(void (*yield)(void))
+{
+    cursor_yield = yield;
+}
+static void yield_cursor_on_wait(u32 tries)
+{
+    /* Poll during device waits, including short waits. The callback may publish cursor
+     * motion, but it never dispatches input or reenters the disk driver. */
+    if (cursor_yield && !(tries & 127u))
+        cursor_yield();
+}
 ata_stats295 ata_snapshot295(void){return stats295;}
 const ata_diagnostic *ata_pio_diagnostic(void)
 {
@@ -76,6 +104,7 @@ static int wait(ata_disk *d, int phase)
     u32 limit = 16000000u;
     for (u32 i = 0; i < limit; i++)
     {
+        ata_wait370(i);
         s = in8(d->ctrl);
         if (!s || s == 255)
         {
@@ -83,8 +112,11 @@ static int wait(ata_disk *d, int phase)
                 continue;
             return ata_fail(d, s, 1);
         }
+        yield_cursor_on_wait(i);
         if (s & 128)
+        {
             continue;
+        }
         if (s & 32)
             return ata_fail(d, s, 2);
         /* ERR belongs to the previous command during drive selection.
@@ -118,9 +150,11 @@ static int select_disk(ata_disk *d, u32 l)
     diag.phase = WAIT_SELECT;
     for (i = 0; i < 16000000u; i++)
     {
+        ata_wait370(i);
         s = in8(d->ctrl);
         if (!s || s == 255 || !(s & 0x88))
             break;
+        yield_cursor_on_wait(i);
     }
     if (i == 16000000u)
         return ata_fail(d, s, 4);
@@ -133,6 +167,7 @@ static int select_disk(ata_disk *d, u32 l)
 static struct { u16 io, ctrl; u8 slave, block; } multi253;
 int ata_pio_identify(ata_disk *d)
 {
+    ata_enter370();
     u16 w[256];
 #ifdef REDE_DISKCACHE291
     dc291_forget(dc291_ata_domain(d),dc291_ata_device(d));
@@ -184,6 +219,7 @@ static int flush_at(ata_disk *d, u32 lba)
 }
 int ata_pio_flush(ata_disk *d)
 {
+    ata_enter370();
     int rc=flush_at(d,0);
 #ifdef REDE_DISKCACHE291
     if(rc)dc291_forget(dc291_ata_domain(d),dc291_ata_device(d));
@@ -236,6 +272,10 @@ static int io_block_raw291(ata_disk *d, u32 l, void *buf, int wr, u32 sectors)
         }
         p += step * 512;
 #endif
+        if (ata_checkpoint)
+            ata_checkpoint(0);
+        if (cursor_yield)
+            cursor_yield();
     }
     delay(d);
     if (wait(d, WAIT_DONE))
@@ -263,6 +303,7 @@ static int io_sector(ata_disk *d, u32 l, void *buf, int wr)
    which flushes the entire run before either FAT is updated. */
 int ata_stage250(void *d, u32 l, void *b)
 {
+    ata_enter370();
     return io_sector(d, l, b, 2);
 }
 static int ata_read_raw291(void *d, u32 l, void *b)
@@ -281,16 +322,19 @@ static int ata_read_raw291(void *d, u32 l, void *b)
 #ifdef REDE_DISKCACHE291
 int ata_read_uncached291(void *d,u32 l,void *b)
 {
+    ata_enter370();
     return ata_read_raw291(d,l,b);
 }
 void ata_forget291(void *d)
 {
+    ata_enter370();
     ata_disk *disk=d;
     dc291_forget(dc291_ata_domain(disk),dc291_ata_device(disk));
 }
 #endif
 int ata_pio_read(void *d,u32 l,void *b)
 {
+    ata_enter370();
 #ifdef REDE_DISKCACHE291
     ata_disk *disk=d;
     if(l<disk->sectors && b && dc291_get(dc291_ata_domain(disk),dc291_ata_device(disk),l,1,512,b)){
@@ -306,6 +350,7 @@ int ata_pio_read(void *d,u32 l,void *b)
 
 int ata_pio_write(void *d, u32 l, void *b)
 {
+    ata_enter370();
     return io_sector(d, l, b, 1);
 }
 
@@ -335,11 +380,13 @@ static int ata_batch_raw291(ata_disk *d, u32 l, void *buf, u32 n, unsigned mode)
 #ifdef REDE_DISKCACHE291
 int ata_batch_uncached291(ata_disk *d,u32 l,void *buf,u32 n,unsigned mode)
 {
+    ata_enter370();
     return ata_batch_raw291(d,l,buf,n,mode);
 }
 #endif
 int ata_batch253(ata_disk *d,u32 l,void *buf,u32 n,unsigned mode)
 {
+    ata_enter370();
 #ifdef REDE_DISKCACHE291
     if(mode==ATA_READ253 && n && n<=ATA_BATCH295 && l<d->sectors && n<=d->sectors-l && buf &&
        dc291_get(dc291_ata_domain(d),dc291_ata_device(d),l,n,512,buf)){
@@ -444,8 +491,20 @@ static int select_disk(ata_disk *d, u32 l)
     delay(d);
     return wait(d, WAIT_SELECT);
 }
+#if defined(REDE_FREESTANDING) && defined(REDE_RETRO30)
+static void (*legacy_fence)(void);
+void ata_legacy_bind370(void (*fence)(void)) { legacy_fence = fence; }
+#endif
+static void legacy_enter370(void)
+{
+#if defined(REDE_FREESTANDING) && defined(REDE_RETRO30)
+    if (legacy_fence)
+        legacy_fence();
+#endif
+}
 int ata_pio_identify(ata_disk *d)
 {
+    legacy_enter370();
     u16 w[256];
     d->sectors = 0;
     out8(d->ctrl, 2);
@@ -468,6 +527,7 @@ int ata_pio_identify(ata_disk *d)
 }
 int ata_pio_flush(ata_disk *d)
 {
+    legacy_enter370();
     if (!d->sectors || select_disk(d, 0))
         return -1;
     out8(d->io + 7, 0xe7);
@@ -513,6 +573,7 @@ static int io_sector(ata_disk *d, u32 l, void *buf, int wr)
 }
 int ata_pio_read(void *d, u32 l, void *b)
 {
+    legacy_enter370();
     return io_sector(d, l, b, 0);
 }
 #if defined(REDE_FREESTANDING) && defined(REDE_RETRO30)
@@ -523,6 +584,7 @@ void ata_cache_bind291(void (*fn)(void *,u32)){invalidate291=fn;}
 #endif
 int ata_pio_write(void *d, u32 l, void *b)
 {
+    legacy_enter370();
 #if defined(REDE_FREESTANDING) && defined(REDE_RETRO30)
     if(invalidate291){
         /* The native idle path can run with IF=1. Keep invalidation and

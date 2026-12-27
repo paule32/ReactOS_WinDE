@@ -1,12 +1,16 @@
 /* A single-line editor shared by EDIT and SpinEdit. Indices address bytes in
  * the existing ANSI control text. The caret remains within the text well. */
 enum { EDIT_MARGIN=2, SPIN_ARROWS=14 };
-static unsigned default_font=12, default_decoration;
+static unsigned default_font=REDE_UI_LINE_HEIGHT, default_decoration;
 static int shift_down,ctrl_down,alt_down;
 
 static int is_edit(const window *w)
 {
     return w->control.type==REDE_EDIT || w->control.type==REDE_SPIN;
+}
+static unsigned edit_capacity(const window *w)
+{
+    return w->style&REDE_ES_TEXT192 ? sizeof w->edit_text : sizeof w->control.text;
 }
 
 static unsigned text_length(const char *text)
@@ -21,9 +25,12 @@ static int font_height(const window *w)
     return (int)(w->font_height ? w->font_height : default_font);
 }
 
-static int font_advance(const window *w)
+static int edit_text_width(const window *w,unsigned count)
 {
-    return (font_height(w)*6+6)/7;
+    int height=font_height(w), width=0;
+    for (unsigned i=0;i<count;++i)
+        width+=rede_char_width((unsigned char)w->edit_text[i],height);
+    return width;
 }
 
 static int edit_right(const window *w)
@@ -34,11 +41,11 @@ static int edit_right(const window *w)
 static void reveal_caret(window *w)
 {
     int available=edit_right(w)-EDIT_MARGIN-1;
-    int x=(int)w->caret*font_advance(w);
+    int x=edit_text_width(w,w->caret);
     if (available<0) available=0;
     if (x<w->text_scroll) w->text_scroll=x;
     if (x>w->text_scroll+available) w->text_scroll=x-available;
-    int maximum=(int)text_length(w->control.text)*font_advance(w)-available;
+    int maximum=edit_text_width(w,text_length(w->edit_text))-available;
     if (maximum<0) maximum=0;
     if (w->text_scroll>maximum) w->text_scroll=maximum;
 }
@@ -83,21 +90,24 @@ static void select_text(window *w,unsigned anchor,unsigned caret)
 
 static unsigned mouse_character(const window *w,int x)
 {
-    int advance=font_advance(w);
-    int position=x-EDIT_MARGIN+w->text_scroll+advance/2;
-    unsigned n=text_length(w->control.text);
-    unsigned i=position>0?(unsigned)(position/advance):0;
-    return i<n ? i : n;
+    int position=x-EDIT_MARGIN+w->text_scroll;
+    unsigned i=0;
+    for (;w->edit_text[i];++i) {
+        int step=rede_char_width((unsigned char)w->edit_text[i],font_height(w));
+        if (position<(step+1)/2) break;
+        position-=step;
+    }
+    return i;
 }
 
 static void replace_selection(window *w,const char *paste,unsigned count)
 {
     unsigned first=selection_start(w),last=selection_end(w);
-    unsigned length=text_length(w->control.text);
-    unsigned room=(unsigned)sizeof w->control.text-1-(length-last+first);
+    unsigned length=text_length(w->edit_text);
+    unsigned room=edit_capacity(w)-1-(length-last+first);
     if (count>room) count=room;
     if (first==last && !count) return;
-    char *text=w->control.text;
+    char *text=w->edit_text;
     unsigned tail=length-last+1;
     if (first+count>last) {
         for (unsigned i=tail;i>0;--i) text[first+count+i-1]=text[last+i-1];
@@ -112,7 +122,7 @@ static void replace_selection(window *w,const char *paste,unsigned count)
 
 static int32_t spin_value(const window *w,int *valid)
 {
-    const char *s=w->control.text;
+    const char *s=w->edit_text;
     unsigned negative=*s=='-';
     if (negative || *s=='+') ++s;
     *valid=*s>='0' && *s<='9';
@@ -136,13 +146,13 @@ static void set_spin(window *w,int32_t value)
     if (value<w->spin_min) value=w->spin_min;
     if (value>w->spin_max) value=w->spin_max;
     uint32_t magnitude=(uint32_t)value;
-    if (value<0) { w->control.text[out++]='-'; magnitude=0u-magnitude; }
+    if (value<0) { w->edit_text[out++]='-'; magnitude=0u-magnitude; }
     do {
         reversed[n++]=(char)('0'+magnitude%10u);
         magnitude/=10u;
     } while (magnitude);
-    while (n) w->control.text[out++]=reversed[--n];
-    w->control.text[out]=0;
+    while (n) w->edit_text[out++]=reversed[--n];
+    w->edit_text[out]=0;
     w->anchor=w->caret=out;
     reveal_caret(w);
     mark(bounds(w));
@@ -168,7 +178,7 @@ static void edit_delete(window *w,int backward)
 {
     if (w->caret==w->anchor) {
         if (backward && w->caret) w->anchor=w->caret-1;
-        if (!backward && w->caret<text_length(w->control.text)) w->anchor=w->caret+1;
+        if (!backward && w->caret<text_length(w->edit_text)) w->anchor=w->caret+1;
     }
     replace_selection(w,0,0);
 }
@@ -177,7 +187,7 @@ static int clipboard_edit(window *w,unsigned msg)
 {
     unsigned first=selection_start(w), n=selection_end(w)-first;
     if (msg==REDE_WM_COPY || msg==REDE_WM_CUT) {
-        if (!n || !RedeClipboardSet(w->control.text+first,n)) return 0;
+        if (!n || !RedeClipboardSet(w->edit_text+first,n)) return 0;
         if (msg==REDE_WM_CUT) replace_selection(w,0,0);
     } else if (msg==REDE_WM_CLEAR) {
         replace_selection(w,0,0);
@@ -212,7 +222,7 @@ static void edit_context(REDE_HWND h,window *w,int x,int y)
     }
     menu *m=get_menu(edit_menu);
     int selected=w->caret!=w->anchor;
-    m->item[0].flags=w->control.text[0]?0:REDE_MF_GRAYED;
+    m->item[0].flags=w->edit_text[0]?0:REDE_MF_GRAYED;
     m->item[1].flags=m->item[2].flags=m->item[4].flags=selected?0:REDE_MF_GRAYED;
     m->item[3].flags=RedeClipboardSize()?0:REDE_MF_GRAYED;
     RedeOpenPopupMenu(h,edit_menu,x+w->control.x,y+w->control.y);
@@ -220,7 +230,7 @@ static void edit_context(REDE_HWND h,window *w,int x,int y)
 
 static int edit_key(REDE_HWND h,window *w,unsigned key)
 {
-    unsigned n=text_length(w->control.text);
+    unsigned n=text_length(w->edit_text);
     unsigned cursor=w->caret;
     if (ctrl_down) {
         if (key=='A') { select_text(w,0,n); return 1; }
@@ -291,7 +301,7 @@ static REDE_LPARAM edit_message(REDE_HWND h,window *w,unsigned m,REDE_WPARAM a,R
         return first|(last<<16);
     }
     case REDE_EM_SETSEL: {
-        unsigned n=text_length(w->control.text);
+        unsigned n=text_length(w->edit_text);
         if ((intptr_t)a==-1) select_text(w,w->caret,w->caret);
         else select_text(w,a<n?(unsigned)a:n,b>=0 && (uintptr_t)b<n?(unsigned)b:n);
         break;
@@ -313,7 +323,7 @@ static void arrow_glyph(control_painter *p,int x,int y,int up,unsigned ink)
 static void paint_edit(control_painter *p,const window *w,REDE_HWND h)
 {
     const REDE_CONTROL *c=&w->control;
-    int right=c->x+edit_right(w), lh=font_height(w), advance=font_advance(w);
+    int right=c->x+edit_right(w), lh=font_height(w);
     int x=c->x+EDIT_MARGIN-w->text_scroll, y=c->y+EDIT_MARGIN;
     unsigned flags=w->font_height ? w->font_flags : default_decoration;
     unsigned first=selection_start(w),last=selection_end(w);
@@ -322,17 +332,24 @@ static void paint_edit(control_painter *p,const window *w,REDE_HWND h)
     /* Intersect the text well with the enclosing paint region. */
     REDE_RECT text=intersection(paint_rect,(REDE_RECT){c->x+EDIT_MARGIN,c->y+1,right,c->y+c->h-1});
     RedeSetClipRect(p->dc,&text);
-    for (unsigned i=0;c->text[i] && x<right;++i,x+=advance) {
-        if (x+advance<=text.left) continue;
+    /* Paint selection behind the entire run before drawing glyphs: Arial
+       can extend a little past the advance of the preceding character. */
+    if (first!=last) {
+        int start=edit_text_width(w,first), end=edit_text_width(w,last);
+        rede_fill(p,x+start,y-1,end-start,lh+2,h==focus?NAVY:MUTED);
+    }
+    for (unsigned i=0;w->edit_text[i] && x<right;++i) {
+        unsigned char ch=(unsigned char)w->edit_text[i];
+        int advance=rede_char_width(ch,lh);
         int selected=i>=first && i<last;
         unsigned ink=selected ? LIGHT : (w->style&REDE_WS_DISABLED)?MUTED:INK;
-        if (selected) rede_fill(p,x,y-1,advance,lh+2,h==focus?NAVY:MUTED);
-        rede_glyph(p,x,y,(unsigned char)c->text[i],ink,advance-1,lh,right);
-        if (flags&REDE_FONT_UNDERLINE) rede_fill(p,x,y+lh,advance-1,1,ink);
-        if (flags&REDE_FONT_OVERLINE) rede_fill(p,x,y-1,advance-1,1,ink);
+        if (x+lh>text.left) rede_glyph(p,x,y,ch,ink,lh,right);
+        if (flags&REDE_FONT_UNDERLINE) rede_fill(p,x,y+lh,advance,1,ink);
+        if (flags&REDE_FONT_OVERLINE) rede_fill(p,x,y-1,advance,1,ink);
+        x+=advance;
     }
     if (focus==h) {
-        int caret=c->x+EDIT_MARGIN+(int)w->caret*advance-w->text_scroll;
+        int caret=c->x+EDIT_MARGIN+edit_text_width(w,w->caret)-w->text_scroll;
         rede_fill(p,caret,y,1,lh,INK);
     }
     RedeSetClipRect(p->dc,&paint_rect);

@@ -26,6 +26,7 @@ typedef struct
 #define FAT_MOUNT_ROOT (-4)
 #define FAT_MOUNT_MIRROR_IO (-5)
 #define FAT_MOUNT_MIRROR (-2) /* mismatched or unreadable FAT mirrors */
+#define NATIVE_START_IDE_IO381 (-10) /* IDENTIFY or sector zero read failed before mount. */
 int fat_mount(fat32 *, void *, sector_io, sector_io, u32);
 /* Detailed mount status; legacy fat_mount retains its original return codes. */
 int fat_mount115(fat32 *, void *, sector_io, sector_io, u32, u32 *);
@@ -41,6 +42,10 @@ int fat_dos_list(fat32 *, const char *, fat_dos_visit, void *);
 int fat_free_clusters(fat32 *, u32 *);
 int fat_check115(fat32 *, u32 *, u32 *);
 int fat_dos_directory(fat32 *, const char *);
+typedef int (*fat_visit_name369)(void *,const char *,unsigned);
+int fat_list_docx369(fat32 *,const char *,fat_visit_name369,void *);
+int fat_open_docx369(fat32 *,const char *,fatfile *,u8 *);
+int fat_publish_docx369(fat32 *,const char *,const char *,int);
 int fat_rename117(fat32 *, const char *, const char *, int replace);
 void fat_dos_date(u16);
 void fat_dos_time296(u16);
@@ -73,7 +78,9 @@ typedef struct
 int ttf_open(ttf *, void *, read_at, u32);
 int ttf_glyph(ttf *, u32, u32 *);
 int ttf_outline(ttf *, u32, u32 *, u32 *);
+int ttf_bounds(ttf *, u32, int [4]);
 int ttf_advance(ttf *, u32, u16 *);
+int ttf_bearing(ttf *, u32, int *);
 /* Save phases are deliberately distinct for diagnostics; the on-disk RVH1
    format is unchanged. The inactive slot is always committed last. */
 enum
@@ -125,6 +132,9 @@ int ata_pio_flush(ata_disk *);
 int ata_pio_read(void *, u32, void *);
 enum { ATA_READ253, ATA_COMMIT253, ATA_STAGE253 };
 #define ATA_BATCH295 64u /* maximum 32 KiB, within LBA28 sector count */
+void ata_set_cursor_yield(void (*yield)(void));
+void ata_set_checkpoint370(void (*checkpoint)(int waiting));
+void ata_set_fence370(void (*fence)(void));
 typedef struct {u32 reads,writes,flushes,read_sectors,write_sectors,errors;} ata_stats295;
 ata_stats295 ata_snapshot295(void);
 int ata_batch253(ata_disk *, u32, void *, u32, unsigned);
@@ -138,6 +148,7 @@ void ata_forget291(void *);
 #endif
 #if defined(REDE_FREESTANDING) && defined(REDE_RETRO30)
 void ata_cache_bind291(void (*)(void *,u32));
+void ata_legacy_bind370(void (*fence)(void));
 #endif
 #define RASTER_POINTS 512
 #define RASTER_CONTOURS 64

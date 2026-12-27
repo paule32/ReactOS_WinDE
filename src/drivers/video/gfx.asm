@@ -273,8 +273,16 @@ gfx_textout:
 ; Alpha mask text primitive: EAX=x EBX=y ECX=width ESI=height,
 ; DX=RGB565 ink, EBP=packed 8-bit coverage (trusted kernel source).
 ; Clip right/bottom, preserve original mask stride. 32 alpha levels.
+; The skip entry starts EDI bytes into each source row, preserving stride.
+gfx_alpha_mask_skip372:
+ pushad
+ jmp gfx_alpha_mask.clipped372
 gfx_alpha_mask:
  pushad
+ xor edi,edi
+.clipped372:
+ cmp edi,ecx
+ jae .done
  cmp eax,[gfx_width]
  jae .done
  cmp ebx,[gfx_height]
@@ -285,6 +293,8 @@ gfx_alpha_mask:
  jz .done
  sub esp,28
  mov [esp],ecx
+ sub ecx,edi
+ add ebp,edi
  movzx edi,dx
  mov [esp+12],edi
  mov [esp+16],ebp

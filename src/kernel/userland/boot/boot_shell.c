@@ -1,3 +1,4 @@
+#include "../../../include/boot_api50.h"
 #include "../../../include/native_layout.h"
 /* One boot-owned, persistent PE32 shell. The kernel owns device I/O; no
  * application code is linked into this image. Serialized ring-3 event calls. */
@@ -789,6 +790,7 @@ static int boot_event(const ul32 *e)
     }
     return (int)result;
 }
+#include "wallpaper361.inc"
 #include "desktop153.inc"
 #include "desktop219.inc"
 #include "editor159.inc"
@@ -805,7 +807,7 @@ static ul32 boot_dos21_287(void *ctx,const char *name)
     return sub==2||sub==3?sub:0;
 }
 #include "dos21_boot288.inc"
-/* Preserve existing v3 offsets; append the graphical host entry points. */
+/* Preserve existing entry offsets. Version 5 appends desktop background paint. */
 __attribute__((section(".ul_api"), used)) const struct
 {
     ul32 magic, version;
@@ -824,10 +826,15 @@ __attribute__((section(".ul_api"), used)) const struct
     int (*start_gui219)(boot_env50 *);
     int (*switch_environment221)(unsigned);
     int (*video_present280)(const unsigned *);
-} ul_boot_api = {0x35424c55u,     4,
+    void (*wallpaper_paint)(ul16 *,unsigned,unsigned,unsigned);
+} ul_boot_api = {REDE_BOOT_API_MAGIC, REDE_BOOT_SHELL_VERSION,
                  boot_main,       ul_cpu_abort46,
                  boot_event,      swap_fault144,
                  boot_desktop153, boot_desktop_event153,
                  boot_editor159,  boot_panel159,
                  boot_launch160,  boot_graph_tick160,
-                 boot_amiga174,   boot_amiga_event174, boot_start_gui219, boot_switch_environment221, vmware_bridge280};
+                 boot_amiga174,   boot_amiga_event174, boot_start_gui219, boot_switch_environment221, vmware_bridge280,
+                 wallpaper_paint361};
+
+_Static_assert(sizeof(ul_boot_api)==(2u+REDE_BOOT_SHELL_ENTRIES)*sizeof(ul32),
+               "Ring-3 boot module API table size");

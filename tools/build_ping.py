@@ -40,12 +40,12 @@ def build(cc,ld,objcopy,out,header=None,*,pack_pe=False):
     plain=make_ping(raw.read_bytes());data=plain
     if pack_pe:
         try:
-            from .pack_pe120 import pack_full299
+            from .pack_pe120 import pack_full361
         except ImportError:
-            from pack_pe120 import pack_full299
-        data=pack_full299(plain)
+            from pack_pe120 import pack_full361
+        data=pack_full361(plain)
         if len(data)>4608:raise ValueError('packed legacy PING exceeds its file buffer')
-        print(f'PE299 legacy {out.name}: {len(plain)} -> {len(data)} bytes (.text)')
+        print(f'PE361 legacy {out.name}: {len(plain)} -> {len(data)} bytes (.text)')
     out.write_bytes(data)
     if header:
         def array(name,blob):

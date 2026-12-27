@@ -114,7 +114,7 @@ static int read250(input250 *a, const char *path, ul32 data, ul32 size, int comp
 {
     fatfile f;
     output253 out = {a, data, size, compare};
-    if (fat_open(a->fs, path, &f) || f.size != size ||
+    if (open_file369(a->fs,path,&f) || f.size != size ||
         fat_visit253(&f, read_extent253, &out) || out.left)
         return -1;
     return 0;
@@ -131,7 +131,7 @@ static int stream_inner295(ul_shell54 *s, ul_platform43 *p, ul32 space, rede_req
     if (r->op == R54_FETCH250)
     {
         if (s->poll_read263) a.reader263 = s;
-        if (fat_open(a.fs, r->path, &f) || f.size > r->length ||
+        if (open_file369(a.fs,r->path,&f) || f.size > r->length ||
             (f.size && !ul_user_range(p, space, r->buffer, f.size, 1)) ||
             read250(&a, r->path, r->buffer, f.size, 0))
             return -1;
@@ -143,16 +143,20 @@ static int stream_inner295(ul_shell54 *s, ul_platform43 *p, ul32 space, rede_req
         !ul_copy46(p, space, r->buffer, &d, sizeof d, 0) ||
         (r->length && !ul_user_range(p, space, d.data, r->length, 0)) || d.expectedPlusOne > max + 1)
         return -1;
+    const char *long_leaf=docx_path369(r->path);
     int replace = d.expectedPlusOne != 0;
     r->result = STORE250_CHANGED;
     if (replace)
     {
         unsigned old = d.expectedPlusOne - 1;
-        if (!writable(s, r->path) || (old && !ul_user_range(p, space, d.expected, old, 0)) ||
-            read250(&a, r->path, d.expected, old, 1))
+        u8 attr=0;
+        int target=long_leaf ? (!fat_open_docx369(a.fs,r->path,&f,&attr) && !(attr&23)) :
+                               writable(s,r->path);
+        if (!target || (old && !ul_user_range(p,space,d.expected,old,0)) ||
+            read250(&a,r->path,d.expected,old,1))
             return -1;
     }
-    else if (!fat_open(a.fs, r->path, &f))
+    else if (!open_file369(a.fs,r->path,&f))
         return -1;
     /* Stay in the target directory. Never delete or reuse somebody else's temp. */
     char tmp[256];
@@ -162,9 +166,9 @@ static int stream_inner295(ul_shell54 *s, ul_platform43 *p, ul32 space, rede_req
         tmp[n] = r->path[n];
         n++;
     }
-    if (n < 11 || n >= sizeof tmp)
-        return -1;
-    char *leaf = tmp + n - 11;
+    unsigned prefix=long_leaf?(unsigned)(long_leaf-r->path):n>=11?n-11:sizeof tmp;
+    if (prefix>sizeof tmp-12) return -1;
+    char *leaf=tmp+prefix;
     for (unsigned i = 0; i < 12; i++)
         leaf[i] = "PNT00000TMP"[i];
     r->result = STORE250_CREATE;
@@ -178,7 +182,7 @@ static int stream_inner295(ul_shell54 *s, ul_platform43 *p, ul32 space, rede_req
             return -1;
         leaf[6] = '0' + k / 10;
         leaf[7] = '0' + k % 10;
-        if (fmt_equal((const u8 *)leaf, r->path + n - 11, 11))
+        if (!long_leaf && fmt_equal((const u8 *)leaf,r->path+prefix,11))
             continue;
         if (!fat_open(a.fs, tmp, &f))
             continue;
@@ -197,7 +201,8 @@ static int stream_inner295(ul_shell54 *s, ul_platform43 *p, ul32 space, rede_req
     if (read250(&a, tmp, d.data, r->length, 1))
         goto fail;
     r->result = STORE250_RENAME;
-    if (fat_rename117(a.fs, tmp, r->path, replace))
+    if (long_leaf ? fat_publish_docx369(a.fs,tmp,r->path,replace) :
+                    fat_rename117(a.fs,tmp,r->path,replace))
         goto fail;
     r->result = r->length;
     return 0;

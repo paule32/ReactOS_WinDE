@@ -1,19 +1,24 @@
 """BIOS floppy layout, mirrored by src/include/bootlayout.inc.
 
-Project 294 boot fix keeps the 192 KiB compressed disk/staging slot and
-expands the relocated Stage 30 kernel to 448 KiB in extended RAM. Stages 2-29 keep
-their original sector positions and physical addresses.
+Stage 30 stages up to 208 KiB of packed kernel data in conventional RAM
+and decodes it into a 448 KiB destination in extended RAM. Stages 2-29
+keep their original sector positions and addresses.
 """
 import struct
 
 from native_layout119 import (STAGE_BASE as NATIVE_STAGE_BASE, LOAD_BASE as NATIVE_LOAD_BASE,
                               RAMDISK_STAGE as RAMDISK_STAGE_BASE_30, SECTORS as NATIVE_SECTORS)
+# Retain the public layout imports used by older build scripts and tests.
+from tools.boot_api50 import (
+    SHELL_BOOT_API_ALIGNMENT, SHELL_BOOT_API_SIGNATURE, SHELL_BOOT_API_VERSION,
+    validate_boot_api,
+)
 
 SECTOR_BYTES = 512
 FLOPPY_BYTES = 1474560
 KERNEL_LBA = 17
 RAMDISK_SECTORS = 64
-KERNEL_STAGE_BASE = 0x10000
+KERNEL_STAGE_BASE = 0xC000
 KERNEL_BASE_30 = 0x100000
 KERNEL_BYTES_30 = 448 * 1024
 RAMDISK_BASE = 0x20000
@@ -22,7 +27,8 @@ RAMDISK_BASE = 0x20000
 def kernel_sectors(stage):
     if not 2 <= stage <= 30:
         raise ValueError('kernel layout requires Stage 2 through 30')
-    return (384 if stage >= 30 else 96 if stage >= 28 else
+    return ((NATIVE_STAGE_BASE - KERNEL_STAGE_BASE) // SECTOR_BYTES if stage == 30 else
+            96 if stage >= 28 else
             80 if stage >= 23 else 64 if stage >= 16 else
             48 if stage >= 9 else 32 if stage >= 6 else 16)
 
@@ -92,29 +98,6 @@ def embed_textui(kernel, module):
         raise ValueError('invalid text UI entry points')
     return kernel.ljust(TEXTUI_OFFSET,b'\0')+module
 
-# ULB5 tables in boot_shell.c and boot_probe.c. The kernel calls the
-# supervisor table at the aligned ul_boot_module50 append location.
-SHELL_BOOT_API_VERSION = 4
-SHELL_BOOT_API_SIGNATURE = struct.pack('<4sI', b'ULB5', SHELL_BOOT_API_VERSION)
-SHELL_BOOT_API_ALIGNMENT = 32
-_PROBE_BOOT_API_SIGNATURE = struct.pack('<4sI', b'ULB5', 1)
-_SHELL_BOOT_API_ENTRIES = struct.Struct('<15I')
-_PROBE_BOOT_API_ENTRIES = struct.Struct('<2I')
-
-
-def validate_boot_api(module, base, *, shell):
-    """Check the boot API header and in-module function addresses."""
-    signature = SHELL_BOOT_API_SIGNATURE if shell else _PROBE_BOOT_API_SIGNATURE
-    entries = _SHELL_BOOT_API_ENTRIES if shell else _PROBE_BOOT_API_ENTRIES
-    header_size = len(signature) + entries.size
-    if len(module) < header_size or module[:len(signature)] != signature:
-        raise ValueError('invalid ring-3 boot module header')
-    first_code = base + header_size
-    end = base + len(module)
-    if any(not first_code <= entry < end for entry in entries.unpack_from(module, len(signature))):
-        raise ValueError('ring-3 boot module entry outside module')
-
-
 # Fix 54: independent PE boot files; share staging RAM with mutually
 # exclusive retro assets, never with the protected-mode kernel.
 SHELL_BUNDLE_BASE=0x78000
@@ -126,6 +109,9 @@ def shell_bundle_lba(stage):
 BOOTCODEC223_BASE = 0xa000
 BOOTCODEC223_SECTORS = 16
 BOOTCODEC223_BYTES = BOOTCODEC223_SECTORS * SECTOR_BYTES
+BOOTCODEC223_WORKSPACE_BASE = KERNEL_BASE_30 + KERNEL_BYTES_30
+BOOTCODEC223_WORKSPACE_BYTES = 16 * 1024
+BOOTCODEC223_WORKSPACE_END = BOOTCODEC223_WORKSPACE_BASE + BOOTCODEC223_WORKSPACE_BYTES
 def bootcodec223_lba(stage):
     if stage != 30: raise ValueError('boot codec requires Stage 30')
     return shell_bundle_lba(stage) + SHELL_BUNDLE_MAX // SECTOR_BYTES

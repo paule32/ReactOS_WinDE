@@ -77,6 +77,11 @@ typedef struct
     const ul32 *video_ticks351;
     ul32 video_ui_space351; /* only during a trusted DISPLAY.EXE call */
 } ul_shell54;
+#if defined(REDE_FREESTANDING) && defined(REDE_KMOD91) && defined(__i386__)
+void ul_ftp_disk_sync370(void);
+int ul_ftp_disk_tick370(int cooperative);
+void ul_ftp_disk_drop370(ul_shell54 *, ul_platform43 *);
+#endif
 int ul_transfer_busy300(const ul_shell54 *);
 int ul_transfer_amiga_active300(const ul_shell54 *);
 int ul_transfer_protect300(const ul_shell54 *,unsigned,const char *,ul32);
@@ -87,6 +92,10 @@ fat32 *ul_shell_dos_volume288(ul_shell54 *, const char *, int, ul32 *);
 ul32 ul_shell_service54(void *, ul_platform43 *, ul32, ul32, ul32, ul32);
 unsigned ul_network_restore231(ul_shell54 *);
 int ul_registry_flush228(ul_shell54 *);
+struct reg375_edit;
+unsigned ul_registry_edit375(ul_shell54 *, u8 *, const struct reg375_edit *);
+unsigned ul_registry_manage377(ul_shell54 *, u8 *, u32 *, const struct reg375_edit *);
+unsigned ul_registry_import378(ul_shell54 *, u8 *, u32 *, const u8 *, unsigned);
 void ul_net_release117(ul_shell54 *, ul32 space);
 void ul_net_reset117(ul_shell54 *);
 /* Immutable boot bundle: exact same PE bytes as ISO /DBASE files. */

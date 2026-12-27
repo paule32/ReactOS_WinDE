@@ -148,8 +148,8 @@ int main(void)
     assert(panel && fwrite(&packet,1,sizeof packet,panel)==sizeof packet && !fclose(panel));
 #endif
     send(MDI_KEY,19,0);
-    assert(dialog241==EDITOR_SAVE252);
-    send(MDI_KEY,13,0);
+    assert(ide_picker365.mode==IDE_SAVE365);
+    assert(save_dialog_file365(edit241.path));
     assert(!edit241.dirty);
     dump275("FORM1.WFM");
     send(MDI_KEY,27,0);

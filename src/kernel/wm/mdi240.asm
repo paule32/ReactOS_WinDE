@@ -118,6 +118,12 @@ mdi_draw240:
  and esi,0x3fff
  add esi,[mdi_base240]
  add esi,MDI_TEXT240-MDI_ITEMS240-4
+ ; Menu rows carry one extra pixel of vertical line spacing.
+ cmp word [edi+6],17
+ jne .code243
+ call ui_arial_normal221
+ jmp .advance
+.code243:
  test word [edi+10],0x4000
  jz .legacy
  call mdi_code243
@@ -251,11 +257,13 @@ mdi_right241:
  jb .pass
  cmp byte [sm_window_kind155+eax-1],19
  je .paint247
- cmp byte [sm_window_kind155+eax-1],22
- je .paint247
+ cmp byte [sm_window_kind155+eax-1],HOSTWIN_KIND359
+ jae .paint247
  cmp byte [sm_window_kind155+eax-1],17
  jne .pass
 .paint247:
+ cmp eax,[save_owner362]
+ je .pass
  call sh_visible
  jc .pass
  mov ebp,eax

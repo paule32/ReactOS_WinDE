@@ -24,6 +24,8 @@ wm_cursor_update:
  cmp byte [wm_switch_active154],0
  jne .apply
 %ifdef SHELL54
+ cmp dword [reg_menu_owner377],0
+ jne .apply
  ; Keep a captured MDI edge cursor even outside the original frame.
  mov eax,[mdi_capture_id240]
  test eax,eax
@@ -34,6 +36,11 @@ wm_cursor_update:
  shr edx,4
  jmp .edge
 .no_mdi245:
+ cmp dword [reg_capture374],0
+ je .explorer_capture374
+ mov esi,CUR_SIZEWE
+ jmp .apply
+.explorer_capture374:
  cmp dword [exp_capture_handle168],0
  je .normal168
  cmp dword [exp_capture_axis168],0
@@ -97,6 +104,11 @@ wm_cursor_update:
  shr edx,4
  jnz .edge
 .explorer245:
+ call reg_hover374
+ jnc .explorer_hover374
+ mov esi,CUR_SIZEWE
+ jmp .apply
+.explorer_hover374:
  call exp_target168
  jc .normal_hover168
  mov ecx,[gfx_cursor_x]

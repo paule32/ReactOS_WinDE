@@ -35,4 +35,15 @@ _SetMenu@8 EXPORTAS SetMenu
 _RedeSetMenuBarRect@8 EXPORTAS RedeSetMenuBarRect
 _RedeGetMenuItemA@12 EXPORTAS RedeGetMenuItemA
 _RedeOpenPopupMenu@16 EXPORTAS RedeOpenPopupMenu
+_RedeHostPopupRect@8 EXPORTAS RedeHostPopupRect
+_RedeMoveChild@12 EXPORTAS RedeMoveChild
 _RedeHostUpdate565@20 EXPORTAS RedeHostUpdate565
+_EnableWindow@8 EXPORTAS EnableWindow
+_ShowWindow@8 EXPORTAS ShowWindow
+_RedeGetFocus@0 EXPORTAS RedeGetFocus
+_RedeHostPopupActive@4 EXPORTAS RedeHostPopupActive
+_RedeSaveFileA@16 EXPORTAS RedeSaveFileA
+_RedeSaveFileResult@4 EXPORTAS RedeSaveFileResult
+_RedeOpenFileA@8 EXPORTAS RedeOpenFileA
+_RedeOpenFileResult@8 EXPORTAS RedeOpenFileResult
+_RedeSetListModelA@16 EXPORTAS RedeSetListModelA

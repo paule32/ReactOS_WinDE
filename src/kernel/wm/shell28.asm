@@ -33,6 +33,10 @@ sh_activate:
 sh_minimize:
  pushad
  mov eax,[wm_focus]
+%ifdef SHELL54
+ cmp eax,[save_child362]
+ je .bad
+%endif
  call sh_visible
  jc .bad
  bts dword [sh_hidden],eax
@@ -56,10 +60,26 @@ sh_background:
  pushad
  xor eax,eax
  xor ebx,ebx
- mov ecx,800
- mov esi,600
+ mov ecx,[gfx_width]
+ mov esi,[gfx_height]
  mov dx,WIN95_DESKTOP
  call gfx_fillrect
+%ifdef SHELL54
+ ; Pure raster call: no guest/syscall entry and no native stack switch.
+ cmp dword [ul_boot_module50],0x35424c55
+ jne .icons
+ cmp dword [ul_boot_module50+4],5
+ jne .icons
+ mov eax,[gfx_pitch]
+ shr eax,1
+ push eax
+ push dword [gfx_height]
+ push dword [gfx_width]
+ push dword [gfx_base]
+ call [ul_boot_module50+68]
+ add esp,16
+.icons:
+%endif
 %if STAGE >= 30
  call desktop_icons155
 %ifndef SHELL54

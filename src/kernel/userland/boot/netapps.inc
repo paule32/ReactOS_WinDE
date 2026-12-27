@@ -157,6 +157,8 @@ static void app_release117(shell_state54 *s, app_slot117 *slot)
 {
     if (!slot->loader)
         return;
+    if (slot == &s->ftp117)
+        ul_ftp_disk_drop370(&s->service, &s->shared.platform);
     ul_process *p = ul_process_find(&s->processes, slot->pid);
     if (p)
     {
@@ -409,7 +411,9 @@ static void ftp_tick232(shell_state54 *s)
     if (s->ftp117.pid && s->ftp117.background)
     {
         rede_app70 q = {.version = REDE_APP70_ABI, .op = APP70_STEP};
+        ata_set_cursor_yield(s->env->mouse_yield357);
         app_run117(s, &s->ftp117, &q);
+        ata_set_cursor_yield(0);
     }
 }
 static int ftp_owner232(shell_state54 *s, ul32 caller)
