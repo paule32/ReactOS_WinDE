@@ -10,6 +10,7 @@ typedef struct {
     boot_env50 *env;
     struct { ul_platform43 platform; } shared;
     ul_processes processes;
+    int service;
 } shell_state54;
 typedef struct {
     union { mdi240 mdi; panel159_wire panel; };
@@ -142,6 +143,26 @@ static void release(boot_env50 *env,void *block)
     (void)env;
     free(block);
 }
+static int deny_pattern_write336;
+static wallpaper336_pattern durable_pattern336;
+static unsigned ul_registry_api336(int *s,rede_registry336 *r,int create_on_set)
+{
+    (void)s;
+    if (r->operation==REG336_SET) {
+        assert(create_on_set && r->key==REDE_HKCU336 && !strcmp(r->path,WALL336_KEY) &&
+               !strcmp(r->name,WALL336_VALUE) && r->size==sizeof durable_pattern336);
+        if (deny_pattern_write336) return REG336_WRITE_FAULT;
+        memcpy(&durable_pattern336,r->data,r->size);
+        return REG336_OK;
+    }
+    if (!durable_pattern336.version) return REG336_NOT_FOUND;
+    if (r->operation==REG336_OPEN) return REG336_OK;
+    assert(r->operation==REG336_QUERY);
+    r->type=REG336_BINARY;
+    r->size=sizeof durable_pattern336;
+    memcpy(r->data,&durable_pattern336,r->size);
+    return REG336_OK;
+}
 #include "../src/kernel/userland/boot/wallpaper361.inc"
 
 static void graph_release159(shell_state54 *s,graph_slot159 *g)
@@ -186,7 +207,9 @@ static void check_wallpaper(shell_state54 *s)
     ul_platform43 *p=&s->shared.platform;
     ul32 va=(ul32)(uintptr_t)&guest_wall;
     guest_tile[0]=1; guest_tile[1]=2;
-    guest_wall=(wallpaper361_request){WALL361_CENTER,2,1,(ul32)(uintptr_t)guest_tile};
+    guest_wall=(wallpaper361_request){.mode=WALL361_CENTER,.width=2,.height=1,
+                                     .pixels=(ul32)(uintptr_t)guest_tile,
+                                     .pattern={.version=WALL336_PATTERN_VERSION}};
     assert(!wallpaper_set361(s,p,guest.space,va));
     guest_tile[0]=9;
     uint16_t out[30]={0};
@@ -208,11 +231,24 @@ static void check_wallpaper(shell_state54 *s)
     guest_wall.mode=WALL361_TILE;
     assert(wallpaper_set361(s,p,guest.space,va)==REDE54_ERR);
     guest_wall.width=guest_wall.height=16;
+    guest_wall.pixels=0;
+    guest_wall.pattern.flags=WALL336_READY|WALL336_ACTIVE;
+    guest_wall.pattern.bits[0]=1;
+    deny_pattern_write336=1;
+    assert(wallpaper_set361(s,p,guest.space,va)==WALL336_REGISTRY_FAILED);
+    assert(wallpaper361.mode==WALL361_CROP);
+    deny_pattern_write336=0;
     assert(!wallpaper_set361(s,p,guest.space,va));
     wallpaper_paint361(out,18,1,18);
-    assert(out[16]==9 && out[17]==2);
-    guest_wall=(wallpaper361_request){0};
+    assert(out[0]==0xffff && out[1]==0 && out[16]==0xffff && out[17]==0);
+    wallpaper_drop361(s);
+    wallpaper_restore336(s);
+    assert(wallpaper361.mode==WALL361_TILE && wallpaper361.pixels[0]==0xffff);
+    guest_wall=(wallpaper361_request){.pattern={.version=WALL336_PATTERN_VERSION,.flags=WALL336_READY,
+                                                .bits={1}}};
     assert(!wallpaper_set361(s,p,guest.space,va) && !wallpaper361.pixels);
+    wallpaper_restore336(s);
+    assert(!wallpaper361.pixels && durable_pattern336.flags==WALL336_READY && durable_pattern336.bits[0]==1);
 }
 
 static void check_save_broker(shell_state54 *s,graph_slot159 *owner)

@@ -100,3 +100,65 @@ static int picture_dialog_event364(panel159_wire *p)
     } else status(result==REDE_SAVE_CANCELLED?"Save cancelled.":"Could not open the file dialog.");
     return 1;
 }
+
+static void paint_prompt385(int kind)
+{
+    static rede_app_dialog379 prompt;
+    prompt=(rede_app_dialog379){.buttons=kind==1?3u:kind==4?2u:1u,
+        .input=kind==4,.title="Paint"};
+    if (kind==1) {
+        copy(prompt.label,sizeof prompt.label,"Save changes to the picture?");
+        copy(prompt.caption[0],sizeof prompt.caption[0],"Save");
+        copy(prompt.caption[1],sizeof prompt.caption[1],"Discard");
+    } else if (kind==4) {
+        copy(prompt.title,sizeof prompt.title,"Image attributes");
+        copy(prompt.label,sizeof prompt.label,"Width x height in pixels (max. 800 x 600)");
+        copy(prompt.initial,sizeof prompt.initial,name);
+        copy(prompt.caption[0],sizeof prompt.caption[0],"OK");
+        copy(prompt.caption[1],sizeof prompt.caption[1],"Cancel");
+    } else {
+        copy(prompt.title,sizeof prompt.title,"About Paint");
+        copy(prompt.label,sizeof prompt.label,"Paint for ReactOS DE");
+        copy(prompt.detail,sizeof prompt.detail,"BMP, ICO, PNG, JPG and GIF");
+        copy(prompt.caption[0],sizeof prompt.caption[0],"OK");
+    }
+    copy(prompt.caption[2],sizeof prompt.caption[2],"Cancel");
+    if (file_dialog364(APP379_START,&prompt,sizeof prompt)<0) {
+        dialog=after=0;
+        status("Could not open the Paint dialog.");
+    } else {
+        dialog=kind;
+        hold=0;
+    }
+}
+
+static int paint_prompt_reply385(panel159_wire *p)
+{
+    if (!dialog) return 0;
+    if (p->op!=MDI_WHEEL || p->b!=REDE_FILE_DIALOG_EVENT) return 1;
+    static rede_dialog_answer379 answer;
+    int result=file_dialog364(APP379_RESULT,&answer,sizeof answer);
+    if (result==REDE_SAVE_WAITING) return 1;
+    int kind=dialog;
+    dialog=0;
+    if (result!=REDE_SAVE_WRITTEN) { after=0; return 1; }
+    if (kind==1 && answer.choice==1) file247(3);
+    else if (kind==1 && answer.choice==2) {
+        int next=after,was_dirty=dirty;
+        after=dirty=0;
+        file247(next);
+        if (next==2) dirty=was_dirty;
+    } else if (kind==1) after=0;
+    else if (kind==4 && answer.choice==1) {
+        if (length(answer.text)>=sizeof name) {
+            status("Use WIDTHxHEIGHT up to 800x600.");
+            paint_prompt385(4);
+            return 1;
+        }
+        copy(name,sizeof name,answer.text);
+        dialog=4;
+        accept247();
+        if (dialog) paint_prompt385(4);
+    }
+    return 1;
+}

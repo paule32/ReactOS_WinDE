@@ -90,6 +90,39 @@ static int choose_image361(const file361 *file,const char *name)
     return 1;
 }
 
+static void wallpaper_load336(void)
+{
+    void *dll=LoadLibraryA("ADVAPI32.DLL");
+    if (!dll) return;
+    typedef REDE_LSTATUS (K32_STDCALL218 *open336)(REDE_HKEY,const char *,uint32_t,uint32_t,REDE_HKEY *);
+    typedef REDE_LSTATUS (K32_STDCALL218 *query336)(REDE_HKEY,const char *,uint32_t *,uint32_t *,
+                                                  uint8_t *,uint32_t *);
+    typedef REDE_LSTATUS (K32_STDCALL218 *close336)(REDE_HKEY);
+    open336 open_key=(open336)GetProcAddress(dll,"RegOpenKeyExA");
+    query336 query=(query336)GetProcAddress(dll,"RegQueryValueExA");
+    close336 close_key=(close336)GetProcAddress(dll,"RegCloseKey");
+    REDE_HKEY key;
+    if (open_key && query && close_key && !open_key(HKEY_CURRENT_USER,WALL336_KEY,0,KEY_QUERY_VALUE,&key)) {
+        wallpaper336_pattern pattern;
+        uint32_t type,size=sizeof pattern;
+        if (!query(key,WALL336_VALUE,0,&type,(uint8_t *)&pattern,&size) &&
+            type==REG336_BINARY && size==sizeof pattern && wallpaper336_valid(&pattern)) {
+            pattern_ready361=(pattern.flags&WALL336_READY)!=0;
+            for (unsigned i=0;i<sizeof pattern361;++i) {
+                pattern361[i]=(uint8_t)wallpaper336_pixel(&pattern,i);
+                applied_tile361[i]=pattern361[i]?0xffff:0;
+            }
+            if (pattern.flags&WALL336_ACTIVE) {
+                applied_mode361=WALL361_TILE;
+                applied_w361=applied_h361=WALL361_PATTERN;
+                applied_choice361=wallpaper_choice361=1;
+            }
+        }
+        close_key(key);
+    }
+    (void)FreeLibrary(dll);
+}
+
 static int apply_wallpaper361(void)
 {
     unsigned mode=WALL361_NONE, w=0,h=0;
@@ -116,11 +149,20 @@ static int apply_wallpaper361(void)
         mode=wallpaper_mode361+WALL361_CENTER;
     }
     static wallpaper361_request data;
-    data=(wallpaper361_request){mode,w,h,(uint32_t)(uintptr_t)pixels};
+    data=(wallpaper361_request){.mode=mode,.width=w,.height=h,
+                               .pixels=mode==WALL361_TILE?0:(uint32_t)(uintptr_t)pixels,
+                               .pattern={.version=WALL336_PATTERN_VERSION}};
+    if (pattern_ready361) {
+        data.pattern.flags=WALL336_READY|(mode==WALL361_TILE?WALL336_ACTIVE:0u);
+        for (unsigned i=0;i<sizeof pattern361;++i)
+            if (pattern361[i]) data.pattern.bits[i/8]|=(uint8_t)(1u<<(i%8));
+    }
     rede_request54 r={.version=REDE54_ABI,.op=R54_WALLPAPER361,.length=sizeof data,
                       .buffer=(uint32_t)(uintptr_t)&data};
-    if (RedeFsCall(&r)) {
-        wallpaper_note361="Cannot apply the desktop background.";
+    uint32_t status=RedeFsCall(&r);
+    if (status) {
+        wallpaper_note361=status==WALL336_REGISTRY_FAILED?
+            "Cannot save the pattern in the registry.":"Cannot apply the desktop background.";
         return 0;
     }
     if (pixels!=applied_pixels361) free_pixels361(&applied_pixels361);

@@ -150,7 +150,8 @@ def stage_iso_assets(tree, root=ROOT):
     strike = arial_strike(root)
     if strike:
         (font_dest/'ui10.a8').write_bytes(b'UI10'+strike)
-        print('USER32: Arial Regular 10 pt (96 DPI)')
+        (font_dest/'ui11.a8').write_bytes(b'UI11'+arial_strike(root, 11))
+        print('USER32: Arial Regular 10 pt and 11 pt (96 DPI)')
     elif "arial.ttf" not in fonts:
         print("UI221: Arial.ttf missing; modal dialogs and menus use UI font fallback")
     for key,p in icons.items():

@@ -32,7 +32,7 @@ Danach das neu erzeugte ISO booten. Eine vorhandene FORM1.WFM auf dem C-Laufwerk
 Die Linux-Hosttests benötigen Python und GCC.
 
 ```sh
-python3 -B -m unittest -v test_stage274 test_stage273 test_stage272 test_stage259
+python3 -B -m unittest -v tests.test_stage274 tests.test_stage273 tests.test_stage272 tests.test_stage259
 ```
 
 Sie prüfen unter anderem die MDI-Nachrichten für Tastatur und Maus, die sichtbare Entwurfsfläche, ältere Zeichenmaße, leere und fehlende Dateien, die Rücknahme der Änderungen und das Ausführen der erzeugten WFM im DBASEW-Interpreter.

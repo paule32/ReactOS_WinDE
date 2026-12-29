@@ -4,6 +4,9 @@
 #define fat_mount115 mock_fat_mount115
 #define fat_mount mock_fat_mount
 #define fat_open mock_fat_open
+#define fat_probe mock_fat_probe
+#define fat_create_seeded mock_fat_create_seeded
+#define fat_replace_seeded mock_fat_replace_seeded
 #define fat_chain_map144 mock_fat_chain_map144
 #define fat_seek mock_fat_seek
 #define fat_read mock_fat_read
@@ -13,6 +16,7 @@
 #define fat_dos_time296 mock_fat_dos_time296
 #define fat_touch296 mock_fat_touch296
 #define fat_stat296 mock_fat_stat296
+#define fat_metadata354 mock_fat_metadata354
 #define fat_list_docx369 mock_fat_list_docx369
 #define fat_open_docx369 mock_fat_open_docx369
 #define fat_publish_docx369 mock_fat_publish_docx369
@@ -244,6 +248,13 @@ uint32_t RedeFsCall(rede_request54 *r)
     case R54_ATTR:
         rc = fat_dos_attr(&volume122, r->path, (u8)r->flags, (u8)(r->flags >> 8), &a);
         r->attr = a;
+        break;
+    case R54_DATE193:
+        if (r->offset == REDE54_METADATA354 && !r->length)
+        {
+            rc = fat_metadata354(&volume122, r->path, &r->result, &r->size, &a);
+            r->attr = a;
+        }
         break;
     case R54_READ:
     case R54_WRITE:

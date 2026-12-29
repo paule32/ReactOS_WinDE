@@ -1,4 +1,5 @@
 """Project 292 form palette and categorized property inspector integration."""
+import _repo  # Set up project imports for direct test execution.
 from pathlib import Path
 import platform
 import shutil
@@ -6,7 +7,7 @@ import subprocess
 import tempfile
 import unittest
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parents[1]
 
 @unittest.skipUnless(platform.system() == 'Linux' and shutil.which('gcc'), 'Linux GCC fixture')
 class Project292(unittest.TestCase):

@@ -1,7 +1,7 @@
 #ifndef REDE_LAUNCH160_H
 #define REDE_LAUNCH160_H
-/* A name without a directory searches WIN32/APPS first, then DBASE for
- * diagnostics only. Explicit ISO paths never silently change subsystem. */
+/* Area selectors shared by the launch catalog and DOS32 path lookup. */
+enum { LAUNCH_ANY, LAUNCH_WIN32, LAUNCH_DBASE, LAUNCH_DBASE_GUI, LAUNCH_DBASE_TUI };
 static int launch_eq160(const char *a, const char *b)
 {
     while (*a && *a == *b)
@@ -42,14 +42,23 @@ static int launch_name160(const char *name, char file[16], unsigned *area)
     {
         if (q - p == 5 && p[0] == 'D' && p[1] == 'B' && p[2] == 'A' && p[3] == 'S' && p[4] == 'E')
         {
-            *area = 2;
+            *area = LAUNCH_DBASE;
             p = q + 1;
+            if (path + n - p >= 4 && p[3] == '/')
+            {
+                if (p[0] == 'G' && p[1] == 'U' && p[2] == 'I')
+                    *area = LAUNCH_DBASE_GUI;
+                else if (p[0] == 'T' && p[1] == 'U' && p[2] == 'I')
+                    *area = LAUNCH_DBASE_TUI;
+                if (*area != LAUNCH_DBASE)
+                    p += 4;
+            }
         }
         else if (q - p == 5 && p[0] == 'W' && p[1] == 'I' && p[2] == 'N' && p[3] == '3' &&
                  p[4] == '2' && (unsigned)(path + n - q) >= 6 && q[1] == 'A' && q[2] == 'P' &&
                  q[3] == 'P' && q[4] == 'S' && q[5] == '/')
         {
-            *area = 1;
+            *area = LAUNCH_WIN32;
             p = q + 6;
         }
         else

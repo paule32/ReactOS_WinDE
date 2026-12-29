@@ -1,6 +1,7 @@
 """Stage 190 Fix 1: actual GUI console and AUDIOTST code, mock hardware."""
+import _repo  # Set up project imports for direct test execution.
 import pathlib, shutil, subprocess, tempfile, unittest
-ROOT=pathlib.Path(__file__).parent
+ROOT=pathlib.Path(__file__).parents[1]
 @unittest.skipUnless(shutil.which('gcc'),'GCC required')
 class Audio190GuiFix(unittest.TestCase):
     def run_host(self,name):

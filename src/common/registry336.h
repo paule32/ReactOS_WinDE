@@ -1,0 +1,26 @@
+#ifndef REDE_REGISTRY336_H
+#define REDE_REGISTRY336_H
+
+#include <stdint.h>
+
+#define REDE_REGISTRY336 0x0155u
+#define REDE_REGISTRY_ABI336 1u
+#define REDE_HKCU336 0x80000001u
+#define REDE_HKLM336 0x80000002u
+
+enum {
+    REG336_OK=0, REG336_NOT_FOUND=2, REG336_ACCESS_DENIED=5, REG336_INVALID_HANDLE=6,
+    REG336_NO_MEMORY=8, REG336_INVALID_DATA=13, REG336_WRITE_FAULT=29,
+    REG336_INVALID_PARAMETER=87, REG336_MORE_DATA=234, REG336_KEY_DELETED=1018
+};
+enum { REG336_OPEN=1, REG336_CREATE, REG336_QUERY, REG336_SET };
+enum { REG336_SZ=1, REG336_BINARY=3, REG336_DWORD=4, REG336_MULTI_SZ=7 };
+
+typedef struct {
+    uint32_t version, operation, key, access, type, size, disposition;
+    char path[256];
+    char name[32];
+    uint8_t data[64];
+} rede_registry336;
+
+#endif

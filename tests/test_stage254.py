@@ -1,4 +1,5 @@
 """Real help renderer, Paint events and Qt5 gettext round trips."""
+import _repo  # Set up project imports for direct test execution.
 from pathlib import Path
 import base64
 import gettext
@@ -12,7 +13,7 @@ import unittest
 from unittest.mock import patch
 from tools.help_editor254 import read_po, po_text, mo_bytes, compile_po, editor_class
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parents[1]
 SAMPLE = ROOT / "data/help/help254.po"
 
 

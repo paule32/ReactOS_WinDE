@@ -7,7 +7,7 @@
 typedef int (*iso_sector55)(void *, ul32, void *);
 typedef struct
 {
-    ul32 lba, size;
+    ul32 lba, size, stamp; /* FAT-format local wall-clock date/time, or zero */
     ul8 flags;
 } iso_node55;
 typedef struct

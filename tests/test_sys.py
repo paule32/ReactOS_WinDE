@@ -1,4 +1,5 @@
 """Independent checks of the Stage 14 fixture and FAT chain."""
+import _repo  # Set up project imports for direct test execution.
 import struct
 import unittest
 from make_sys import make_sys, CODE

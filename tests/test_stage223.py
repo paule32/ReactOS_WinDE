@@ -1,4 +1,5 @@
 """Stage 223: host roundtrips and execution of the actual linked i386 codec."""
+import _repo  # Set up project imports for direct test execution.
 import ctypes
 import errno
 import os
@@ -13,11 +14,13 @@ import zlib
 from pathlib import Path
 from boot_layout import (bootcodec223_lba, BOOTCODEC223_BASE, BOOTCODEC223_BYTES,
                          kernel_disk_bytes, kernel_bytes, native_lba, shell_bundle_lba,
-                         SHELL_BUNDLE_MAX, FLOPPY_BYTES)
+                         SHELL_BUNDLE_MAX, FLOPPY_BYTES, KERNEL_STAGE_BASE,
+                         BOOTCODEC223_WORKSPACE_BASE, BOOTCODEC223_WORKSPACE_BYTES,
+                         BOOTCODEC223_WORKSPACE_END, KERNEL_LBA, fat_lba)
 from tools.pack_kernel import (METHODS, MAGICS, checksum, packed_info,
                                pack_kernel_image, unpack_kernel_image)
 from tools.build_bootcodec223 import build, verify
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parents[1]
 
 
 def samples():
@@ -27,6 +30,14 @@ def samples():
     yield rng.randbytes(32000)
     yield (bytes(range(256))*313 + b'REACTOS DE\0'*3000).ljust(kernel_bytes(30), b'\0')
     yield (rng.randbytes(42000)+b'\xe8\x00\x00\x00\x00'*14000).ljust(kernel_disk_bytes(30),b'\0')
+
+
+def large_kernel_fixture():
+    # Keep the incompressible prefix near the reported 198,764-byte packet.
+    raw=random.Random(330).randbytes(198700).ljust(kernel_bytes(30),b'\0')
+    packed=pack_kernel_image(raw,'lzma')
+    assert 192*1024 < len(packed) <= kernel_disk_bytes(30)
+    return raw,packed
 
 
 def deflate_variant(raw, level, strategy):
@@ -65,11 +76,11 @@ class Stage223(unittest.TestCase):
             blob=MAGICS['lz4']+struct.pack('<III',len(raw),len(data)+16,checksum(raw))+data
             self.assertEqual(unpack_kernel_image(blob),raw)
     def test_layout_and_cli(self):
-        self.assertEqual(bootcodec223_lba(30),1370)
+        self.assertEqual(bootcodec223_lba(30),1402)
         self.assertEqual(bootcodec223_lba(30)*512,shell_bundle_lba(30)*512+SHELL_BUNDLE_MAX)
         self.assertLessEqual((bootcodec223_lba(30)*512)+BOOTCODEC223_BYTES,FLOPPY_BYTES)
-        self.assertEqual(BOOTCODEC223_BASE+BOOTCODEC223_BYTES,0xc000)
-        self.assertEqual(native_lba(30),465)
+        self.assertEqual(BOOTCODEC223_BASE+BOOTCODEC223_BYTES,KERNEL_STAGE_BASE)
+        self.assertEqual(native_lba(30),497)
         for name in ('build.py','build_iso.py'):
             h=subprocess.check_output([os.sys.executable,str(ROOT/name),'--help'],text=True)
             self.assertIn('--pack-kernel',h);self.assertIn('--pack-native',h)
@@ -96,6 +107,7 @@ class Stage223(unittest.TestCase):
             self.assertEqual(f(bad,len(bad),guard,over,None),0)
             self.assertEqual(guard.raw,before)
             cases=[(raw,pack_kernel_image(raw,m)) for raw in samples() for m in METHODS[:-1]]
+            cases.append(large_kernel_fixture())
             raw=bytes(range(256))*150
             cases += [(raw,deflate_variant(raw,0,zlib.Z_DEFAULT_STRATEGY)),(raw,deflate_variant(raw,9,zlib.Z_FIXED))]
             rng=random.Random(223)
@@ -103,6 +115,10 @@ class Stage223(unittest.TestCase):
                 out=ctypes.create_string_buffer(b'\xa5'*(len(raw)+2))
                 dest=ctypes.byref(out,1)
                 with self.subTest(case=i):
+                    if len(b)>192*1024:
+                        padded=b.ljust(kernel_disk_bytes(30),b'\0')
+                        self.assertEqual(f(padded,len(padded),dest,len(raw),None),1)
+                        self.assertEqual(out.raw[1:1+len(raw)],raw)
                     self.assertEqual(f(b,len(b),dest,len(raw),None),1)
                     self.assertEqual(out.raw[1:1+len(raw)],raw)
                     self.assertEqual(out.raw[0],0xa5);self.assertEqual(out.raw[1+len(raw)],0xa5)
@@ -116,6 +132,75 @@ class Stage223(unittest.TestCase):
                         r=f(bad,len(bad),dest,len(raw),None)
                         if r:self.assertEqual(out.raw[1:1+len(raw)],raw)
                         self.assertEqual(out.raw[0],0xa5);self.assertEqual(out.raw[1+len(raw)],0xa5)
+    @unittest.skipUnless(platform.system()=='Linux' and platform.machine()=='x86_64' and
+                         shutil.which('as') and shutil.which('ld'), 'GNU x86-64 bridge required')
+    def test_bios_header_limit(self):
+        from test_ui_font30 import run_x86
+
+        loader=(ROOT/'src/loader.asm').read_text()
+        start=loader.index('kernel_parse_header:')
+        stop=loader.index(' ret',loader.index('.bad:',start))+len(' ret')
+        code=loader[start:stop]
+        segment_ops=(' push es',' pop es',' mov ax,KERNEL_STAGE_BASE/16',' mov es,ax')
+        code='\n'.join(line for line in code.splitlines() if line not in segment_ops)
+        packed_begin=code.index('%ifdef PACK223')
+        packed_end=code.index('%endif',packed_begin)+len('%endif')
+        code=code[:packed_begin]+" cmp dword [packet],0x334d434b\n jne .bad"+code[packed_end:]
+        code=code.replace('[es:4]','[packet+4]').replace('[es:8]','[packet+8]')
+        size=kernel_disk_bytes(30)
+        code=f"""
+KERNEL_LBA equ {KERNEL_LBA}
+FAT_LBA equ {fat_lba(30)}
+KERNEL_BYTES equ {kernel_bytes(30)}
+KERNEL_DISK_BYTES equ {size}
+KERNEL_SECTORS equ {size//512}
+DISK_SECTOR_BYTES equ 512
+PACKED_KERNEL_HEADER equ 16
+"""+code
+        data="""
+packet: .long 0x334d434b,KERNEL_BYTES,198764,0
+kernel_load_end: .word 0
+"""
+        harness="""
+.global _start
+_start:
+ call kernel_parse_header
+ jc fail
+ cmp WORD PTR [kernel_load_end],KERNEL_LBA+389
+ jne fail
+ mov DWORD PTR [packet+8],KERNEL_DISK_BYTES
+ call kernel_parse_header
+ jc fail
+ cmp WORD PTR [kernel_load_end],FAT_LBA
+ jne fail
+ inc DWORD PTR [packet+8]
+ call kernel_parse_header
+ jnc fail
+ xor edi,edi
+ jmp exit
+fail: mov edi,1
+exit: mov eax,60
+ syscall
+"""
+        self.assertEqual(run_x86(code,data,harness),0)
+
+    @unittest.skipUnless(platform.system()=='Linux' and
+                         all(shutil.which(x) for x in ('gcc','ld','objcopy','readelf')),
+                         'ELF linker and inspection tools required')
+    def test_linked_workspace_range(self):
+        import re
+        with tempfile.TemporaryDirectory() as td:
+            out=Path(td)
+            extension=build(out)
+            sections=subprocess.check_output(['readelf','-SW',str(out/'decoder.elf')],text=True)
+            workspace=re.search(r'\.bss\s+NOBITS\s+([0-9a-f]+)\s+[0-9a-f]+\s+([0-9a-f]+)',sections)
+            self.assertIsNotNone(workspace)
+            address,size=(int(value,16) for value in workspace.groups())
+            self.assertEqual(address,BOOTCODEC223_WORKSPACE_BASE)
+            self.assertGreater(size,0)
+            self.assertLessEqual(address+size,BOOTCODEC223_WORKSPACE_END)
+            self.assertEqual(len(extension),BOOTCODEC223_BYTES)
+
     @unittest.skipUnless(platform.system()=='Linux' and platform.machine() in ('x86_64','i686','i386') and all(shutil.which(x) for x in ('gcc','as','ld','objcopy')),'Linux i386 toolchain required')
     def test_actual_linked_i386_decoder(self):
         with tempfile.TemporaryDirectory() as td:
@@ -129,24 +214,36 @@ class Stage223(unittest.TestCase):
             # Map the exact bootloader addresses (code, workspace); execute the
             # actual linked binary, not a second compilation of the decoder.
             # No BIOS calls are involved in this host-side test.
-            asm=['''.intel_syntax noprefix
+            capacity=kernel_disk_bytes(30)
+            output_bytes=kernel_bytes(30)+1
+            asm=[f'''.intel_syntax noprefix
 .code32
 .global _start
 .text
 _start:
  mov eax,192
- mov ebx,0xa000
- mov ecx,0x6000
+ mov ebx,{BOOTCODEC223_BASE}
+ mov ecx,{BOOTCODEC223_BYTES+capacity}
  mov edx,7
  mov esi,0x32
  mov edi,-1
  xor ebp,ebp
  int 0x80
- cmp eax,0xa000
+ cmp eax,{BOOTCODEC223_BASE}
+ jne no_map
+ mov eax,192
+ mov ebx,{BOOTCODEC223_WORKSPACE_BASE}
+ mov ecx,{BOOTCODEC223_WORKSPACE_BYTES}
+ mov edx,3
+ mov esi,0x32
+ mov edi,-1
+ xor ebp,ebp
+ int 0x80
+ cmp eax,{BOOTCODEC223_WORKSPACE_BASE}
  jne no_map
  mov esi,OFFSET FLAT:codec
- mov edi,0xa000
- mov ecx,8192
+ mov edi,{BOOTCODEC223_BASE}
+ mov ecx,{BOOTCODEC223_BYTES}
  cld
  rep movsb
 ''']
@@ -156,6 +253,7 @@ _start:
                 for method in METHODS[:-1]:cases.append((raw,pack_kernel_image(raw,method)))
             raw=bytes(range(256))*150
             cases += [(raw,deflate_variant(raw,0,zlib.Z_DEFAULT_STRATEGY)),(raw,deflate_variant(raw,9,zlib.Z_FIXED))]
+            cases.append(large_kernel_fixture())
             # Test malformed streams that retain a valid length/header shape.
             for i,(raw,blob) in enumerate(cases):
                 (p/f'raw{i}').write_bytes(raw);(p/f'packed{i}').write_bytes(blob)
@@ -163,12 +261,16 @@ _start:
                 (p/f'bad{i}').write_bytes(bad)
                 ro.extend((f'raw{i}: .incbin "{p / f"raw{i}"}"',f'packed{i}: .incbin "{p / f"packed{i}"}"',f'bad{i}: .incbin "{p / f"bad{i}"}"'))
                 asm.append(f'''
+ mov esi,OFFSET FLAT:packed{i}
+ mov edi,{KERNEL_STAGE_BASE}
+ mov ecx,{len(blob)}
+ rep movsb
  push 0
  push {len(raw)}
  push OFFSET FLAT:output
- push {len(blob)}
- push OFFSET FLAT:packed{i}
- mov eax,0xa010
+ push {capacity}
+ push {KERNEL_STAGE_BASE}
+ mov eax,{BOOTCODEC223_BASE+16}
  call eax
  add esp,20
  test eax,eax
@@ -187,7 +289,7 @@ _start:
  push OFFSET FLAT:output
  push {len(blob)}
  push OFFSET FLAT:bad{i}
- mov eax,0xa010
+ mov eax,{BOOTCODEC223_BASE+16}
  call eax
  add esp,20
  test eax,eax
@@ -197,18 +299,18 @@ _start:
  push OFFSET FLAT:output
  push {len(blob)-1}
  push OFFSET FLAT:packed{i}
- mov eax,0xa010
+ mov eax,{BOOTCODEC223_BASE+16}
  call eax
  add esp,20
  test eax,eax
  jnz fail
  mov edi,OFFSET FLAT:output
- mov ecx,327681
+ mov ecx,{output_bytes}
  mov al,0xa5
  rep stosb
 ''')
-            asm.insert(1,''' mov edi,OFFSET FLAT:output
- mov ecx,327681
+            asm.insert(1,f''' mov edi,OFFSET FLAT:output
+ mov ecx,{output_bytes}
  mov al,0xa5
  rep stosb
 ''')
@@ -223,7 +325,7 @@ quit:
  mov eax,1
  int 0x80
 ''')
-            (p/'run.s').write_text('\n'.join(asm+ro+['.data','.balign 16','before: .long 0x12345678','output: .space 327681'])+'\n')
+            (p/'run.s').write_text('\n'.join(asm+ro+['.data','.balign 16','before: .long 0x12345678',f'output: .space {output_bytes}'])+'\n')
             subprocess.run(['as','--32',str(p/'run.s'),'-o',str(p/'run.o')],check=True)
             subprocess.run(['ld','-m','elf_i386',str(p/'run.o'),'-o',str(p/'run')],check=True)
             try:

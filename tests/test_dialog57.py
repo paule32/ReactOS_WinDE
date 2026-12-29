@@ -1,6 +1,7 @@
 """Exercise drive selectors in the actual SHELL32 UI with mocked KERNEL32."""
+import _repo  # Set up project imports for direct test execution.
 import pathlib, subprocess, tempfile, unittest, shutil, sys
-ROOT=pathlib.Path(__file__).resolve().parent
+ROOT=pathlib.Path(__file__).resolve().parents[1]
 class Dialog57(unittest.TestCase):
     @unittest.skipUnless(sys.platform.startswith('linux') and shutil.which('clang'),'clang required for host shell test')
     def test_drive_dialogs(self):

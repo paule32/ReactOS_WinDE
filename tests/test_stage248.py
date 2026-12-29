@@ -1,4 +1,5 @@
 """PRG execution in the same interpreter as the Project Manager."""
+import _repo  # Set up project imports for direct test execution.
 from pathlib import Path
 import platform
 import shutil
@@ -10,7 +11,7 @@ import unittest
 class Do248(unittest.TestCase):
     @unittest.skipUnless(platform.system() == "Linux" and shutil.which("gcc"), "32-bit wire fixture")
     def test_program_calls(self):
-        root = Path(__file__).resolve().parent
+        root = Path(__file__).resolve().parents[1]
         with tempfile.TemporaryDirectory() as work:
             exe = Path(work) / "do248"
             subprocess.run(["gcc", "-no-pie", "-std=c11", "-Wall", "-Wextra", "-Werror",

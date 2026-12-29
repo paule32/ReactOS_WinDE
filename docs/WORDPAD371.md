@@ -38,7 +38,7 @@ python build_iso.py --stage 30
 
 Der vorhandene Projektordner liefert bei Bedarf die zusätzlichen
 Build-Ressourcen wie das C64-Zeichen-ROM. Unter Linux prüft
-`python -m unittest test_project371 test_project369 test_project368`
+`python -m unittest tests.test_project371 tests.test_project369 tests.test_project368`
 die TTF-Ausgabe sowie den DOCX-/RTF-Code. In der Entwicklungsumgebung
 bestanden 17 Host-Tests. Der separate PE-Test wurde übersprungen.
 Die Schrifttests verwendeten lokale DejaVu- und Liberation-Fonts.

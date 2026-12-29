@@ -35,7 +35,6 @@ typedef struct graph_slot159
         font160_wire font;
         dos164_wire dos;
         explorer168_wire explorer;
-        reg374_presentation registry;
         mdi240 mdi;
     };
 } graph_slot159;
@@ -48,6 +47,8 @@ _Static_assert(offsetof(editor159_wire,wordpad_rows)-offsetof(editor159_wire,vie
                "WordPad proportional presentation wire");
 _Static_assert(sizeof(editor159_wire)<UL_STACK_SIZE/2,"Editor wire leaves room for the PE stack");
 _Static_assert(sizeof(registry160_wire)<UL_STACK_SIZE/2,"Registry wire leaves room for the PE stack");
+_Static_assert(offsetof(mdi240,count)==804+2244 && offsetof(mdi240,items)==804+2244+8,
+               "MDI assembler raster offsets");
 #include "savefile362.inc"
 static const struct graph_desc160 *pending160;
 #include "launch160.h"
@@ -99,6 +100,10 @@ static unsigned boot_subsystem160(shell_state54 *s, const char *dir, const char 
     if(*dir||*file)return 0;
     path[n]=0;return boot_iso_probe287(s,path);
 }
+static unsigned graph_subsystem350(shell_state54 *s, const struct graph_desc160 *d)
+{
+    return boot_subsystem160(s,d->path[0]=='D'?"/DBASE/GUI/":"/WIN32/APPS/",d->name);
+}
 /* Additional explicit ISO paths are diagnostic only. Convert the existing
  * strict FAT 8.3 path syntax back to a normal absolute ISO name. */
 static unsigned boot_iso_explicit287(shell_state54 *s,const char *name)
@@ -127,9 +132,12 @@ static unsigned boot_probe287(shell_state54 *s,const char *name,int gui)
         return boot_fat_subsystem160(s,name);
     char upper[16];unsigned area;
     if(!launch_name160(name,upper,&area))return boot_iso_explicit287(s,name);
-    if(area==1)return boot_subsystem160(s,"/WIN32/APPS/",upper);
-    if(area==2){unsigned sub=boot_subsystem160(s,"/DBASE/",upper);return sub?sub:boot_subsystem160(s,"/DBASE/APPS/",upper);}
+    if(area==LAUNCH_WIN32)return boot_subsystem160(s,"/WIN32/APPS/",upper);
+    if(area==LAUNCH_DBASE_GUI)return boot_subsystem160(s,"/DBASE/GUI/",upper);
+    if(area==LAUNCH_DBASE_TUI)return boot_subsystem160(s,"/DBASE/TUI/",upper);
+    if(area==LAUNCH_DBASE){unsigned sub=boot_subsystem160(s,"/DBASE/",upper);return sub?sub:boot_subsystem160(s,"/DBASE/APPS/",upper);}
     unsigned sub=boot_subsystem160(s,gui?"/WIN32/APPS/":"/DBASE/",upper);
+    if(!sub&&!gui)sub=boot_subsystem160(s,"/DBASE/TUI/",upper);
     if(!sub&&!gui)sub=boot_subsystem160(s,"/DBASE/APPS/",upper);
     if(!sub)sub=boot_subsystem160(s,gui?"/DBASE/":"/WIN32/APPS/",upper);
     return sub?sub:(gui?boot_subsystem160(s,"/DBASE/APPS/",upper):0);
@@ -162,7 +170,7 @@ static const struct graph_desc160 *boot_launch160(const char *name)
             return 0;
         for (unsigned i = 0; i < sizeof graph_apps160 / sizeof graph_apps160[0]; i++)
             if (graph_apps160[i].kind == DBRUN267 &&
-                boot_subsystem160(desktop153, "/WIN32/APPS/", graph_apps160[i].name) == 2)
+                graph_subsystem350(desktop153, &graph_apps160[i]) == 2)
             {
                 standalone268 = graph_apps160[i];
                 standalone268.kind = RUN240;
@@ -177,13 +185,16 @@ static const struct graph_desc160 *boot_launch160(const char *name)
         return boot_fat_subsystem160(desktop153, name) == 3 ? LAUNCH_TEXT160 : 0;
     if (!launch_name160(name, upper, &area))
         return boot_probe287(desktop153,name,1)==3?LAUNCH_TEXT160:0;
-    if (area != 2)
+    if (area != LAUNCH_DBASE && area != LAUNCH_DBASE_TUI)
     {
         for (unsigned i = 0; i < sizeof graph_apps160 / sizeof graph_apps160[0]; i++)
             if (graph_apps160[i].kind!=DBRUN267 && graph_apps160[i].kind!=SAVE362_KIND &&
+                (area!=LAUNCH_DBASE_GUI || graph_apps160[i].path[0]=='D') &&
                 app_equal70(upper, graph_apps160[i].name))
             {
-                unsigned subsystem = boot_subsystem160(desktop153, "/WIN32/APPS/", upper);
+                unsigned subsystem = area==LAUNCH_WIN32
+                    ? boot_subsystem160(desktop153,"/WIN32/APPS/",upper)
+                    : graph_subsystem350(desktop153,&graph_apps160[i]);
                 if (subsystem == 3)
                     return LAUNCH_TEXT160;
                 if (subsystem != 2)
@@ -297,7 +308,7 @@ static int graph_start159(shell_state54 *s, graph_slot159 *g, unsigned kind)
                 break;
             }
     }
-    if (!d || boot_subsystem160(s, "/WIN32/APPS/", d->name) != 2)
+    if (!d || graph_subsystem350(s, d) != 2)
         return 0;
     if (d == &standalone268)
     {
@@ -329,7 +340,7 @@ static int graph_start159(shell_state54 *s, graph_slot159 *g, unsigned kind)
     }
     ul_process *p = ul_spawn_source50(g->app.loader, &s->processes, &s->shared.platform, &s->shared,
                                       &s->service.fs, path, 0, "DBASE      ", ul_dll_invoke50,
-                                      &g->app.invoke, app_image70, s);
+                                      &g->app.invoke, gui_image386, s);
     if (!p)
     {
         release(s->env, g->app.loader);
@@ -579,6 +590,64 @@ static void pci_snapshot359(dev295_snapshot *snap)
     __asm__ volatile("pushl %0; popfl"::"r"(flags):"memory","cc");
 }
 static const char *nc_paths296;
+#include "popup383.inc"
+static int reg_frame382(shell_state54 *s,graph_slot159 *g,ul32 space,ul32 va,
+                       unsigned width,unsigned height,unsigned full)
+{
+    reg382_frame f;
+    if (!ul_copy46(&s->shared.platform,space,va+offsetof(registry160_wire,frame),&f,sizeof f,0) ||
+        f.close>1 || !f.pixels || f.pixels>UINT32_MAX-width*height*2u || (g->panel.focus>1))
+        return 0;
+    unsigned left=f.dirty_from&65535u, top=f.dirty_from>>16;
+    unsigned right=f.dirty_to&65535u, bottom=f.dirty_to>>16;
+    if (full && (left!=4 || top!=24 || right!=width-4 || bottom!=height-4))
+        return 0;
+    if (f.dirty_from || f.dirty_to) {
+        if (left<4 || top<24 || left>=right || top>=bottom || right>width-4 || bottom>height-4)
+            return 0;
+        if (!g->pixels247) {
+            g->pixels247=allocate(s->env,800u*600u*2u);
+            if (!g->pixels247) return 0;
+        }
+        unsigned line_bytes=2u*(right-left);
+        for (unsigned y=top;y<bottom;++y) {
+            unsigned off=2u*(y*width+left);
+            if (!ul_copy46(&s->shared.platform,space,f.pixels+off,
+                           (u8 *)g->pixels247+off,line_bytes,0)) return 0;
+        }
+    }
+    if (!g->pixels247) return 0;
+    g->view_w168=width; g->view_h168=height;
+    g->mdi.count=1;
+    g->mdi.items[0]=(draw240){4,24,(uint16_t)(width-8),(uint16_t)(height-28),0,3};
+    g->panel.adapter=(ul32)(uintptr_t)g->pixels247;
+    g->panel.automatic=width;
+    g->panel.help<<=4;  /* Horizontal resize uses the shared MDI cursor flags. */
+    g->panel.available=f.dirty_from;
+    g->panel.selected=f.dirty_to;
+    return f.close?2:1;
+}
+
+static unsigned reg_bound382(unsigned a,unsigned b,int upper)
+{
+    return upper?(a>b?a:b):(a<b?a:b);
+}
+
+static panel159_wire *reg_union382(panel159_wire *w,unsigned a,unsigned b)
+{
+    if (!w || !b) return w;
+    if (!w->selected) { w->available=a; w->selected=b; }
+    else {
+        unsigned left=reg_bound382(a&65535u,w->available&65535u,0);
+        unsigned top=reg_bound382(a>>16,w->available>>16,0);
+        unsigned right=reg_bound382(b&65535u,w->selected&65535u,1);
+        unsigned bottom=reg_bound382(b>>16,w->selected>>16,1);
+        w->available=left|(top<<16);
+        w->selected=right|(bottom<<16);
+    }
+    return w;
+}
+
 static panel159_wire *boot_panel159(const ul32 *q)
 {
     shell_state54 *s = desktop153;
@@ -605,6 +674,7 @@ static panel159_wire *boot_panel159(const ul32 *q)
     }
     if (op == 7)
     {
+        if (kind==REG160_KIND) popup_drop383(s,slot);
         if (g)
         {
             if ((g->kind==HOSTWIN357 || g->kind==DISPLAY359 || g->kind==SAVE362_KIND) && g->app.loader) {
@@ -622,6 +692,7 @@ static panel159_wire *boot_panel159(const ul32 *q)
     }
     if (op == 0)
     {
+        if (kind==REG160_KIND) popup_drop383(s,slot);
         if (!g)
         {
             g = allocate(s->env, sizeof *g);
@@ -638,11 +709,20 @@ static panel159_wire *boot_panel159(const ul32 *q)
     }
     int registry_file=kind==REG160_KIND && op==MDI_WHEEL && q[3]==REDE_FILE_DIALOG_EVENT;
     if (!g || !g->app.loader || g->kind != kind ||
-        (!registry_file && op > (kind >= IDE240 ? 6u :
+        (!registry_file && op > (kind >= IDE240 || kind==REG160_KIND ? 6u :
             (kind == APP160_DOS || kind == APP160_EXPLORER) ? 5u : 3u)))
         return 0;
     if (registry_file && save362.owner==slot && save362.opening && !save362.helper)
         save_complete362(s,REDE_SAVE_FAILED);
+    if (op==1 && kind==REG160_KIND &&
+        (q[2]<64 || q[3]<48 ||
+         (g->view_w168==(q[2]>800?800:q[2]) && g->view_h168==(q[3]>600?600:q[3])))) {
+        popup_present383 output={0};
+        if (popup_owner383==slot && popup_scene383.count)
+            output.scene=(uint32_t)(uintptr_t)&popup_scene383;
+        popup_reply383(&g->panel,&output);
+        return &g->panel;
+    }
     if (op == 1 && (kind == 3 || kind == APP160_CALC))
         return &g->panel;
     if (op == 1 && kind == APP160_FONT)
@@ -690,7 +770,7 @@ static panel159_wire *boot_panel159(const ul32 *q)
                 ul32 request[]={ED_FILE_EVENT364,owner,1,0};
                 answered=boot_editor159(request)!=0;
             } else if (document) {
-                ul32 request[]={MDI_WHEEL,owner,0,REDE_FILE_PREPARE364,document->kind};
+                ul32 request[8]={MDI_WHEEL,owner,0,REDE_FILE_PREPARE364,document->kind};
                 answered=boot_panel159(request)!=0;
             }
             if (save362.prepare==1 && delegated && answered)
@@ -704,7 +784,7 @@ static panel159_wire *boot_panel159(const ul32 *q)
             return boot_panel159(resume);
         }
         int file_mode=file_dialog_mode364(slot);
-        if (reply && op>1 && file_mode &&
+        if (reply && (op>1 || (op==0 && kind==IDE240)) && file_mode &&
             (reply->mode==0 || reply->mode==4 || (kind==IDE240 && reply->mode==2)))
             reply->mode=(unsigned)file_mode;
         return reply;
@@ -716,6 +796,16 @@ static panel159_wire *boot_panel159(const ul32 *q)
                    1))
     {
         graph_release159(s, g);
+        return 0;
+    }
+    if (kind==REG160_KIND) {
+        const popup_present383 empty={0};
+        popup_reply383(w,&empty);
+    }
+    if (p && kind==REG160_KIND &&
+        !ul_copy46(&s->shared.platform,p->space,va+offsetof(registry160_wire,client_origin),
+                   (void *)(q+6),2*sizeof *q,1)) {
+        graph_release159(s,g);
         return 0;
     }
     if(p && g->gfxmon296) {
@@ -799,54 +889,10 @@ static panel159_wire *boot_panel159(const ul32 *q)
     }
     if (kind == REG160_KIND)
     {
-        reg374_view *v=&g->registry.view;
-        if (op==0)
-        {
-            g->view_w168=REG374_DEFAULT_W;
-            g->view_h168=REG374_DEFAULT_H;
-        }
-        if (op==1 && q[2] && q[3] && q[2]<=REG374_LIMIT && q[3]<=REG374_LIMIT)
-        {
-            g->view_w168=q[2];
-            g->view_h168=q[3];
-        }
-        if (!ul_copy46(&s->shared.platform,p->space,va+offsetof(registry160_wire,view),
-                       v,sizeof *v,0) || !reg374_view_valid(v,g->view_w168,g->view_h168))
-        {
-            graph_release159(s,g);
-            return 0;
-        }
-        for (unsigned i=0; i<v->tree_visible; i++)
-        {
-            reg374_tree_row *r=&v->tree[i];
-            r->name[sizeof r->name-1]=0;
-            if (r->branch>REG374_CLOSED) r->branch=REG374_LEAF;
-            if (r->depth>=REG160_KEYS) r->depth=REG160_KEYS-1;
-        }
-        for (unsigned i=0; i<v->value_visible; i++)
-        {
-            reg374_value_row *r=&v->values[i];
-            r->name[sizeof r->name-1]=r->type[sizeof r->type-1]=r->data[sizeof r->data-1]=0;
-        }
-        reg379_popup *popup=&g->registry.popup;
-        if (!ul_copy46(&s->shared.platform,p->space,va+offsetof(registry160_wire,popup),
-                       popup,sizeof *popup,0) || popup->w>272 || popup->h>140 ||
-            popup->x>g->view_w168 || popup->y>g->view_h168 ||
-            popup->w>g->view_w168-popup->x || popup->h>g->view_h168-popup->y)
-            popup->w=popup->h=0;
-        if (popup->w && popup->h)
-            popup->pixels=wordpad_copy372(s,p->space,popup->pixels,2u*popup->w*popup->h,
-                                         &g->wordpad_draw,&g->wordpad_draw_capacity);
-        if (!popup->pixels) popup->w=popup->h=0;
-        reg379_scrolls *bars=&g->registry.scroll;
-        if (!ul_copy46(&s->shared.platform,p->space,va+offsetof(registry160_wire,scroll),
-                       bars,sizeof *bars,0) || bars->tree_rows>REG374_LIMIT/REG374_LINE ||
-            bars->tree_total>REG160_KEYS || bars->value_total>REG374_MAX_VALUES ||
-            bars->tree_top>bars->tree_total || bars->value_top>bars->value_total ||
-            bars->tree_max>32 || bars->value_max>REG374_DATA ||
-            bars->tree_left>bars->tree_max || bars->value_left>bars->value_max)
-            zero(bars,sizeof *bars);
-        reg375_dialog *dialog=&g->registry.dialog;
+        unsigned width=op==1?(q[2]>800?800:q[2]):op?g->view_w168:REG374_DEFAULT_W;
+        unsigned height=op==1?(q[3]>600?600:q[3]):op?g->view_h168:REG374_DEFAULT_H;
+        reg375_dialog local_dialog;
+        reg375_dialog *dialog=&local_dialog;
         if (!ul_copy46(&s->shared.platform,p->space,va+offsetof(registry160_wire,dialog),
                        dialog,sizeof *dialog,0) ||
             w->mode != (dialog->type!=0) ||
@@ -857,15 +903,18 @@ static panel159_wire *boot_panel159(const ul32 *q)
             graph_release159(s,g);
             return 0;
         }
-        dialog->name[sizeof dialog->name-1]=dialog->text[sizeof dialog->text-1]=
-            dialog->message[sizeof dialog->message-1]=0;
-        unsigned len=0;
-        while (dialog->text[len]) ++len;
-        if (dialog->caret>len) dialog->caret=len;
-        if (dialog->first>dialog->caret) dialog->first=dialog->caret;
-        dialog->flags&=REG375_BASE_HEX|REG375_SELECT_ALL;
-        dialog->menu_mask&=15;
-        if (w->mode && (registry_file || (op==2 && q[2]==REG375_OK) || (op==3 && q[3]==0x1c)))
+        int frame=reg_frame382(s,g,p->space,va,width,height,op<=1);
+        if (!frame || !popup_update383(s,w,p->space,va+offsetof(registry160_wire,popups),q[7])) {
+            popup_drop383(s,slot);
+            graph_release159(s,g);
+            return 0;
+        }
+        unsigned from=w->available,to=w->selected;
+        if (frame==2) {
+            w->mode=REG382_CLOSE_MODE;
+            return w;
+        }
+        if (w->mode && !(op==2 && reg_is_reply382(q[2])))
         {
             if (dialog->action==REG378_CONFIRM_IMPORT)
             {
@@ -886,8 +935,8 @@ static panel159_wire *boot_panel159(const ul32 *q)
                     }
                 }
                 if (packet[1]) {
-                    ul32 answer[]={2,slot,REG378_RESULT,status,REG160_KIND};
-                    return boot_panel159(answer);
+                    ul32 answer[]={2,slot,REG382_REPLY|REG378_RESULT,status,REG160_KIND,q[5],q[6],q[7]};
+                    return reg_union382(boot_panel159(answer),from,to);
                 }
             }
             reg375_edit edit;
@@ -902,8 +951,8 @@ static panel159_wire *boot_panel159(const ul32 *q)
                     status=ul_registry_manage377(&s->service,live,(u32 *)(uintptr_t)q[5],&edit);
                 else if (!edit.action && !dialog->action && edit.type==dialog->type)
                     status=ul_registry_edit375(&s->service,live,&edit);
-                ul32 answer[]={2,slot,REG375_RESULT,status,REG160_KIND};
-                return boot_panel159(answer);
+                ul32 answer[]={2,slot,REG382_REPLY|REG375_RESULT,status,REG160_KIND,q[5],q[6],q[7]};
+                return reg_union382(boot_panel159(answer),from,to);
             }
         }
     }
@@ -1113,7 +1162,7 @@ static int boot_graph_tick160(const ul32 *unused)
         ul32 q[5] = {(g->kind == APP160_DOS || g->kind == APP160_EXPLORER) ? 5u : 1u, slot + 4, 0, 0, g->kind};
         unsigned before, after;
         if(g->kind==1&&g->network160.pid){graph_print215(s,g,0,0);return g->network160.pid?0:(int)(slot+4);}
-        if (g->kind == 1 || g->kind == 3 || g->kind == APP160_FONT ||
+        if (g->kind == 1 || g->kind == 3 || g->kind == REG160_KIND || g->kind == APP160_FONT ||
             g->kind == APP160_CALC || g->kind >= IDE240)
             continue; /* editor has no autonomous work; input drives its snapshots */
         graph_slot159 *view = g->kind==APP160_DOS&&g->runtime[0]?g->runtime[0]:g;

@@ -1,4 +1,5 @@
 """Headless Qt5 tests for the standalone editor and its project copy."""
+import _repo  # Set up project imports for direct test execution.
 import gettext
 import os
 from pathlib import Path
@@ -13,7 +14,7 @@ try:
 except ImportError:
     raise unittest.SkipTest("PyQt5 required")
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parents[1]
 if (ROOT / "help_editor256.py").exists():
     import help_editor256 as he
     SAMPLE = ROOT / "help254.po"

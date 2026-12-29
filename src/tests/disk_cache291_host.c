@@ -70,6 +70,8 @@ static void unit(void)
     puts("cache: lazy allocation, device/size isolation, partial invalidation, LRU, pressure and teardown OK");
 }
 extern int legacy_ata_write(void *,u32,void *);
+extern int legacy_ata_stage(void *,u32,void *);
+extern int legacy_ata_flush(ata_disk *);
 extern void ata_cache_bind291(void (*)(void *,u32));
 static void ata(void)
 {
@@ -106,6 +108,18 @@ static void ata(void)
     input[0]^=0x5a;before=commands;old_flush=flushes;
     assert(!legacy_ata_write(&d,16,input) && commands==before+2 && flushes==old_flush+1);
     assert(!ata_pio_read(&d,16,out) && commands==before+3 && !memcmp(input,out,512));
+    /* A host cache flush can outlast the legacy driver's old polling budget. */
+    next_flush_busy=1100000;
+    before=commands;old_flush=flushes;
+    assert(!legacy_ata_write(&d,16,input) && commands==before+2 && flushes==old_flush+1);
+    assert(!ata_pio_read(&d,16,out) && !memcmp(input,out,512));
+    input[0]^=0x5a;
+    before=commands;old_flush=flushes;
+    assert(!legacy_ata_stage(&d,16,input) && !legacy_ata_stage(&d,17,input));
+    assert(commands==before+2 && flushes==old_flush);
+    assert(!dc291_get(dc291_ata_domain(&d),dc291_ata_device(&d),16,1,512,out));
+    assert(!legacy_ata_flush(&d) && commands==before+3 && flushes==old_flush+1);
+    assert(!ata_pio_read(&d,16,out) && !memcmp(input,out,512));
     fail_cmd=0x30;
     assert(legacy_ata_write(&d,16,input));
     assert(!dc291_get(dc291_ata_domain(&d),dc291_ata_device(&d),16,1,512,out));

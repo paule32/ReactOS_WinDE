@@ -91,6 +91,10 @@ static void of_visit(void *ctx, const char *n, u8 a, u16 created, u16 date, u32 
     if (n[0] == '.')
         return;
     int c = !(a & 16);
+#if defined(REDE_GUI_CHILD) && GUI_ROLE==6
+    if (c && (n[8] != 'D' || n[9] != 'B' || n[10] != 'F'))
+        return;
+#endif
     if (of.count[c] < OF_MAX)
     {
         int i = of.count[c]++;
@@ -194,6 +198,11 @@ static void of_refresh(void)
                     break;
                 }
                 int c = !(r.attr & 16);
+#if defined(REDE_GUI_CHILD) && GUI_ROLE==6
+                int n = length(r.name);
+                if (c && (n < 5 || !dos_eq(r.name + n - 4, ".DBF")))
+                    continue;
+#endif
                 if (of.count[c] < OF_MAX)
                 {
                     int i = of.count[c]++;
@@ -663,6 +672,13 @@ static void of_accept(void)
             return;
         }
         int n = length(path);
+#if defined(REDE_GUI_CHILD) && GUI_ROLE==6
+        if (n < 5 || !dos_eq(path + n - 4, ".DBF"))
+        {
+            of.msg = "Select a DBF table.";
+            return;
+        }
+#endif
         if (n < 4 || path[n - 4] != '.')
         {
             of.msg = "Unsupported extension (TXT / PRG / RPT / DBF).";
@@ -769,6 +785,13 @@ static void of_accept(void)
         return;
     }
     const char *ext = path + length(path) - 3;
+#if defined(REDE_GUI_CHILD) && GUI_ROLE==6
+    if (!dos_eq(ext, "DBF"))
+    {
+        of.msg = "Select a DBF table.";
+        return;
+    }
+#endif
     if (dos_eq(ext, "DBF"))
     {
 
@@ -1360,11 +1383,15 @@ static void of_draw(void)
     rectangle_shadow(5 + dx, 2 + dy, 70, 21);
     box_frame(5 + dx, 2 + dy, 70, 21, 0x70);
     text(7 + dx, 2 + dy, "[x]", 0x70, 10 + dx);
+#if defined(REDE_GUI_CHILD) && GUI_ROLE==6
+    text(31 + dx, 2 + dy, " Open DBF table ", 0x70, 70 + dx);
+#else
     text(31 + dx, 2 + dy,
          of.save == 2 ? " Save As ... "
          : of.save    ? " Save file "
                       : " Open file ",
          0x70, 70 + dx);
+#endif
     if (of.save == 1)
         of_button(7 + dx, 3 + dy, "[ Create Folder ]", of.focus == 6, 4);
 #ifdef REDE_SHELL54

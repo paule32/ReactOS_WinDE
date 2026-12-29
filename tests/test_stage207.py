@@ -1,4 +1,5 @@
 """Printing: bridge framing, persistent queue, cancellation and PE catalog."""
+import _repo  # Set up project imports for direct test execution.
 import socket, tempfile, threading, unittest, platform, shutil, subprocess
 from pathlib import Path
 from tools.printserver202 import Server, Spool, worker
@@ -34,7 +35,7 @@ class Stage207(unittest.TestCase):
             self.assertEqual(spool.purge(),2)
     @unittest.skipUnless(platform.system()=='Linux' and platform.machine()=='x86_64' and shutil.which('clang'),'x86-64 Linux clang required')
     def test_guest(self):
-        root=Path(__file__).resolve().parent
+        root=Path(__file__).resolve().parents[1]
         with tempfile.TemporaryDirectory() as d:
             exe=Path(d)/'guest'
             sources=['src/tests/print207_host.c','src/userland/netapps/print207.c','src/userland/printing/spool207.c','src/userland/dbasec/parser.c']
@@ -43,7 +44,7 @@ class Stage207(unittest.TestCase):
     @unittest.skipUnless(platform.system()=='Linux' and platform.machine()=='x86_64' and shutil.which('clang'),'x86-64 Linux clang required')
     def test_editor_print(self):
         from tools.build_help import embed, DEFAULT
-        root=Path(__file__).resolve().parent
+        root=Path(__file__).resolve().parents[1]
         with tempfile.TemporaryDirectory() as d:
             out=Path(d); embed(DEFAULT,out/'help_catalog.inc')
             cc=['clang','-O1','-Wall','-Wextra','-Werror','-Wno-unused-function','-Wno-unused-variable','-Wno-unused-parameter','-fno-pie','-I'+d]

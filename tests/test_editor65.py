@@ -1,5 +1,6 @@
+import _repo  # Set up project imports for direct test execution.
 import pathlib, subprocess, tempfile, unittest, shutil
-ROOT=pathlib.Path(__file__).resolve().parent
+ROOT=pathlib.Path(__file__).resolve().parents[1]
 class Editor65(unittest.TestCase):
  @unittest.skipUnless(shutil.which('clang'),'clang required')
  def test_loaded_editor_focus_and_gadgets(self):

@@ -1,7 +1,8 @@
 """Stage 188: independent PCM diagnostic, DMA watchdog and C64 commands."""
+import _repo  # Set up project imports for direct test execution.
 import pathlib, subprocess, tempfile, unittest, shutil
 import test_c64186 as base
-ROOT=pathlib.Path(__file__).parent
+ROOT=pathlib.Path(__file__).parents[1]
 @unittest.skipUnless(shutil.which('gcc'),'requires GCC')
 class Audio188(unittest.TestCase):
     def test_testtone_mixer_and_watchdog(self):

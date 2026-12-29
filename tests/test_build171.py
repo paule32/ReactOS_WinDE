@@ -1,4 +1,5 @@
 """Release provenance regressions; no NASM or xorriso required."""
+import _repo  # Set up project imports for direct test execution.
 import os
 from pathlib import Path
 import py_compile
@@ -10,7 +11,7 @@ import unittest
 from tools.build_stamp160 import KERNEL_MARKER, RELEASE, validate_kernel_release
 from tools.pack_kernel import pack_kernel_image, unpack_kernel_image
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parents[1]
 
 
 class Release171(unittest.TestCase):

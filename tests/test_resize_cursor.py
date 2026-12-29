@@ -3,6 +3,7 @@
 The host harness translates the small NASM instruction subset to GNU as.
 It is not a full NASM build or a QEMU/PS2 test.
 """
+import _repo  # Set up project imports for direct test execution.
 import errno
 import platform
 import re
@@ -12,7 +13,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parents[1]
 WM = ROOT / 'src/kernel/wm'
 CUR = ROOT / 'src/drivers/video/cursor.asm'
 SOURCE = (WM / 'cursor30.asm').read_text()
@@ -62,7 +63,7 @@ def gas(text):
         line = re.sub(r'(?<!\w)\.(\w+)',lambda m: scope+'__'+m[1],line)
         line = re.sub(r'\b(dword|word|byte)\s+(?=\[)',lambda m: m[1].upper()+' PTR ',line)
         # NASM bare labels are addresses, GAS needs OFFSET on these.
-        line = re.sub(r'(?<=,)\s*(wm_windows-WM_SIZE|COMP_DESK|COMP_SHADOW|COMP_CURSOR_ROW|COMP_MOVE_BG|COMP_WIN1|COMP_BIG_WIN2|COMP_WIN3|COMP_EXTRA155)$',r'OFFSET FLAT:\1',line)
+        line = re.sub(r'(?<=,)\s*(wm_windows-WM_SIZE|COMP_DESK|COMP_SHADOW|COMP_CURSOR_ROW|COMP_MOVE_BG|COMP_WIN1|COMP_BIG_WIN2|COMP_WIN3|COMP_EXTRA155|COMP_BAR)$',r'OFFSET FLAT:\1',line)
         result.append(line)
     return '\n'.join(result)
 
@@ -78,6 +79,7 @@ def instructions():
     desktop = (WM/'desktop.asm').read_text()
     client = (WM/'consolepaint152.asm').read_text()
     gfx = (ROOT/'src/drivers/video/gfx.asm').read_text()
+    start = (WM/'start155.asm').read_text()
     return gas(stage30('\n'.join([
         frame.split('wm_frame_press:')[0],
         frame[frame.index('wm_caption_hit:'):frame.index('wm_toggle_max:')],
@@ -89,7 +91,12 @@ def instructions():
         shell[shell.index('sh_visible:'):shell.index('sh_activate:')],
         stage30(comp[comp.index('comp_present_cursor:'):comp.index('; Raised classic')]),
         stage30(comp[comp.index('comp_target:'):comp.index('comp_present_cursor:')]),
+        (ROOT/'src/drivers/video/video_pixels260.asm').read_text(),
         gfx[gfx.index('gfx_address:'):gfx.index('; EAX=x EBX=y -> EAX=RGB565')],
+        gfx[gfx.index('gfx_fillrect:'):gfx.index('gfx_rectangle:')],
+        gfx[gfx.index('gfx_bitblt:'):gfx.index('gfx_textout:')],
+        comp[comp.index('comp_element_begin:'):comp.index('; EAX/EBX dest')],
+        start[start.index('sh_paint155:'):start.index('sh_tasks_paint239:')],
         move.split('comp_move_id dd')[0],
         # Put writable cursor state in data; instructions stay in text.
         SOURCE.split('wm_cursor_shapes db')[0],
@@ -137,7 +144,7 @@ class ResizeCursor(unittest.TestCase):
 
     @unittest.skipUnless(platform.system()=='Linux' and platform.machine() in ('x86_64','i686','i386') and shutil.which('as') and shutil.which('ld'), 'requires Linux x86 GNU assembler/linker')
     def test_hover_and_publication_instructions(self):
-        prefix = '.intel_syntax noprefix\n.code32\n.equ SH_BAR,566\n.equ SH_MENU,454\n.equ CUR_W,15\n.equ CUR_H,19\n.equ CUR_COLOR,0x9e66\n.equ CON_ROW_H,10\n.equ CON_TEXT_TOP,45\n.equ CON_CLIENT_TOP,43\n.equ CON_SCROLL_W,14\n.text\n'
+        prefix = '.intel_syntax noprefix\n.code32\n.equ SH_BAR,566\n.equ WIN95_FACE,0xc618\n.equ WIN95_HIGHLIGHT,0xffff\n.equ SH_MENU,454\n.equ CUR_W,15\n.equ CUR_H,19\n.equ CUR_COLOR,0x9e66\n.equ CON_ROW_H,10\n.equ CON_TEXT_TOP,45\n.equ CON_CLIENT_TOP,43\n.equ CON_SCROLL_W,14\n.text\n'
         source = prefix+instructions()+'\n'+(ROOT/'src/tests/resize_cursor_host.S').read_text()
         with tempfile.TemporaryDirectory() as temp:
             p=Path(temp)
@@ -159,6 +166,7 @@ class ResizeCursor(unittest.TestCase):
                 source=re.sub(r'\b(push|pop) e(ax|bx|cx|dx|si|di|bp)\b',r'\1 r\2',source)
                 source=re.sub(r'push DWORD PTR (\[[^\n]+\])',r'mov r8d,DWORD PTR \1\npush r8',source)
                 source=re.sub(r'pop DWORD PTR (\[[^\n]+\])',r'pop r8\nmov DWORD PTR \1,r8d',source)
+                source=source.replace('pushfd','pushfq').replace('popfd','popfq')
                 source=source.replace('mov eax,1\n int 0x80','mov edi,ebx\n mov eax,60\n syscall')
                 r=build(source,'64')
             self.assertEqual(r.returncode,0,f'cursor test case {r.returncode} failed')

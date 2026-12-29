@@ -2,7 +2,7 @@
 
 Grundlage ist Project 274. Öffne im Project Manager **Forms → Design F4** oder **File → New → Form**. Die drei Fenster beginnen am linken Rand des Designers.
 
-![Vorschau der Zeichenbefehle aus dem Hosttest](examples/designer275/preview.png)
+![Vorschau der Zeichenbefehle aus dem Hosttest](../examples/designer275/preview.png)
 
 Die Vorschau wurde aus den Zeichenbefehlen von DBIDE für das Beispiel unter `examples/designer275/FORM1.WFM` gerendert. Schrift und Fensterrahmen können im Gast abweichen. Zum Ausprobieren die WFM unter einem freien 8.3-Namen auf das FAT-Laufwerk kopieren und über **Forms → Add** einbinden. Das mitgelieferte CD-Beispiel bleibt unverändert.
 
@@ -58,5 +58,5 @@ python build_iso.py --stage 30
 Hosttests mit Linux und GCC im Projektverzeichnis ausführen.
 
 ```sh
-python3 -B -m unittest -v test_stage275 test_stage274 test_stage273 test_stage272 test_stage267
+python3 -B -m unittest -v tests.test_stage275 tests.test_stage274 tests.test_stage273 tests.test_stage272 tests.test_stage267
 ```

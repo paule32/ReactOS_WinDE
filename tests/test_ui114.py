@@ -1,6 +1,7 @@
 """Stage 114 UI and DNS control through the production C shell."""
+import _repo  # Set up project imports for direct test execution.
 import pathlib, shutil, subprocess, sys, tempfile, unittest
-ROOT=pathlib.Path(__file__).resolve().parent
+ROOT=pathlib.Path(__file__).resolve().parents[1]
 @unittest.skipUnless(sys.platform.startswith('linux') and shutil.which('clang'),'clang required for host shell test')
 class UI114(unittest.TestCase):
     def test_file_lists_help_dns(self):

@@ -52,6 +52,9 @@ TV_API void TGadgetBlur(void);
 TV_API int TGadgetKey(unsigned, unsigned);
 TV_API int TGadgetMouse(int, int, int, int);
 TV_API void TGadgetDraw(tv_cell *);
+/* Set the workspace shared by accessory placement, input and rendering. */
+TV_API void TGadgetSetDesktop(int cols, int rows);
+TV_API void TGadgetDrawSurface(tv_surface *);
 /* TWindow: value-based bounds, no pointers to another process. */
 typedef struct
 {

@@ -1,3 +1,4 @@
+import _repo  # Set up project imports for direct test execution.
 import tempfile
 import unittest
 from pathlib import Path
@@ -6,7 +7,7 @@ from tools.utf8_sample60 import sample_bytes, write_sample
 
 class SampleTests(unittest.TestCase):
     def test_exact_original(self):
-        fixture = Path(__file__).resolve().parent / 'docs/tests/UTF8TEST.TXT'
+        fixture = Path(__file__).resolve().parents[1] / 'docs/tests/UTF8TEST.TXT'
         self.assertEqual(sample_bytes(), fixture.read_bytes())
 
     def test_missing_source_and_output_directory(self):

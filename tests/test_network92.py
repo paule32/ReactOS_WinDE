@@ -1,6 +1,7 @@
 """Stage 92: exercise actual Ring-3 application/DLL and kernel protocol C code.
 Transport is an in-memory Ethernet link, not an emulated RTL8139 PCI device.
 """
+import _repo  # Set up project imports for direct test execution.
 import ctypes as C
 import pathlib
 import struct as S
@@ -9,7 +10,7 @@ import tempfile
 import unittest
 import os
 import test_network30 as old
-ROOT = pathlib.Path(__file__).resolve().parent
+ROOT = pathlib.Path(__file__).resolve().parents[1]
 P, U, I = C.c_void_p, C.c_uint32, C.c_int
 OK, ERROR, AGAIN, TIMEOUT, OFFLINE = 0, -1, -2, -3, -4
 SENT, REPLY, LOCAL = 1, 2, 4

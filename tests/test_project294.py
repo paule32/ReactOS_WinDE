@@ -1,11 +1,12 @@
 """Revisioned component deltas: real VM replies replayed by the MDI client."""
+import _repo  # Set up project imports for direct test execution.
 from pathlib import Path
 import platform
 import shutil
 import subprocess
 import tempfile
 import unittest
-ROOT=Path(__file__).resolve().parent
+ROOT=Path(__file__).resolve().parents[1]
 
 @unittest.skipUnless(platform.system()=='Linux' and shutil.which('gcc'),'Linux host fixture')
 class Project294(unittest.TestCase):

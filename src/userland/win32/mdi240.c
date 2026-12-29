@@ -2141,7 +2141,10 @@ uint32_t panel_entry159(panel159_wire *p)
         width = 748;
         height = 522;
         view = (Rect){4, 45, 724, 437};
-#if APP160_ROLE == 17
+#if defined(REDE_TABLE_EDITOR350)
+        status("Open a DBF table on C: to edit records.");
+        ide_open365(0);
+#elif APP160_ROLE == 17
         create(PROJECT);
 #elif defined(REDE_DBRUN267)
         out->run.path[PATH241-1] = 0;

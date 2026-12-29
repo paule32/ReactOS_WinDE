@@ -1,4 +1,5 @@
 """Check physical memory and disk layout, plus actual NASM builds when installed."""
+import _repo  # Set up project imports for direct test execution.
 from pathlib import Path
 import shutil
 import platform
@@ -13,16 +14,18 @@ from boot_layout import (native_sectors, kernel_sectors, kernel_bytes, kernel_di
                          SECTOR_BYTES, RAMDISK_SECTORS, NATIVE_SECTORS,
                          FLOPPY_BYTES, KERNEL_STAGE_BASE, KERNEL_BASE_30, RAMDISK_BASE,
                          RAMDISK_STAGE_BASE_30, NATIVE_LOAD_BASE, amiga_png_lba,
-                         c64_rom_lba, C64_ROM_SECTORS, pad_kernel)
+                         c64_rom_lba, C64_ROM_SECTORS, pad_kernel, BOOTCODEC223_BASE,
+                         BOOTCODEC223_BYTES, BOOTCODEC223_WORKSPACE_BASE,
+                         BOOTCODEC223_WORKSPACE_BYTES, BOOTCODEC223_WORKSPACE_END)
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parents[1]
 INC = ROOT / 'src/include/bootlayout.inc'
 
 
 class BootLayout(unittest.TestCase):
     def test_disk_layout(self):
         expected = [(2, 5, 16), (6, 8, 32), (9, 15, 48), (16, 22, 64),
-                    (23, 27, 80), (28, 29, 96), (30, 30, 384)]
+                    (23, 27, 80), (28, 29, 96), (30, 30, 416)]
         for first, last, sectors in expected:
             for stage in range(first, last + 1):
                 with self.subTest(stage=stage):
@@ -33,7 +36,7 @@ class BootLayout(unittest.TestCase):
                     self.assertEqual(native_lba(stage), 17 + sectors + 64)
                     self.assertLessEqual(kernel_bytes(stage), 458752 if stage == 30 else 65536)
                     self.assertLessEqual((native_lba(stage) + native_sectors(stage))*SECTOR_BYTES, FLOPPY_BYTES)
-        self.assertEqual((fat_lba(30), native_lba(30), native_lba(30)+NATIVE_SECTORS), (401, 465, 849))
+        self.assertEqual((fat_lba(30), native_lba(30), native_lba(30)+NATIVE_SECTORS), (433, 497, 881))
 
     def test_stage30_physical_ranges(self):
         # Read the Stage 30 constants from the actual NASM include.
@@ -55,6 +58,7 @@ class BootLayout(unittest.TestCase):
             (0x78000, 0x98000, 'Amiga PNG / C64 ROM / dBASE recovery'),
             (0x98000, 0x9f000, 'dBASE network.kmod when BIOS memory permits'),
             (KERNEL_BASE_30, KERNEL_BASE_30+kernel_bytes(30), 'NASM kernel'),
+            (BOOTCODEC223_WORKSPACE_BASE, BOOTCODEC223_WORKSPACE_END, 'boot decoder workspace'),
             (0x180000, 0x190000, 'RTL8139 DMA'),
             (0x190000, 0x194000, 'UHCI DMA'),
             (LOAD_BASE, CODE_END, 'native code'),
@@ -68,12 +72,13 @@ class BootLayout(unittest.TestCase):
         # registry/PMM addresses may be overwritten BEFORE initialization.
         self.assertEqual(defs['KERNEL_BASE'], KERNEL_BASE_30)
         self.assertEqual(defs['KERNEL_STAGE_BASE'], KERNEL_STAGE_BASE)
+        self.assertEqual(BOOTCODEC223_BASE+BOOTCODEC223_BYTES, KERNEL_STAGE_BASE)
         self.assertEqual(defs['RAMDISK_STAGE_BASE'], RAMDISK_STAGE_BASE_30)
         self.assertEqual(KERNEL_STAGE_BASE+kernel_disk_bytes(30), STAGE_BASE)
         self.assertLessEqual(STAGE_BASE+NATIVE_SECTORS*512, RAMDISK_STAGE_BASE_30)
         self.assertLessEqual(RAMDISK_STAGE_BASE_30+RAMDISK_SECTORS*512, 0x78000)
-        self.assertEqual(amiga_png_lba(30),849)
-        self.assertEqual(c64_rom_lba(30),1105)
+        self.assertEqual(amiga_png_lba(30),881)
+        self.assertEqual(c64_rom_lba(30),1137)
         self.assertLessEqual((c64_rom_lba(30)+C64_ROM_SECTORS)*512,FLOPPY_BYTES)
         for i in range(kernel_sectors(30)):
             segment = KERNEL_STAGE_BASE//16 + i*32
@@ -82,6 +87,17 @@ class BootLayout(unittest.TestCase):
             self.assertEqual(physical,KERNEL_STAGE_BASE+i*512)
             self.assertLessEqual((physical & 0xffff)+512,0x10000)
         self.assertEqual((KERNEL_STAGE_BASE//16+(kernel_sectors(30)-1)*32)*16+512,0x40000)
+
+    def test_reported_packed_kernel_size(self):
+        # The reported LZMA packet takes 389 BIOS sectors. Verify that every
+        # sector from the first through the last fits before the next payload.
+        packed=198764
+        sectors=(packed+SECTOR_BYTES-1)//SECTOR_BYTES
+        self.assertEqual(sectors,389)
+        self.assertGreater(packed,192*1024)
+        self.assertEqual(kernel_disk_bytes(30)-packed,14228)
+        self.assertLessEqual(KERNEL_STAGE_BASE+sectors*SECTOR_BYTES,STAGE_BASE)
+        self.assertLessEqual(17+sectors,fat_lba(30))
 
     def test_padding_and_overflow_diagnostic(self):
         data = bytes([0x41])*67978
@@ -104,7 +120,7 @@ class BootLayout(unittest.TestCase):
         self.assertEqual(kernel_bytes(30), MAX_OUTPUT)
         self.assertEqual(KERNEL_BASE_30 + kernel_bytes(30) - base - module, 127035)
         self.assertEqual(0x180000 - (KERNEL_BASE_30 + kernel_bytes(30)), 65536)
-        # Synthetic payload tests the new size and unchanged BIOS staging slot;
+        # Synthetic payload exercises both the relocated size and BIOS staging slot;
         # it is not a measurement of the actual compressed guest kernel.
         raw = pad_kernel((bytes(range(256))*1296)[:base-KERNEL_BASE_30+module], 30)
         for method in ('lzss','deflate','lz4','lzma'):
@@ -174,16 +190,18 @@ class BootLayout(unittest.TestCase):
             tmp = Path(tmp)
             probe = tmp/'layout.asm'
             probe.write_text('%include "bootlayout.inc"\n'
-                             'dd KERNEL_BYTES,FAT_LBA,NATIVE_LBA,NATIVE_END_LBA,PMM_BITMAP_BASE,PMM_OWNED_BASE,KERNEL_BASE,KERNEL_STAGE_BASE,RAMDISK_STAGE_BASE\n')
+                             'dd KERNEL_BYTES,FAT_LBA,NATIVE_LBA,NATIVE_END_LBA,PMM_BITMAP_BASE,PMM_OWNED_BASE,KERNEL_BASE,KERNEL_STAGE_BASE,RAMDISK_STAGE_BASE,BOOTCODEC223_WORKSPACE_BASE,BOOTCODEC223_WORKSPACE_BYTES\n')
             out = tmp/'layout.bin'
             for stage in range(2, 31):
                 subprocess.run(['nasm','-f','bin',f'-DSTAGE={stage}',*flags,str(probe),'-o',str(out)], check=True)
-                values = struct.unpack('<9I', out.read_bytes())
+                values = struct.unpack('<11I', out.read_bytes())
                 self.assertEqual(values[:4], (kernel_bytes(stage), fat_lba(stage), native_lba(stage), native_lba(stage)+native_sectors(stage)))
                 if stage == 30:
-                    self.assertEqual(values[4:], (0x32000,0x34000,KERNEL_BASE_30,KERNEL_STAGE_BASE,RAMDISK_STAGE_BASE_30))
+                    self.assertEqual(values[4:], (0x32000,0x34000,KERNEL_BASE_30,KERNEL_STAGE_BASE,
+                                               RAMDISK_STAGE_BASE_30,BOOTCODEC223_WORKSPACE_BASE,
+                                               BOOTCODEC223_WORKSPACE_BYTES))
                 else:
-                    self.assertEqual(values[6:],(0x10000,0x10000,0x20000))
+                    self.assertEqual(values[6:9],(0x10000,0x10000,0x20000))
             for stage, variants in [(28,[[]]),(29,[[]]),(30,[[],['-DTEST_FAULT=1'],['-DTEST_PAGEFAULT=1']])]:
                 for variant in variants:
                     with self.subTest(stage=stage, variant=variant):

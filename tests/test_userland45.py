@@ -1,5 +1,6 @@
+import _repo  # Set up project imports for direct test execution.
 import errno, pathlib, platform, re, shutil, subprocess, tempfile, unittest
-ROOT=pathlib.Path(__file__).parent
+ROOT=pathlib.Path(__file__).parents[1]
 class Tests(unittest.TestCase):
  @unittest.skipUnless(platform.system()=='Linux' and platform.machine() in ('x86_64','i686','i386') and shutil.which('gcc') and shutil.which('ld'),'Linux x86 with GCC/LD required')
  def test_execute_actual_pe32(self):

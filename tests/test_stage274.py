@@ -1,4 +1,5 @@
 """Regression tests for opening a WFM via F4 and the two designer buttons."""
+import _repo  # Set up project imports for direct test execution.
 import platform
 import re
 import shutil
@@ -7,7 +8,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parents[1]
 
 
 @unittest.skipUnless(platform.system() == "Linux" and shutil.which("gcc"), "Linux GCC fixture")

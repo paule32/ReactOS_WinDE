@@ -1,5 +1,6 @@
+import _repo  # Set up project imports for direct test execution.
 import pathlib, subprocess, tempfile, unittest
-ROOT=pathlib.Path(__file__).parent
+ROOT=pathlib.Path(__file__).parents[1]
 class SharingTests(unittest.TestCase):
  def test_sharing_and_supervisor_pde(self):
   source=r'''#include "shared.h"

@@ -1,6 +1,7 @@
+import _repo  # Set up project imports for direct test execution.
 import ctypes as c, pathlib, subprocess, tempfile, unittest, struct
 from make_user20 import make_module
-ROOT=pathlib.Path(__file__).parent
+ROOT=pathlib.Path(__file__).parents[1]
 class PE(c.Structure):
     _fields_=[('base',c.c_uint32),('size',c.c_uint32),('headers',c.c_uint32),('entry',c.c_uint32),('flags',c.c_uint32),('count',c.c_uint32),('rest',c.c_uint32*(32+96*5))]
 class Tests(unittest.TestCase):

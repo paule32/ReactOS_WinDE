@@ -276,6 +276,8 @@ wm_input:
  call rdp_mouse279
  jc .done
 %endif
+ call popup_mouse383
+ jc .done
  call ed_hover166
  call dlg_combo_hover168
  call mdi_right241
@@ -283,11 +285,7 @@ wm_input:
  call mdi_capture240
  jc .done
  call mdi_hover242
- call reg_drag374
- jc .done
  call exp_capture168
- jc .done
- call reg_menu_mouse377
  jc .done
  call ed_folder_mouse193
  jc .done

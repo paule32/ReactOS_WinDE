@@ -33,5 +33,5 @@ In der GUI erscheint die Ausgabe in einem eigenen Laufzeitfenster. „Run again�
 Die Hosttests für Linux mit GCC lassen sich aus dem Projektverzeichnis ausführen.
 
 ```sh
-python -m unittest -v test_stage267 test_stage268 test_stage160.Launch160.test_actual_launch_resolver test_desktop164.Desktop164.test_dos_drive_and_streaming
+python -m unittest -v tests.test_stage267 tests.test_stage268 tests.test_stage160.Launch160.test_actual_launch_resolver tests.test_desktop164.Desktop164.test_dos_drive_and_streaming
 ```

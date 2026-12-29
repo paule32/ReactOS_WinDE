@@ -1,4 +1,5 @@
 """Exercise the actual native editor/interpreter and framebuffer, not a Python model."""
+import _repo  # Set up project imports for direct test execution.
 import ctypes as C
 import pathlib, subprocess, tempfile, unittest, shutil
 import test_retro30 as r
@@ -28,7 +29,16 @@ void put(unsigned p){c64_mark(c64_cx,c64_cy);c64_putc(p);c64_mark(c64_cx,c64_cy)
     @classmethod
     def tearDownClass(cls):cls.tmp.cleanup()
     def setUp(self):
-        r.Renderers.setUp(self);self.rom=r.ROM.read_bytes();self.assertEqual(self.lib.retro_c64_draw(self.rom,self.scene,self.fb,self.stride*2),0)
+        r.Renderers.setUp(self)
+        # The BASIC and input tests inspect screen codes. The user's character
+        # ROM is only needed for the real-glyph rendering and boot tests.
+        if r.ROM.is_file():
+            self.rom=r.ROM.read_bytes()
+        else:
+            glyphs=bytearray(4096)
+            glyphs[160*8:161*8]=bytes([255])*8  # Filled reverse space for the blinking cursor.
+            self.rom=bytes(glyphs)
+        self.assertEqual(self.lib.retro_c64_draw(self.rom,self.scene,self.fb,self.stride*2),0)
     def key(self,s=0,a=0,f=0):self.lib.retro_wb_key(s,a,f)
     def type(self,t):
         for a in t.encode('ascii'):self.key(a=a)

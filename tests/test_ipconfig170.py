@@ -1,4 +1,5 @@
 """Stage 170: independent IPCONFIG PE32 files and actual ISO/hash/loader checks."""
+import _repo  # Set up project imports for direct test execution.
 from pathlib import Path
 import hashlib, shutil, struct, subprocess, tempfile, unittest
 from build_iso import stage_win32_apps
@@ -6,7 +7,7 @@ from tools.build_shell54 import NET_IMAGES232, NET_DIRS232
 from tools.build_shell54 import GRAPH_APPS, GRAPH_IPCONFIG
 from tools.net_manifest70 import header
 from test_iso55 import BLOCK, both, record, directory
-ROOT=Path(__file__).resolve().parent
+ROOT=Path(__file__).resolve().parents[1]
 PE=ROOT/'dist/shell54'
 K=ROOT/'src/kernel/userland'
 

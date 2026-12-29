@@ -7,6 +7,9 @@ static unsigned nc_text_cols296=78,nc_text_rows296=22;
 static void nc_text_put296(void *ctx,unsigned x,unsigned y,char c,unsigned a)
 {int *o=ctx;cell(o[0]+(int)x,o[1]+(int)y,(u8)c,(u8)a);}
 #endif
+#if defined(REDE_SHELL54) || defined(REDE_DOS_HOST)
+#define REDE_DOS_BATCH 1
+#endif
 /* DOS command console, separate from editor documents. FORMAT targets only
  * the primary IDE slave C:. Removable volumes are routed via KERNEL32. */
 #include "format.h"
@@ -27,6 +30,10 @@ struct dos_state
     int hist_next, hist_count, hist_pos;
     int head, count, col, scroll, len, pos, open, confirm;
     u32 capacity;
+#ifdef REDE_DOS_BATCH
+    u32 errorlevel;
+    int echo_off, paused;
+#endif
     u8 confirm_sector[512];
     int write_locked;
 };
@@ -77,6 +84,28 @@ static int usb_prefix69(const char *p)
 #define DOS_PIPE_CAP 8192
 static char dos_pipe[2][DOS_PIPE_CAP];
 static int pipe_out = -1, pipe_in = -1, pipe_size[2], pipe_overflow, pipe_col;
+#ifdef REDE_DOS_BATCH
+typedef struct {
+    char *data;
+    unsigned size, capacity, depth;
+    int column, error, rejected;
+    struct dos_batch_state *caller;
+} dos_command_output;
+
+static dos_command_output *dos_capture;
+static void dos_capture_put(int ch);
+#endif
+
+static int dos_output_column(void)
+{
+    if (pipe_out >= 0)
+        return pipe_col;
+#ifdef REDE_DOS_BATCH
+    if (dos_capture)
+        return dos_capture->column;
+#endif
+    return dos.col;
+}
 static void pipe_put(int ch)
 {
     if (pipe_size[pipe_out] < DOS_PIPE_CAP)
@@ -92,6 +121,13 @@ static void dos_nl(void)
         pipe_col = 0;
         return;
     }
+#ifdef REDE_DOS_BATCH
+    if (dos_capture)
+    {
+        dos_capture_put('\n');
+        return;
+    }
+#endif
     dos.head = (dos.head + 1) % DOS_ROWS;
     if (dos.count < DOS_ROWS)
         dos.count++;
@@ -109,6 +145,13 @@ static void dos_put(int ch)
         pipe_col = ch == '\n' ? 0 : pipe_col + 1;
         return;
     }
+#ifdef REDE_DOS_BATCH
+    if (dos_capture)
+    {
+        dos_capture_put(ch);
+        return;
+    }
+#endif
     if (ch == '\n')
     {
         dos_nl();
@@ -158,7 +201,7 @@ static int dos_eq(const char *a, const char *b)
 }
 static char *dos_skip(char *p)
 {
-    while (*p == ' ')
+    while (*p == ' ' || *p == '\t')
         p++;
     return p;
 }
@@ -166,7 +209,7 @@ static char *dos_token(char *p, char **rest)
 {
     p = dos_skip(p);
     char *q = p;
-    while (*q && *q != ' ')
+    while (*q && *q != ' ' && *q != '\t')
         q++;
     if (*q)
         *q++ = 0;
@@ -425,28 +468,30 @@ static void disk_error115(u32 code)
     dos_print("C: ");
     dos_line(code < sizeof text / sizeof *text ? text[code] : "Filesystem service failed");
 }
-static int dos_mount290(int explicit_mount)
+static int dos_mount290(int explicit_mount, int report)
 {
     if (explicit_mount ? shell_mount_drive69(&dos_fs, &dos.capacity, 'C') :
                          shell_mount54(&dos_fs, &dos.capacity))
     {
-        disk_error115(shell_mount_error115());
+        if (report)
+            disk_error115(shell_mount_error115());
         return -1;
     }
     if (dos.write_locked)
         dos_fs.write = 0;
     return 0;
 }
-static int dos_mount(void) { return dos_mount290(0); }
 #else
-static int dos_mount(void)
+static int dos_mount290(int explicit_mount, int report)
 {
+    (void)explicit_mount;
     u8 b[512];
     if (dos_probe() || dos_read(dos_ctx, 0, b) || !fmt_equal(b + 3, "REDE2026", 8) ||
         fmtget(b + 67) != 0x52454445u || fmtget(b + 28) != 0 || fmtget(b + 32) != dos.capacity ||
         fat_mount(&dos_fs, dos_ctx, dos_read, dos_write, dos.capacity))
     {
-        dos_line("C: not mounted (blank, unsupported or FAT error).");
+        if (report)
+            dos_line("C: not mounted (blank, unsupported or FAT error).");
         return -1;
     }
     if (dos.write_locked)
@@ -454,6 +499,7 @@ static int dos_mount(void)
     return 0;
 }
 #endif
+static int dos_mount(void) { return dos_mount290(0, 1); }
 static void dos_name(const char *n)
 {
     for (int i = 0; i < 8 && n[i] != ' '; i++)
@@ -507,28 +553,29 @@ static void dos_display_path(void)
             break;
     }
 }
-static void dos_prompt_string(char *pbuf)
+static char dos_current_drive(void)
 {
 #ifdef REDE_SHELL54
     if (cd_active56)
+        return 'D';
+    if (dos_usb_active69)
+        return 'E';
+#endif
+    return 'C';
+}
+static unsigned dos_cwd_string(char *pbuf, char drive)
+{
+    const char *cwd = drive == 'C' ? dos.cwd : "";
+#ifdef REDE_SHELL54
+    if (drive == 'D')
     {
         cd_display56(pbuf, cd_cwd56);
-        int n = length(pbuf);
-        pbuf[n] = '>';
-        pbuf[n + 1] = 0;
-        return;
+        return (unsigned)length(pbuf);
     }
-#endif
-    const char *cwd = dos.cwd;
-    char drive = 'C';
-#ifdef REDE_SHELL54
-    if (dos_usb_active69)
-    {
+    if (drive == 'E')
         cwd = dos_usb_cwd69;
-        drive = 'E';
-    }
 #endif
-    int pn = 3;
+    unsigned pn = 3;
     pbuf[0] = drive;
     pbuf[1] = ':';
     pbuf[2] = '\\';
@@ -546,6 +593,12 @@ static void dos_prompt_string(char *pbuf)
             break;
         pbuf[pn++] = '\\';
     }
+    pbuf[pn] = 0;
+    return pn;
+}
+static void dos_prompt_string(char *pbuf)
+{
+    unsigned pn = dos_cwd_string(pbuf, dos_current_drive());
     pbuf[pn++] = '>';
     pbuf[pn] = 0;
 }
@@ -691,6 +744,23 @@ static int dos_dir_match(const char *p, const char *n)
     pat[i] = 0;
     return dos_glob(pat, base) && dos_glob(p + i + 1, ext);
 }
+static int dos_dir_mask(const char *name, char mask[13])
+{
+    unsigned k = 0, dots = 0;
+    for (const char *p = name; *p; p++)
+    {
+        int c = dos_upper((u8)*p);
+        if (k == 12 || !((c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '-' ||
+                         c == '*' || c == '?' || c == '.'))
+            return -1;
+        if (c == '.' && ++dots > 1)
+            return -1;
+        mask[k++] = (char)c;
+    }
+    mask[k] = 0;
+    return 0;
+}
+
 static int dos_dir_path(const char *arg, char path[DOS_LINE], char mask[13])
 {
     const char *last = arg, *p = arg;
@@ -713,18 +783,8 @@ static int dos_dir_path(const char *arg, char path[DOS_LINE], char mask[13])
     }
     if (!wild)
         return dos_path(arg, path, 1);
-    int k = 0, dots = 0;
-    for (p = last; *p; p++)
-    {
-        int c = dos_upper((u8)*p);
-        if (k == 12 || !((c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '-' ||
-                         c == '*' || c == '?' || c == '.'))
-            return -1;
-        if (c == '.' && ++dots > 1)
-            return -1;
-        mask[k++] = (char)c;
-    }
-    mask[k] = 0;
+    if (dos_dir_mask(last, mask))
+        return -1;
     char prefix[DOS_LINE];
     int len = (int)(last - arg);
     if (len >= DOS_LINE)
@@ -752,9 +812,9 @@ static void dos_dir_entry(void *ctx, const char *name, u8 a, u16 date, u32 size)
     dos_print("  ");
     dos_dir_attr(a);
     dos_put(' ');
-    int col = pipe_out >= 0 ? pipe_col : dos.col;
+    int col = dos_output_column();
     dos_name(name);
-    while ((pipe_out >= 0 ? pipe_col : dos.col) < col + 13)
+    while (dos_output_column() < col + 13)
         dos_put(' ');
     if (a & 16)
         dos_print("<DIR>");
@@ -777,7 +837,11 @@ static void dos_listing_fs69(fat32 *fs, const char *path, const char *mask, int 
     }
     if (!t.count)
         dos_line(*mask ? "No matching files or directories." : "Directory is empty.");
-    if (pipe_out < 0 && t.count > DOS_ROWS - 5)
+    if (pipe_out < 0 && t.count > DOS_ROWS - 5
+#ifdef REDE_DOS_BATCH
+        && !dos_capture
+#endif
+    )
         dos_line("Long listing: scrollback retains only the latest lines.");
     dos_print("Directory used: ");
     dos_bytes(t.used);
@@ -855,11 +919,15 @@ static int dos_usb_ready69(void)
 static int console_edit142;
 static u32 console_edit_drive142, console_edit_media142;
 static char console_edit_path142[DOS_LINE];
-static void console_launch142(const char *arg, int run)
+static void console_launch142(const char *arg, u32 launch)
 {
     if (pipe_in >= 0 || pipe_out >= 0)
     {
-        dos_line(run ? "DBRUN cannot be used in a pipe." : "EDIT cannot be used in a pipe.");
+        if (launch == GUI_CONSOLE_TBLEDIT)
+            dos.errorlevel = 1;
+        dos_line(launch == GUI_CONSOLE_TBLEDIT ? "TBLEDIT cannot be used in a pipe."
+                 : launch == GUI_CONSOLE_DBRUN ? "DBRUN cannot be used in a pipe."
+                                               : "EDIT cannot be used in a pipe.");
         return;
     }
     u32 drive = cd_prefix56(arg) || (!c_prefix56(arg) && !usb_prefix69(arg) && cd_active56) ? 'D'
@@ -873,19 +941,173 @@ static void console_launch142(const char *arg, int run)
                                  : dos_path(arg, console_edit_path142, 0);
         if (bad)
         {
-            dos_line(run ? "DBRUN: invalid path." : "Invalid editor filename.");
+            if (launch == GUI_CONSOLE_TBLEDIT)
+                dos.errorlevel = 1;
+            dos_line(launch == GUI_CONSOLE_TBLEDIT ? "TBLEDIT: invalid path."
+                     : launch == GUI_CONSOLE_DBRUN ? "DBRUN: invalid path."
+                                                   : "Invalid editor filename.");
             return;
         }
     }
     console_edit_drive142 = drive;
     console_edit_media142 = drive == 'E' ? dos_usb69.fat : 0;
-    console_edit142 = run ? 2 : 1;
+    console_edit142 = launch;
+}
+#endif
+#ifdef REDE_DOS_BATCH
+#include "dos_env.inc"
+#include "batch.inc"
+#endif
+#if defined(REDE_GUI_CHILD) && GUI_ROLE==7
+static int dos_table_program(const char *command)
+{
+    if (dos_eq(command, "TBLEDIT") || dos_eq(command, "TBLEDIT.EXE"))
+        return 1;
+    if (!cd_prefix56(command) && (!cd_active56 || !dos_qualified(command)))
+        return 0;
+    char path[DOS_LINE];
+    return cd_path56(command, path, 0) &&
+           (dos_eq(path, "D:/DBASE/TUI/TBLEDIT.EXE") || dos_eq(path, "D:/DBASE/TBLEDIT.EXE"));
+}
+
+static void dos_table_launch(char *arg)
+{
+    if (dos_capture)
+    {
+        dos_capture->rejected = 1;
+        return;
+    }
+    if (*arg)
+    {
+        char *name = dos_batch_argument(&arg);
+        unsigned n = name ? (unsigned)length(name) : 0;
+        if (n >= 2 && *name == '"' && name[n - 1] == '"')
+        {
+            name[--n] = 0;
+            name++;
+            n--;
+        }
+        if (n < 5 || *dos_skip(arg) || !dos_eq(name + n - 4, ".DBF"))
+        {
+            dos.errorlevel = 1;
+            dos_line("Usage: TBLEDIT [table.dbf]");
+            return;
+        }
+        arg = name;
+    }
+    dos.errorlevel = 0;
+    console_launch142(arg, GUI_CONSOLE_TBLEDIT);
 }
 #endif
 static void dos_command(char *line)
 {
-    char *arg;
-    char *cmd = dos_token(line, &arg);
+    char *arg, *cmd;
+#ifdef REDE_DOS_BATCH
+    char *loop = dos_keyword(dos_skip(line), "FOR");
+    if (loop)
+    {
+        dos_for_start(loop);
+        return;
+    }
+    int supplied_argument;
+    char expanded[DOS_INPUT];
+    for (const char *p = line; *p; p++)
+        if (*p == '%')
+        {
+            if (!dos_expand_batch(expanded, line))
+            {
+                dos.errorlevel = 1;
+                dos_line("Expanded DOS command is too long.");
+                return;
+            }
+            line = expanded;
+            break;
+        }
+    for (;;)
+    {
+        const char *word_end = dos_skip(line);
+        while (*word_end && *word_end != ' ' && *word_end != '\t')
+            word_end++;
+        supplied_argument = *word_end != 0;
+        cmd = dos_token(line, &arg);
+        if (!dos_eq(cmd, "IF"))
+            break;
+        if (pipe_in >= 0 || pipe_out >= 0)
+        {
+            dos_line("IF cannot be used in a pipe.");
+            return;
+        }
+        line = dos_if_branch(arg);
+        if (!line)
+            return;
+    }
+    if (dos_capture && (dos_eq(cmd, "PAUSE") || dos_eq(cmd, "CLS") ||
+                        dos_eq(cmd, "FORMAT") ||
+                        (dos_batch == dos_capture->caller &&
+                         (dos_eq(cmd, "GOTO") || dos_eq(cmd, "SHIFT")))))
+    {
+        dos_capture->rejected = 1;
+        return;
+    }
+    if (dos_eq(cmd, "REM"))
+        return;
+    if (dos_eq(cmd, "SET"))
+    {
+        dos_set(arg);
+        return;
+    }
+    if (dos_eq(cmd, "FOR"))
+    {
+        dos_for_start(arg);
+        return;
+    }
+    if (dos_eq(cmd, "PAUSE"))
+    {
+        dos_pause(arg);
+        return;
+    }
+    if (dos_eq(cmd, "ERRORLEVEL"))
+    {
+        if (*arg)
+            dos_line("Usage: ERRORLEVEL");
+        else
+        {
+            dos_uint(dos.errorlevel);
+            dos_nl();
+        }
+        return;
+    }
+    if (dos_eq(cmd, "GOTO"))
+    {
+        dos_batch_goto(arg);
+        return;
+    }
+    if (dos_eq(cmd, "CALL"))
+    {
+        dos_batch_call(arg);
+        return;
+    }
+    if (dos_eq(cmd, "SHIFT"))
+    {
+        dos_batch_shift(arg);
+        return;
+    }
+    if (dos_batch_name(cmd))
+    {
+        if (dos_batch)
+        {
+            dos.errorlevel = 1;
+            dos_line("Use CALL to run a batch file from another batch file.");
+        }
+        else
+            dos_batch_run(cmd, arg);
+        return;
+    }
+#else
+    cmd = dos_token(line, &arg);
+#endif
+    if (!*cmd)
+        return;
     char path[DOS_LINE];
     int show_hidden = 0;
     if (dos_eq(cmd, "DIR"))
@@ -908,10 +1130,9 @@ static void dos_command(char *line)
         }
     }
 
-    if (!*cmd)
-        return;
 #ifdef REDE_SHELL54
     if(nc_command296(cmd,3)){
+        if(dos_capture){dos_capture->rejected=1;return;}
         if(*arg||pipe_in>=0||pipe_out>=0)dos_line("Usage: NC32 (without pipes)");
         else {
 #if defined(REDE_GUI_CHILD) && GUI_ROLE==7 && !defined(REDE_NC296_START)
@@ -926,23 +1147,46 @@ static void dos_command(char *line)
 #if defined(REDE_GUI_CHILD) && GUI_ROLE==7
     if (dos_eq(cmd, "EDIT") || dos_eq(cmd, "EDIT.EXE"))
     {
-        console_launch142(arg, 0);
+        if(dos_capture){dos_capture->rejected=1;return;}
+        console_launch142(arg, GUI_CONSOLE_EDIT);
         return;
     }
     if (dos_eq(cmd, "DBRUN") || dos_eq(cmd, "DBRUN.EXE"))
     {
+        if(dos_capture){dos_capture->rejected=1;return;}
         if (!db_argument268(arg, path, sizeof path))
             dos_line("Usage: DBRUN file.pro | DBRUN file.wfo");
         else
-            console_launch142(path, 1);
+            console_launch142(path, GUI_CONSOLE_DBRUN);
+        return;
+    }
+    if (dos_table_program(cmd))
+    {
+        dos_table_launch(arg);
         return;
     }
 #endif
 #ifdef REDE_NETWORK70
     /* Bare disk diagnostics use the kernel directly, also without a CD.
   * Explicit .EXE names use the trusted PE application loader. */
-    if (!dos_eq(cmd, "DISKINFO") && !dos_eq(cmd, "CHKDSK") && dos_app_command70(cmd, arg))
-        return;
+    if (!dos_eq(cmd, "DISKINFO") && !dos_eq(cmd, "CHKDSK"))
+    {
+#ifdef REDE_DOS_BATCH
+        if (dos_capture && dos_app_name70(cmd))
+        {
+            dos_capture->rejected = 1;
+            return;
+        }
+        if (dos_batch && dos_app_name70(cmd))
+        {
+            dos.errorlevel = 1;
+            dos_line("This program needs an interactive prompt.");
+            return;
+        }
+#endif
+        if (dos_app_command70(cmd, arg))
+            return;
+    }
 #endif
     if (dos_eq(cmd, "CD..") || dos_eq(cmd, "CD\\"))
     {
@@ -959,7 +1203,16 @@ static void dos_command(char *line)
         unsigned env=dos21_environment287();
         if(!env){dos_line("INT 21h service unavailable.");return;}
         dos_line(env==DOS21_TEXT287?"ReactOS DE / INT 21h resident / DOS32":"ReactOS DE / INT 21h resident");
-        if(dos21_command288(arg,0,dos21_text_line288))return;
+        const char *run=dos21_subcommand288(arg,"RUN");
+        if(run&&*run&&env==DOS21_TEXT287){
+            char target[DOS_LINE];
+            unsigned subsystem;
+            if(dos_find_program(run,target,&subsystem)==DOS21_DOS32_PE287){
+                dos.errorlevel=dos21_run_report288(target,0,dos21_text_line288);
+                return;
+            }
+        }
+        if(dos21_command288(arg,0,dos21_text_line288,&dos.errorlevel))return;
         if(*arg){
             unsigned sub=dos21_probe287(arg);
             dos_line(sub==DOS21_WIN32_PE287?"PE32: WIN32 graphical application":sub==DOS21_DOS32_PE287?"PE32: DOS32/console application":"PE32: not found or unsupported");
@@ -969,6 +1222,17 @@ static void dos_command(char *line)
 #endif
     if (dos_eq(cmd, "EXIT"))
     {
+#ifdef REDE_DOS_BATCH
+        if (dos_capture)
+        {
+            if (dos_batch != dos_capture->caller && dos_batch_exit(arg))
+                return;
+            dos_capture->rejected = 1;
+            return;
+        }
+        if (dos_batch_exit(arg))
+            return;
+#endif
         dos.open = 0;
         return;
     }
@@ -984,6 +1248,20 @@ static void dos_command(char *line)
         dos_line("FORMAT C:  DIR [/A] [path/mask]  CD [path]  MKDIR path  RMDIR path  DEL file");
         dos_line("ATTRIB [+R|-R|+H|-H|+S|-S|+A|-A] file  ECHO text  TYPE file");
         dos_line("CLS  HELP  EXIT   ECHO text > newfile (no overwrite).");
+#ifdef REDE_DOS_BATCH
+        dos_line("ECHO ON/OFF  ERRORLEVEL  IF [NOT] ERRORLEVEL n command");
+        dos_line("CALL file.BAT [args]  SHIFT  GOTO label  EXIT /B [code]");
+        dos_line("IF left==right command  FOR %i IN (items) DO command");
+        dos_line("FOR /L %i IN (start,step,end) DO command");
+        dos_line("FOR /R [path] %i IN (file patterns) DO command");
+        dos_line("FOR /D %i IN (directory patterns) DO command");
+        dos_line("FOR /D /R [path] %i IN (directory patterns) DO command");
+        dos_line("FOR /F [options] %i IN (files, \"text\", or 'command') DO command");
+        dos_line("FOR variables: %~fA full path, %~dpA directory, %~nxA file name");
+        dos_line("FOR metadata: %~zA bytes, %~tA modified date/time, %~aA attributes");
+        dos_line("FOR combination: %~ftzaA joins path, time, size and attributes");
+        dos_line("PAUSE [> NUL:]  SET name=value  ECHO %CD%");
+#endif
         dos_line("^ + Enter: continue input. &&: run commands in sequence.");
         dos_line("|: pipe output to next command. CAT or TYPE reads pipe input.");
 #ifdef REDE_SHELL54
@@ -995,6 +1273,7 @@ static void dos_command(char *line)
         dos_line("EDIT [file]  MEM [/P|/D|/F|/?]");
 #if defined(REDE_GUI_CHILD) && GUI_ROLE==7
         dos_line("DBRUN file.pro | DBRUN file.wfo");
+        dos_line("TBLEDIT [table.dbf]");
 #endif
         dos_line("MODLIST MODINFO MODDEPS MODLOAD MODUNLOAD MODSTART MODSTOP PEINFO DRVLIST");
 #endif
@@ -1037,7 +1316,7 @@ static void dos_command(char *line)
         }
         if (dos_eq(cmd, "MOUNT"))
         {
-            if (!dos_mount290(1))
+            if (!dos_mount290(1, 1))
             {
                 dos.cwd[0] = 0;
                 dos_usb_active69 = cd_active56 = 0;
@@ -1134,6 +1413,21 @@ static void dos_command(char *line)
 #endif
     if (dos_eq(cmd, "ECHO"))
     {
+#ifdef REDE_DOS_BATCH
+        if (dos_eq(arg, "ON") || dos_eq(arg, "OFF"))
+        {
+            dos.echo_off = dos_eq(arg, "OFF");
+            return;
+        }
+        if (!*arg)
+        {
+            if (supplied_argument)
+                dos_nl();
+            else
+                dos_line(dos.echo_off ? "ECHO is off." : "ECHO is on.");
+            return;
+        }
+#endif
         char *redir = arg;
         while (*redir && *redir != '>')
             redir++;
@@ -1237,30 +1531,34 @@ static void dos_command(char *line)
     {
 #if defined(REDE_SHELL54)
         if(dos21_environment287()==DOS21_TEXT287){
-            char full[DOS_LINE+16],local[DOS_LINE];
-            const char *target=cmd;
-            unsigned eligible=0,sub=0;
-            if(!dos_usb_active69){
-                dos_prompt_string(full);
-                if(dos21_local_path289(local,sizeof local,full,cmd)){
-                    eligible=dos21_catalog288(local);
-                    if(eligible)target=local;
-                    else sub=dos21_probe287(local);
-                }
+            char target[DOS_LINE];
+            unsigned sub;
+            unsigned eligible=dos_find_program(cmd,target,&sub);
+            if(eligible==DOS21_DOS32_PE287&&!*arg){
+                dos.errorlevel=dos21_run_report288(target,0,dos21_text_line288);
+                return;
             }
-            if(!eligible&&!sub)eligible=dos21_catalog288(cmd);
-            if(eligible==DOS21_DOS32_PE287&&!*arg){dos21_run_report288(target,0,dos21_text_line288);return;}
-            if(eligible)sub=eligible;
-            if(!sub)sub=dos21_probe287(cmd);
             if(sub==DOS21_WIN32_PE287){
+                dos.errorlevel=11;
                 dos_line("ReactOS DE detected: WIN32 application.");
                 dos_line("Start the GUI Desktop to run this program.");
                 return;
             }
             if(sub==DOS21_DOS32_PE287){
+                dos.errorlevel=11;
                 dos_line("DOS32 application detected; unsupported standalone format or arguments.");
                 return;
             }
+        }
+#endif
+#ifdef REDE_DOS_BATCH
+        dos.errorlevel = 1;
+        int n = length(cmd);
+        if (n > 4 && dos_eq(cmd + n - 4, ".EXE"))
+        {
+            dos_print("Program not found: ");
+            dos_line(cmd);
+            return;
         }
 #endif
         dos_line("Bad command or file name.");
@@ -1527,28 +1825,74 @@ static int dos_pipe_forbidden(const char *p, int n)
         n--;
     }
     word[i] = 0;
-    return dos_eq(word, "FORMAT") || dos_eq(word, "CLS") || dos_eq(word, "EXIT");
+    return dos_eq(word, "FORMAT") || dos_eq(word, "CLS") || dos_eq(word, "EXIT")
+#ifdef REDE_DOS_BATCH
+        || dos_eq(word, "PAUSE") ||
+           dos_eq(word, "CALL") || dos_eq(word, "FOR")
+#endif
+        ;
 }
-static void dos_execute_chain(char *line, const char *original)
+static int dos_chain_for_file(char *p)
+{
+#ifdef REDE_DOS_BATCH
+    char *arg = dos_keyword(dos_skip(p), "FOR");
+    return arg && arg[0] == '/' && dos_upper((u8)arg[1]) == 'F' &&
+           (arg[2] == ' ' || arg[2] == '\t');
+#else
+    (void)p;
+    return 0;
+#endif
+}
+
+/* The quoted source in FOR /F IN (...) has its own command separators. */
+static int dos_chain_separator(char **cursor, int *quoted, int for_file)
+{
+    char *p = *cursor;
+    if (*p == '"')
+        *quoted = !*quoted;
+#ifdef REDE_DOS_BATCH
+    if (for_file && !*quoted && *p == '(')
+    {
+        char *end = dos_for_command_end(p);
+        if (end)
+        {
+            *cursor = end;
+            return 0;
+        }
+    }
+#else
+    (void)for_file;
+#endif
+    return !*quoted && *p == '|' ? 1 : !*quoted && p[0] == '&' && p[1] == '&' ? 2 : 0;
+}
+
+static void dos_execute_chain(char *line, const char *original, int echo)
 {
     char *p = line;
+    int for_file = dos_chain_for_file(p);
     int quoted = 0, has = 0, chain = 0, group_pipe = 0, prev_pipe = 0;
     /* Validate all separators and forbid interactive/control commands in pipes. */
     for (char *q = line;; q++)
     {
-        if (*q == '"')
-            quoted = !quoted;
-        int sep = !quoted && *q == '|' ? 1 : !quoted && q[0] == '&' && q[1] == '&' ? 2 : 0;
+        int sep = dos_chain_separator(&q, &quoted, for_file);
         if (!*q || sep)
         {
             if (!has || quoted)
             {
+#ifdef REDE_DOS_BATCH
+                dos.errorlevel = 1;
+#endif
                 dos_line("Invalid command chain or unmatched quote.");
                 return;
             }
             if ((prev_pipe || sep == 1) && dos_pipe_forbidden(p, (int)(q - p)))
             {
+#ifdef REDE_DOS_BATCH
+                dos.errorlevel = 1;
+                dos_line("FORMAT, CLS and EXIT cannot be piped. PAUSE, CALL and FOR also require a direct command.");
+#else
                 dos_line("FORMAT, CLS and EXIT cannot be piped.");
+#endif
                 return;
             }
             if (!*q)
@@ -1559,36 +1903,32 @@ static void dos_execute_chain(char *line, const char *original)
             if (sep == 2)
                 q++;
             p = q + 1;
+            for_file = dos_chain_for_file(p);
         }
         else if (*q != ' ')
             has = 1;
     }
     p = line;
+    for_file = dos_chain_for_file(p);
     quoted = 0;
     pipe_in = pipe_out = -1;
     group_pipe = 0;
     /* Echo each && group once, before its output is captured. */
     for (char *q = line;; q++)
     {
-        if (*q == '"')
-            quoted = !quoted;
-        int sep = !quoted && *q == '|' ? 1 : !quoted && q[0] == '&' && q[1] == '&' ? 2 : 0;
+        int sep = dos_chain_separator(&q, &quoted, for_file);
         if (!*q || sep)
         {
             int last = !*q;
-            if (!group_pipe)
+            if (echo && !group_pipe)
             {
                 char *end = q;
                 int qt = 0;
                 if (sep == 1)
                 {
                     for (; *end; end++)
-                    {
-                        if (*end == '"')
-                            qt = !qt;
-                        if (!qt && end[0] == '&' && end[1] == '&')
+                        if (dos_chain_separator(&end, &qt, 0) == 2)
                             break;
-                    }
                 }
                 char saved = *end;
                 *end = 0;
@@ -1615,17 +1955,45 @@ static void dos_execute_chain(char *line, const char *original)
                 pipe_overflow = 0;
                 pipe_col = 0;
             }
+#ifdef REDE_DOS_BATCH
+            dos_job *before = dos_jobs;
+#endif
             dos_command(cmd);
+#ifdef REDE_DOS_BATCH
+            if (dos_capture && (dos_capture->error || dos_capture->rejected))
+            {
+                pipe_in = pipe_out = -1;
+                return;
+            }
+            if (dos.paused || dos_jobs != before)
+            {
+                if (sep == 2 && dos.open && !dos.confirm)
+                    dos_queue_chain(before, q + 2, echo);
+                pipe_in = pipe_out = -1;
+                return;
+            }
+#endif
             int next = pipe_out;
             pipe_out = -1;
             pipe_in = next;
             if (next >= 0 && pipe_overflow)
             {
                 pipe_in = -1;
+#ifdef REDE_DOS_BATCH
+                if (dos_capture)
+                {
+                    dos_capture->error = 29;
+                    return;
+                }
+#endif
                 dos_line("Pipe buffer overflow (8 KiB); remaining commands cancelled.");
                 return;
             }
-            if (last || !dos.open)
+            if (last || !dos.open
+#ifdef REDE_DOS_BATCH
+                || (dos_batch && dos_batch->jumped)
+#endif
+            )
             {
                 pipe_in = -1;
                 return;
@@ -1649,6 +2017,7 @@ static void dos_execute_chain(char *line, const char *original)
             if (sep == 2)
                 q++;
             p = q + 1;
+            for_file = dos_chain_for_file(p);
         }
     }
 }
@@ -1774,7 +2143,15 @@ static void dos_submit(void)
         }
     }
     else if (*dos_skip(line))
-        dos_execute_chain(line, original);
+    {
+#ifdef REDE_DOS_BATCH
+        dos_prompt_budget = (dos_batch_budget){0, 0};
+#endif
+        dos_execute_chain(line, original, 1);
+#ifdef REDE_DOS_BATCH
+        dos_run_jobs();
+#endif
+    }
     else
         dos_echo_command(line);
 }
@@ -1794,6 +2171,18 @@ static void dos_show(void)
 }
 static void dos_key(u32 scan, u32 ch)
 {
+#ifdef REDE_DOS_BATCH
+    if (dos.paused)
+    {
+        if (scan || ch)
+        {
+            dos.paused = 0;
+            dos.scroll = 0;
+            dos_run_jobs();
+        }
+        return;
+    }
+#endif
 #ifdef REDE_SHELL54
     if(nc_text296_state.active){
         nc_key296(&nc_text296_state,scan,ch,nc_text_cols296,nc_text_rows296);
@@ -1963,6 +2352,10 @@ static void dos_draw(void)
             }
         }
 #endif
+#ifdef REDE_DOS_BATCH
+        if (dos.paused)
+            prompt = shown = "";
+#endif
         struct dos_layout measure = {.draw = 2};
         dos_layout_run(&measure, prompt, shown, dos.pos);
         int rows = measure.row + 1, first = max(0, measure.cr - DOS_VIEW + 1);
@@ -1978,6 +2371,10 @@ static void dos_draw(void)
         struct dos_layout render = {.draw = 1, .first = first, .top = 2 + history};
         dos_layout_run(&render, prompt, shown, dos.pos);
         s.caret = (2 + history + measure.cr - first) * W + 1 + measure.cc;
+#ifdef REDE_DOS_BATCH
+        if (dos.paused)
+            s.caret = NONE;
+#endif
     }
     fill(0, H-1, W, 1, ' ', 0x30);
     text(1, H-1, "Esc Clear   PgUp/PgDn Scroll   Up/Down History   F1 Help   EXIT", 0x30, W);

@@ -52,6 +52,10 @@ static const char *network_image232(const char *path)
     }
     return 0;
 }
+#define GUI_KERNEL_PATH386 "WIN32      /KERNEL32DLL"
+#define DBASE_KERNEL_PATH386 "DBASE      /KERNEL32DLL"
+#define DBASE_TUI350 "DBASE      /TUI        /"
+
 static int app_image70(void *ctx, const char *path, const ul_backend *b, ul8 **out, ul32 *n)
 {
     shell_state54 *s = ctx;
@@ -59,14 +63,26 @@ static int app_image70(void *ctx, const char *path, const ul_backend *b, ul8 **o
     *out = 0;
     *n = 0;
     const char *packed = network_image232(path);
+    unsigned tui = 0;
+    while (tui < sizeof DBASE_TUI350 - 1 && path[tui] == DBASE_TUI350[tui])
+        tui++;
+    tui = tui == sizeof DBASE_TUI350 - 1;
     int text267 = app_equal70(path,"DBASE      /APPS       /DBASEC  EXE") ||
                   app_equal70(path,"DBASE      /APPS       /DBRUN   EXE");
     if (text267) packed=path+24;
-    int textnc296=app_equal70(path,"DBASE      /APPS       /NC32    EXE");
+    int textnc296=app_equal70(path,"DBASE      /APPS       /NC32    EXE") ||
+                  app_equal70(path,DBASE_TUI350 "NC32    EXE");
     if(textnc296)packed="NCT32   EXE";
+    if (tui && !packed)
+    {
+        const struct net_desc232 *app = network_app232(path + 24, 1);
+        if (app) packed = app->packed[NET_DBASE232];
+    }
 #ifdef REDE_RDP278
     if(app_equal70(path,"WIN32      /APPS       /RDPSRV  EXE"))packed=path+24;
 #endif
+    if (app_equal70(path,GUI_KERNEL_PATH386))
+        packed = "K32GUI  DLL";
     if (!packed)
         packed = fileImage261(path, 1);
     if (app_equal70(path, FORMAT_ISO_PATH197))
@@ -79,10 +95,16 @@ static int app_image70(void *ctx, const char *path, const ul_backend *b, ul8 **o
     else if (app_equal70(path, SPOOL_ISO_PATH207)) packed = "SPOOLSV EXE";
     else if (app_equal70(path,AUDIO_ISO_PATH189))
         packed="AUDIOTSTEXE";
+#ifdef REDE_USB_BOOT69
+    int dbase_gui = 0;
+#endif
     for (unsigned i = 0; i < sizeof graph_apps160 / sizeof graph_apps160[0]; i++)
         if (app_equal70(path, graph_apps160[i].path))
         {
             packed = graph_apps160[i].internal;
+#ifdef REDE_USB_BOOT69
+            dbase_gui = path[0] == 'D';
+#endif
             break;
         }
     if (!packed)
@@ -90,13 +112,13 @@ static int app_image70(void *ctx, const char *path, const ul_backend *b, ul8 **o
         for (unsigned i = 0; i < 12; i++)
             if (!path[i] || path[i] != prefix[i])
                 return 0;
-        packed = path + 12;
+        packed = path + (tui ? 24 : 12);
         /* Do not allow direct DBASE access to any internal network image. */
         for (unsigned i = 0; i < sizeof net_apps232 / sizeof net_apps232[0]; i++)
             for (unsigned e = 0; e < 3; e++)
                 if (app_equal70(packed, net_apps232[i].packed[e]))
                     return 0;
-        if (app_equal70(packed, "FORMAT  EXE") || fileImage261(packed, 0))
+        if (app_equal70(packed, "FORMAT  EXE") || app_equal70(packed,"K32GUI  DLL") || fileImage261(packed, 0))
             return 0;
         for (unsigned i = 0; i < sizeof graph_apps160 / sizeof graph_apps160[0]; i++)
             if (app_equal70(packed, graph_apps160[i].internal))
@@ -114,7 +136,8 @@ static int app_image70(void *ctx, const char *path, const ul_backend *b, ul8 **o
                 fat32 *f = usb_media_lookup69(usb_media, 'E', 0, &generation);
                 if (f && generation == boot_generation69)
                     ok = ul_fat_image(f,
-                                      (text267 || textnc296 || network_image232(path) || fileImage261(path, 1) || app_equal70(packed,"AUDIOTSTEXE"))
+                                      (app_equal70(path,GUI_KERNEL_PATH386) || text267 || textnc296 || tui || dbase_gui ||
+                                       network_image232(path) || fileImage261(path, 1) || app_equal70(packed,"AUDIOTSTEXE"))
                                           ? packed
                                           : path + 12,
                                       b, out, n);
@@ -123,8 +146,12 @@ static int app_image70(void *ctx, const char *path, const ul_backend *b, ul8 **o
 #if defined(BUNDLE) && !defined(REDE_ISO_ONLY55)
             /* Keep the same per-image SHA-256 checks as on optical media. */
             if (!ok && s->recovery235)
-                ok = ul_shell_image54((void *)BUNDLE, text267 ?
-                   (app_equal70(packed,"DBRUN   EXE")?"DBASE      /DBRUN   EXE":"DBASE      /DBASEC  EXE") : path, b, out, n);
+            {
+                char recovery[24] = "DBASE      /";
+                if (text267 || tui)
+                    for (unsigned j = 0; j < 12; j++) recovery[12+j] = packed[j];
+                ok = ul_shell_image54((void *)BUNDLE, text267 || tui ? recovery : path, b, out, n);
+            }
 #endif
             if (!ok)
                 return 0;
@@ -143,6 +170,13 @@ static int app_image70(void *ctx, const char *path, const ul_backend *b, ul8 **o
             return 1;
         }
     return 0;
+}
+/* The PE import name stays KERNEL32.DLL in both environments. */
+static inline int gui_image386(void *ctx,const char *path,const ul_backend *b,ul8 **out,ul32 *n)
+{
+    if(app_equal70(path,DBASE_KERNEL_PATH386))
+        path=GUI_KERNEL_PATH386;
+    return app_image70(ctx,path,b,out,n);
 }
 /* One cooperative foreground command per console and a system-wide FTP service. */
 static int app_error70(rede_app70 *r, const char *msg)
@@ -308,6 +342,13 @@ static int app_start_slot160(shell_state54 *s, app_slot117 *slot, const char *na
             path[i] = netpath[i];
         } while (netpath[i++]);
     }
+    else if (!graphical)
+    {
+        for (unsigned i = 12; i < 24; i++)
+            path[i] = DBASE_TUI350[i];
+        for (unsigned i = 0; i < 12; i++)
+            path[24 + i] = name[i];
+    }
     else
         for (unsigned i = 0; i < 12; i++)
             path[12 + i] = name[i];
@@ -324,7 +365,7 @@ static int app_start_slot160(shell_state54 *s, app_slot117 *slot, const char *na
     slot->invoke.service.extension_ctx = &s->service;
     ul_process *p = ul_spawn_source50(slot->loader, &s->processes, &s->shared.platform, &s->shared,
                                       &s->service.fs, path, 0, "DBASE      ", ul_dll_invoke50,
-                                      &slot->invoke, app_image70, s);
+                                      &slot->invoke, graphical ? gui_image386 : app_image70, s);
     if (!p)
     {
         app_release117(s, slot);

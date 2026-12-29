@@ -1,6 +1,7 @@
 """Exercise the actual text UI command parser and formatter against raw images.
 No test touches the user's disk. Sector I/O is injected at the ATA boundary.
 """
+import _repo  # Set up project imports for direct test execution.
 import ctypes as C
 import shutil
 import struct
@@ -128,6 +129,875 @@ class DosUI(unittest.TestCase):
         self.open();self.format();self.cmd('echo abc > TEST.TXT');self.cmd('cls')
         self.cmd('dir && echo hallo')
         screen=self.screen();self.assertIn('TEST.TXT',screen);self.assertLess(screen.index('Disk free:'),screen.index('C:\\>echo hallo'));self.assertIn('hallo',self.row(self.caret//80-1))
+    def test_errorlevel_condition_and_display(self):
+        self.open()
+        self.cmd('IF ERRORLEVEL 1 (ECHO wrong) ELSE (ECHO initial-zero)')
+        self.assertIn('initial-zero', [self.row(y).strip() for y in range(25)])
+        self.cmd('MISSING.EXE')
+        self.cmd('IF ERRORLEVEL 1 ECHO classic')
+        self.cmd('IF NOT ERRORLEVEL 2 ECHO inverted')
+        self.cmd('IF ERRORLEVEL > 0 (ECHO comparison) ELSE (ECHO wrong)')
+        self.cmd('ECHO %errorlevel%')
+        self.cmd('ERRORLEVEL')
+        rows=[self.row(y).strip() for y in range(25)]
+        for expected in ('classic','inverted','comparison'):
+            self.assertIn(expected, rows)
+        self.assertNotIn('wrong', rows)
+        self.assertEqual(rows.count('1'), 2)
+        self.cmd('IF ERRORLEVEL 4294967296 ECHO out-of-range')
+        self.assertIn('Usage: IF', self.screen())
+
+    def test_batch_echo_if_and_goto(self):
+        self.open()
+        self.format()
+        source=Path(self.temp.name)/'check.bat'
+        source.write_bytes(b'@ECHO OFF\r\n'
+                           b'IF ERRORLEVEL > 0 ( GOTO ERROR ) ELSE ( GOTO OK )\r\n'
+                           b'GOTO MISSING\r\n'
+                           b':ERROR\r\nECHO failure-%ERRORLEVEL%\r\nGOTO END\r\n'
+                           b':OK\r\nECHO success-%ERRORLEVEL%\r\n'
+                           b':END\r\nECHO ON\r\nECHO visible-line\r\n'
+                           b'@ECHO OFF\r\n\tECHO hidden-line\r\nEXIT /B\r\nECHO unreachable')
+        import_root(self.path, source, 'CHECK.BAT')
+        self.cmd('cls')
+        self.cmd('C:/CHECK.BAT')
+        rows=[self.row(y).strip() for y in range(25)]
+        self.assertIn('success-0', rows)
+        self.assertIn('C:\\>ECHO visible-line', rows)
+        self.assertIn('visible-line', rows)
+        self.assertIn('hidden-line', rows)
+        self.assertNotIn('C:\\>ECHO hidden-line', rows)
+        self.assertNotIn('C:\\>@ECHO OFF', rows)
+        self.assertNotIn('unreachable', self.screen())
+        self.assertNotIn('label not found', self.screen())
+
+        self.cmd('cls')
+        self.cmd('MISSING.EXE')
+        self.cmd('check.bat')
+        rows=[self.row(y).strip() for y in range(25)]
+        self.assertIn('failure-1', rows)
+        self.assertNotIn('success-0', rows)
+        self.cmd('ERRORLEVEL')
+        self.assertEqual(self.row(self.caret//80-1).strip(), '1')
+
+    def test_batch_call_arguments_and_exit_code(self):
+        self.open()
+        self.format()
+        scripts={
+            'MAIN.BAT': ('@ECHO OFF\r\n'
+                         'ECHO parent=%1\r\n'
+                         'CALL "C:/CHILD.BAT" 1 2 3 4 5 6 7 8 %2\r\n'
+                         'IF ERRORLEVEL = 16 ECHO child-code=%ERRORLEVEL%\r\n'
+                         'ECHO parent-after=%1\r\n'
+                         'EXIT /B'),
+            'CHILD.BAT': ('ECHO args=%1,%2,%3,%4,%5,%6,%7,%8,%9\n'
+                          'CALL LEAF.BAT %9\n'
+                          'ECHO leaf-code=%ERRORLEVEL%\n'
+                          'ECHO child-after=%1\n'
+                          'EXIT /B 16 && ECHO unreachable'),
+            'LEAF.BAT': ('ECHO leaf=[%1],[%2]\nEXIT /B 7'),
+        }
+        for name, script in scripts.items():
+            source=Path(self.temp.name)/name
+            source.write_bytes(script.encode('ascii'))
+            import_root(self.path, source, name)
+
+        self.cmd('cls')
+        self.cmd('CALL MAIN.BAT outer "two words"')
+        rows=[self.row(y).strip() for y in range(25)]
+        for expected in ('parent=outer','args=1,2,3,4,5,6,7,8,"two words"',
+                         'leaf=["two words"],[]','leaf-code=7','child-after=1',
+                         'child-code=16','parent-after=outer'):
+            self.assertIn(expected, rows)
+        self.assertNotIn('unreachable', self.screen())
+        self.cmd('ERRORLEVEL')
+        self.assertEqual(self.row(self.caret//80-1).strip(), '16')
+
+        self.cmd('cls')
+        self.cmd('main.bat direct "next value"')
+        rows=[self.row(y).strip() for y in range(25)]
+        self.assertIn('parent-after=direct', rows)
+        self.assertIn('leaf=["next value"],[]', rows)
+
+    def test_batch_call_failures_resume_caller(self):
+        self.open()
+        self.format()
+        scripts={
+            'CHECK.BAT': ('@ECHO OFF\nCALL ABSENT.BAT\nECHO missing=%ERRORLEVEL%\n'
+                          'CALL LOOP.BAT\nECHO depth=%ERRORLEVEL%\n'
+                          'CALL BADCODE.BAT\nECHO returned=%ERRORLEVEL%'),
+            'LOOP.BAT': 'CALL LOOP.BAT',
+            'BADCODE.BAT': 'EXIT /B 4294967296\nECHO invalid=%ERRORLEVEL%\nEXIT /B 255',
+        }
+        for name, script in scripts.items():
+            source=Path(self.temp.name)/name
+            source.write_bytes(script.encode('ascii'))
+            import_root(self.path, source, name)
+
+        self.cmd('cls')
+        self.cmd('CHECK.BAT')
+        rows=[self.row(y).strip() for y in range(25)]
+        for expected in ('missing=2','Batch CALL nesting limit reached.','depth=1',
+                         'Usage: EXIT /B [code]','invalid=1','returned=255'):
+            self.assertIn(expected, rows)
+        self.cmd('ERRORLEVEL')
+        self.assertEqual(self.row(self.caret//80-1).strip(), '255')
+
+    def test_batch_shift_refills_and_empties_slots(self):
+        self.open()
+        self.format()
+        source=Path(self.temp.name)/'shift.bat'
+        script=['@ECHO OFF', 'ECHO initial=[%1],[%9]',
+                'SHIFT', 'ECHO shifted=[%1],[%9]',
+                'SHIFT', 'ECHO twice=[%1],[%9]']
+        script+=['SHIFT']*8
+        script+=['ECHO last=[%1],[%9]', 'SHIFT', 'ECHO empty=[%1],[%9]',
+                 'SHIFT', 'ECHO still-empty=[%1],[%9]']
+        source.write_bytes('\r\n'.join(script).encode('ascii'))
+        import_root(self.path, source, 'SHIFT.BAT')
+
+        self.cmd('cls')
+        self.cmd('SHIFT.BAT A B C D E F G H I "J value" K')
+        rows=[self.row(y).strip() for y in range(25)]
+        for expected in ('initial=[A],[I]', 'shifted=[B],["J value"]',
+                         'twice=[C],[K]', 'last=[K],[]', 'empty=[],[]',
+                         'still-empty=[],[]'):
+            self.assertIn(expected, rows)
+
+    def test_batch_shift_is_local_to_each_call(self):
+        self.open()
+        self.format()
+        scripts={
+            'OUTER.BAT': ('@ECHO OFF\nSHIFT\nCALL INNER.BAT 1 2 3 4 5 6 7 8 9 %9\n'
+                          'ECHO restored=[%1],[%9]\nSHIFT\n'
+                          'ECHO parent-next=[%1],[%9] return=%ERRORLEVEL%\nEXIT /B'),
+            'INNER.BAT': ('SHIFT\nECHO child-next=[%1],[%9]\n'
+                          'SHIFT\nECHO child-end=[%9]\nEXIT /B 16'),
+        }
+        for name, script in scripts.items():
+            source=Path(self.temp.name)/name
+            source.write_bytes(script.encode('ascii'))
+            import_root(self.path, source, name)
+
+        self.cmd('cls')
+        self.cmd('CALL OUTER.BAT A B C D E F G H I "J value" K')
+        rows=[self.row(y).strip() for y in range(25)]
+        for expected in ('child-next=[2],["J value"]', 'child-end=[]',
+                         'restored=[B],["J value"]', 'parent-next=[C],[K] return=16'):
+            self.assertIn(expected, rows)
+
+    def test_shift_loop_with_string_comparison(self):
+        self.open()
+        self.format()
+        source=Path(self.temp.name)/'iterate.bat'
+        source.write_bytes(b'@ECHO OFF\n:WEITER\nIF "%1"=="" GOTO ENDE\n'
+                           b'ECHO item=[%1]\nSHIFT\nGOTO WEITER\n'
+                           b':ENDE\nIF NOT "a"=="A" ECHO case-sensitive\nEXIT /B 22')
+        import_root(self.path,source,'ITERATE.BAT')
+        self.cmd('cls')
+        self.cmd('CALL ITERATE.BAT A B C D E F G H I "J value" K')
+        rows=[self.row(y).strip() for y in range(25)]
+        self.assertEqual([row for row in rows if row.startswith('item=')],
+                         [f'item=[{x}]' for x in [*'ABCDEFGHI','"J value"','K']])
+        self.assertIn('case-sensitive',rows)
+        self.cmd('ERRORLEVEL')
+        self.assertEqual(self.row(self.caret//80-1).strip(),'22')
+
+    def test_set_cd_path_and_undefined_variables(self):
+        self.open()
+        self.format()
+        self.cmd('mkdir TURBO')
+        self.cmd('mkdir TURBO/BIN')
+        self.cmd('cd TURBO/BIN')
+        self.cmd('SET fromcd=%CD%')
+        self.cmd('ECHO ECHO path-hit > CHECK.BAT')
+        self.cmd('cd C:/')
+        self.cmd('cls')
+        self.cmd('SET var1=E:\\MIL')
+        self.cmd('SET var2=D:\\EMIL')
+        self.cmd('SET PATH=C:\\TEST')
+        self.cmd('SET PATH=%PATH%;%var1%;%var2%')
+        self.cmd('ECHO %PATH%')
+        self.assertEqual(self.row(self.caret//80-1).strip(),'C:\\TEST;E:\\MIL;D:\\EMIL')
+        self.cmd('SET PATH=%PATH%;%fromcd%')
+        self.cmd('CALL CHECK.BAT')
+        rows=[self.row(y).strip() for y in range(25)]
+        self.assertIn('path-hit',rows)
+        self.cmd('SET PATH=Z:\\INVALID')
+        self.assertIn('Invalid PATH entry.',self.screen())
+        self.cmd('CALL CHECK.BAT')
+        self.assertEqual(self.row(self.caret//80-1).strip(),'path-hit')
+        self.cmd('SET var="voll"')
+        self.cmd('ECHO %VAR%')
+        self.assertEqual(self.row(self.caret//80-1).strip(),'"voll"')
+        self.cmd('SET var=')
+        self.cmd('ECHO %var%')
+        self.assertEqual(self.row(self.caret//80-1).strip(),'')
+        self.cmd('ECHO %CD%')
+        self.assertEqual(self.row(self.caret//80-1).strip(),'C:\\')
+        self.cmd('SET PATH=')
+        self.cmd('CALL CHECK.BAT')
+        self.assertIn('Batch file not found',self.screen())
+        self.cmd('ERRORLEVEL')
+        self.assertEqual(self.row(self.caret//80-1).strip(),'2')
+
+    def test_for_prompt_and_batch(self):
+        self.open()
+        self.format()
+        self.cmd('cls')
+        self.cmd('SET ITEMS=one "two words"')
+        self.cmd('FOR %i IN (%ITEMS%) DO ECHO item=[%i]')
+        rows=[self.row(y).strip() for y in range(25)]
+        self.assertEqual([row for row in rows if row.startswith('item=')],
+                         ['item=[one]','item=["two words"]'])
+        source=Path(self.temp.name)/'for.bat'
+        source.write_bytes(b'@ECHO OFF\nFOR %%i IN (A B) DO FOR %%j IN (1 2) DO ECHO pair=%%i%%j\n'
+                           b'FOR %%i IN (A B) DO PAUSE >nul:\nECHO loop-finished')
+        import_root(self.path,source,'FOR.BAT')
+        self.cmd('cls')
+        self.cmd('FOR.BAT')
+        rows=[self.row(y).strip() for y in range(25)]
+        self.assertEqual([row for row in rows if row.startswith('pair=')],
+                         ['pair=A1','pair=A2','pair=B1','pair=B2'])
+        self.assertNotIn('loop-finished',self.screen())
+        self.assertNotIn('press any key',self.screen())
+        self.key('x')
+        self.assertNotIn('loop-finished',self.screen())
+        self.key('y')
+        self.assertIn('loop-finished',self.screen())
+        self.assertEqual(self.prompt_row().strip(),'C:\\>')
+
+    def test_for_path_modifiers_in_batch_with_quotes_and_relative_paths(self):
+        self.open()
+        self.format()
+        self.cmd('mkdir WORK')
+        self.cmd('mkdir WORK\\SUB')
+        self.cmd('cd WORK\\SUB')
+        script=Path(self.temp.name)/'mods.bat'
+        script.write_bytes(
+            b'@ECHO OFF\n'
+            b'FOR %%A IN ("Berichte\\Umsatz Q4.TXT" "..\\LOG\\Ausgabe.log" c:/DATEN/./ONE.TXT) DO ECHO full=[%%~fA]\n'
+            b'FOR %%A IN ("Berichte\\Umsatz Q4.TXT" ..\\LOG\\Ausgabe.log \\README.TXT) DO ECHO path=[%%~dpA]\n'
+            b'FOR %%A IN ("Berichte\\Umsatz Q4.TXT" "..\\LOG\\Ausgabe.log" \\README) DO ECHO name=[%%~nxA]\n')
+        import_root(self.path,script,'MODS.BAT')
+        self.cmd('cls')
+        self.cmd('C:\\MODS.BAT')
+        rows=[self.row(y).strip() for y in range(25)]
+        self.assertEqual([row for row in rows if row.startswith('full=')],
+                         ['full=[C:\\WORK\\SUB\\Berichte\\Umsatz Q4.TXT]',
+                          'full=[C:\\WORK\\LOG\\Ausgabe.log]', 'full=[C:\\DATEN\\ONE.TXT]'])
+        self.assertEqual([row for row in rows if row.startswith('path=')],
+                         ['path=[C:\\WORK\\SUB\\Berichte\\]', 'path=[C:\\WORK\\LOG\\]', 'path=[C:\\]'])
+        self.assertEqual([row for row in rows if row.startswith('name=')],
+                         ['name=[Umsatz Q4.TXT]', 'name=[Ausgabe.log]', 'name=[README]'])
+
+    def test_for_path_modifiers_with_recursive_directories_and_for_f_tokens(self):
+        self.open()
+        self.format()
+        self.cmd('mkdir ARCHIV')
+        self.cmd('mkdir ARCHIV\\DATEN1')
+        self.cmd('cd ARCHIV')
+        self.cmd('cls')
+        self.cmd('FOR /D /R %A IN (DATEN*) DO ECHO dir=[%~DPA] name=[%~nxA]')
+        self.cmd('FOR /F "tokens=1,2 delims=," %A IN ("label,.\\logs\\notes.txt") DO ECHO token=[%~nxB]')
+        self.cmd('FOR %A IN (C:ABS.TXT) DO ECHO drive=[%~FA]')
+        self.cmd('FOR %A IN (..\\ "") DO ECHO parent=[%~fA] leaf=[%~nxA]')
+        rows=[self.row(y).strip() for y in range(25)]
+        self.assertIn('dir=[C:\\ARCHIV\\] name=[DATEN1]',rows)
+        self.assertIn('token=[notes.txt]',rows)
+        self.assertIn('drive=[C:\\ARCHIV\\ABS.TXT]',rows)
+        self.assertEqual([row for row in rows if row.startswith('parent=')],
+                         ['parent=[C:\\] leaf=[]', 'parent=[] leaf=[]'])
+
+    def test_for_metadata_modifiers_in_batch_read_fat_entries(self):
+        self.open()
+        self.format()
+        self.cmd('mkdir ARCHIV')
+        self.cmd('echo DATA > TEST.TXT')
+        self.cmd('ATTRIB +H +R +S TEST.TXT')
+        self.lib.textui_dos_set_date(0)
+        self.cmd('echo OLD > OLD.TXT')
+        geometry=Geometry.read(self.disk)
+        root=bytearray(self.block(geometry.data))
+        date=(2026-1980)<<9 | 12<<5 | 29
+        clock=14<<11 | 37<<5 | 28//2
+        stamped=set()
+        for offset in range(0,len(root),32):
+            name=bytes(root[offset:offset+11])
+            if name in (b'TEST    TXT', b'ARCHIV     '):
+                struct.pack_into('<HH',root,offset+22,clock,date)
+                stamped.add(name)
+        self.assertEqual(stamped,{b'TEST    TXT', b'ARCHIV     '})
+        self.put(geometry.data,root)
+        script=Path(self.temp.name)/'stats.bat'
+        script.write_bytes(b'@ECHO OFF\nFOR %%A IN ("TEST.TXT" ARCHIV OLD.TXT MISSING.TXT) DO '
+                           b'ECHO %%~nxA [%%~zA] [%%~tA] [%%~aA]\n'
+                           b'FOR %%A IN ("TEST.TXT" ARCHIV OLD.TXT MISSING.TXT) DO '
+                           b'ECHO combined=[%%~ftzaA]\n'
+                           b'FOR /F "tokens=1,2 delims=," %%Y IN ("unrelated,TEST.TXT") DO '
+                           b'ECHO tokens=[%%~aZZ] path=[%%~DPnxZ]\n')
+        import_root(self.path,script,'STATS.BAT')
+        self.cmd('cls')
+        self.writes.clear()
+        self.cmd('STATS.BAT')
+        rows=[self.row(y).strip() for y in range(25)]
+        self.assertIn('TEST.TXT [6] [2026-12-29 14:37:28] [-rahs]',rows)
+        self.assertIn('ARCHIV [0] [2026-12-29 14:37:28] [d-a--]',rows)
+        self.assertIn('OLD.TXT [5] [] [--a--]',rows)
+        self.assertIn('MISSING.TXT [] [] []',rows)
+        self.assertIn('combined=[C:\\TEST.TXT 2026-12-29 14:37:28 6 -rahs]',rows)
+        self.assertIn('combined=[C:\\ARCHIV 2026-12-29 14:37:28 0 d-a--]',rows)
+        self.assertIn('combined=[C:\\OLD.TXT 5 --a--]',rows)
+        self.assertIn('combined=[C:\\MISSING.TXT]',rows)
+        self.assertIn('tokens=[-rahs 6] path=[C:\\ TEST.TXT]',rows)
+        self.assertEqual(self.writes,[])
+
+    def test_for_metadata_modifiers_at_prompt_cover_root_and_unmounted_volume(self):
+        self.open()
+        self.cmd('cls')
+        self.cmd('FOR %A IN (C:\\MISSING.TXT) DO ECHO unmounted=[%~zA/%~tA/%~aA]')
+        self.cmd('FOR %A IN (C:\\MISSING.TXT) DO ECHO combined=[%~TZafA]')
+        self.assertIn('unmounted=[//]',self.screen())
+        self.assertIn('combined=[C:\\MISSING.TXT]',self.screen())
+        self.assertNotIn('not mounted',self.screen())
+        self.format()
+        self.cmd('cls')
+        self.cmd('FOR %A IN (C:\\) DO ECHO root=[%~ZA] [%~TA] [%~AA]')
+        self.assertIn('root=[0] [] [d----]',self.screen())
+
+    def test_for_l_ranges_and_integer_boundaries(self):
+        self.open()
+        self.cmd('SET LIMIT=10')
+        cases=[
+            ('1,1,%LIMIT%', list(range(1,11))),
+            ('10, -2, 2', [10,8,6,4,2]),
+            ('-2,+3,6', [-2,1,4]),
+            ('4,2,1', []),
+            ('-1,-1,3', []),
+            ('7,-3,7', [7]),
+            ('2147483646,1,2147483647', [2147483646,2147483647]),
+            ('-2147483647,-1,-2147483648', [-2147483647,-2147483648]),
+            ('-2147483648,2147483647,2147483647', [-2147483648,-1,2147483646]),
+            ('2147483647,-2147483648,-2147483648', [2147483647,-1]),
+        ]
+        for bounds, expected in cases:
+            with self.subTest(bounds=bounds):
+                self.cmd('cls')
+                self.cmd(f'FOR /l %i IN ({bounds}) DO ECHO number=%i')
+                rows=[self.row(y).strip() for y in range(25)]
+                self.assertEqual([row for row in rows if row.startswith('number=')],
+                                 [f'number={value}' for value in expected])
+
+    def test_for_l_invalid_range_and_iteration_limit(self):
+        self.open()
+        for bounds in ('1,0,10','1,1','1,1,10,20','1,,10','1,no,10',
+                       '2147483648,1,10','1,-2147483649,10','1,2,+'):
+            with self.subTest(bounds=bounds):
+                self.cmd('cls')
+                self.cmd(f'FOR /L %i IN ({bounds}) DO ECHO unexpected')
+                rows=[self.row(y).strip() for y in range(25)]
+                self.assertNotIn('unexpected',rows)
+                self.assertIn('FOR /L needs (start,step,end)',self.screen())
+                self.cmd('ERRORLEVEL')
+                self.assertEqual(self.row(self.caret//80-1).strip(),'1')
+        self.cmd('cls')
+        self.cmd('FOR /L %i IN (1,1,2147483647) DO SET LAST=%i')
+        self.assertIn('FOR execution limit reached.',self.screen())
+        self.cmd('ECHO %LAST%')
+        self.assertEqual(self.row(self.caret//80-1).strip(),'1024')
+
+    def test_for_l_batch_arguments_call_and_pause(self):
+        self.open()
+        self.format()
+        scripts={
+            'RANGE.BAT': ('@ECHO OFF\nFOR /L %%i IN (%1,1,%2) DO CALL NUM.BAT %%i\n'
+                          'ECHO range-complete'),
+            'NUM.BAT': ('ECHO number=%1\nIF "%1"=="3" PAUSE >nul:\nEXIT /B 0'),
+        }
+        for name, script in scripts.items():
+            source=Path(self.temp.name)/name
+            source.write_bytes(script.encode('ascii'))
+            import_root(self.path,source,name)
+        self.cmd('cls')
+        self.cmd('CALL RANGE.BAT 2 4')
+        rows=[self.row(y).strip() for y in range(25)]
+        self.assertEqual([row for row in rows if row.startswith('number=')],
+                         ['number=2','number=3'])
+        self.assertNotIn('range-complete',rows)
+        self.key('x')
+        rows=[self.row(y).strip() for y in range(25)]
+        self.assertEqual([row for row in rows if row.startswith('number=')],
+                         ['number=2','number=3','number=4'])
+        self.assertIn('range-complete',rows)
+
+    def test_for_f_tokens_ranges_and_delimiters(self):
+        self.open()
+        self.format()
+        files={
+            'DATA.CSV': (b';comment\r\n\r\n'
+                         b'zero,one,two,three,remaining text,and commas\r\n'
+                         b'only,second\nignored'),
+            'READ.BAT': (b'@ECHO OFF\n'
+                         b'FOR /F "tokens=2,4 delims=," %%A IN (C:\\DATA.CSV) DO ECHO pair=[%%A],[%%B]\n'
+                         b'FOR /F "delims=, tokens=1,3-4,*" %%a IN (DATA.CSV) DO ECHO selected=[%%a],[%%b],[%%c],[%%d]'),
+        }
+        for name, data in files.items():
+            source=Path(self.temp.name)/name
+            source.write_bytes(data)
+            import_root(self.path,source,name)
+        self.cmd('cls')
+        self.cmd('READ.BAT')
+        rows=[self.row(y).strip() for y in range(25)]
+        self.assertEqual([row for row in rows if row.startswith('pair=')],
+                         ['pair=[one],[three]','pair=[second],[]'])
+        self.assertEqual([row for row in rows if row.startswith('selected=')],
+                         ['selected=[zero],[two],[three],[remaining text,and commas]',
+                          'selected=[only],[],[],[]','selected=[ignored],[],[],[]'])
+        self.cmd('FOR /F "delims=," %i IN (DATA.CSV) DO ECHO first=[%i]')
+        self.assertIn('first=[zero]',self.screen())
+
+    def test_for_f_whole_lines_and_streaming(self):
+        self.open()
+        self.format()
+        records=[b'x'*505+b',alpha']+[b'x'*500+b','+f'row{i}'.encode('ascii') for i in range(1,45)]
+        files={
+            'STREAM.TXT': b'\r\n'.join(records),
+            'WHOLE.TXT': b'\r\n  two words  \r\nfirst second\nlast',
+            'SPLIT.TXT': b'\t  alpha ;; beta tail\r\n;comment\n',
+            'LEFT.TXT': b'left\x1aignored',
+            'RIGHT.TXT': b'right',
+        }
+        self.assertGreater(len(files['STREAM.TXT']),16*1024)
+        for name, data in files.items():
+            source=Path(self.temp.name)/name
+            source.write_bytes(data)
+            import_root(self.path,source,name)
+        self.cmd('cls')
+        self.cmd('FOR /F "usebackq delims=" %i IN ("WHOLE.TXT") DO ECHO line=[%i]')
+        rows=[self.row(y).strip() for y in range(25)]
+        self.assertEqual([row for row in rows if row.startswith('line=')],
+                         ['line=[  two words  ]','line=[first second]','line=[last]'])
+        self.cmd('FOR /F %i IN (SPLIT.TXT) DO ECHO default=[%i]')
+        self.assertIn('default=[alpha]',self.screen())
+        self.cmd('FOR /F "tokens=*" %i IN (SPLIT.TXT) DO ECHO rest=[%i]')
+        self.assertIn('rest=[alpha ;; beta tail]',self.screen())
+        self.cmd('FOR /F "tokens=2 delims=," %i IN (STREAM.TXT) DO IF "%i"=="alpha" ECHO boundary-ok')
+        self.assertIn('boundary-ok',[self.row(y).strip() for y in range(25)])
+        self.cmd('FOR /F "tokens=2 delims=," %i IN (STREAM.TXT) DO SET LAST=%i')
+        self.cmd('ECHO %LAST%')
+        self.assertEqual(self.row(self.caret//80-1).strip(),'row44')
+        self.cmd('FOR /F %i IN (LEFT.TXT RIGHT.TXT) DO ECHO file=[%i]')
+        rows=[self.row(y).strip() for y in range(25)]
+        self.assertEqual([row for row in rows if row.startswith('file=')],
+                         ['file=[left]','file=[right]'])
+
+    def test_for_f_batch_pause_and_errors(self):
+        self.open()
+        self.format()
+        files={
+            'PAUSE.TXT': b'a|first\nb|second',
+            'LONG.TXT': b'x'*512,
+            'READER.BAT': (b'@ECHO OFF\n'
+                           b'FOR /F "tokens=1,2 delims=|" %%a IN (%1) DO CALL ITEM.BAT %%a %%b\n'
+                           b'ECHO done'),
+            'ITEM.BAT': b'ECHO item=%1/%2\nPAUSE >nul:',
+        }
+        for name, data in files.items():
+            source=Path(self.temp.name)/name
+            source.write_bytes(data)
+            import_root(self.path,source,name)
+        self.cmd('cls')
+        self.cmd('READER.BAT PAUSE.TXT')
+        rows=[self.row(y).strip() for y in range(25)]
+        self.assertIn('item=a/first',rows)
+        self.assertNotIn('item=b/second',rows)
+        self.key('x')
+        rows=[self.row(y).strip() for y in range(25)]
+        self.assertIn('item=b/second',rows)
+        self.assertNotIn('done',rows)
+        self.key('y')
+        self.assertIn('done',[self.row(y).strip() for y in range(25)])
+
+        self.cmd('cls')
+        self.cmd('FOR /F "tokens=3-2" %i IN (PAUSE.TXT) DO ECHO wrong')
+        self.assertIn('Invalid FOR /F options',self.screen())
+        self.cmd('FOR /F "tokens=1,2" %z IN (PAUSE.TXT) DO ECHO wrong')
+        self.assertEqual(self.screen().count('Invalid FOR /F options'),2)
+        self.cmd('FOR /F %i IN (MISSING.TXT) DO ECHO wrong')
+        self.assertIn('FOR /F cannot open file: MISSING.TXT',self.screen())
+        self.cmd('ERRORLEVEL')
+        self.assertEqual(self.row(self.caret//80-1).strip(),'2')
+        self.cmd('FOR /F %i IN (LONG.TXT) DO ECHO wrong')
+        self.assertIn('FOR /F input line exceeds 511 bytes.',self.screen())
+        self.assertNotIn('wrong',[self.row(y).strip() for y in range(25)])
+
+    def test_for_f_skip_and_eol_per_file(self):
+        self.open()
+        self.format()
+        files={
+            'ONE.TXT': (b'#'+b'x'*510+b'\r\n\r\n,#custom comment\r\n'
+                        b';ordinary,one\ninline#marker,two'),
+            'TWO.TXT': b'header one\n#header two\nsecond,three',
+            'READ.BAT': (b'@ECHO OFF\n'
+                         b'FOR /F "delims=, skip=2 eol=# tokens=1,2" %%A IN (ONE.TXT TWO.TXT) DO ECHO data=[%%A],[%%B]'),
+        }
+        for name, data in files.items():
+            source=Path(self.temp.name)/name
+            source.write_bytes(data)
+            import_root(self.path,source,name)
+        self.cmd('cls')
+        self.cmd('READ.BAT')
+        rows=[self.row(y).strip() for y in range(25)]
+        self.assertEqual([row for row in rows if row.startswith('data=')],
+                         ['data=[;ordinary],[one]','data=[inline#marker],[two]',
+                          'data=[second],[three]'])
+
+    def test_for_f_skip_eol_validation_and_empty_delims(self):
+        self.open()
+        self.format()
+        source=Path(self.temp.name)/'options.txt'
+        source.write_bytes(b';comment\r\nheader with spaces\r\n|secondary\nfinal value')
+        import_root(self.path,source,'OPTIONS.TXT')
+        self.cmd('cls')
+        self.cmd('FOR /F "SKIP=0" %i IN (OPTIONS.TXT) DO ECHO default=[%i]')
+        rows=[self.row(y).strip() for y in range(25)]
+        self.assertEqual([row for row in rows if row.startswith('default=')],
+                         ['default=[header]','default=[|secondary]','default=[final]'])
+        self.cmd('FOR /F "eol=| delims= skip=1" %i IN (OPTIONS.TXT) DO ECHO whole=[%i]')
+        rows=[self.row(y).strip() for y in range(25)]
+        self.assertEqual([row for row in rows if row.startswith('whole=')],
+                         ['whole=[header with spaces]','whole=[final value]'])
+        self.cmd('FOR /F "skip=4294967295" %i IN (OPTIONS.TXT) DO ECHO unexpected')
+        self.cmd('ERRORLEVEL')
+        self.assertEqual(self.row(self.caret//80-1).strip(),'0')
+
+        for options in ('skip=','skip=-1','skip=4294967296','skip=1x','eol=','eol=##','eol= skip=1'):
+            with self.subTest(options=options):
+                self.cmd('cls')
+                self.cmd(f'FOR /F "{options}" %i IN (OPTIONS.TXT) DO ECHO unexpected')
+                rows=[self.row(y).strip() for y in range(25)]
+                self.assertNotIn('unexpected',rows)
+                self.assertIn('Invalid FOR /F options',self.screen())
+                self.cmd('ERRORLEVEL')
+                self.assertEqual(self.row(self.caret//80-1).strip(),'1')
+
+    def test_for_f_literal_in_batch_with_tokens_and_arguments(self):
+        self.open()
+        self.format()
+        source=Path(self.temp.name)/'split.bat'
+        source.write_bytes(b'@ECHO OFF\n'
+                           b'FOR /F "tokens=1,2 delims=," %%A IN ("eins,zwei") DO ECHO %%A %%B\n'
+                           b'FOR /F "tokens=1,2 delims=," %%i IN ("%1,%2") DO ECHO args=[%%i],[%%j]\n')
+        import_root(self.path,source,'SPLIT.BAT')
+        self.cmd('cls')
+        self.cmd('CALL SPLIT.BAT first second')
+        rows=[self.row(y).strip() for y in range(25)]
+        self.assertIn('eins zwei',rows)
+        self.assertIn('args=[first],[second]',rows)
+
+    def test_for_f_literal_uses_line_options_and_preserves_whitespace(self):
+        self.open()
+        self.cmd('cls')
+        self.cmd('SET WORDS=eins,zwei')
+        self.cmd('FOR /F "tokens=1,2 delims=," %i IN ("%WORDS%") DO ECHO pair=[%i],[%j]')
+        self.cmd('FOR /F "delims=" %i IN ("  a | b && c (d)  ") DO ECHO data=[%i]')
+        self.cmd('FOR /F "delims=" %i IN ("") DO ECHO unexpected')
+        self.cmd('FOR /F "skip=1 delims=" %i IN ("one") DO ECHO unexpected')
+        self.cmd('FOR /F "eol=# delims=" %i IN ("#auslassen") DO ECHO unexpected')
+        self.cmd('ERRORLEVEL')
+        rows=[self.row(y).strip() for y in range(25)]
+        self.assertIn('pair=[eins],[zwei]',rows)
+        self.assertIn('data=[  a | b && c (d)  ]',rows)
+        self.assertNotIn('unexpected',rows)
+        self.assertEqual(self.row(self.caret//80-1).strip(),'0')
+
+    def test_for_f_literal_and_quoted_file_with_usebackq(self):
+        self.open()
+        self.format()
+        source=Path(self.temp.name)/'words.txt'
+        source.write_bytes(b'content from file')
+        import_root(self.path,source,'WORDS.TXT')
+        self.cmd('cls')
+        self.cmd('FOR /F "delims=" %i IN ("WORDS.TXT") DO ECHO literal=[%i]')
+        self.cmd('FOR /F "usebackq delims=" %i IN ("WORDS.TXT") DO ECHO file=[%i]')
+        self.cmd("""FOR /F "usebackq tokens=1,2 delims=," %i IN ('eins,zwei') DO ECHO pair=[%i],[%j]""")
+        rows=[self.row(y).strip() for y in range(25)]
+        self.assertIn('literal=[WORDS.TXT]',rows)
+        self.assertIn('file=[content from file]',rows)
+        self.assertIn('pair=[eins],[zwei]',rows)
+
+    def test_for_f_dir_command_in_batch(self):
+        self.open()
+        self.format()
+        scripts={
+            'FROMDIR.BAT': (b'@ECHO OFF\n'
+                            b'''FOR /F "delims=" %%A IN ('DIR') DO ECHO line=[%%A]\n'''
+                            b'ECHO done'),
+            'DATA.TXT': b'example',
+        }
+        for name, data in scripts.items():
+            source=Path(self.temp.name)/name
+            source.write_bytes(data)
+            import_root(self.path,source,name)
+        self.cmd('cls')
+        self.cmd('FROMDIR.BAT')
+        rows=[self.row(y).strip() for y in range(25)]
+        self.assertIn('done',rows)
+        listing=[row for row in rows if row.startswith('line=[')]
+        for expected in ('DATA.TXT','FROMDIR.BAT','Directory used:','Disk free:'):
+            self.assertEqual(sum(expected in row for row in listing),1)
+            self.assertFalse(any(expected in row for row in rows if not row.startswith('line=[')
+                                 and row != 'C:\\>FROMDIR.BAT'))
+
+    def test_for_f_wildcards_multiple_sources_and_per_file_skip(self):
+        self.open()
+        self.format()
+        self.cmd('mkdir DATA')
+        self.cmd('mkdir C:\\DATA\\DIR.TXT')
+        self.cmd('cd DATA')
+        self.cmd('echo eins > A1.TXT')
+        self.cmd('echo zwei > A2.TXT')
+        self.cmd('echo auslassen > A12.TXT')
+        self.cmd('echo auslassen > A3.CSV')
+        self.cmd('cd ..')
+        for name, data in {
+            'HEAD1.TXT': b'header\nred,green\n',
+            'HEAD2.TXT': b'header\r\nblue,white',
+            'END.TXT': b'header\nlast,entry',
+        }.items():
+            source=Path(self.temp.name)/name
+            source.write_bytes(data)
+            import_root(self.path,source,name)
+        self.cmd('cls')
+        self.cmd('FOR /F %A IN (C:\\DATA\\a?.txt) DO ECHO record=[%A]')
+        self.cmd('FOR /F "skip=1 tokens=1,2 delims=," %A IN (NO*.TXT head*.txt END.TXT) DO ECHO record=[%A],[%B]')
+        rows=[self.row(y).strip() for y in range(25)]
+        self.assertEqual([row for row in rows if row.startswith('record=')],
+                         ['record=[eins]', 'record=[zwei]', 'record=[red],[green]',
+                          'record=[blue],[white]', 'record=[last],[entry]'])
+        self.assertNotIn('cannot',self.screen())
+
+    def test_for_f_wildcard_snapshot_survives_pause_and_directory_change(self):
+        self.open()
+        self.format()
+        self.cmd('mkdir DATA')
+        self.cmd('cd DATA')
+        self.cmd('echo eins > A.TXT')
+        self.cmd('echo zwei > B.TXT')
+        script=Path(self.temp.name)/'read.bat'
+        script.write_bytes(b'@ECHO OFF\nFOR /F %%A IN (*.TXT) DO CALL C:\\LINE.BAT %%A')
+        import_root(self.path,script,'READ.BAT')
+        script.write_bytes(b'@ECHO OFF\nCD C:\\\nECHO record=[%1]\nPAUSE >nul:')
+        import_root(self.path,script,'LINE.BAT')
+        self.cmd('cls')
+        self.cmd('C:\\READ.BAT')
+        self.assertIn('record=[eins]',self.screen())
+        self.assertNotIn('record=[zwei]',self.screen())
+        self.key(ord('x'))
+        self.assertIn('record=[zwei]',self.screen())
+        self.key(ord('x'))
+        self.assertEqual(self.prompt_row().strip(),'C:\\>')
+
+    def test_for_f_wildcard_no_match_and_invalid_directory_mask(self):
+        self.open()
+        self.format()
+        self.cmd('cls')
+        self.cmd('FOR /F %A IN (*.TXT) DO ECHO unexpected')
+        self.cmd('ERRORLEVEL')
+        self.assertEqual(self.row(self.caret//80-1).strip(),'0')
+        self.cmd('FOR /F %A IN (C:\\*\\FILE.TXT) DO ECHO unexpected')
+        self.assertIn('FOR /F cannot expand file pattern:',self.screen())
+        self.cmd('ERRORLEVEL')
+        self.assertEqual(self.row(self.caret//80-1).strip(),'3')
+        self.assertNotIn('unexpected',[self.row(y).strip() for y in range(25)])
+
+    def test_for_r_batch_matches_root_and_nested_directories(self):
+        self.open()
+        self.format()
+        for directory in ('DATEN', 'DATEN\\SUB', 'DATEN\\SUB\\DEEP', 'OTHER', 'DATEN\\EMPTY.TXT'):
+            self.cmd(f'mkdir C:\\{directory}')
+        for name in ('DATEN\\FIRST.TXT', 'DATEN\\SUB\\SECOND.TXT', 'DATEN\\SUB\\DEEP\\THIRD.TXT',
+                     'DATEN\\SUB\\DEEP\\END.LOG', 'OTHER\\OUT.TXT'):
+            self.cmd(f'echo test > C:\\{name}')
+        source=Path(self.temp.name)/'walk.bat'
+        source.write_bytes(b'@ECHO OFF\nFOR /R %1 %%A IN (*.TXT) DO ECHO match=[%%A]\n')
+        import_root(self.path,source,'WALK.BAT')
+        self.cmd('cls')
+        self.cmd('CALL WALK.BAT C:\\DATEN')
+        rows=[self.row(y).strip() for y in range(25)]
+        self.assertEqual([row for row in rows if row.startswith('match=')],
+                         ['match=[C:\\DATEN\\FIRST.TXT]', 'match=[C:\\DATEN\\SUB\\SECOND.TXT]',
+                          'match=[C:\\DATEN\\SUB\\DEEP\\THIRD.TXT]'])
+
+    def test_for_r_current_directory_multiple_masks_and_subdirectory_list(self):
+        self.open()
+        self.format()
+        self.cmd('mkdir A')
+        self.cmd('mkdir A\\B')
+        self.cmd('cd A')
+        self.cmd('echo text > B\\T1.TXT')
+        self.cmd('echo text > B\\T2.CSV')
+        self.cmd('cls')
+        self.cmd('FOR /R %A IN (*.TXT t?.txt T2.CSV) DO ECHO file=[%A]')
+        self.cmd('FOR /R %A IN (.) DO ECHO dir=[%A]')
+        self.cmd('FOR /R %A IN (*.LOG) DO ECHO unexpected')
+        rows=[self.row(y).strip() for y in range(25)]
+        self.assertEqual([row for row in rows if row.startswith('file=')],
+                         ['file=[C:\\A\\B\\T1.TXT]', 'file=[C:\\A\\B\\T2.CSV]'])
+        self.assertEqual([row for row in rows if row.startswith('dir=')],['dir=[C:\\A]', 'dir=[C:\\A\\B]'])
+        self.assertNotIn('unexpected',rows)
+
+    def test_for_d_batch_expands_absolute_pattern_to_directories_only(self):
+        self.open()
+        self.format()
+        for directory in ('DATEN1', 'DATEN2', 'DATEN1\\DATEN3', 'OTHER'):
+            self.cmd(f'mkdir C:\\{directory}')
+        self.cmd('echo text > C:\\DATEN.TXT')
+        source=Path(self.temp.name)/'folders.bat'
+        source.write_bytes(b'@ECHO OFF\nFOR /D %%A IN (C:\\DATEN*) DO ECHO %%A\n')
+        import_root(self.path,source,'FOLDERS.BAT')
+        self.cmd('cls')
+        self.cmd('FOLDERS.BAT')
+        rows=[self.row(y).strip() for y in range(25)]
+        self.assertEqual([row for row in rows if row.startswith('C:\\DATEN')],
+                         ['C:\\DATEN1', 'C:\\DATEN2'])
+
+    def test_for_d_relative_wildcards_and_literal_directories(self):
+        self.open()
+        self.format()
+        self.cmd('mkdir WORK')
+        self.cmd('cd WORK')
+        for directory in ('SUB', 'GRAS', 'GRAU', 'SUB\\DR1'):
+            self.cmd(f'mkdir {directory}')
+        self.cmd('echo text > GRAF')
+        self.cmd('echo text > SUB\\DR2')
+        self.cmd('cls')
+        self.cmd('FOR /d %A IN (no* gra? GRAF SUB\\DR? sub) DO ECHO dir=[%A]')
+        rows=[self.row(y).strip() for y in range(25)]
+        self.assertEqual([row for row in rows if row.startswith('dir=')],
+                         ['dir=[GRAS]', 'dir=[GRAU]', 'dir=[SUB\\DR1]', 'dir=[sub]'])
+        self.cmd('FOR /D %A IN (*\\DR?) DO ECHO unexpected')
+        self.assertIn('FOR /D cannot expand directory pattern:',self.screen())
+        self.assertNotIn('unexpected',[self.row(y).strip() for y in range(25)])
+
+    def test_for_d_r_batch_finds_matching_directories_at_all_levels(self):
+        self.open()
+        self.format()
+        for directory in ('DATEN1', 'DATEN1\\DATEN4', 'ARCHIV', 'ARCHIV\\DATEN2',
+                          'ARCHIV\\ALT', 'ARCHIV\\ALT\\DATEN3'):
+            self.cmd(f'mkdir C:\\{directory}')
+        self.cmd('echo text > C:\\DATEN.TXT')
+        self.cmd('echo text > C:\\ARCHIV\\DATEN9')
+        source=Path(self.temp.name)/'folders.bat'
+        source.write_bytes(b'@ECHO OFF\nFOR /D /R C:\\ %%A IN (DATEN*) DO ECHO %%A\n')
+        import_root(self.path,source,'FOLDERS.BAT')
+        self.cmd('cd C:\\ARCHIV')
+        self.cmd('cls')
+        self.cmd('C:\\FOLDERS.BAT')
+        rows=[self.row(y).strip() for y in range(25)]
+        self.assertCountEqual([row for row in rows if row.startswith('C:\\') and '\\DATEN' in row],
+                              ['C:\\DATEN1', 'C:\\DATEN1\\DATEN4', 'C:\\ARCHIV\\DATEN2',
+                               'C:\\ARCHIV\\ALT\\DATEN3'])
+
+    def test_for_r_d_uses_current_directory_and_multiple_patterns(self):
+        self.open()
+        self.format()
+        for directory in ('DATEN3', 'SCOPE', 'SCOPE\\OTHER', 'SCOPE\\OTHER\\DATEN2', 'SCOPE\\ARCHIV'):
+            self.cmd(f'mkdir C:\\{directory}')
+        self.cmd('cd C:\\SCOPE')
+        self.cmd('cls')
+        self.cmd('FOR /r /d %A IN (daten? DATEN2 ARCHIV) DO ECHO dir=[%A]')
+        self.cmd('FOR /D /R %A IN (NO*) DO ECHO unexpected')
+        rows=[self.row(y).strip() for y in range(25)]
+        self.assertEqual([row for row in rows if row.startswith('dir=')],
+                         ['dir=[C:\\SCOPE\\ARCHIV]', 'dir=[C:\\SCOPE\\OTHER\\DATEN2]'])
+        self.assertNotIn('unexpected',rows)
+
+    def test_for_f_command_options_pipes_and_backquotes(self):
+        self.open()
+        self.cmd('cls')
+        self.cmd("""FOR /F "skip=1 eol=# tokens=1,2 delims=," %A IN ('ECHO hdr,col && ECHO #comment,line && ECHO first,second | CAT') DO ECHO item=[%A],[%B]""")
+        rows=[self.row(y).strip() for y in range(25)]
+        self.assertEqual([row for row in rows if row.startswith('item=')],['item=[first],[second]'])
+        marker=chr(96)
+        self.cmd(f'FOR /F "usebackq delims=" %i IN ({marker}ECHO (quoted tree){marker}) DO ECHO value=[%i]')
+        self.assertIn('value=[(quoted tree)]',[self.row(y).strip() for y in range(25)])
+        self.cmd('''FOR /F "delims=" %i IN ('ECHO "pipe | text"') DO ECHO value=[%i]''')
+        self.assertIn('value=["pipe | text"]',[self.row(y).strip() for y in range(25)])
+
+    def test_for_f_command_capture_grows_and_can_call(self):
+        self.open()
+        self.format()
+        source=Path(self.temp.name)/'output.bat'
+        source.write_bytes(b'@ECHO OFF\nECHO a row from the batch file\nEXIT /B 16')
+        import_root(self.path,source,'OUTPUT.BAT')
+        self.cmd('cls')
+        self.cmd('''FOR /F "delims=" %i IN ('CALL OUTPUT.BAT') DO ECHO result=[%i]''')
+        self.assertIn('result=[a row from the batch file]',
+                      [self.row(y).strip() for y in range(25)])
+        self.cmd('ERRORLEVEL')
+        self.assertEqual(self.row(self.caret//80-1).strip(),'16')
+        self.cmd("""FOR /F "skip=199 tokens=1" %i IN ('FOR /L %n IN (1,1,200) DO ECHO %n 12345678901234567890123456789012345678901234567890') DO ECHO ending=%i""")
+        self.assertIn('ending=200',[self.row(y).strip() for y in range(25)])
+
+    def test_for_f_command_capture_overflow(self):
+        self.open()
+        self.format()
+        source=Path(self.temp.name)/'large.txt'
+        source.write_bytes((b'x'*63+b'\n')*1024)
+        import_root(self.path,source,'LARGE.TXT')
+        self.cmd('cls')
+        self.cmd("""FOR /F "delims=" %i IN ('TYPE LARGE.TXT | CAT') DO SET DIDRUN=1""")
+        self.assertIn('FOR /F command pipe exceeds 8 KiB.',self.screen())
+        self.cmd("""FOR /F "delims=" %i IN ('FOR /L %n IN (1,1,9) DO TYPE LARGE.TXT') DO SET DIDRUN=1""")
+        self.assertIn('FOR /F command output exceeds 512 KiB.',self.screen())
+        self.cmd('ECHO body=[%DIDRUN%]')
+        self.assertEqual(self.row(self.caret//80-1).strip(),'body=[]')
+        self.cmd('ECHO prompt-ok')
+        self.assertEqual(self.row(self.caret//80-1).strip(),'prompt-ok')
+
+    def test_for_f_command_rejects_interactive_source(self):
+        self.open()
+        self.cmd('cls')
+        for command in ('PAUSE','EXIT','FORMAT C:'):
+            with self.subTest(command=command):
+                self.cmd(f'''FOR /F "delims=" %i IN ('{command}') DO ECHO unexpected''')
+                rows=[self.row(y).strip() for y in range(25)]
+                self.assertNotIn('unexpected',rows)
+                self.assertIn('FOR /F cannot capture this interactive or batch-control command.',
+                              rows)
+                self.assertEqual(self.prompt_row().strip(),'C:\\>')
+        self.assertFalse(self.writes)
+
+    def test_pause_resume_chain_and_called_batch(self):
+        self.open()
+        self.format()
+        scripts={
+            'MAIN.BAT': ('@ECHO OFF\nCALL CHILD.BAT "kept value" && ECHO caller=%ERRORLEVEL%\n'),
+            'CHILD.BAT': ('ECHO before-pause\nPAUSE && ECHO after=[%1]\n'
+                          'PAUSE >nul:\nEXIT /B 16'),
+        }
+        for name, script in scripts.items():
+            source=Path(self.temp.name)/name
+            source.write_bytes(script.encode('ascii'))
+            import_root(self.path,source,name)
+        self.cmd('cls')
+        self.cmd('MAIN.BAT')
+        self.assertIn('before-pause',self.screen())
+        self.assertIn('press any key ...',self.screen())
+        self.assertNotIn('after=[',self.screen())
+        self.assertNotIn('caller=',self.screen())
+        self.key(scan=0x3b)
+        self.assertIn('after=["kept value"]',self.screen())
+        self.assertNotIn('caller=',self.screen())
+        self.assertEqual(self.screen().count('press any key ...'),1)
+        self.key('y')
+        self.assertIn('caller=16',self.screen())
+        self.assertEqual(self.prompt_row().strip(),'C:\\>')
+        self.cmd('PAUSE >')
+        self.assertIn('Usage: PAUSE',self.screen())
+        self.assertEqual(self.prompt_row().strip(),'C:\\>')
+
     def test_pipe_passthrough_and_echo(self):
         self.open();self.cmd('cls');self.cmd('echo first | cat | type')
         self.assertEqual([self.row(i).strip() for i in range(2,5)],['C:\\>echo first | cat | type','first','C:\\>'])

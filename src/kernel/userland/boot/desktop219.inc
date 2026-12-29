@@ -66,7 +66,7 @@ static int gui_policy_prepare219(shell_state54 *s)
     w->invoke.service.extension_ctx=s;
     ul_process *p=ul_spawn_source50(w->loader,&s->processes,&s->shared.platform,&s->shared,
         &s->service.fs,"DBASE      /WDMHOST EXE",0,"DBASE      ",ul_dll_invoke50,&w->invoke,
-        app_image70,s);
+        gui_image386,s);
     if(!p){gui_policy_abort219(s);return 0;}
     w->pid=p->pid;
     wdm_request153 r={.version=WDM153_ABI,.op=WDM153_INIT};
@@ -94,8 +94,7 @@ static int boot_start_gui219(boot_env50 *e)
     if(!vga_graph_start219((volatile ul16*)(uintptr_t)fb)){
         gui_policy_abort219(s);return REDE219_GUI_UNSUPPORTED;
     }
-    /* Keep one supervisor, one disk/registry view and the existing module
-     * bindings. No new arena, driver reset, registry mount or firmware boot. */
+    /* Reuse the supervisor, disk and existing module bindings. */
     s->service.present=0;s->service.present50=0;s->service.present60=0;s->service.present213=0;
     s->service.clipboard_base143=0;s->service.clipboard_size143=0;
     s->service.folder_clip_base193=0;s->service.folder_clip_size193=0;
@@ -115,6 +114,8 @@ static int boot_start_gui219(boot_env50 *e)
     s->service.gui_call=0;s->service.app_call70=0;s->service.swap_call144=0;
     s->service.messagebox193=e->messagebox193;
     boot_video_init351(s);
+    ul_registry_restore336(&s->service);
+    wallpaper_restore336(s);
     active=0;desktop153=s;desktop_policy_failed159=0;
     desktop_font156(s);desktop_assets157(s);desktop_mono158(s);
     message("GUI219 LIVE DESKTOP READY\n");

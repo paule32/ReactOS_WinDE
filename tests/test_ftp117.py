@@ -1,8 +1,9 @@
 """Stage 117 tests: actual FTP C source, FAT32 operations and TCP wire capacity."""
+import _repo  # Set up project imports for direct test execution.
 import ctypes as C
 import pathlib, subprocess, tempfile, unittest, struct as S
 import test_network30 as old
-ROOT=pathlib.Path(__file__).resolve().parent
+ROOT=pathlib.Path(__file__).resolve().parents[1]
 class FTP117(unittest.TestCase):
  def test_server(self):
   with tempfile.TemporaryDirectory() as d:

@@ -4,6 +4,8 @@
 #include "../user32/messagebox.h"
 #include "../user32/savefile362.h"
 #include "../shell32/heap.h"
+#include "../advapi32/advapi32.h"
+#include "../../common/registry336.h"
 #include "../../common/wallpaper361.h"
 #define REDE_WALLPAPER_CODEC361
 #include "codec247.h"
@@ -496,9 +498,11 @@ static int initialize(const dev295_snapshot *pci)
     pick[0]=pick[1]=pick[2]=advanced=playing=phase=owned351=0;
     wait_minutes=1;
     wallpaper_count361=wallpaper_choice361=wallpaper_mode361=staged_choice361=0;
-    applied_mode361=wallpaper_modal361=pattern_ready361=wallpaper_changed361=0;
+    applied_mode361=applied_choice361=applied_w361=applied_h361=0;
+    wallpaper_modal361=pattern_ready361=wallpaper_changed361=0;
     picker_mode361=PICK_NONE361;
     wallpaper_note361="Choose a wallpaper or create a pattern.";
+    wallpaper_load336();
     display350_load();
     display351_poll();
     return 1;

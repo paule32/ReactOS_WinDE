@@ -1,4 +1,5 @@
 """Run actual scrollbar geometry, pixels and editor mouse dispatch in the x86 host bridge."""
+import _repo  # Set up project imports for direct test execution.
 from pathlib import Path
 import platform, shutil, subprocess, tempfile, unittest
 from test_desktop158 import source158

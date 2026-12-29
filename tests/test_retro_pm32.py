@@ -3,6 +3,7 @@
 The host cannot read CR0 or execute the guest's GDT transition in user mode.
 The real privileged snapshot is tested by test_boot.py in QEMU.
 """
+import _repo  # Set up project imports for direct test execution.
 from pathlib import Path
 import platform
 import re
@@ -12,7 +13,7 @@ import tempfile
 import unittest
 from test_resize_cursor import gas
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parents[1]
 ASM = (ROOT/'src/kernel/wm/retro_pm32.asm').read_text()
 
 
@@ -40,8 +41,8 @@ class RetroPM32(unittest.TestCase):
         self.assertIn('mov ax,ds', ASM)
         self.assertIn('mov ax,es', ASM)
         self.assertIn('mov ax,cs', ASM)
-        self.assertIn('C64 PM32 PAGING OK', (ROOT/'test_boot.py').read_text())
-        self.assertIn('AMIGA PM32 PAGING OK', (ROOT/'test_boot.py').read_text())
+        self.assertIn('C64 PM32 PAGING OK', (ROOT/'tests/test_boot.py').read_text())
+        self.assertIn('AMIGA PM32 PAGING OK', (ROOT/'tests/test_boot.py').read_text())
         self.assertIn('-m32', (ROOT/'tools/build_native.py').read_text())
 
     @unittest.skipUnless(platform.system()=='Linux' and platform.machine()=='x86_64' and shutil.which('as') and shutil.which('ld'), 'Linux x86-64 GNU tools required')

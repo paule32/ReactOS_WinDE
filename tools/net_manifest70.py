@@ -2,7 +2,7 @@
 import hashlib
 from pathlib import Path
 from tools.shell_bundle54 import packed_name
-from tools.build_shell54 import NET_APPS,NET_NAMES,GRAPH_APPS,NET_IMAGES232,DOS21_APPS288
+from tools.build_shell54 import NET_APPS,NET_NAMES,GRAPH_APPS,GRAPH_DBASE350,NET_IMAGES232,DOS21_IMAGES386
 
 def files(directory, *, standalone=False):
     out={}
@@ -11,7 +11,7 @@ def files(directory, *, standalone=False):
     if marker.is_file():
         if marker.read_text().strip()!='286':raise ValueError('Invalid GMP32 build marker')
         extra+=('GMP32.DLL',)
-    for name in ('KERNEL32.DLL','TVISION.DLL',*NET_NAMES,*extra,*(DOS21_APPS288 if standalone else ())):
+    for name in ('KERNEL32.DLL','TVISION.DLL',*NET_NAMES,*extra,*(DOS21_IMAGES386 if standalone else ())):
         data=(Path(directory)/name).read_bytes()
         if not 64<=len(data)<=1024*1024 or data[:2]!=b'MZ':
             raise ValueError(f'Invalid network PE: {name}')
@@ -27,7 +27,8 @@ def header(directory):
     for internal,name,kind,title in GRAPH_APPS:
         packed=packed_name(name)[:-1].decode('ascii')
         source=packed_name(internal)[:-1].decode('ascii')
-        catalog.append('{'+str(kind)+',"'+title+'","WIN32      /APPS       /'+packed+'","'+source+'","'+name+'"}')
+        directory = 'DBASE      /GUI        /' if internal in GRAPH_DBASE350 else 'WIN32      /APPS       /'
+        catalog.append('{'+str(kind)+',"'+title+'","'+directory+packed+'","'+source+'","'+name+'"}')
     graph='static const struct graph_desc160 {unsigned kind;char title[40],path[36],internal[12],name[16];} graph_apps160[]={'+','.join(catalog)+'};\n'
     def packed232(n):
         return '"'+packed_name(n)[:-1].decode('ascii')+'"'
@@ -46,8 +47,8 @@ def header(directory):
 def verify_kernel(directory,kernel):
     result=files(directory, standalone=True)
     for name,data in result.items():
-        if name in DOS21_APPS288:
+        if name in DOS21_IMAGES386:
             continue  # sample programs use the isolated standalone loader
         if hashlib.sha256(data).digest() not in kernel:
             raise ValueError(f'Stale network image: {name}; rebuild with build.py')
-    return {name:data for name,data in result.items() if name in NET_NAMES or name in DOS21_APPS288 or name in ('RDPSRV.EXE','GMP32.DLL')}
+    return {name:data for name,data in result.items() if name in NET_NAMES or name in DOS21_IMAGES386 or name in ('RDPSRV.EXE','GMP32.DLL')}

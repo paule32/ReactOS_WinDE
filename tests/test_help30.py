@@ -1,4 +1,5 @@
 """Exercise the actual MO reader, help viewer and button capture through VGA RAM."""
+import _repo  # Set up project imports for direct test execution.
 import ctypes as C
 import gettext
 import io

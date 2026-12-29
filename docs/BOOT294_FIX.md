@@ -24,7 +24,7 @@ python build_iso.py --stage 30 --pack-pe --pack-kernel=lzma --pack-native=lzma -
 ## Tests
 
 ```sh
-python -m unittest test_boot_layout test_pack_kernel test_stage223 test_stage224 test_stage220 test_build160_fix2 test_project294 -v
+python -m unittest tests.test_boot_layout tests.test_pack_kernel tests.test_stage223 tests.test_stage224 tests.test_stage220 tests.test_build160_fix2 tests.test_project294 -v
 ```
 
 31 tests run: 25 passed, 6 skipped (NASM, native i386 execution and missing full build fixtures / older host relocation harness). The real C decoder and all four compression algorithms were tested with 448 KiB payloads, and the boot progress harness was updated to cover the larger kernel. The reported overflow was reproduced arithmetically with a synthetic payload; the actual compressed complete kernel was not built here. No NASM or QEMU is available in this environment. Full ISO rebuild and guest boot are not verified.

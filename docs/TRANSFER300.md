@@ -29,7 +29,7 @@ Die Tick-Funktionen laufen im bestehenden Supervisor-/GUI-/Workbench-Idle-Kontex
 
 ## Tests
 
-`python -m unittest test_project300 test_project298 test_project297 test_usb69 -v`
+`python -m unittest tests.test_project300 tests.test_project298 tests.test_project297 tests.test_usb69 -v`
 
 9 Host-Testfälle bestanden (1 neuer Queue-Test, 8 bestehende Tests). Der neue Test verwendet reale FAT32-/USB-Servicefunktionen mit simulierten Medien und echten privaten User-Adressräumen: FIFO, Weiterlaufen nach Zerstören des aufrufenden Adressraums, Pause/Resume, Cancel und Cleanup, Quellpfad-Schutz, Kopie mit Bytevergleich, rekursiver Move/Delete, Namenskollision, Warteschlangengrenze, USB-Medienwechsel. Der Amiga-Scheduler wurde mit einem simulierten Prozesscallback geprüft. Die unveränderten ADF/OFS/FFS-Tests prüfen 256 MiB Images, 34 MiB Datei und den echten FAT32-Carrier mit unverändertem Bootsektor. Kein nativer Amiga-Worker-Laufzeittest.
 

@@ -1,5 +1,6 @@
 #ifndef REDE_WINDOW357_H
 #define REDE_WINDOW357_H
+#include "../../common/popup383.h"
 #include "controls356.h"
 typedef uint32_t REDE_HWND;
 typedef uintptr_t REDE_WPARAM;
@@ -45,7 +46,7 @@ enum {
     REDE_WM_CREATE=1, REDE_WM_DESTROY=2, REDE_WM_SIZE=5,
     REDE_WM_SETFOCUS=7, REDE_WM_KILLFOCUS=8, REDE_WM_GETTEXT=13,
     REDE_WM_SETTEXT=12, REDE_WM_GETTEXTLENGTH=14, REDE_WM_PAINT=15,
-    REDE_WM_CLOSE=16, REDE_WM_COMMAND=0x111, REDE_WM_HSCROLL=0x114,
+    REDE_WM_CLOSE=16, REDE_WM_NOTIFY=0x4e, REDE_WM_COMMAND=0x111, REDE_WM_HSCROLL=0x114, REDE_WM_VSCROLL=0x115,
     REDE_WM_KEYDOWN=0x100, REDE_WM_KEYUP=0x101, REDE_WM_CHAR=0x102,
     REDE_WM_MOUSEMOVE=0x200, REDE_WM_LBUTTONDOWN=0x201, REDE_WM_LBUTTONUP=0x202,
     REDE_WM_RBUTTONDOWN=0x204, REDE_WM_RBUTTONUP=0x205, REDE_WM_MOUSEWHEEL=0x20a,
@@ -65,7 +66,10 @@ enum {
 #define REDE_WS_DISABLED UINT32_C(0x08000000)
 #define REDE_WS_TABSTOP UINT32_C(0x00010000)
 #define REDE_ES_TEXT192 UINT32_C(0x0080)
+#define REDE_WS_GROUP UINT32_C(0x00020000)
 #define REDE_BS_AUTOCHECKBOX 3u
+#define REDE_BS_RADIOBUTTON 4u
+#define REDE_BS_AUTORADIOBUTTON 9u
 #define REDE_BS_GROUPBOX 7u
 #define REDE_BS_FOLDERADD 0x0040u
 #define REDE_LBS_FOLDERICON 0x0100u
@@ -83,10 +87,45 @@ enum {
 #define REDE_FONT_UNDERLINE 1u
 #define REDE_FONT_OVERLINE 2u
 
+#define REDE_SBS_HORZ 0u
+#define REDE_SBS_VERT 1u
+enum { REDE_SB_HORZ, REDE_SB_VERT, REDE_SB_CTL };
+enum { REDE_SB_LINEUP, REDE_SB_LINEDOWN, REDE_SB_PAGEUP, REDE_SB_PAGEDOWN,
+       REDE_SB_THUMBPOSITION, REDE_SB_THUMBTRACK, REDE_SB_TOP, REDE_SB_BOTTOM,
+       REDE_SB_ENDSCROLL };
+enum { REDE_SIF_RANGE=1, REDE_SIF_PAGE=2, REDE_SIF_POS=4, REDE_SIF_DISABLENOSCROLL=8,
+       REDE_SIF_TRACKPOS=16, REDE_SIF_ALL=23 };
+typedef struct {
+    uint32_t cbSize, fMask;
+    int32_t nMin, nMax;
+    uint32_t nPage;
+    int32_t nPos, nTrackPos;
+} REDE_SCROLLINFO;
+
 typedef struct {
     uint32_t flags, id;
     char text[48];
 } REDE_MENUITEMA;
+
+/* Virtual rows for the shared SysTreeView32 and SysListView32 controls.
+ * All coordinates used by the control are client pixels. */
+enum { REDE_VIEW_COLUMNS=3, REDE_VIEW_ROWS=38, REDE_VIEW_TEXT=192,
+       REDE_VIEW_LINE=16, REDE_VIEW_BAR=14, REDE_VIEW_HEADER=24 };
+enum { REDE_VIEW_LEAF, REDE_VIEW_OPEN, REDE_VIEW_CLOSED };
+enum { REDE_VIEW_SELECT=1, REDE_VIEW_TOGGLE, REDE_VIEW_ACTIVATE, REDE_VIEW_CONTEXT,
+       REDE_VIEW_VERTICAL, REDE_VIEW_HORIZONTAL, REDE_VIEW_DIVIDER, REDE_VIEW_SPLIT };
+typedef struct {
+    unsigned depth, branch;
+    char text[REDE_VIEW_COLUMNS][REDE_VIEW_TEXT];
+} REDE_VIEWROWA;
+typedef struct {
+    unsigned count, selected, focused, top, range, left, horizontal;
+    unsigned columns, edge[REDE_VIEW_COLUMNS-1]; /* Header dividers from the left edge. */
+} REDE_VIEWPORT;
+typedef struct {
+    unsigned action, row;
+    int x,y,value;
+} REDE_VIEWNOTIFY;
 
 typedef struct {
     uint32_t mask,state,state_mask;
@@ -117,6 +156,10 @@ REDE_CONTROLS_API REDE_LPARAM REDE_GDI_CALL DispatchMessageA(const REDE_MSG *);
 REDE_CONTROLS_API int REDE_GDI_CALL InvalidateRect(REDE_HWND,const REDE_RECT *,int);
 REDE_CONTROLS_API GDIHANDLE REDE_GDI_CALL BeginPaint(REDE_HWND,REDE_PAINTSTRUCT *);
 REDE_CONTROLS_API int REDE_GDI_CALL EndPaint(REDE_HWND,const REDE_PAINTSTRUCT *);
+REDE_CONTROLS_API int32_t REDE_GDI_CALL SetScrollInfo(REDE_HWND,int,const REDE_SCROLLINFO *,int);
+REDE_CONTROLS_API int REDE_GDI_CALL GetScrollInfo(REDE_HWND,int,REDE_SCROLLINFO *);
+/* Copy application artwork into the active USER32 paint rectangle. */
+REDE_CONTROLS_API int REDE_GDI_CALL RedePaintPixels565(REDE_HWND,const uint16_t *,uint32_t,uint32_t);
 
 /* Height is the glyph height in pixels. Zero on a child selects the default. */
 /* Edit/SpinEdit line height in pixels. Zero on a control inherits the default. */
@@ -133,8 +176,17 @@ REDE_CONTROLS_API int REDE_GDI_CALL RedeOpenPopupMenu(REDE_HWND,REDE_HMENU,int32
 /* Cooperative ReactOS DE desktop bridge. The app supplies one root HWND.
  * The desktop owns the enclosing window and routes native events here. */
 REDE_CONTROLS_API int REDE_GDI_CALL RedeHostResize(REDE_HWND,int32_t,int32_t);
+/* The hosted desktop may give detached menus its work area in client coordinates. */
+REDE_CONTROLS_API int REDE_GDI_CALL RedeSetPopupDesktop(REDE_HWND,int32_t,int32_t,uint32_t,uint32_t);
+REDE_CONTROLS_API int REDE_GDI_CALL RedeHostPopupLayer(REDE_HWND,rede_popup_scene383 *);
+REDE_CONTROLS_API int REDE_GDI_CALL RedeHostHorizontalResize(REDE_HWND);
 REDE_CONTROLS_API int REDE_GDI_CALL RedeHostPopupActive(REDE_HWND);
+/* Bounds of the deepest open menu in client coordinates. */
 REDE_CONTROLS_API int REDE_GDI_CALL RedeHostPopupRect(REDE_HWND,REDE_RECT *);
+REDE_CONTROLS_API int REDE_GDI_CALL RedeSetChildRect(REDE_HWND,int32_t,int32_t,int32_t,int32_t);
+REDE_CONTROLS_API int REDE_GDI_CALL RedeSetReportViewA(REDE_HWND,const REDE_VIEWPORT *,
+    const REDE_VIEWROWA *,const char *const *);
+REDE_CONTROLS_API void REDE_GDI_CALL RedeHostPointerTime(REDE_HWND,uint32_t);
 REDE_CONTROLS_API int REDE_GDI_CALL RedeMoveChild(REDE_HWND,int32_t,int32_t);
 REDE_CONTROLS_API int REDE_GDI_CALL RedeHostInput(REDE_HWND,uint32_t,REDE_WPARAM,REDE_LPARAM);
 REDE_CONTROLS_API int REDE_GDI_CALL RedeHostPaint565(REDE_HWND,uint16_t *,uint32_t,uint32_t);

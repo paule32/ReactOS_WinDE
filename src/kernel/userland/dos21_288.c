@@ -1,5 +1,6 @@
 #include "dos21_288.h"
 #include "../../common/dos21_287.h"
+#include "../../common/dos21_386.h"
 #define E_BADFUNC 1u
 #define E_NOFILE 2u
 #define E_PATH 3u
@@ -225,7 +226,9 @@ int ul_dos_vector288(ul_gate49 *g,ul_trap46 *f,unsigned k)
 int ul_dos_dispatch288(ul_gate49 *g,ul_trap46 *f)
 {
     ul_service49 *t=g->service;ul_process *p=ul_process_find(t->processes,t->pid);
-    ul32 ax=f->eax&65535u,ah=ax>>8,al=ax&255u;
+    ul32 ax=f->eax&65535u;
+    if(ax==REDE_DOS21_EXEC)ax=0x4b00;
+    ul32 ah=ax>>8,al=ax&255u;
     ul_dos_state288 *d;
     if(ax==FE_CATALOG288){char name[256];ul32 n;
         if(!t->dos_catalog288||!userstr(t,p,f->edx,name,sizeof name,0,&n)||!n)return error(f,E_BADFUNC);
@@ -259,7 +262,7 @@ int ul_dos_dispatch288(ul_gate49 *g,ul_trap46 *f)
         d=ul_dos_state_get288(t->processes,p,1);if(!d)return error(f,E_MEMORY);
         d->vector[k]=f->edx;return success(f,0);}
     case 0x31:{
-        if(!g->call_mode||!t->dos_standalone288||t->dos_resident_call288)return error(f,E_BADFUNC);
+        if(!g->call_mode||t->dos_standalone288!=DOS288_STANDALONE||t->dos_resident_call288)return error(f,E_BADFUNC);
         unsigned count=0;for(unsigned i=0;i<UL_PROCESS_LIMIT;i++)if(t->processes->slots[i].state==UL_RESIDENT)count++;
         if(count>=DOS288_RESIDENT_MAX)return error(f,E_MEMORY);
         d=ul_dos_state_get288(t->processes,p,1);if(!d)return error(f,E_MEMORY);
@@ -289,7 +292,7 @@ int ul_dos_dispatch288(ul_gate49 *g,ul_trap46 *f)
         if(al||f->ebx||!t->dos_exec288||t->dos_resident_call288)return error(f,E_BADFUNC);
         if(!userstr(t,p,f->edx,name,sizeof name,0,&n)||!n)return error(f,E_PATH);
         d=ul_dos_state_get288(t->processes,p,1);if(!d)return error(f,E_MEMORY);
-        d->output_len=d->output_dropped=0;
+        if(!t->dos_standalone288)d->output_len=d->output_dropped=0;
         unsigned rc=t->dos_exec288(t->dos21_ctx,p,name,&result,&resident);
         if(rc)return error(f,rc);
         f->ebx=resident;return success(f,result);}

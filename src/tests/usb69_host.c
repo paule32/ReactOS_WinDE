@@ -189,6 +189,9 @@ int main(void)
     assert(!call(&r) && r.result == 5);
     char text[5];
     assert(ul_copy46(&platform, space, buf, text, 5, 0) && !memcmp(text, "ABCDE", 5));
+    op(&r, R54_DATE193, "E:DATA       /TEST    TXT", 1);
+    r.offset = REDE54_METADATA354;
+    assert(!call(&r) && r.size == 5 && (r.attr & 0x20));
     op(&r, R54_FORMAT_PREPARE, "E:", 1);
     assert(call(&r) == REDE54_ERR && !c_probe_calls);
     op(&r, R54_FORMAT_PREPARE, "D:", 0);

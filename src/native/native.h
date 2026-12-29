@@ -31,6 +31,9 @@ int fat_mount(fat32 *, void *, sector_io, sector_io, u32);
 /* Detailed mount status; legacy fat_mount retains its original return codes. */
 int fat_mount115(fat32 *, void *, sector_io, sector_io, u32, u32 *);
 int fat_open(fat32 *, const char *, fatfile *);
+/* Probe a packed path without conflating absence (0) with an error (-1).
+ * Returns 1 for an existing entry and optionally fills its attributes/file. */
+int fat_probe(fat32 *, const char *, u8 *, fatfile *);
 int fat_enum(fat32 *, const char *, u32 *, char[12], u8 *);
 #if defined(REDE_TEXTUI_MODULE) || defined(REDE_DOS_HOST)
 typedef void (*fat_dos_visit)(void *, const char *, u8, u16, u32);
@@ -46,12 +49,13 @@ typedef int (*fat_visit_name369)(void *,const char *,unsigned);
 int fat_list_docx369(fat32 *,const char *,fat_visit_name369,void *);
 int fat_open_docx369(fat32 *,const char *,fatfile *,u8 *);
 int fat_publish_docx369(fat32 *,const char *,const char *,int);
-int fat_rename117(fat32 *, const char *, const char *, int replace);
 void fat_dos_date(u16);
 void fat_dos_time296(u16);
 int fat_touch296(fatfile *);
 int fat_stat296(fat32 *,const char *,u32 *,u32 *);
+int fat_metadata354(fat32 *, const char *, u32 *stamp, u32 *size, u8 *attr);
 #endif
+int fat_rename117(fat32 *, const char *, const char *, int replace);
 int fat_read(fatfile *, void *, u32, u32 *);
 int fat_write(fatfile *, const void *, u32, u32 *);
 int fat_seek(fatfile *, u32);
@@ -66,6 +70,16 @@ int fat_truncate(fatfile *, u32);
 typedef int (*fat_init250)(void *, u32, u32);
 int fat_visit253(fatfile *, fat_init250, void *);
 int fat_seed250(fatfile *, u32, fat_init250, void *);
+/* Initialize a new file before publishing its first directory entry. */
+enum {
+    FAT_SEEDED_FULL=-2, FAT_SEEDED_SLOT=-3, FAT_SEEDED_PUBLISH=-4, FAT_SEEDED_RECLAIM=-5,
+    FAT_SEEDED_FAT_READ=-6, FAT_SEEDED_FAT_MIRROR=-7, FAT_SEEDED_FAT_WRITE=-8
+};
+int fat_create_seeded(fat32 *, const char *, u32, fat_init250, void *);
+/* Replace a file with a detached chain of the same size. The edit callback
+ * may use fat_seek/read/write within that chain and return an error to abort. */
+typedef int (*fat_edit_seeded)(fatfile *, void *);
+int fat_replace_seeded(fatfile *, fat_init250, void *, fat_edit_seeded, void *);
 int fat_write_extend(fatfile *, const void *, u32, u32 *);
 typedef int (*read_at)(void *, u32, void *, u32);
 typedef struct

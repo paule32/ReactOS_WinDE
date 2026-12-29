@@ -1,5 +1,6 @@
+import _repo  # Set up project imports for direct test execution.
 import pathlib, subprocess, tempfile, unittest
-ROOT=pathlib.Path(__file__).resolve().parent
+ROOT=pathlib.Path(__file__).resolve().parents[1]
 class Volume67(unittest.TestCase):
  def test_fat(self):
   source=r'''#include "volume.h"

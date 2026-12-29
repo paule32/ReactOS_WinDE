@@ -82,7 +82,7 @@ GMP32, DOS21 sowie RDP bleiben unverändert.
 ## Prüfung
 
 ```sh
-python -m unittest -v test_project292 test_stage273 test_stage274 test_stage275 test_stage276 test_stage267 test_project286
+python -m unittest -v tests.test_project292 tests.test_stage273 tests.test_stage274 tests.test_stage275 tests.test_stage276 tests.test_stage267 tests.test_project286
 ```
 
 - Alle 34 Palettenelemente über die Scrollposition erreicht, platziert und

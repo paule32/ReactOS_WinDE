@@ -1,8 +1,9 @@
 """Stage 179: per-drive CWD, command history, real wheel reports and progress."""
+import _repo  # Set up project imports for direct test execution.
 import ctypes as C
 import pathlib, shutil, subprocess, tempfile, unittest
 from test_amiga176 import Cursor176
-ROOT=pathlib.Path(__file__).resolve().parent
+ROOT=pathlib.Path(__file__).resolve().parents[1]
 class Shell179(Cursor176):
     def command(self,s):self.type(s);self.enter()
     def test_drive_switch_remembers_paths(self):

@@ -1,4 +1,5 @@
 """Stage 181: utility PE logic, starter lifetimes, RTC, clipping, SYS mapping."""
+import _repo  # Set up project imports for direct test execution.
 import ctypes as C
 from pathlib import Path
 import shutil, subprocess, tempfile, unittest

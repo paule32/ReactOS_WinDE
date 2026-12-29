@@ -4,6 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "../userland/win32/regedit160.c"
+#include "../userland/user32/paint358.h"
 
 static unsigned captured_size, broker_result, use_cd;
 static rede_app_dialog379 dialog_request;
@@ -83,7 +84,8 @@ uint32_t RedeCdStat(rede_cd56 *r)
 
 uint32_t RedeCdRead(rede_cd56 *r)
 {
-    if (!strcmp(r->path,"D:/WIN32/FONTS/ui10.a8")) return REDE54_ERR;
+    if (!strcmp(r->path,"D:/WIN32/FONTS/ui10.a8") || !strcmp(r->path,"D:/WIN32/FONTS/ui11.a8"))
+        return REDE54_ERR;
     assert(r->op==R56_READ && !r->offset && r->length==sizeof file_text-1);
     memcpy((void *)(uintptr_t)r->buffer,file_text,sizeof file_text-1);
     r->result=r->length;
@@ -97,7 +99,7 @@ static void event(unsigned op, unsigned a, int b)
     w.panel.op=op;
     w.panel.a=a;
     w.panel.b=(uint32_t)b;
-    assert(!panel_entry159(&w.panel));
+    assert(!registry_model382(&w.panel));
     assert(reg374_view_valid(&w.view,editor.width,editor.height));
 }
 
@@ -291,7 +293,7 @@ static void find_text(const char *text,unsigned options)
     event(6,0,REDE_FILE_DIALOG_EVENT);
 }
 
-static void check_search_and_popup(void)
+static void check_search_results(void)
 {
     event(0,0,0);
     event(2,REG374_TOGGLE_KEY,1);
@@ -323,28 +325,199 @@ static void check_search_and_popup(void)
     event(6,0,REDE_FILE_DIALOG_EVENT);
     assert(!w.dialog.type && !strcmp(query379,"endian"));
 
-    event(2,REG377_CONTEXT_VALUE,5);
-    event(2,REG379_POPUP,(120<<16)|220);
-    assert(w.popup.w && w.popup.h && w.popup.x==220 && w.popup.y==120);
-    event(2,REG379_KEY,0x50); /* Highlight Neu. */
-    event(2,REG379_KEY,0x4d); /* Open the DLL's nested menu. */
-    assert(w.popup.w && w.popup.h);
-    event(2,REG379_KEY,0x50);
-    event(2,REG379_KEY,0x1c);
-    assert(!w.popup.w && !strcmp(dialog_request.title,"New Value"));
+}
+
+static void host_event382(unsigned op,unsigned a,unsigned b)
+{
+    w.panel.op=op; w.panel.a=a; w.panel.b=b;
+    assert(!panel_entry159(&w.panel));
+    assert(w.panel.op==op && w.panel.a==a && w.panel.b==b);
+}
+
+static unsigned point382(unsigned x,unsigned y) { return x|(y<<16); }
+
+static void host_click382(unsigned x,unsigned y,unsigned tick)
+{
+    host_event382(MDI_DOWN,point382(x,y),tick);
+    host_event382(MDI_UP,point382(x,y),tick+1);
+}
+
+static uint16_t menu_pixel382(int x,int y)
+{
+    return reg_pixels382[(y+24)*reg_host382.width+x+4];
+}
+
+static void check_menu_damage382(REDE_RECT r)
+{
+    assert(w.frame.dirty_from==point382((unsigned)r.left+4,(unsigned)r.top+24));
+    assert(w.frame.dirty_to==point382((unsigned)r.right+4,(unsigned)r.bottom+24));
+}
+
+static void check_context_cascade382(void)
+{
+    const int row_height=REDE_MENU_LINE_HEIGHT+1;
+    REDE_RECT parent,child;
+    host_event382(MDI_DOWN,point382(220,162),UINT32_MAX);
+    assert(RedeHostPopupRect(reg_root382,&parent));
+    assert(w.frame.dirty_to && (w.frame.dirty_to&65535u)<556);
+    int x=parent.left+12, y=parent.top+1+row_height/2;
+    uint16_t arrow=menu_pixel382(parent.right-11,y);
+    uint16_t face=menu_pixel382(parent.right-12,y);
+    assert(arrow!=face && menu_pixel382(parent.right-8,y)==arrow &&
+           menu_pixel382(parent.right-8,y-1)==face);
+    uint16_t covered=menu_pixel382(parent.right+12,parent.top+10);
+    host_event382(MDI_DOWN,point382(x+4,y+24),123);
+    uint16_t selected=menu_pixel382(x,y);
+    host_event382(MDI_UP,point382(x+4,y+24),124);
+    assert(RedeHostPopupRect(reg_root382,&child) && child.left==parent.right && child.top==parent.top+1);
+    assert(menu_pixel382(x,y)==selected && menu_pixel382(child.left+12,child.top+9)==face);
+    check_menu_damage382(child);
+    host_event382(MDI_MOVE,point382(child.left+16,child.top+25+row_height),125);
+    check_menu_damage382((REDE_RECT){child.left+1,child.top+1+row_height,child.right-1,child.top+1+2*row_height});
+    assert(menu_pixel382(x,y)==selected);
+    host_event382(MDI_MOVE,point382(child.left+16,child.top+25+row_height),126);
+    assert(!w.frame.dirty_to);
+    host_event382(MDI_KEY,27,0x01); /* Close only the child and restore its region. */
+    check_menu_damage382(child);
+    REDE_RECT remaining;
+    assert(RedeHostPopupRect(reg_root382,&remaining) && !memcmp(&parent,&remaining,sizeof parent));
+    assert(menu_pixel382(x,y)==selected && menu_pixel382(child.left+12,child.top+9)==covered);
+    host_event382(MDI_KEY,0,0x24d); /* Right reopens the submenu by keyboard. */
+    assert(RedeHostPopupRect(reg_root382,&remaining) && !memcmp(&child,&remaining,sizeof child));
+    check_menu_damage382(child);
+    host_event382(MDI_KEY,0,0x24b); /* Left leaves the parent open. */
+    assert(RedeHostPopupRect(reg_root382,&remaining) && !memcmp(&parent,&remaining,sizeof parent));
+    check_menu_damage382(child);
+    host_click382(160,105,127); /* Outside both panels. */
+    assert(!RedeHostPopupRect(reg_root382,&remaining));
+
+    /* The menu near the lower-right reserves room on its left and clamps vertically. */
+    host_event382(MDI_DOWN,point382(515,253),UINT32_MAX);
+    assert(RedeHostPopupRect(reg_root382,&parent) && parent.right==552);
+    host_click382(parent.left+16,parent.top+25+row_height/2,129);
+    assert(RedeHostPopupRect(reg_root382,&child) && child.right==parent.left && child.bottom<=272);
+    check_menu_damage382(child);
+    /* The parent remains interactive while its child is open. */
+    host_click382(parent.left+16,parent.top+25+row_height/2,131);
+    assert(!w.frame.dirty_to && RedeHostPopupRect(reg_root382,&remaining) &&
+           !memcmp(&remaining,&child,sizeof child));
+    host_click382(child.left+16,child.top+25+row_height,133);
+    assert(!RedeHostPopupActive(reg_root382) && !strcmp(dialog_request.title,"New Value"));
     dialog_result=REDE_SAVE_WRITTEN;
     dialog_answer.choice=1;
     strcpy(dialog_answer.text,"New REG_BINARY name");
-    event(6,0,REDE_FILE_DIALOG_EVENT);
+    host_event382(MDI_WHEEL,0,REDE_FILE_DIALOG_EVENT);
     assert(w.edit.key==3 && w.edit.type==3 && w.edit.action==REG377_VALUE_CREATE);
-    event(2,REG375_RESULT,REG375_SAVED);
+    host_event382(MDI_DOWN,REG382_REPLY|REG375_RESULT,REG375_SAVED);
     assert(!w.dialog.type);
+}
 
-    event(2,REG377_CONTEXT_VALUE,5);
-    event(2,REG379_POPUP,(120<<16)|220);
-    event(2,REG379_DOWN,(143<<16)|233); /* A still-open menu captures the press. */
-    event(2,REG379_DISMISS,0);
-    assert(!w.popup.w);
+static void check_desktop_cascade383(void)
+{
+    const unsigned row=REDE_MENU_LINE_HEIGHT+1;
+    w.client_origin=point382(80,35);
+    w.desktop_size=point382(800,566);
+    host_event382(MDI_DOWN,point382(444,170),UINT32_MAX);
+    assert(w.popups.count==1);
+    rede_popup_panel383 parent=w.popups.panels[0];
+    const uint16_t *pixels=(const uint16_t *)(uintptr_t)parent.pixels;
+    assert(parent.x==520 && parent.y==181 && parent.end==3*row+2);
+    assert(parent.first==0 && pixels[(1+row/2)*parent.width+parent.width-8]!=
+                              pixels[(1+row/2-1)*parent.width+parent.width-8]);
+    host_event382(MDI_DOWN,point382(parent.x-80+20+4,parent.y-35+10+24),218);
+    assert(w.popups.panels[0].first==1 && w.popups.panels[0].end==1+row && !w.frame.dirty_to);
+    host_event382(MDI_UP,point382(parent.x-80+20+4,parent.y-35+10+24),219);
+    assert(w.popups.count==2 && !w.frame.dirty_to);
+    rede_popup_panel383 child=w.popups.panels[1];
+    assert(child.x==parent.x+parent.width && child.x+child.width>80+552);
+    assert(child.x+child.width<=800 && child.y==parent.y+1);
+    assert(w.popups.panels[0].pixels==parent.pixels && !w.popups.panels[0].end && child.end==child.height);
+    host_event382(MDI_MOVE,point382(child.x-80+12+4,child.y-35+row+9+24),220);
+    assert(w.popups.panels[1].first==1+row && w.popups.panels[1].end==1+2*row);
+    assert(!w.frame.dirty_to);
+    host_event382(MDI_KEY,27,0x01);
+    assert(w.popups.count==1 && !w.frame.dirty_to);
+    host_event382(MDI_KEY,27,0x01);
+    assert(!w.popups.count && !w.frame.dirty_to);
+
+    /* Start the menu from the last visible line of a partly obscured client.
+     * Its first item is above the owner and can still be clicked. */
+    w.client_origin=point382(240,515);
+    host_event382(MDI_DOWN,point382(530,74),UINT32_MAX);
+    assert(w.popups.count==1);
+    parent=w.popups.panels[0];
+    assert(parent.x+parent.width==800 && parent.y+parent.height==566);
+    assert(parent.y+3<515);
+    host_click382(parent.x-240+16+4,parent.y-515+3+24,222);
+    assert(w.popups.count==2 && !w.frame.dirty_to);
+    child=w.popups.panels[1];
+    assert(child.x+child.width==parent.x && child.y+child.height<=566);
+    host_event382(MDI_UP,0x80008000u,0); /* Capture cancellation. */
+    assert(!w.popups.count);
+    w.client_origin=w.desktop_size=0;
+}
+
+static void check_hosted_controls382(void)
+{
+    host_event382(0,0,0);
+    assert(w.frame.dirty_from==point382(4,24) && w.frame.dirty_to==point382(556,296));
+    unsigned raster=w.frame.pixels;
+    host_event382(MDI_MOVE,point382(45,82),100);
+    assert(w.frame.pixels==raster && !w.frame.dirty_to);
+    host_event382(MDI_DOWN,point382(60,85),110); /* ReactOS, below the Software node. */
+    assert(editor.key==3 && !editor.focus);
+    assert(w.frame.pixels==raster && w.frame.dirty_to);
+    host_event382(MDI_UP,point382(60,85),111);
+    host_event382(MDI_MOVE,point382(45,82),120);
+    assert(!w.frame.dirty_to);
+
+    check_context_cascade382();
+
+    /* Header divider drag, shared scrollbar and clipped pixel publication. */
+    unsigned edge=w.view.type_x;
+    host_event382(MDI_DOWN,point382(edge,60),140);
+    assert(w.panel.focus==1 && w.panel.help==1);
+    host_event382(MDI_MOVE,point382(edge+24,60),141);
+    host_event382(MDI_UP,point382(edge+24,60),142);
+    assert(w.view.type_x==edge+24 && w.panel.help==1);
+    unsigned old=w.scroll.value_left;
+    host_click382(w.view.right-24,w.view.bottom-8,150);
+    assert(w.scroll.value_left==old+1);
+    unsigned split=w.view.split;
+    host_event382(MDI_DOWN,point382(split+2,130),160);
+    host_event382(MDI_MOVE,point382(split+12,130),161);
+    host_event382(MDI_UP,point382(split+12,130),162);
+    assert(w.view.split==split+10);
+
+    unsigned scrollbar_x=w.view.right-8;
+    host_event382(1,560,168);
+    assert(w.view.value_visible<9 && w.frame.dirty_to==point382(556,164));
+    unsigned initial_top=w.scroll.value_top;
+    host_click382(scrollbar_x,w.view.bottom-22,170);
+    assert(w.scroll.value_top==initial_top+1);
+    host_event382(MDI_WHEEL,(unsigned)-1,point382(245,101));
+    assert(w.scroll.value_top==min(initial_top+4,w.scroll.value_total-w.view.rows));
+    host_event382(MDI_WHEEL,4,point382(245,101));
+    assert(!w.scroll.value_top);
+    host_event382(1,560,300);
+
+    /* Confirm USER32 double-click and the hosted File menu. */
+    host_click382(250,91,200);
+    host_click382(250,91,203);
+    assert(!strcmp(dialog_request.title,"Edit String"));
+    dialog_answer.choice=2;
+    host_event382(MDI_WHEEL,0,REDE_FILE_DIALOG_EVENT);
+    host_click382(18,33,210);
+    assert(RedeHostPopupActive(reg_root382));
+    host_event382(MDI_KEY,0,0x250);
+    host_event382(MDI_KEY,0,0x250);
+    host_event382(MDI_KEY,0,0x250);
+    host_event382(MDI_KEY,13,0x1c); /* Export Selected Branch */
+    assert(captured_size && !RedeHostPopupActive(reg_root382));
+    broker_result=REDE_SAVE_WRITTEN;
+    host_event382(MDI_WHEEL,0,REDE_FILE_DIALOG_EVENT);
+    assert(strstr(w.panel.status,"exported"));
+    check_desktop_cascade383();
 }
 
 static void check_search_options(void)
@@ -516,7 +689,8 @@ int main(void)
     check_edit_dialog();
     check_context_actions();
     check_file_actions();
-    check_search_and_popup();
+    check_search_results();
     check_search_options();
+    check_hosted_controls382();
     puts("Registry layout, edit commands and .reg file dialogs OK");
 }

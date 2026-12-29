@@ -93,7 +93,7 @@ not a new USB controller implementation. The Amiga images reside on C:, not USB.
 
 ## Validation
 
-- `python -m unittest test_project297 -v`: three new host integration tests
+- `python -m unittest tests.test_project297 -v`: three new host integration tests
   (real FAT32/USB service with simulated media; real FAT32 carrier with ADF/HDF
   image creation/reformat, sentinel data and import/export; in-memory OFS/FFS
   round trip of 2.2 MB and 32 MiB geometry). All passed.

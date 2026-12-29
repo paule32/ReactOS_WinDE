@@ -1,5 +1,6 @@
+import _repo  # Set up project imports for direct test execution.
 import ctypes as C, hashlib, hmac, pathlib, subprocess, tempfile, unittest
-ROOT=pathlib.Path(__file__).resolve().parent
+ROOT=pathlib.Path(__file__).resolve().parents[1]
 class Crypto75(unittest.TestCase):
     def test_hash_and_hmac(self):
         with tempfile.TemporaryDirectory() as d:

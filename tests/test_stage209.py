@@ -1,10 +1,11 @@
 """Stage 209: noninteractive bridge, persistent printing registry and both managers."""
+import _repo  # Set up project imports for direct test execution.
 import tempfile, unittest, threading, shutil, subprocess, platform
 from pathlib import Path
 from datetime import datetime
 from tools.printserver202 import Spool, ArchivePrinter, worker
 from tools.winprint209 import DOCINFO, DOC_INFO_1, WindowsPrinter
-ROOT=Path(__file__).resolve().parent
+ROOT=Path(__file__).resolve().parents[1]
 
 class Stage209(unittest.TestCase):
     def test_archive_and_worker(self):

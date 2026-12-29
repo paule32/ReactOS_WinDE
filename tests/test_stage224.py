@@ -1,4 +1,5 @@
 """Stage 224: decoder notifications and real protected-mode bar instructions."""
+import _repo  # Set up project imports for direct test execution.
 import ctypes
 import platform
 import shutil
@@ -13,7 +14,7 @@ from boot_layout import kernel_bytes
 from test_stage223 import deflate_variant
 from test_resize_cursor import gas
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parents[1]
 
 @unittest.skipUnless(platform.system() == 'Linux' and shutil.which('gcc'), 'Linux GCC required')
 class Stage224(unittest.TestCase):

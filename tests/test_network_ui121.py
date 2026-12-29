@@ -1,7 +1,8 @@
 """Stage 121 real C UI and native network owner (mock hardware, no live NIC)."""
+import _repo  # Set up project imports for direct test execution.
 from pathlib import Path
 import shutil, subprocess, tempfile, unittest
-ROOT=Path(__file__).resolve().parent
+ROOT=Path(__file__).resolve().parents[1]
 @unittest.skipUnless(shutil.which('clang') and shutil.which('gcc'),'C host compilers required')
 class NetworkUI121(unittest.TestCase):
     def test_ui(self):

@@ -1,6 +1,7 @@
 """Global supervisor queue on actual FAT32/USB service; Amiga callback test."""
+import _repo  # Set up project imports for direct test execution.
 import pathlib, subprocess, tempfile, unittest, shutil
-ROOT=pathlib.Path(__file__).resolve().parent
+ROOT=pathlib.Path(__file__).resolve().parents[1]
 @unittest.skipUnless(shutil.which('gcc'),'GCC required')
 class Project300(unittest.TestCase):
  def test_queue(self):

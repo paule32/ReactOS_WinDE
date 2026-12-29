@@ -19,13 +19,28 @@ uint32_t RedeCdStat(rede_cd56 *r)
     (void)r;
     return 1;
 }
+#ifndef TEST_SHARED_FILE_DIALOG364
 uint32_t RedeCdRead(rede_cd56 *r)
 {
     (void)r;
     return 1;
 }
+#endif
 #ifdef TEST_SHARED_FILE_DIALOG364
-static unsigned open_calls,save_calls,payload_calls;
+void *VirtualAlloc(void *address,uint32_t size,uint32_t flags,uint32_t protect)
+{
+    assert(!address && flags==0x3000 && protect==4);
+    return calloc(1,size);
+}
+int VirtualFree(void *address,uint32_t size,uint32_t flags)
+{
+    assert(!size && flags==0x8000);
+    free(address);
+    return 1;
+}
+static unsigned open_calls,save_calls,payload_calls,prompt_calls;
+static rede_app_dialog379 prompt_options;
+static rede_dialog_answer379 prompt_answer;
 static unsigned simulated_result;
 static uint8_t test_png[FILE_MAX247];
 static unsigned test_png_size;
@@ -46,6 +61,16 @@ uint32_t RedeFsCall(rede_request54 *r)
             else ++save_calls;
             return 0;
         }
+        case APP379_START:
+            assert(r->length==sizeof prompt_options);
+            prompt_options=*(const rede_app_dialog379 *)buffer;
+            ++prompt_calls;
+            return 0;
+        case APP379_RESULT:
+            if (simulated_result==REDE_SAVE_WRITTEN)
+                *(rede_dialog_answer379 *)buffer=prompt_answer;
+            r->result=simulated_result;
+            return 0;
         case SAVE364_TARGET:
             *(REDE_OPENFILE_RESULTA *)buffer=test_target;
             return 0;
@@ -131,9 +156,65 @@ static void tap250(int x, int y)
         move250(MDI_UP, x, y, 0);
 }
 #ifdef TEST_SHARED_FILE_DIALOG364
+static void menu_and_scroll385(void)
+{
+    const panel159_wire *p=&packet.panel;
+    assert(p->available==(4u|(24u<<16)) && p->selected==((unsigned)(W-4)|((unsigned)(H-4)<<16)));
+    const uint16_t untouched=0xa55au;
+    unsigned far=(H-90)*W+W-8;
+    uint16_t previous=paint_front385[far];
+    paint_front385[far]=untouched;
+    static uint16_t before[800*600];
+    memcpy(before,paint_front385,W*H*2u);
+
+    send250(MDI_KEY,0,0x44); /* USER32 opens File and focuses its first row. */
+    REDE_RECT popup;
+    assert(p->help==1 && RedeHostPopupRect(paint_window385,&popup));
+    assert((p->selected&65535u)<(unsigned)W/2 && (p->selected>>16)<(unsigned)H/2);
+    int x=popup.left+12+4,y=popup.top+1+24+17;
+    move250(MDI_MOVE,x,y,0);
+    assert((p->available>>16)==(unsigned)(popup.top+1+24));
+    assert((p->selected>>16)==(unsigned)(popup.top+35+24));
+    move250(MDI_MOVE,x+1,y+1,0);
+    assert(!p->selected && paint_front385[far]==untouched);
+    send250(MDI_KEY,27,1);
+    assert(!p->help && p->selected && !memcmp(before,paint_front385,W*H*2u));
+    paint_front385[far]=previous;
+
+    send250(MDI_KEY,0,0x44);
+    assert(RedeHostPopupRect(paint_window385,&popup));
+    tap250(popup.left+16+4,popup.top+27+24); /* File > Open. */
+    assert(open_calls==1 && picture_dialog364==PICTURE_OPEN364);
+    simulated_result=REDE_OPEN_CANCELLED;
+    send250(MDI_WHEEL,0,REDE_FILE_DIALOG_EVENT);
+    assert(!picture_dialog364 && !p->help);
+    open_calls=0;
+
+    /* Resize, then verify independent range and page, line/page input and drag. */
+    send250(1,604,440);
+    REDE_SCROLLINFO info={.cbSize=sizeof info,.fMask=REDE_SIF_ALL};
+    assert(GetScrollInfo(paint_bars385[0],REDE_SB_CTL,&info) &&
+           info.nMax==639 && info.nPage==(unsigned)vw && !info.nPos);
+    int hx=CX+vw-2,hy=CY+vh+8;
+    tap250(hx,hy);
+    assert(ox==24 && !oy && (p->available&65535u)>4);
+    tap250(CX+vw-26,hy);
+    assert(ox==iw-vw);
+    move250(MDI_DOWN,CX+vw/2,hy,0);
+    move250(MDI_MOVE,CX+19,hy,0);
+    move250(MDI_UP,CX+19,hy,0);
+    assert(!ox && !p->focus);
+    tap250(CX+vw+9,CY+vh-3);
+    assert(oy==24 && !ox);
+    assert(GetScrollInfo(paint_bars385[1],REDE_SB_CTL,&info) && info.nPos==24);
+    send250(1,748,522);
+    oy=0;
+}
+
 int main(void)
 {
     send250(0,0,0);
+    menu_and_scroll385();
     tap250(CX,CY);
     assert(dirty && pic[0]==fg);
     send250(MDI_KEY,19,0); /* Ctrl+S on an unnamed picture opens Save As. */
@@ -154,6 +235,21 @@ int main(void)
     simulated_result=REDE_OPEN_SELECTED;
     send250(MDI_WHEEL,0,REDE_FILE_DIALOG_EVENT);
     assert(!picture_dialog364 && !dirty && pic[0]==fg && strstr(message,"Picture opened"));
+    action247(3,4);
+    assert(prompt_calls==1 && prompt_options.input && prompt_options.buttons==2);
+    prompt_answer=(rede_dialog_answer379){.choice=1,.text="60x40"};
+    simulated_result=REDE_SAVE_WRITTEN;
+    send250(MDI_WHEEL,0,REDE_FILE_DIALOG_EVENT);
+    assert(iw==60 && ih==40 && dirty && !dialog);
+    send250(MDI_KEY,14,0);
+    assert(prompt_calls==2 && prompt_options.buttons==3 && !prompt_options.input && dialog==1);
+    simulated_result=REDE_SAVE_CANCELLED;
+    send250(MDI_WHEEL,0,REDE_FILE_DIALOG_EVENT);
+    assert(iw==60 && dirty && !after && !dialog);
+    action247(5,1);
+    assert(prompt_calls==3 && prompt_options.buttons==1 && dialog==6);
+    send250(MDI_WHEEL,0,REDE_FILE_DIALOG_EVENT);
+    assert(!dialog);
     protectOriginal=1;
     file247(4);
     send250(MDI_WHEEL,0,REDE_FILE_PREPARE364);

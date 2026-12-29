@@ -53,7 +53,7 @@ desktop frees the persistent regions.
 
 ## Verification
 
-- `python test_project352.py` executes the planner and sparse mapping code
+- `python tests/test_project352.py` executes the planner and sparse mapping code
   with a checked mock PMM. It covers the four geometries above, 832×624,
   invalid geometry, exact mapped prefixes, text/retro/device range exclusion,
   rollback on page allocation and mapping failures, a pre-existing page

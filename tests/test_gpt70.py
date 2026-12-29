@@ -1,5 +1,6 @@
+import _repo  # Set up project imports for direct test execution.
 import pathlib, subprocess, tempfile, unittest, struct, zlib, uuid
-ROOT=pathlib.Path(__file__).resolve().parent
+ROOT=pathlib.Path(__file__).resolve().parents[1]
 class GPT70(unittest.TestCase):
  def test_gpt(self):
   with tempfile.TemporaryDirectory() as d:

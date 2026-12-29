@@ -22,7 +22,7 @@ python build_iso.py --stage 30
 Der Build aktiviert REDE_DBASEW262 für die drei zusammengehörigen Übersetzungseinheiten von DBASEW. Den Parser und den Präprozessor immer zusammen mit dem GUI-Client neu kompilieren.
 
 ```sh
-python -m unittest -v test_stage240 test_stage248 test_stage262
+python -m unittest -v tests.test_stage240 tests.test_stage248 tests.test_stage262
 python tools/examples262.py TEST262
 ```
 

@@ -1,4 +1,5 @@
 """Both dBASE environments highlight MAIN.PRG."""
+import _repo  # Set up project imports for direct test execution.
 from pathlib import Path
 import platform
 import shutil
@@ -6,7 +7,7 @@ import subprocess
 import tempfile
 import unittest
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parents[1]
 FILES = [str(ROOT / "examples/env266" / name) for name in
          ("MAIN.PRG", "INC/CONFIG.INC", "INC/SUB/FLAGS.INC", "INC/SHARED.INC")]
 HOST = "src/tests/include266_host.c"

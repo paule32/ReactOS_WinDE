@@ -48,7 +48,7 @@ python build_iso.py --stage 30
 Der Hosttest benötigt Linux, Python und GCC.
 
 ```sh
-python3 -B -m unittest -v test_stage273 test_stage272 test_stage240.Project240.test_clients
+python3 -B -m unittest -v tests.test_stage273 tests.test_stage272 tests.test_stage240.Project240.test_clients
 ```
 
 Der Test steuert die MDI-Nachrichten von DBIDE, liest die Dateien nach dem Speichern erneut und führt sie über den Quelltextpfad von DBASEW aus. Er prüft unter anderem alle acht Griffe, Rückgängig und Wiederholen, Scrollen, den ursprünglichen OnClick-Handler sowie den Erhalt der DOS32-Zeilen und der CRLF-Zeilenenden des Beispiels.

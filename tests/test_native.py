@@ -1,6 +1,7 @@
+import _repo  # Set up project imports for direct test execution.
 import ctypes as C
 import pathlib, subprocess, tempfile, unittest, struct, shutil
-ROOT=pathlib.Path(__file__).parent
+ROOT=pathlib.Path(__file__).parents[1]
 IO=C.CFUNCTYPE(C.c_int,C.c_void_p,C.c_uint32,C.c_void_p)
 READ=C.CFUNCTYPE(C.c_int,C.c_void_p,C.c_uint32,C.c_void_p,C.c_uint32)
 class FS(C.Structure):

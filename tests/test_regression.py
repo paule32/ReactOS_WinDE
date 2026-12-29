@@ -1,3 +1,4 @@
+import _repo  # Set up project imports for direct test execution.
 import unittest
 from regression import matrix
 

@@ -175,7 +175,8 @@ static panel159_wire *mdi_panel240(shell_state54 *s, graph_slot159 *g, ul_proces
     const unsigned default_h=g->kind==DISPLAY359?DISPLAY359_HEIGHT:g->kind==SAVE362_KIND?
         (save362.config.app.checks.count ? APP380_OPTIONS_HEIGHT : save362.config.app.buttons ?
          (save362.config.app.input?APP379_INPUT_HEIGHT:APP379_QUESTION_HEIGHT) : SAVE362_HEIGHT):522u;
-    const int raster=hosted || g->kind==PAINT247 || g->kind==HELP254;
+    const int paint=g->kind==PAINT247;
+    const int raster=hosted || paint || g->kind==HELP254;
     unsigned oldCount242 = m->count, oldUsed242 = m->used;
     if (op == 1 && ((!m->panel.a && !m->panel.b) ||
                     (g->view_w168 == m->panel.a && g->view_h168 == m->panel.b)))
@@ -245,6 +246,8 @@ static panel159_wire *mdi_panel240(shell_state54 *s, graph_slot159 *g, ul_proces
             (m->count!=(m->panel.mode==1?0u:1u)) || m->used ||
             (m->panel.help&~((g->kind==DISPLAY359 || g->kind==SAVE362_KIND)?2u:0u))))
             goto bad;
+        if (paint && (m->count!=1 || m->used || m->panel.focus>1 || m->panel.help>2 ||
+                      (m->panel.mode!=0 && m->panel.mode!=1 && m->panel.mode!=4))) goto bad;
         if (g->kind == IDE240 && !pass && m->panel.mode == 2 && !m->panel.selected &&
             (m->panel.help == 2 || op == MDI_MOVE) && oldCount242 == m->count &&
             oldUsed242 == m->used && !m->run.action)
@@ -268,7 +271,7 @@ static panel159_wire *mdi_panel240(shell_state54 *s, graph_slot159 *g, ul_proces
             }
             if (w > 800 || h > 600 || !g->pixels247)
                 goto bad;
-            if (hosted) {
+            if (hosted || paint) {
                 unsigned l=m->panel.available&65535u,t=m->panel.available>>16;
                 unsigned r=m->panel.selected&65535u,b=m->panel.selected>>16;
                 if (r || b) {
@@ -349,7 +352,7 @@ static panel159_wire *mdi_panel240(shell_state54 *s, graph_slot159 *g, ul_proces
                                   (d->style & 0x3fff) < 4)))
                 goto bad;
         }
-        if (hosted && !op) {
+        if ((hosted || paint) && !op) {
             /* The initial reply already contains a complete client raster
              * at the default size. A first paint at that size uses it. */
             g->view_w168 = default_w;

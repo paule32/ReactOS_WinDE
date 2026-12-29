@@ -52,5 +52,5 @@ python build_iso.py --stage 30
 Die Tests für den Editor, die Projektverwaltung und die Dateibefehle verwenden unter Linux GCC. Der Test der sieben PE-Dateien setzt einen Build voraus.
 
 ```sh
-python -m unittest -v test_stage261
+python -m unittest -v tests.test_stage261
 ```

@@ -1,6 +1,7 @@
+import _repo  # Set up project imports for direct test execution.
 import pathlib, subprocess, tempfile, unittest, struct
 from tools.shell_bundle54 import build_bundle,parse_bundle
-ROOT=pathlib.Path(__file__).parent
+ROOT=pathlib.Path(__file__).parents[1]
 K=ROOT/'src/kernel/userland'
 class Shell54(unittest.TestCase):
  def test_pe_and_bundle(self):

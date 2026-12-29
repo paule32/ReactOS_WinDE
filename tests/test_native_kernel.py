@@ -1,9 +1,10 @@
+import _repo  # Set up project imports for direct test execution.
 import ctypes as C
 import pathlib, tempfile, subprocess, shutil, struct, unittest
 from test_native import READ, IO, FS, File
 from tools.make_hdd import create
 from tools.import_file import import_root
-ROOT=pathlib.Path(__file__).parent
+ROOT=pathlib.Path(__file__).parents[1]
 @unittest.skipUnless(shutil.which('gcc'),'gcc required')
 class KernelNativeTests(unittest.TestCase):
     @classmethod

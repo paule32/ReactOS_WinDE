@@ -1,7 +1,8 @@
 """Project 287: resident protected-mode INT21h and catalog launch policy."""
+import _repo  # Set up project imports for direct test execution.
 from pathlib import Path
 import shutil, subprocess, tempfile, unittest
-ROOT=Path(__file__).resolve().parent
+ROOT=Path(__file__).resolve().parents[1]
 
 class Project287(unittest.TestCase):
     @unittest.skipUnless(shutil.which('gcc'),'GCC required')

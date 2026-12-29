@@ -1,5 +1,6 @@
 /* Keep the existing graphical/native module within its fixed load region.
  * The DOS text module and ATA host test use the extended PIO diagnostics. */
+#define ATA_POLL_LIMIT 16000000u
 #if defined(REDE_TEXTUI_MODULE) || (defined(REDE_ATA_HOST_TEST) && !defined(REDE_ATA_LEGACY_HOST291))
 #include "native.h"
 #ifdef REDE_DISKCACHE291
@@ -101,8 +102,7 @@ static int wait(ata_disk *d, int phase)
        writes/flushes. Allow a larger bounded budget for completion. Poll
        alternate status (no interrupt acknowledgement) until a terminal state. */
     /* A sleeping disk may spend much longer in BSY before DRQ. */
-    u32 limit = 16000000u;
-    for (u32 i = 0; i < limit; i++)
+    for (u32 i = 0; i < ATA_POLL_LIMIT; i++)
     {
         ata_wait370(i);
         s = in8(d->ctrl);
@@ -148,7 +148,7 @@ static int select_disk(ata_disk *d, u32 l)
     u32 i;
     u8 s = 0;
     diag.phase = WAIT_SELECT;
-    for (i = 0; i < 16000000u; i++)
+    for (i = 0; i < ATA_POLL_LIMIT; i++)
     {
         ata_wait370(i);
         s = in8(d->ctrl);
@@ -156,7 +156,7 @@ static int select_disk(ata_disk *d, u32 l)
             break;
         yield_cursor_on_wait(i);
     }
-    if (i == 16000000u)
+    if (i == ATA_POLL_LIMIT)
         return ata_fail(d, s, 4);
     out8(d->io + 6, (u8)(0xe0 | (d->slave ? 16 : 0) | (l >> 24)));
     delay(d);
@@ -456,9 +456,11 @@ enum
 };
 static int wait(ata_disk *d, int phase)
 {
-    for (u32 i = 0; i < 1000000; i++)
+    /* A host-backed write or cache flush may spend a long time in BSY.
+       Poll alternate status until the requested phase, like the DOS driver. */
+    for (u32 i = 0; i < ATA_POLL_LIMIT; i++)
     {
-        u8 s = in8(d->io + 7);
+        u8 s = in8(d->ctrl);
         if (!s || s == 255)
             return -1;
         if (s & 128)
@@ -470,7 +472,17 @@ static int wait(ata_disk *d, int phase)
         if (phase != WAIT_SELECT && (s & 1))
             return -1;
         if (phase == WAIT_DATA ? (s & 8) : (!(s & 8) && (s & 64)))
-            return 0;
+        {
+            s = in8(d->io + 7);
+            if (!s || s == 255)
+                return -1;
+            if (s & 128)
+                continue;
+            if ((s & 32) || (phase != WAIT_SELECT && (s & 1)))
+                return -1;
+            if (phase == WAIT_DATA ? (s & 8) : (!(s & 8) && (s & 64)))
+                return 0;
+        }
     }
     return -1;
 }
@@ -479,13 +491,13 @@ static int select_disk(ata_disk *d, u32 l)
     /* Do not change the selected device while a previous command is busy
        or still has a data phase. 0/ff may mean the old drive is absent. */
     u32 i;
-    for (i = 0; i < 1000000; i++)
+    for (i = 0; i < ATA_POLL_LIMIT; i++)
     {
         u8 s = in8(d->ctrl);
         if (!s || s == 255 || !(s & 0x88))
             break;
     }
-    if (i == 1000000)
+    if (i == ATA_POLL_LIMIT)
         return -1;
     out8(d->io + 6, (u8)(0xe0 | (d->slave ? 16 : 0) | (l >> 24)));
     delay(d);
@@ -525,14 +537,18 @@ int ata_pio_identify(ata_disk *d)
         d->sectors = 0x10000000;
     return d->sectors ? 0 : -1;
 }
-int ata_pio_flush(ata_disk *d)
+static int flush_disk(ata_disk *d)
 {
-    legacy_enter370();
     if (!d->sectors || select_disk(d, 0))
         return -1;
     out8(d->io + 7, 0xe7);
     delay(d);
     return wait(d, WAIT_DONE);
+}
+int ata_pio_flush(ata_disk *d)
+{
+    legacy_enter370();
+    return flush_disk(d);
 }
 static int io_sector(ata_disk *d, u32 l, void *buf, int wr)
 {
@@ -569,7 +585,7 @@ static int io_sector(ata_disk *d, u32 l, void *buf, int wr)
     delay(d);
     if (wait(d, WAIT_DONE))
         return -1;
-    return wr ? ata_pio_flush(d) : 0;
+    return wr == ATA_COMMIT253 ? flush_disk(d) : 0;
 }
 int ata_pio_read(void *d, u32 l, void *b)
 {
@@ -582,7 +598,7 @@ int ata_pio_read(void *d, u32 l, void *b)
 static void (*invalidate291)(void *,u32);
 void ata_cache_bind291(void (*fn)(void *,u32)){invalidate291=fn;}
 #endif
-int ata_pio_write(void *d, u32 l, void *b)
+static int write_native(void *d, u32 l, void *b, int mode)
 {
     legacy_enter370();
 #if defined(REDE_FREESTANDING) && defined(REDE_RETRO30)
@@ -594,14 +610,25 @@ int ata_pio_write(void *d, u32 l, void *b)
         __asm__ volatile("pushfl; popl %0; cli" : "=r"(flags) :: "memory", "cc");
 #endif
         invalidate291(d,l);
-        int rc=io_sector(d,l,b,1);
+        int rc=io_sector(d,l,b,mode);
 #ifndef REDE_ATA_HOST_TEST
         __asm__ volatile("pushl %0; popfl" :: "r"(flags) : "memory", "cc");
 #endif
         return rc;
     }
 #endif
-    return io_sector(d, l, b, 1);
+    return io_sector(d, l, b, mode);
 }
+int ata_pio_write(void *d, u32 l, void *b)
+{
+    return write_native(d,l,b,ATA_COMMIT253);
+}
+#if defined(REDE_FREESTANDING) && defined(REDE_RETRO30)
+/* Only for unlinked sectors. The caller must flush before publishing links. */
+int ata_stage250(void *d, u32 l, void *b)
+{
+    return write_native(d,l,b,ATA_STAGE253);
+}
+#endif
 
 #endif

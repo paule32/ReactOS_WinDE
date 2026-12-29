@@ -4,6 +4,7 @@ GNU as translates the simple NASM Intel instructions to a Linux ELF32 harness
 (or x86-64 with 32-bit geometry operands if ELF32 execution is unavailable).
 It is not a full NASM kernel build or a compositor/PS2 hardware test.
 """
+import _repo  # Set up project imports for direct test execution.
 import errno
 import platform
 import re
@@ -14,14 +15,15 @@ import unittest
 from pathlib import Path
 from test_compositor import constants
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parents[1]
 FRAME = ROOT / 'src/kernel/wm/frame30.asm'
 
 
 def geometry_gas():
     # Only the geometry routines, before the drawing functions. No general
     # NASM preprocessor: the input here contains equ, labels and instructions.
-    source = FRAME.read_text().split('wm_extra_buttons:')[0]
+    from test_desktop155 import stage30
+    source = stage30(FRAME.read_text().split('wm_extra_buttons:')[0])
     result = []
     scope = ''
     for line in source.splitlines():

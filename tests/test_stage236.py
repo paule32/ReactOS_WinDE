@@ -3,6 +3,7 @@
 The PE boundary supplies snapshots (the real PE model is exercised separately
 by test_stage233). No BIOS or full guest is required for these checks.
 """
+import _repo  # Set up project imports for direct test execution.
 import platform
 import shutil
 import unittest
@@ -69,6 +70,8 @@ mdi_limit242: .zero 128
 net_mark222: ret
 exp_mark169: ret
 font_changed237: ret
+reg_release374: ret
+reg_changed375: ret
 ul_launch160: ret
 launch_message160: ret
 wm_toggle_max153: ret

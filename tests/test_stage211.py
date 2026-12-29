@@ -1,7 +1,8 @@
 """Stage 211: VGA register mock and dBASE print-manager event tests."""
+import _repo  # Set up project imports for direct test execution.
 import platform, shutil, subprocess, tempfile, unittest
 from pathlib import Path
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parents[1]
 
 @unittest.skipUnless(platform.system() == 'Linux' and shutil.which('clang'), 'Linux clang required')
 class Stage211(unittest.TestCase):

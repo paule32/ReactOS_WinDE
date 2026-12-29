@@ -95,7 +95,7 @@ fallback path. No speculative read-ahead or delayed write-back was added.
 Optional cache budget: `export REDE_DISKCACHE_MIB=16` (otherwise auto).
 The cache size is still a build-time maximum; PMM usage grows dynamically.
 
-    python -m unittest test_project295 test_project291 test_native test_stage250 test_stage144.Stage144.test_pagefile test_project287 test_project288 test_project289 test_iso55.Iso55.test_atapi_port_state_machine test_storage115.Storage115.test_real_supervisor_and_network test_registry_recovery30.RegistryRecovery.test_ata_latched_error_and_flush -v
+    python -m unittest tests.test_project295 tests.test_project291 tests.test_native tests.test_stage250 tests.test_stage144.Stage144.test_pagefile tests.test_project287 tests.test_project288 tests.test_project289 tests.test_iso55.Iso55.test_atapi_port_state_machine tests.test_storage115.Storage115.test_real_supervisor_and_network tests.test_registry_recovery30.RegistryRecovery.test_ata_latched_error_and_flush -v
 
 The 24 individual tests listed in this command completed successfully across
 host runs. The production storage units compiled as freestanding IA-32 with

@@ -154,7 +154,7 @@ Das Quellarchiv und ReactOS_DE_Stage243_Resources.zip in dasselbe Verzeichnis en
 ```sh
 python build.py --stage 30 --native --pack-pe
 python build_iso.py --stage 30 --compress-help
-python -m unittest -v test_stage254 test_help258 test_help257 test_help_editor256
+python -m unittest -v tests.test_stage254 tests.test_help258 tests.test_help257 tests.test_help_editor256
 ```
 
 Ohne --compress-help erzeugt der ISO-Build die ursprüngliche unkomprimierte Hilfe. Beim ISO-Build entsteht der mitgelieferte Katalog aus data/help/help258.po. Die Stage-Nummer 254 bezeichnet den Projektstand. Die Build-Option bleibt bei 30.

@@ -1,4 +1,5 @@
 """DBIDE integration and independent validation of the exported DBF, DBT and trees."""
+import _repo  # Set up project imports for direct test execution.
 from decimal import Decimal
 import os
 from pathlib import Path
@@ -9,7 +10,7 @@ import subprocess
 import tempfile
 import unittest
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parents[1]
 
 
 def u32(data, off):

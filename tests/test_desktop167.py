@@ -1,4 +1,5 @@
 """Stage 167: real x86 dialog/capture/painter instructions, mocked PE dispatch."""
+import _repo  # Set up project imports for direct test execution.
 from pathlib import Path
 import platform, shutil, subprocess, tempfile, unittest
 from test_desktop158 import source158

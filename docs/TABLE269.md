@@ -26,7 +26,7 @@ Die dBASE-Textumgebung und das DBF-Dateiformat bleiben unverändert.
 Im Ordner reactos-de mit Linux und GCC ausführen.
 
 ```sh
-python3 -m unittest -v test_stage269
+python3 -m unittest -v tests.test_stage269
 ```
 
 Der Test steuert den Project Manager über seine Panel-Ereignisse und prüft die gezeichnete Liste, die Trefferflächen, Maus- und Tastaturbedienung, das kleinste Designerfenster, das erneute Laden der gespeicherten DBF sowie die Sperre bei vorhandenen Datensätzen.

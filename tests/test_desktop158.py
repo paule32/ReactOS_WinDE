@@ -1,4 +1,5 @@
 """Compile new editor/menu/control instructions and exercise menu layout and controls. Native dispatch is mocked here; real FAT32 tested in test_editor158."""
+import _repo  # Set up project imports for direct test execution.
 from pathlib import Path
 import platform,re,shutil,subprocess,tempfile,unittest
 from test_desktop155 import source155,gas155,between,stage30,WM,ROOT
@@ -26,12 +27,28 @@ def source158(shell=False):
     extra=extra.replace('ed_key158__handle','ed_key158__handle')
     base+='\n.section .host155,"awx",@progbits\n'+extra+'\n.equ NATIVE_BASE,0x50000000\n'
     # Stub external boundaries only, as in baseline host harness.
-    for name in ['debug_string','wm_click_reset','console_copy','console_paste','console_scroll','dlg_post','dlg_dispatch','dlg_button_dirty154','dlg_button_cancel167','wm_geometry_dirty','console_copy_selection','console_paste_clipboard','console_scroll_up','console_scroll_down','console_copy_selection30','console_paste30','console_scroll_page','wm_cursor_update','wm_hit','wm_raise','wm_geometry_dirty','ul_editor159','panel_call159','panel_changed159','frame_cancel221','frame_destroy221','frame_bevel221','cal_mark239']:
+    for name in ['debug_string','wm_click_reset','console_copy','console_paste','console_scroll','dlg_post','dlg_dispatch','dlg_button_dirty154','dlg_button_cancel167','wm_geometry_dirty','console_copy_selection','console_paste_clipboard','console_scroll_up','console_scroll_down','console_copy_selection30','console_paste30','console_scroll_page','wm_cursor_update','wm_hit','wm_raise','wm_geometry_dirty','ul_editor159','panel_call159','panel_changed159','panel_key159','frame_cancel221','frame_destroy221','frame_bevel221','cal_mark239']:
      if not re.search(r'^'+name+r':',base,re.M):base+='\n'+name+': ret\n'
+    if shell:
+        base+="""
+file_dialog_open364:
+ mov [file_mode364_test],edx
+ mov [file_owner364_test],ebp
+ ret
+file_mode364_test: .long 0
+file_owner364_test: .long 0
+"""
     base+='\nconsole_rows: .long 10\n'
     if shell:base+='\ncomp_first: .byte 1\nlaunch_modal160: .byte 0\ninput_ctrl: .byte 0\n'
     # Test menu measurement (bitmap 6px advance) plus Window 2 controls and editor paint.
     test='''
+test158_start:
+     cld
+     mov DWORD PTR [wm_windows+WM_SIZE],250
+     mov DWORD PTR [wm_windows+WM_SIZE+4],180
+     mov DWORD PTR [wm_windows+WM_SIZE+8],420
+     mov DWORD PTR [wm_windows+WM_SIZE+12],300
+     mov DWORD PTR [wm_windows+WM_SIZE+20],1
      mov DWORD PTR [case_no],88
      mov esi,OFFSET FLAT:menu_editor_file158
      call wm_menu_measure158
@@ -109,9 +126,19 @@ def source158(shell=False):
      call wm_menu_request161
      cmp BYTE PTR [comp_dirty],1
      jne fail
+     mov DWORD PTR [case_no],90
+     mov DWORD PTR [ed_fake158+ED_MODE158],0
+     mov DWORD PTR [ed_fake158+ED_FLAGS161],0x700
+     mov ebp,4
+     mov eax,OFFSET FLAT:ed_fake158
+     call ed_changed158
+     check file_mode364_test,7
+     check file_owner364_test,4
+     cmp BYTE PTR [ed_child166+3],0
+     jne fail
     """
     base=base.replace(' xor edi,edi\n jmp quit\nfail: mov edi,[case_no]',test+'\n xor edi,edi\n jmp quit\nfail: mov edi,[case_no]')
-    return base
+    return base.replace('_start:\n', '_start:\n jmp test158_start\n', 1)
 
 @unittest.skipUnless(platform.system()=="Linux" and platform.machine()=="x86_64" and shutil.which("as") and shutil.which("ld"), "GNU x86-64 tools required")
 class Desktop158Instructions(unittest.TestCase):

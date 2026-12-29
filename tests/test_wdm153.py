@@ -1,4 +1,5 @@
 """Stage 153: execute WDM/USER32 policy and the actual console wheel routing."""
+import _repo  # Set up project imports for direct test execution.
 import ctypes as C
 from pathlib import Path
 import platform
@@ -10,7 +11,7 @@ import unittest
 from test_ui_font30 import run_x86
 from tools.pack_pe120 import PE, u32
 
-ROOT=Path(__file__).resolve().parent
+ROOT=Path(__file__).resolve().parents[1]
 WM=ROOT/'src/kernel/wm'
 class Wire(C.Structure):
     _fields_=[(k,C.c_uint32 if k in ('version','op','flags','id') else C.c_int32) for k in 'version op x y w h a b c d flags id result rx ry rw rh'.split()]

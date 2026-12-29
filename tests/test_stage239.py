@@ -4,6 +4,7 @@ The host bridge uses the actual RGB565 NASM instruction subset, but mocks
 BIOS, cursor and Ring-3 transport. Arithmetic tests exercise the real PE model
 in test_desktop168.Models168.test_calculator.
 """
+import _repo  # Set up project imports for direct test execution.
 from pathlib import Path
 import platform
 import shutil

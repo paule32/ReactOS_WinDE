@@ -12,6 +12,8 @@
 #include "../../userland/shell32/swap.h"
 #include "../../userland/shell32/pcm.h"
 #include "../../userland/user32/messagebox.h"
+#include "../../common/registry336.h"
+
 #define NET117_OWNERS 224u
 typedef struct
 {
@@ -36,6 +38,8 @@ typedef struct
     void *ui;
     ul32 capacity, format_capacity, format_owner141, format_space197;
     int mounted, locked, format_pending;
+    u8 *registry_live336;
+    u32 *registry_next336;
     ul32 dos_epoch288;
     int ftp_active117, net_tracking117; /* supervisor-owned network resource table */
     ul32 ftp_space117, ping_owner141, dns_owner141;
@@ -93,6 +97,8 @@ ul32 ul_shell_service54(void *, ul_platform43 *, ul32, ul32, ul32, ul32);
 unsigned ul_network_restore231(ul_shell54 *);
 int ul_registry_flush228(ul_shell54 *);
 struct reg375_edit;
+void ul_registry_restore336(ul_shell54 *);
+unsigned ul_registry_api336(ul_shell54 *,rede_registry336 *,int);
 unsigned ul_registry_edit375(ul_shell54 *, u8 *, const struct reg375_edit *);
 unsigned ul_registry_manage377(ul_shell54 *, u8 *, u32 *, const struct reg375_edit *);
 unsigned ul_registry_import378(ul_shell54 *, u8 *, u32 *, const u8 *, unsigned);

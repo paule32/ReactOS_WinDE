@@ -1,4 +1,5 @@
 """Form geometry and mouse regression tests using the two PE interpreter targets."""
+import _repo  # Set up project imports for direct test execution.
 import platform
 import shutil
 import subprocess
@@ -6,7 +7,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parents[1]
 FORM = """f = NEW Sample()
 ? f.Height
 f.ReadModal()

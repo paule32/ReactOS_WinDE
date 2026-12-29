@@ -1,14 +1,20 @@
 """Stage 159 host checks: real document code and separate PE packaging."""
+import _repo  # Set up project imports for direct test execution.
 from pathlib import Path
 import shutil, subprocess, tempfile, unittest, struct, hashlib
-ROOT=Path(__file__).resolve().parent
+ROOT=Path(__file__).resolve().parents[1]
 class Editor159(unittest.TestCase):
     @unittest.skipUnless(shutil.which('gcc'),'gcc required')
     def test_dynamic_document(self):
-        with tempfile.TemporaryDirectory() as d:
-            exe=Path(d)/'editor159'
-            subprocess.run(['gcc','-std=c11','-O2','-Wall','-Wextra','-Werror','-Wno-misleading-indentation','-DREDE_SHELL54=1','-DREDE_TEXTUI_MODULE=1',str(ROOT/'src/tests/editor159_host.c'),'-o',str(exe)],check=True)
-            subprocess.run([str(exe)],check=True,timeout=10)
+        for flags in ([], ['-DTEST_SHARED_FILE_DIALOG364']):
+            with self.subTest(flags=flags), tempfile.TemporaryDirectory() as d:
+                exe = Path(d) / 'editor159'
+                subprocess.run([
+                    'gcc', '-no-pie', '-std=c11', '-O2', '-Wall', '-Wextra', '-Werror',
+                    '-Wno-misleading-indentation', '-DREDE_SHELL54=1', '-DREDE_TEXTUI_MODULE=1',
+                    *flags, str(ROOT / 'src/tests/editor159_host.c'), '-o', str(exe)
+                ], check=True)
+                subprocess.run([str(exe)], check=True, timeout=10)
     def test_distinct_pe_images(self):
         directory=ROOT/'dist/shell54'
         if not (directory/'GEDIT.EXE').is_file(): self.skipTest('build_shell54.py required')

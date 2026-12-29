@@ -1414,8 +1414,6 @@ ed_overwrite158 db 'Overwrite existing file?',0
 ; Dirty focused window: no lower windows, desktop icons or taskbar render.
 ; All competing overlays/geometry changes fall back to the full compositor.
 ed_safe161:
- cmp dword [reg_menu_owner377],0
- jne .bad
  cmp byte [comp_first],1
  jne .bad
  cmp byte [comp_ready],1

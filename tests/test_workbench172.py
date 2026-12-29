@@ -1,4 +1,5 @@
 """Exercise the actual C renderer with framebuffer guards and mouse events."""
+import _repo  # Set up project imports for direct test execution.
 import ctypes as C
 import unittest
 from test_retro30 import Renderers, W, H, BLUE, WHITE, BLACK, BACKDROP, rgb

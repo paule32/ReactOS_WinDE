@@ -1,7 +1,8 @@
 """Stage 165: real GUI CMD mask handling and control layout/hit testing."""
+import _repo  # Set up project imports for direct test execution.
 from pathlib import Path
 import platform, shutil, subprocess, tempfile, unittest
-ROOT=Path(__file__).resolve().parent
+ROOT=Path(__file__).resolve().parents[1]
 class Desktop165(unittest.TestCase):
  @unittest.skipUnless(shutil.which('gcc'),'gcc required')
  def test_dos_masks(self):

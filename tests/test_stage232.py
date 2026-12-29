@@ -1,11 +1,12 @@
 """Build the ISO first to exercise every NET image from the published medium."""
+import _repo  # Set up project imports for direct test execution.
 from pathlib import Path
 import shutil, subprocess, tempfile, unittest
 from tools.net_manifest70 import header
 from tools.build_shell54 import NET_DIRS232, NET_IMAGES232, NET_NAMES
 from build_iso import stage_win32_apps
 
-ROOT=Path(__file__).resolve().parent
+ROOT=Path(__file__).resolve().parents[1]
 K=ROOT/'src/kernel/userland'
 PE=ROOT/'dist/shell54'
 ISO=ROOT/'dist/reactos-de-stage30.iso'

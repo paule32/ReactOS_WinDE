@@ -6,8 +6,29 @@ enum {
     WALL361_MAX_W=1920, WALL361_MAX_H=1080, WALL361_PATTERN=16
 };
 
+#define WALL336_KEY "Control Panel\\Desktop"
+#define WALL336_VALUE "Pattern"
+enum { WALL336_PATTERN_VERSION=1, WALL336_READY=1, WALL336_ACTIVE=2,
+       WALL336_REGISTRY_FAILED=1 };
+
+typedef struct {
+    unsigned char version, flags, bits[WALL361_PATTERN*WALL361_PATTERN/8];
+} wallpaper336_pattern;
+
+static inline int wallpaper336_valid(const wallpaper336_pattern *pattern)
+{
+    return pattern->version==WALL336_PATTERN_VERSION && pattern->flags<=3 &&
+           pattern->flags!=WALL336_ACTIVE;
+}
+
+static inline unsigned wallpaper336_pixel(const wallpaper336_pattern *pattern,unsigned index)
+{
+    return (pattern->bits[index/8]>>(index%8))&1u;
+}
+
 typedef struct {
     unsigned mode, width, height, pixels;
+    wallpaper336_pattern pattern;
 } wallpaper361_request;
 
 typedef struct {

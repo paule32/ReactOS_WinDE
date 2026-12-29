@@ -1,8 +1,9 @@
 """Stage 143: real gap-buffer and page allocator; actual EDIT entry host test."""
+import _repo  # Set up project imports for direct test execution.
 from pathlib import Path
 import subprocess, tempfile, unittest, shutil
 from tools.build_help import embed, DEFAULT
-ROOT=Path(__file__).resolve().parent
+ROOT=Path(__file__).resolve().parents[1]
 @unittest.skipUnless(shutil.which('clang'),'clang required')
 class Editor143(unittest.TestCase):
     def runcc(self,*args):

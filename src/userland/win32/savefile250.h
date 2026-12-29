@@ -1,6 +1,8 @@
 /* PAINT.EXE owns its modal state. The desktop receives only clipped drawing
    commands on top of the immutable canvas and the union of damaged cells. */
+#ifdef REDE_LEGACY_FILE_PICKER_TEST
 static void canvas250(void);
+#endif
 static void file247(int op);
 static void begin250(int loading);
 static struct
@@ -395,11 +397,12 @@ static int saveInput250(panel159_wire *p)
         return 1;
     }
 #ifndef REDE_LEGACY_FILE_PICKER_TEST
-    return picture_dialog_event364(p);
+    return paint_prompt_reply385(p) || picture_dialog_event364(p);
 #else
     return dialog==3 && dialogInput252(p);
 #endif
 }
+#ifdef REDE_LEGACY_FILE_PICKER_TEST
 /* Double-buffered command lists. The overlay has no direct access to either
    framebuffer. Text must be compared by value, not just by string offset. */
 static struct
@@ -494,3 +497,4 @@ static void render250(void)
         p->focus = 0;
     }
 }
+#endif

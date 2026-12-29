@@ -97,5 +97,5 @@ NASM kernel, full ISO build, BIOS compression limit and QEMU runtime are not
 verified here; NASM, xorriso and QEMU are unavailable.
 
 ```sh
-python -m unittest test_project299 test_project286.PackedGmp32 test_project289 test_ping_pe30 test_cabinet120 -v
+python -m unittest tests.test_project299 tests.test_project286.PackedGmp32 tests.test_project289 tests.test_ping_pe30 tests.test_cabinet120 -v
 ```

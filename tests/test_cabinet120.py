@@ -1,4 +1,5 @@
 """Actual C decoder + PE transformations and actual kernel loader host test."""
+import _repo  # Set up project imports for direct test execution.
 import ctypes
 import pathlib
 import shutil
@@ -12,7 +13,7 @@ from tools.shell_bundle54 import build_bundle,parse_bundle,PACKED_NAMES
 from tools.build_shell54 import NAMES,NET_NAMES,build as build_shell
 from tools.build_probe50 import ensure
 from tools.pe_toolchain52 import pe_tools
-ROOT=pathlib.Path(__file__).resolve().parent
+ROOT=pathlib.Path(__file__).resolve().parents[1]
 PLAIN=ROOT/'dist/shell54'
 K=ROOT/'src/kernel/userland'
 CAB=ROOT/'src/userland/cabinet/cabinet.c'

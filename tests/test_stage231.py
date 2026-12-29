@@ -1,11 +1,12 @@
 """Two real network states plus a fresh, memory-backed FAT32 system volume."""
+import _repo  # Set up project imports for direct test execution.
 from pathlib import Path
 import shutil
 import subprocess
 import tempfile
 import unittest
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parents[1]
 
 class Stage231(unittest.TestCase):
     @unittest.skipUnless(shutil.which('gcc'), 'GCC required')

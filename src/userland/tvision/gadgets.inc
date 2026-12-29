@@ -9,6 +9,7 @@ static gadget_state63 slots63[5];
 static gadget_state63 *current63 = &slots63[0];
 #define g62 (*current63)
 static int order63[4], count63, focus63, capture63;
+static int desktop_cols63 = 80, desktop_rows63 = 25;
 static void select63(int k)
 {
     current63 = &slots63[k];
@@ -47,15 +48,18 @@ static void close63(void)
     focus63 = count63 ? order63[count63 - 1] : 0;
     select63(focus63);
 }
-TV_API void TGadgetBlur(void)
+static void cancel_capture63(void)
 {
     if (capture63)
     {
-        select63(capture63);
-        g62.drag = 0;
-        g62.pressed = -1;
+        slots63[capture63].drag = 0;
+        slots63[capture63].pressed = -1;
         capture63 = 0;
     }
+}
+TV_API void TGadgetBlur(void)
+{
+    cancel_capture63();
     focus63 = 0;
     select63(0);
 }
@@ -78,6 +82,26 @@ static int gw62(void)
 static int gh62(void)
 {
     return g62.kind == 1 ? 13 : g62.kind == 2 ? 15 : g62.kind == 3 ? 12 : 12;
+}
+static void position63(int x, int y)
+{
+    int right = desktop_cols63 - gw62(), bottom = desktop_rows63 - 1 - gh62();
+    g62.x = x < 0 || right < 0 ? 0 : x > right ? right : x;
+    g62.y = y < 1 || bottom < 1 ? 1 : y > bottom ? bottom : y;
+}
+TV_API void TGadgetSetDesktop(int cols, int rows)
+{
+    if (cols < 2 || rows < 3 || (cols == desktop_cols63 && rows == desktop_rows63))
+        return;
+    desktop_cols63 = cols;
+    desktop_rows63 = rows;
+    cancel_capture63();
+    for (int i = 0; i < count63; i++)
+    {
+        select63(order63[i]);
+        position63(g62.x, g62.y);
+    }
+    select63(focus63);
 }
 static void num62(char *s, unsigned n, int width)
 {
@@ -165,8 +189,7 @@ TV_API void TGadgetOpen(int kind, unsigned date)
     }
     raise63(kind);
     g62.kind = kind;
-    g62.x = kind == 1 ? 5 : kind == 2 ? 5 : kind == 3 ? 35 : 53;
-    g62.y = kind == 2 ? 7 : 3;
+    position63(kind <= 2 ? 5 : kind == 3 ? 35 : 53, kind == 2 ? 7 : 3);
     g62.drag = 0;
     g62.pressed = -1;
     g62.ascii = 0;
@@ -400,12 +423,7 @@ static int mouse_one63(int x, int y, int pressed, int held)
         if (!held)
             g62.drag = 0;
         else
-        {
-            tv_rect r = {0, 0, 0, 0};
-            tv_move(&r, x - g62.dx, y - g62.dy, 80, 25);
-            g62.x = r.x;
-            g62.y = r.y;
-        }
+            position63(x - g62.dx, y - g62.dy);
         return 1;
     }
     if (g62.pressed >= 0)
@@ -464,7 +482,7 @@ TV_API int TGadgetMouse(int x, int y, int pressed, int held)
     }
     if (!pressed)
         return 0;
-    if (y >= 1 && y < 24)
+    if (x >= 0 && x < desktop_cols63 && y >= 1 && y < desktop_rows63 - 1)
         for (int i = count63 - 1; i >= 0; i--)
         {
             int k = order63[i];
@@ -481,11 +499,11 @@ TV_API int TGadgetMouse(int x, int y, int pressed, int held)
     TGadgetBlur();
     return 0;
 }
-static void label62(tv_cell *f, int x, int y, const char *s, int a)
+static void label62(tv_surface *f, int x, int y, const char *s, int a)
 {
-    TText(f, x, y, s, a, 80, 1);
+    TTextSurface(f, x, y, s, a, f->cols);
 }
-static void draw_one63(tv_cell *f)
+static void draw_one63(tv_surface *f)
 {
     if (!g62.kind)
         return;
@@ -495,17 +513,15 @@ static void draw_one63(tv_cell *f)
                             : 0x1e;
     char n[16];
     static const char *titles[] = {"", "ASCII Chart", "Pocket Calculator", "Calendar", "Puzzle"};
-    TFill(f, x + w, y + 1, 2, h, ' ', 0x00, 1);
-    TFill(f, x + 2, y + h, w, 1, ' ', 0x00, 1);
-    TFrame(f, x, y, w, h, a, 1);
-    label62(f, x + 1, y, "[X]", a);
-    label62(f, x + 5, y, titles[g62.kind], a);
+    TFillSurface(f, x + w, y + 1, 2, h, ' ', 0x00);
+    TFillSurface(f, x + 2, y + h, w, 1, ' ', 0x00);
+    tv_frame(f, (tv_rect){x, y, w, h}, titles[g62.kind], a);
     if (g62.kind == 1)
     {
         for (int i = 0; i < 256; i++)
-            TCell(f, x + 2 + i % 32, y + 2 + i / 32, i, i == g62.ascii ? 0x2f : a, 1);
+            tv_put(f, x + 2 + i % 32, y + 2 + i / 32, i, i == g62.ascii ? 0x2f : a);
         label62(f, x + 2, y + 11, "Char:", a);
-        TCell(f, x + 8, y + 11, g62.ascii, a, 1);
+        tv_put(f, x + 8, y + 11, g62.ascii, a);
         label62(f, x + 11, y + 11, "Decimal:", a);
         num62(n, (unsigned)g62.ascii, 3);
         label62(f, x + 20, y + 11, n, a);
@@ -518,7 +534,7 @@ static void draw_one63(tv_cell *f)
     }
     else if (g62.kind == 2)
     {
-        TFill(f, x + 2, y + 2, 22, 1, ' ', 0x1f, 1);
+        TFillSurface(f, x + 2, y + 2, 22, 1, ' ', 0x1f);
         if (g62.error)
             label62(f, x + 3, y + 2, "Error", 0x1f);
         else
@@ -532,7 +548,7 @@ static void draw_one63(tv_cell *f)
             label62(f, x + 3, y + 2, g62.value < 0 ? "-" : " ", 0x1f);
             label62(f, x + 4, y + 2, n + j, 0x1f);
             int at = x + 4 + 9 - j;
-            TCell(f, at, y + 2, '.', 0x1f, 1);
+            tv_put(f, at, y + 2, '.', 0x1f);
             num62(n, frac, 3);
             label62(f, at + 1, y + 2, n, 0x1f);
         }
@@ -544,7 +560,7 @@ static void draw_one63(tv_cell *f)
             if (i == 3)
                 b[1] = '~';
             int bx = x + 3 + (i % 4) * 5, by = y + 4 + (i / 4) * 2;
-            TButtonEx(f, bx, by, 3, b, g62.pressed == i, 0x20, a, 1);
+            TButtonSurface(f, bx, by, 3, b, g62.pressed == i, 0x20, a);
         }
     }
     else if (g62.kind == 3)
@@ -552,8 +568,8 @@ static void draw_one63(tv_cell *f)
         static const char *months[] = {"January",   "February", "March",    "April",
                                        "May",       "June",     "July",     "August",
                                        "September", "October",  "November", "December"};
-        TCell(f, x + 2, y + 2, 27, a, 1);
-        TCell(f, x + 22, y + 2, 26, a, 1);
+        tv_put(f, x + 2, y + 2, 27, a);
+        tv_put(f, x + 22, y + 2, 26, a);
         label62(f, x + 4, y + 2, months[g62.month - 1], a);
         num62(n, (unsigned)g62.year, 4);
         label62(f, x + 16, y + 2, n, a);
@@ -592,12 +608,19 @@ static void draw_one63(tv_cell *f)
     }
 }
 
-TV_API void TGadgetDraw(tv_cell *f)
+TV_API void TGadgetDrawSurface(tv_surface *f)
 {
+    if (!f || !f->cells)
+        return;
     for (int i = 0; i < count63; i++)
     {
         select63(order63[i]);
         draw_one63(f);
     }
     select63(focus63);
+}
+TV_API void TGadgetDraw(tv_cell *f)
+{
+    tv_surface surface = {f, 80, 25};
+    TGadgetDrawSurface(&surface);
 }
