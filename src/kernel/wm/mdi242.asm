@@ -66,8 +66,11 @@ mdi_fast242:
  mov eax,ebp
  call sh_visible
  jc .full
+ cmp byte [sm_window_kind155+ebp-1],5
+ je .raster382
  cmp byte [sm_window_kind155+ebp-1],17
  jb .full
+.raster382:
  mov eax,[edi+WM_X]
  mov ebx,[edi+WM_Y]
  cmp eax,800
@@ -167,6 +170,8 @@ mdi_hover242:
  jb .done
  cmp ebp,WM_MAX155
  ja .done
+ cmp byte [sm_window_kind155+ebp-1],5
+ je .hostwin357
  cmp byte [sm_window_kind155+ebp-1],HOSTWIN_KIND359
  jae .hostwin357
  test byte [mdi_work242+ebp-1],9
@@ -218,8 +223,11 @@ mdi_focus_leave359:
  jb .done
  cmp ebx,WM_MAX155
  ja .done
+ cmp byte [sm_window_kind155+ebx-1],5
+ je .notify382
  cmp byte [sm_window_kind155+ebx-1],HOSTWIN_KIND359
  jb .done
+.notify382:
  mov byte [mdi_blur359+ebx-1],1
 .done: pop ebx
  ret

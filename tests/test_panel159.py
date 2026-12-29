@@ -1,7 +1,8 @@
 """Exercise actual PE application code against mock syscalls; not a QEMU test."""
+import _repo  # Set up project imports for direct test execution.
 from pathlib import Path
 import shutil, subprocess, tempfile, unittest
-ROOT=Path(__file__).resolve().parent
+ROOT=Path(__file__).resolve().parents[1]
 @unittest.skipUnless(shutil.which('gcc'),'gcc required')
 class Panel159(unittest.TestCase):
     def run_app(self,name):

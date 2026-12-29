@@ -89,5 +89,5 @@ python build_iso.py --stage 30 --compress-help
 Der zusätzliche Hosttest verwendet GCC unter Linux und ein simuliertes FAT-Dateisystem.
 
 ```sh
-python -m unittest -v test_stage252 test_stage259 test_stage261
+python -m unittest -v tests.test_stage252 tests.test_stage259 tests.test_stage261
 ```

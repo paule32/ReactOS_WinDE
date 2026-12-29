@@ -47,7 +47,7 @@ python build_iso.py --stage 30
 Hosttests unter Linux mit GCC im Ordner reactos-de ausführen.
 
 ```sh
-python3 -B -m unittest -v test_stage240.Project240.test_clients test_stage267 test_stage268 test_stage272
+python3 -B -m unittest -v tests.test_stage240.Project240.test_clients tests.test_stage267 tests.test_stage268 tests.test_stage272
 ```
 
 Der Geometrietest prüft die Zeichenbefehle der GUI, die Klickfläche eines Buttons, die Änderung von 100 auf 101 Pixel, ein übergroßes Formular, das Verschieben, den Neustart und die Eingabegrenzen beider Zielumgebungen. Der DBRUN-Test lädt die beiden Fassungen der WFO ohne Quelldatei. Für den älteren MDI-Test werden bei fehlenden CD-Ressourcen TABLE1.DBF und README.TXT nur im temporären Testordner erzeugt.

@@ -58,7 +58,7 @@ Wie bei Project 266 das Ressourcenarchiv aus Stage 243 mit dem Quellbaum zusamme
 ```sh
 python build.py --stage 30 --native --pack-pe
 python build_iso.py --stage 30
-python -m unittest -v test_stage267
+python -m unittest -v tests.test_stage267
 ```
 
 Der Python-Inspektor benötigt nur die Standardbibliothek. Er liest eine aus dem Gast kopierte Datei, zeigt beide Header und auf Wunsch die Anweisungen an. Er führt keinen dBASE-Code aus.

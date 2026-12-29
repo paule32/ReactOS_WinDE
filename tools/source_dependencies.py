@@ -10,7 +10,7 @@ EXCLUDED={'dist','.git','.venv','venv','__pycache__','_site','manifests'}
 def inventory(root):
     root=Path(root)
     files=[]
-    for folder in ('src','tools'):
+    for folder in ('src','tools','tests'):
         files.extend(p for p in (root/folder).rglob('*') if p.is_file() and not p.is_symlink() and p.suffix.lower() in SUFFIXES and not EXCLUDED.intersection(p.relative_to(root).parts))
     files.extend(p for p in root.glob('*.py') if p.is_file() and not p.is_symlink())
     return sorted(p.relative_to(root).as_posix() for p in files)

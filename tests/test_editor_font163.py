@@ -1,9 +1,10 @@
 """Exercise the actual boot font selection/weighting with a mock ISO and real TTF staging."""
+import _repo  # Set up project imports for direct test execution.
 from pathlib import Path
 import shutil, subprocess, tempfile, unittest, os, io, contextlib
 from unittest.mock import patch
 from tools.desktop_assets156 import stage_iso_assets
-ROOT=Path(__file__).resolve().parent
+ROOT=Path(__file__).resolve().parents[1]
 
 class EditorFont163(unittest.TestCase):
     def test_select_and_weight(self):

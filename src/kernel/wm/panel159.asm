@@ -63,9 +63,36 @@ panel_call159:
  mov [panel_req159+16],eax
  ; Privileged CM counter. It is never passed through the PE wire.
  mov dword [panel_req159+20],cm_next
+ cmp eax,5
+ jne .dispatch383
+ mov dword [panel_req159+24],0
+ mov dword [panel_req159+28],0
+ pushad
+ mov eax,ebp
+ call wm_get
+ jc .geometry_done383
+ mov ecx,[edi+WM_Y]
+ add ecx,24
+ shl ecx,16
+ mov edx,[edi+WM_X]
+ add edx,4
+ mov cx,dx
+ mov [panel_req159+24],ecx
+ mov ecx,[comp_work_h352]
+ shl ecx,16
+ mov dx,[comp_width259]
+ mov cx,dx
+ mov [panel_req159+28],ecx
+.geometry_done383:
+ popad
+.dispatch383:
  mov edi,panel_req159
  call ul_panel159
  pop edi
+ cmp byte [sm_window_kind155+ebp-1],5
+ jne .not_registry383
+ call popup_sync383
+.not_registry383:
  cmp byte [sm_window_kind155+ebp-1],19
  je .caption_source379
  cmp byte [sm_window_kind155+ebp-1],SAVE_WINDOW362
@@ -101,7 +128,11 @@ panel_reset159:
  xor edx,edx
  call panel_call159
  test eax,eax
- jnz .done
+ jz .failed
+ cmp dword [eax+PN_MODE],FILE_OPEN363
+ jne .done
+ call panel_changed159
+ jmp .done
 .failed:
  mov eax,ebp
  call wm_destroy
@@ -113,10 +144,6 @@ panel_release159:
  call panel_kind159
  jc .done
  mov ebp,eax
- cmp byte [sm_window_kind155+ebp-1],5
- jne .mdi
- call reg_release374
-.mdi:
  mov byte [mdi_work242+ebp-1],0
  mov byte [mdi_limit242+ebp-1],0
  mov byte [mdi_blur359+ebp-1],0
@@ -504,8 +531,8 @@ panel_draw159:
  jmp .status
 
 .registry:
- call reg_draw374
- jmp .status
+ call mdi_draw240
+ jmp .used
 .help:
  xor ebp,ebp
 .line:
@@ -562,17 +589,15 @@ panel_click159:
  call panel_kind159
  jc .pass
  mov ebp,eax
+ cmp byte [sm_window_kind155+ebp-1],5
+ je .host382
  cmp byte [sm_window_kind155+ebp-1],17
  jb .classic240
+.host382:
  mov eax,2
  call mdi_pointer240
  jmp .used
 .classic240:
- cmp byte [sm_window_kind155+ebp-1],5
- jne .normal_click374
- call reg_click374
- jmp .used
-.normal_click374:
  mov esi,[gfx_cursor_x]
  sub esi,[edi+WM_X]
  mov ebx,[gfx_cursor_y]
@@ -892,6 +917,8 @@ panel_key159:
  mov eax,3
  mov ecx,[edi+8]
  mov edx,[edi+4]
+ cmp byte [sm_window_kind155+ebp-1],5
+ je .send_allowed242
  cmp byte [sm_window_kind155+ebp-1],17
  jb .send_key242
  ; Swallow typematic keeps at the same end before crossing Ring 3.
@@ -908,8 +935,7 @@ panel_key159:
 .send_key242:
  cmp byte [sm_window_kind155+ebp-1],5
  jne .other_key375
- mov dword [reg_click_owner375],0
- cmp edx,0x21
+ cmp dl,0x21
  jne .key379
  cmp byte [input_ctrl],0
  je .key379
@@ -949,9 +975,11 @@ panel_key159:
 panel_changed159:
  cmp byte [sm_window_kind155+ebp-1],5
  jne .ordinary378
- call reg_popup_signal379
  test eax,eax
  jz .dirty
+ cmp dword [eax+PN_MODE],10 ; Registry menu requested Close.
+ je .close_registry382
+ call mdi_changed242
  cmp dword [eax+PN_MODE],SAVE_OPEN362
  je save_dialog_open362
  cmp dword [eax+PN_MODE],FILE_OPEN363
@@ -962,7 +990,10 @@ panel_changed159:
  je save_dialog_open362
  cmp dword [eax+PN_MODE],APP_OPTIONS380
  je save_dialog_open362
- jmp .dirty
+ ret
+.close_registry382:
+ mov eax,ebp
+ jmp wm_destroy
 .ordinary378:
  test eax,eax
  jz .dirty
@@ -993,6 +1024,10 @@ panel_changed159:
  cmp dword [eax+PN_MODE],FILE_OPEN363
  je save_dialog_open362
  cmp dword [eax+PN_MODE],FOLDER_OPEN366
+ je save_dialog_open362
+ cmp dword [eax+PN_MODE],APP_DIALOG379
+ je save_dialog_open362
+ cmp dword [eax+PN_MODE],APP_INPUT379
  je save_dialog_open362
  cmp dword [eax+PN_MODE],4
  je .dirty
@@ -1206,7 +1241,7 @@ ftp_accounts233 db 'Users',0
 ftp_save233 db 'Save',0
 ftp_add233 db 'Add',0
 ftp_delete233 db 'Delete',0
-panel_req159 times 6 dd 0
+panel_req159 times 8 dd 0
 panel_labels159 dd panel_ip,panel_mask,panel_gateway,panel_dns1,panel_dns2
 panel_title159 db 'Network Settings',0
 panel_card1 db 'Network adapter 1',0

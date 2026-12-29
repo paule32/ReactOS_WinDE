@@ -1,5 +1,6 @@
+import _repo  # Set up project imports for direct test execution.
 import pathlib, subprocess, tempfile, unittest, sys
-ROOT=pathlib.Path(__file__).resolve().parent
+ROOT=pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'tools'))
 from build_reloc_kmod91 import build_reloc
 class Runtime91(unittest.TestCase):

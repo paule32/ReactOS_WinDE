@@ -1,9 +1,10 @@
 """Stage 200: native interpreter plus bounded PS/2 controller polling.
 The I/O instructions alone are mocked in the host assembly test.
 """
+import _repo  # Set up project imports for direct test execution.
 from pathlib import Path
 import platform, shutil, subprocess, tempfile, unittest
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parents[1]
 
 class Stage200(unittest.TestCase):
     @unittest.skipUnless(shutil.which('gcc'), 'gcc required')

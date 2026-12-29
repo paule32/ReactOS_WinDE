@@ -1,8 +1,9 @@
 """Syntax printing and graphical rich document regression."""
+import _repo  # Set up project imports for direct test execution.
 import shutil, subprocess, tempfile, unittest
 from pathlib import Path
 from tools.richprint214 import parse, colorref
-ROOT=Path(__file__).resolve().parent
+ROOT=Path(__file__).resolve().parents[1]
 class Stage215(unittest.TestCase):
     @unittest.skipUnless(shutil.which('gcc'),'gcc required')
     def test_document(self):

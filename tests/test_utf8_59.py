@@ -1,6 +1,7 @@
 """Host tests for the Fix 59 UTF-8 editor and VGA glyph upload."""
+import _repo  # Set up project imports for direct test execution.
 import pathlib, shutil, subprocess, sys, tempfile, unittest
-ROOT=pathlib.Path(__file__).resolve().parent
+ROOT=pathlib.Path(__file__).resolve().parents[1]
 @unittest.skipUnless(sys.platform.startswith('linux') and shutil.which('clang'),'Linux/Clang host test')
 class Utf8Editor59(unittest.TestCase):
     def run_c(self,source,*more):

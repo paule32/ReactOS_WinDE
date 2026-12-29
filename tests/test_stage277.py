@@ -1,4 +1,5 @@
 """Loopback integration tests using separate RDP and reverse-RFB peers. No guest required."""
+import _repo  # Set up project imports for direct test execution.
 import asyncio
 import contextlib
 import hashlib

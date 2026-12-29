@@ -3,6 +3,7 @@ bridge. BIOS, PIT interrupts, PMM and VESA are not emulated. Graphics primitives
 write a guarded RAM surface; command targets are instrumented. The guest QEMU
 smoke tests separately check the real PNG/Workbench and F10 markers.
 """
+import _repo  # Set up project imports for direct test execution.
 from pathlib import Path
 import errno
 import json
@@ -15,7 +16,7 @@ import unittest
 from test_resize_cursor import gas
 from test_compositor import constants
 
-ROOT=Path(__file__).resolve().parent
+ROOT=Path(__file__).resolve().parents[1]
 WM=ROOT/'src/kernel/wm'
 MENU=(WM/'menubar30.asm').read_text()
 WB=(WM/'workbench30.asm').read_text()

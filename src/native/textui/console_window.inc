@@ -20,6 +20,10 @@ static void cw_close141(void)
     for (unsigned i = 0; i < sizeof dos.input; i++)
         dos.input[i] = 0;
     dos_clear_input();
+#ifdef REDE_DOS_BATCH
+    dos_jobs_cancel();
+    dos_env_reset();
+#endif
     dos.open = 0;
 }
 static void cw_mouse141(int x, int y, int pressed, int held, int wheel)

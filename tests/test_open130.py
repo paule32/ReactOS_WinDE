@@ -1,4 +1,5 @@
 """Stage 130 host UI tests using a real, temporary FAT32 image."""
+import _repo  # Set up project imports for direct test execution.
 from test_open36 import OpenTests as Base
 import unittest
 import struct

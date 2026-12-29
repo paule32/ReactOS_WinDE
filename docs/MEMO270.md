@@ -35,7 +35,7 @@ Die DBF wird zunächst in einer temporären Datei geprüft. Geänderte Memo-Blö
 Im Ordner reactos-de mit Python und GCC unter Linux ausführen.
 
 ```sh
-python3 -m unittest -v test_stage242 test_stage269 test_stage270
+python3 -m unittest -v tests.test_stage242 tests.test_stage269 tests.test_stage270
 ```
 
 Der Test für Project 270 erzeugt unter anderem eine Tabelle mit der Textumgebung auf einem temporären FAT32-Abbild und öffnet die beiden Dateien im grafischen Designer über die Host-Testumgebung. Weitere Fälle prüfen mehrere Memo-Felder, blockübergreifende Texte, die maximale Eingabelänge, Speicherfehler, geänderte Dateien, den Verzicht auf Überschreiben fremder DBT-Dateien und das Löschen.

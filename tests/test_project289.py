@@ -1,8 +1,9 @@
 """Dynamic standalone EXEC: actual unregistered PE fixtures and manifest isolation."""
+import _repo  # Set up project imports for direct test execution.
 from pathlib import Path
 import hashlib, shutil, subprocess, tempfile, unittest
 from tools import net_manifest70 as manifest
-ROOT=Path(__file__).resolve().parent
+ROOT=Path(__file__).resolve().parents[1]
 
 class Project289(unittest.TestCase):
     @unittest.skipUnless(all(shutil.which(x) for x in ('gcc','clang','lld-link')), 'host compiler/linker required')
@@ -21,15 +22,28 @@ class Project289(unittest.TestCase):
             k=ROOT/'src/kernel/userland';exe=p/'host'
             subprocess.run(['gcc','-O2','-Wall','-Wextra','-Werror',str(ROOT/'src/tests/dos21_288_host.c'),*map(str,sorted(k.glob('*.c'))),str(ROOT/'src/native/fat32.c'),'-o',str(exe)],check=True)
             subprocess.run([str(exe),*map(str,fixtures)],check=True)
+    def test_kernel32_iso_namespaces(self):
+        from build_iso import stage_win32_apps
+        from tools.build_shell54 import GUI_KERNEL386
+        with tempfile.TemporaryDirectory() as tmp:
+            tree=Path(tmp)
+            files={name:name.encode() for name in manifest.NET_NAMES}
+            files['KERNEL32.DLL']=b'dBASE kernel'
+            gui=files[GUI_KERNEL386]
+            stage_win32_apps(tree,files)
+            self.assertEqual((tree/'WIN32/KERNEL32.DLL').read_bytes(),gui)
+            self.assertEqual(files['KERNEL32.DLL'],b'dBASE kernel')
+            self.assertNotIn(GUI_KERNEL386,files)
+
     def test_standalone_not_in_kernel_manifest(self):
         with tempfile.TemporaryDirectory() as tmp:
             p=Path(tmp)
-            for name in ('KERNEL32.DLL','TVISION.DLL',*manifest.NET_NAMES,*manifest.DOS21_APPS288):
+            for name in ('KERNEL32.DLL','TVISION.DLL',*manifest.NET_NAMES,*manifest.DOS21_IMAGES386):
                 (p/name).write_bytes(b'MZ'+name.encode().ljust(62,b'0'))
             trusted=manifest.files(p)
             kernel=b''.join(hashlib.sha256(data).digest() for data in trusted.values())
             head=manifest.header(p)
-            for name in manifest.DOS21_APPS288:
+            for name in manifest.DOS21_IMAGES386:
                 self.assertNotIn(name,head)
                 self.assertNotIn(name,trusted)
                 (p/name).write_bytes(b'MZ'+b'changed sample'.ljust(62,b'1'))

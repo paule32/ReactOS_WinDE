@@ -1,4 +1,5 @@
 """Logical VIC pixel alignment and scaled pointer compositing in production code."""
+import _repo  # Set up project imports for direct test execution.
 import ctypes as C
 import unittest
 import test_c64_mouse191 as prior

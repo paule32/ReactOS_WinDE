@@ -150,6 +150,8 @@ input_idle:
  call rdp_key279
  jc .key_log
 %endif
+ call popup_key383
+ jc .key_log
  call desk_key237
  jc .key_log
  ; A keyboard action can close/change a dialog or move focus.
@@ -164,8 +166,6 @@ input_idle:
  cmp byte [wm_switch_active154],0
  jne .global_switch169
  call launch_message_key160
- jc .key_log
- call reg_menu_key377
  jc .key_log
 .global_switch169:
 %endif

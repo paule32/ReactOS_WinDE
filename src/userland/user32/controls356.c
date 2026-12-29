@@ -12,7 +12,7 @@ static const GDICOLOR colors[BRUSH_COUNT]={
 
 static int valid_control(const REDE_CONTROL *c)
 {
-    return c->id && c->type>=REDE_BUTTON && c->type<=REDE_TAB &&
+    return c->id && c->type>=REDE_BUTTON && (c->type<=REDE_TAB || c->type==REDE_RADIO) &&
         !(c->flags&~(REDE_CONTROL_SELECTED|REDE_CONTROL_PRESSED|REDE_CONTROL_DISABLED)) &&
         c->w>=8 && c->w<=4096 && c->h>=9 && c->h<=4096 &&
         c->x>=-4096 && c->x<=4096 && c->y>=-4096 && c->y<=4096;
@@ -65,42 +65,54 @@ static const unsigned char *glyph(unsigned char ch)
     return 0;
 }
 
-/* The desktop ISO carries one rasterized Arial Regular face. The 16px line
- * contains a 10pt em (13 1/3px at 96 DPI) and coverage for Windows-1252. */
-enum { GLYPH_COUNT=224, GLYPH_STRIDE=1+REDE_UI_LINE_HEIGHT*REDE_UI_LINE_HEIGHT };
-static uint8_t arial[GLYPH_COUNT][GLYPH_STRIDE];
-static int font_checked, arial_ready;
+/* The desktop ISO supplies separate Arial Regular strikes at 96 DPI. */
+enum { GLYPH_COUNT=224 };
+static uint8_t arial10[GLYPH_COUNT*(1+REDE_UI_LINE_HEIGHT*REDE_UI_LINE_HEIGHT)];
+static uint8_t arial11[GLYPH_COUNT*(1+REDE_MENU_LINE_HEIGHT*REDE_MENU_LINE_HEIGHT)];
+typedef struct { uint8_t *glyphs; int cell,checked,ready; } font356;
+static font356 font10={arial10,REDE_UI_LINE_HEIGHT,0,0};
+static font356 font11={arial11,REDE_MENU_LINE_HEIGHT,0,0};
 
-static void load_font(void)
+static void load_font(font356 *font,const char *path,char point_digit)
 {
-    if (font_checked) return;
-    font_checked=1;
+    if (font->checked) return;
+    font->checked=1;
     static uint8_t header[4];
-    rede_cd56 read={.path="D:/WIN32/FONTS/ui10.a8", .length=sizeof header,
-                    .buffer=(uint32_t)(uintptr_t)header};
-    if (RedeCdRead(&read) || read.result!=sizeof header ||
-        read.size!=sizeof arial+sizeof header ||
-        header[0]!='U' || header[1]!='I' || header[2]!='1' || header[3]!='0') return;
-    for (unsigned off=0;off<sizeof arial;) {
-        unsigned n=sizeof arial-off;
+    unsigned stride=1+font->cell*font->cell, size=GLYPH_COUNT*stride;
+    rede_cd56 read={.length=sizeof header,.buffer=(uint32_t)(uintptr_t)header};
+    for (unsigned i=0;path[i];++i) read.path[i]=path[i];
+    if (RedeCdRead(&read) || read.result!=sizeof header || read.size!=size+sizeof header ||
+        header[0]!='U' || header[1]!='I' || header[2]!='1' || header[3]!=point_digit) return;
+    for (unsigned off=0;off<size;) {
+        unsigned n=size-off;
         if (n>REDE54_IO) n=REDE54_IO;
         read.offset=sizeof header+off;
         read.length=n;
-        read.buffer=(uint32_t)(uintptr_t)((uint8_t *)arial+off);
+        read.buffer=(uint32_t)(uintptr_t)(font->glyphs+off);
         if (RedeCdRead(&read) || read.result!=n) return;
         off+=n;
     }
     for (unsigned i=0;i<GLYPH_COUNT;++i)
-        if (!arial[i][0] || arial[i][0]>REDE_UI_LINE_HEIGHT) return;
-    arial_ready=1;
+        if (!font->glyphs[i*stride] || font->glyphs[i*stride]>font->cell) return;
+    font->ready=1;
+}
+
+static const font356 *strike356(int height)
+{
+    if (height==REDE_MENU_LINE_HEIGHT) {
+        load_font(&font11,"D:/WIN32/FONTS/ui11.a8",'1');
+        if (font11.ready) return &font11;
+    }
+    load_font(&font10,"D:/WIN32/FONTS/ui10.a8",'0');
+    return &font10;
 }
 
 int rede_char_width(unsigned char ch,int height)
 {
-    load_font();
+    const font356 *font=strike356(height);
     if (ch<32) ch='?';
-    int base=arial_ready ? arial[ch-32][0] : 6;
-    int width=(base*height+REDE_UI_LINE_HEIGHT/2)/REDE_UI_LINE_HEIGHT;
+    int base=font->ready ? font->glyphs[(ch-32)*(1+font->cell*font->cell)] : 6;
+    int width=(base*height+font->cell/2)/font->cell;
     return width>0 ? width : 1;
 }
 
@@ -118,13 +130,15 @@ static void paint_glyph(control_painter *p,int x,int y,unsigned char ch,unsigned
     int height,int right,int first_row,int last_row)
 {
     GDICOLOR ink=colors[color];
-    if (arial_ready) {
+    const font356 *font=strike356(height);
+    if (font->ready) {
         if (ch<32) ch='?';
-        const uint8_t *mask=arial[ch-32]+1;
+        int cell=font->cell;
+        const uint8_t *mask=font->glyphs+(ch-32)*(1+cell*cell)+1;
         for (int j=first_row;j<last_row;++j) {
-            unsigned row=(unsigned)(j*REDE_UI_LINE_HEIGHT/height)*REDE_UI_LINE_HEIGHT;
+            unsigned row=(unsigned)(j*cell/height)*cell;
             for (int k=0;k<height && x+k<right;++k) {
-                unsigned a=mask[row+k*REDE_UI_LINE_HEIGHT/height];
+                unsigned a=mask[row+k*cell/height];
                 if (a) {
                     GDICOLOR pixel=a==255 ? ink : mix(ink,GetPixel(p->dc,x+k,y+j),a);
                     (void)SetPixel(p->dc,x+k,y+j,pixel);
@@ -149,32 +163,42 @@ static void paint_glyph(control_painter *p,int x,int y,unsigned char ch,unsigned
 
 void rede_glyph(control_painter *p,int x,int y,unsigned char ch,unsigned color,int height,int right)
 {
-    load_font();
     paint_glyph(p,x,y,ch,color,height,right,0,height);
 }
 
-void rede_text(control_painter *p,int x,int y,int right,int height,const char *s,unsigned color)
+void rede_text_at_height(control_painter *p,int x,int y,int right,int height,const char *s,
+                         unsigned color,int font_height)
 {
     if (height<=0) return;
-    int top=(height-REDE_UI_LINE_HEIGHT)/2;
+    int top=(height-font_height)/2;
     int first=top<0 ? -top : 0;
     int end=height-top;
-    if (end>REDE_UI_LINE_HEIGHT) end=REDE_UI_LINE_HEIGHT;
+    if (end>font_height) end=font_height;
     for (unsigned i=0;i<64 && s[i] && s[i]!='\t' && !p->failed;++i) {
         unsigned char ch=(unsigned char)s[i];
-        int advance=rede_char_width(ch,REDE_UI_LINE_HEIGHT);
+        int advance=rede_char_width(ch,font_height);
         if (x+advance>right) break;
-        paint_glyph(p,x,y+top,ch,color,REDE_UI_LINE_HEIGHT,right,first,end);
+        paint_glyph(p,x,y+top,ch,color,font_height,right,first,end);
         x+=advance;
     }
 }
 
-int rede_text_width(const char *s)
+void rede_text(control_painter *p,int x,int y,int right,int height,const char *s,unsigned color)
+{
+    rede_text_at_height(p,x,y,right,height,s,color,REDE_UI_LINE_HEIGHT);
+}
+
+int rede_text_width_at_height(const char *s,int height)
 {
     int width=0;
     for (unsigned i=0;i<64 && s[i] && s[i]!='\t';++i)
-        width+=rede_char_width((unsigned char)s[i],REDE_UI_LINE_HEIGHT);
+        width+=rede_char_width((unsigned char)s[i],height);
     return width;
+}
+
+int rede_text_width(const char *s)
+{
+    return rede_text_width_at_height(s,REDE_UI_LINE_HEIGHT);
 }
 
 void rede_draw_control(control_painter *p,const REDE_CONTROL *c)
@@ -207,6 +231,22 @@ void rede_draw_control(control_painter *p,const REDE_CONTROL *c)
             text_x=x+19;
         }
         break;
+    case REDE_RADIO: {
+        if (w<16 || h<13) break;
+        static const uint8_t radius[13]={2,4,5,5,6,6,6,6,6,5,5,4,2};
+        int cx=x+8,cy=y+h/2;
+        for (int i=0;i<13;++i) {
+            int r=radius[i], row=cy-6+i;
+            rede_fill(p,cx-r,row,2*r+1,1,SHADE);
+            if (i && i<12) rede_fill(p,cx-r+1,row,2*r-1,1,LIGHT);
+        }
+        if (c->flags&REDE_CONTROL_SELECTED) {
+            rede_fill(p,cx-2,cy-2,5,5,ink);
+            rede_fill(p,cx-1,cy-3,3,7,ink);
+        }
+        text_x=x+19;
+        break;
+    }
     case REDE_TAB: {
         int selected=!!(c->flags&REDE_CONTROL_SELECTED);
         rede_edges(p,x,y,w,h,0,selected);

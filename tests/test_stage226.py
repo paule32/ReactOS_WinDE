@@ -1,4 +1,5 @@
 """Regression for packed shell bundle and both NASM loader configurations."""
+import _repo  # Set up project imports for direct test execution.
 import platform
 import shutil
 import subprocess
@@ -7,7 +8,7 @@ import unittest
 from pathlib import Path
 from test_resize_cursor import gas
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parents[1]
 
 class Stage226(unittest.TestCase):
     @unittest.skipUnless(shutil.which('nasm'), 'NASM not installed')

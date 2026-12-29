@@ -1,4 +1,5 @@
 """Both dBASE environments highlight NESTED.PRG."""
+import _repo  # Set up project imports for direct test execution.
 from pathlib import Path
 import platform
 import shutil
@@ -6,7 +7,7 @@ import subprocess
 import tempfile
 import unittest
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parents[1]
 EXAMPLE = str(ROOT / "examples/env265/NESTED.PRG")
 HOST = "src/tests/branches265_host.c"
 

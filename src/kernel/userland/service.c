@@ -1,6 +1,7 @@
 #include "service.h"
 #include "dos21_288.h"
 #include "../../common/dos21_287.h"
+#include "../../common/dos21_386.h"
 #define ERR 0xffffffffu
 static int string(ul_service49 *t, ul32 sp, ul32 va, char *s, ul32 cap)
 {
@@ -110,8 +111,11 @@ static int dos21_dispatch287(ul_gate49 *g, ul_trap46 *f)
     }else if((ax>>8)==0x30){
         f->eax=(f->eax&0xffff0000u)|7u; /* DOS compatibility version 7.0 */
         f->ebx=0;f->ecx=0;
-    }else if((ax>>8)==0x4c && g->call_mode){
-        g->cpu->result=ax&255u;g->completion=2;return 1;
+    }else if(g->call_mode && ((ax&0xff00u)==0x4c00u || ax==REDE_DOS21_EXIT32)){
+        /* The caller's EXEC receives the zero-extended AL from a DOS exit. */
+        g->cpu->result=ax==REDE_DOS21_EXIT32?f->edx:ax&0xffu;
+        g->completion=2;
+        return 1;
     }else{
         return ul_dos_dispatch288(g,f);
     }

@@ -233,6 +233,19 @@ int fat_dos_directory(fat32 *f, const char *p)
 {
     return simple(f, p, R54_DIR);
 }
+int fat_metadata354(fat32 *f, const char *p, u32 *stamp, u32 *size, u8 *attr)
+{
+    rede_request54 r;
+    if (!request(&r, R54_DATE193, p))
+        return -1;
+    r.offset = REDE54_METADATA354;
+    if (call(&r, f))
+        return -1;
+    *stamp = r.result;
+    *size = r.size;
+    *attr = (u8)r.attr;
+    return 0;
+}
 void fat_dos_date(u16 date)
 {
     (void)date; /* Kernel supplies RTC date on create. */

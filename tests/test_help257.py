@@ -1,4 +1,5 @@
 """Regression suite for the Qt5 tools, compatible with the source distribution."""
+import _repo  # Set up project imports for direct test execution.
 import base64
 import gettext
 import io
@@ -10,7 +11,7 @@ import unittest
 from unittest.mock import patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parents[1]
 PROJECT = (ROOT / "tools/help_editor.py").is_file()
 if PROJECT:
     from tools import help_editor as he

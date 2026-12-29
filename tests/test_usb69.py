@@ -1,6 +1,7 @@
 """USB controller descriptor builders, removable media lifecycle, real FAT ABI and shell."""
+import _repo  # Set up project imports for direct test execution.
 import pathlib, subprocess, tempfile, unittest, shutil, sys
-ROOT=pathlib.Path(__file__).resolve().parent
+ROOT=pathlib.Path(__file__).resolve().parents[1]
 USB=ROOT/'src/drivers/usb'; K=ROOT/'src/kernel/userland'
 class Usb69(unittest.TestCase):
  def test_media_and_fat_abi(self):

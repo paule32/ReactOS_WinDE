@@ -1,4 +1,4 @@
-"""One 96-DPI Arial Regular strike for the centralized Win32 controls."""
+"""96-DPI Arial Regular strikes for the shared controls and context menus."""
 import os
 from pathlib import Path
 
@@ -21,7 +21,7 @@ def arial_source(root):
     return None
 
 
-def rasterize(face):
+def rasterize(face, cell=CELL, baseline=12):
     from PIL import Image, ImageDraw
 
     # 10 * 96 / 72 = 13 1/3 px. Render at 3x so the em size is exactly 40 px.
@@ -31,23 +31,23 @@ def rasterize(face):
         ch = bytes((code,)).decode('cp1252', errors='replace')
         if code == 127 or ch == '\ufffd':
             ch = '?'
-        mask = Image.new('L', (CELL * scale, CELL * scale))
-        ImageDraw.Draw(mask).text((0, 12 * scale), ch, font=face, anchor='ls', fill=255)
-        advance = max(1, min(CELL, round(face.getlength(ch) / scale)))
+        mask = Image.new('L', (cell * scale, cell * scale))
+        ImageDraw.Draw(mask).text((0, baseline * scale), ch, font=face, anchor='ls', fill=255)
+        advance = max(1, min(cell, round(face.getlength(ch) / scale)))
         data.append(advance)
-        data.extend(mask.resize((CELL, CELL), Image.Resampling.BOX).tobytes())
+        data.extend(mask.resize((cell, cell), Image.Resampling.BOX).tobytes())
     return bytes(data)
 
 
-def arial_strike(root):
+def arial_strike(root, points=10):
     path = arial_source(root)
     if path is None:
         return None
     try:
         from PIL import ImageFont
     except ImportError as exc:
-        raise RuntimeError('Arial 10 pt requires Pillow: python -m pip install Pillow') from exc
-    face = ImageFont.truetype(str(path), 40)
+        raise RuntimeError('Arial strikes require Pillow: python -m pip install Pillow') from exc
+    face = ImageFont.truetype(str(path), points * 4)
     if face.getname()[0].casefold() != 'arial' or face.getname()[1].casefold() != 'regular':
         raise ValueError(f'Expected Arial Regular in {path}; got {face.getname()}')
-    return rasterize(face)
+    return rasterize(face, 18, 14) if points == 11 else rasterize(face)

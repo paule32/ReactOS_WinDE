@@ -1,4 +1,5 @@
 """Large hardfiles and cooperative file transfer."""
+import _repo  # Set up project imports for direct test execution.
 import test_project297 as base
 from test_project297 import ROOT
 import unittest

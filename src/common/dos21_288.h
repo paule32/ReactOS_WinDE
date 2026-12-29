@@ -7,7 +7,10 @@
 /* Helpers are also compilable in the existing non-PE host test harnesses. */
 static inline unsigned dos21_catalog288(const char *name)
 {
-#if defined(__i386__) && defined(_WIN32)
+#ifdef REDE_DOS21_USE_DLL
+    REDE_DOS21_REGS call={.eax=DOS21_CATALOG288,.edx=(uint32_t)(uintptr_t)name};
+    return RedeDosInt21(&call)?call.eax:0;
+#elif defined(__i386__) && defined(_WIN32)
     uint32_t a=DOS21_CATALOG288;unsigned char cf;
     __asm__ volatile("int $0x21; setc %1":"+a"(a),"=qm"(cf):"d"(name):"cc","memory");
     return cf?0:a;
@@ -33,7 +36,13 @@ static inline int dos21_local_path289(char *out,unsigned cap,const char *prompt,
 }
 static inline int dos21_run288(const char *name,uint32_t *result,uint32_t *pid)
 {
-#if defined(__i386__) && defined(_WIN32)
+#ifdef REDE_DOS21_USE_DLL
+    REDE_DOS21_REGS call={.eax=REDE_DOS21_EXEC,.edx=(uint32_t)(uintptr_t)name};
+    int ok=RedeDosInt21(&call);
+    *result=call.eax;
+    *pid=ok?call.ebx:0;
+    return ok;
+#elif defined(__i386__) && defined(_WIN32)
     uint32_t a=0x4b00,b=0;unsigned char cf;
     __asm__ volatile("int $0x21; setc %2":"+a"(a),"+b"(b),"=qm"(cf):"d"(name):"cc","memory");
     *result=a;*pid=cf?0:b;return !cf;
@@ -43,7 +52,12 @@ static inline int dos21_run288(const char *name,uint32_t *result,uint32_t *pid)
 }
 static inline unsigned dos21_read_output288(char *buf,unsigned cap,unsigned *dropped)
 {
-#if defined(__i386__) && defined(_WIN32)
+#ifdef REDE_DOS21_USE_DLL
+    REDE_DOS21_REGS call={.eax=DOS21_OUTPUT288,.ecx=cap,.edx=(uint32_t)(uintptr_t)buf};
+    int ok=RedeDosInt21(&call);
+    *dropped=call.ebx;
+    return ok?call.eax:0;
+#elif defined(__i386__) && defined(_WIN32)
     uint32_t a=DOS21_OUTPUT288,b=0;unsigned char cf;
     __asm__ volatile("int $0x21; setc %2":"+a"(a),"+b"(b),"=qm"(cf):"c"(cap),"d"(buf):"cc","memory");
     *dropped=b;return cf?0:a;
@@ -53,7 +67,10 @@ static inline unsigned dos21_read_output288(char *buf,unsigned cap,unsigned *dro
 }
 static inline int dos21_unload288(unsigned pid)
 {
-#if defined(__i386__) && defined(_WIN32)
+#ifdef REDE_DOS21_USE_DLL
+    REDE_DOS21_REGS call={.eax=DOS21_UNLOAD288,.ebx=pid};
+    return RedeDosInt21(&call);
+#elif defined(__i386__) && defined(_WIN32)
     uint32_t a=DOS21_UNLOAD288;unsigned char cf;
     __asm__ volatile("int $0x21; setc %1":"+a"(a),"=qm"(cf):"b"(pid):"cc","memory");return !cf;
 #else
@@ -84,7 +101,7 @@ static inline int dos21_decimal288(const char *s,uint32_t *out)
     while(*s){unsigned d=(unsigned)(*s++-'0');if(d>9||n>(0xffffffffu-d)/10u)return 0;n=n*10u+d;}
     *out=n;return 1;
 }
-static inline void dos21_run_report288(const char *name,void *ctx,dos21_line288 line)
+static inline uint32_t dos21_run_report288(const char *name,void *ctx,dos21_line288 line)
 {
     uint32_t rc,pid;int ok=dos21_run288(name,&rc,&pid);
     char chunk[128],text[128];unsigned used=0,dropped=0,anydrop=0,n;
@@ -101,6 +118,7 @@ static inline void dos21_run_report288(const char *name,void *ctx,dos21_line288 
     if(anydrop)line(ctx,"DOS21 output truncated.");
     dos21_number288(ctx,line,ok?"Exit code: ":"DOS21 error: ",rc);
     if(pid)dos21_number288(ctx,line,"Resident PID: ",pid);
+    return rc;
 }
 static inline const char *dos21_subcommand288(const char *s,const char *keyword)
 {
@@ -109,10 +127,16 @@ static inline const char *dos21_subcommand288(const char *s,const char *keyword)
     while(*s==' ')s++;
     return s;
 }
-static inline int dos21_command288(const char *arg,void *ctx,dos21_line288 line)
+static inline int dos21_command288(const char *arg,void *ctx,dos21_line288 line,uint32_t *exit_code)
 {
     const char *p;uint32_t n;
-    if((p=dos21_subcommand288(arg,"RUN"))!=0){if(*p)dos21_run_report288(p,ctx,line);else line(ctx,"Usage: DOS21 RUN program.exe");return 1;}
+    if((p=dos21_subcommand288(arg,"RUN"))!=0){
+        uint32_t code=1;
+        if(*p)code=dos21_run_report288(p,ctx,line);
+        else line(ctx,"Usage: DOS21 RUN program.exe");
+        if(exit_code)*exit_code=code;
+        return 1;
+    }
     if((p=dos21_subcommand288(arg,"CALL"))!=0){n=7;if(*p&&!dos21_decimal288(p,&n))line(ctx,"Usage: DOS21 CALL [number]");
         else if(dos21_call60_288(&n))dos21_number288(ctx,line,"INT 60h result: ",n);else line(ctx,"INT 60h not installed or failed.");
         return 1;}

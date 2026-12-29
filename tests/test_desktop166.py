@@ -1,8 +1,9 @@
 """Stage 166: real PE document model (mocked filesystem) and x86 painter."""
+import _repo  # Set up project imports for direct test execution.
 import platform, shutil, subprocess, tempfile, unittest
 from pathlib import Path
 from test_desktop158 import source158
-ROOT=Path(__file__).resolve().parent
+ROOT=Path(__file__).resolve().parents[1]
 class Dialog166(unittest.TestCase):
     @unittest.skipUnless(shutil.which('gcc'),'gcc required')
     def test_cached_dialog_and_drives(self):

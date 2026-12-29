@@ -1,7 +1,8 @@
 """Exercise Stage 193's editor model and recursive folder operations."""
+import _repo  # Set up project imports for direct test execution.
 import shutil, subprocess, tempfile, unittest
 from pathlib import Path
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parents[1]
 class Folders193(unittest.TestCase):
     @unittest.skipUnless(shutil.which('gcc'), 'gcc required')
     def test_folder_snapshot_and_navigation(self):

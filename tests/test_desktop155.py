@@ -3,6 +3,7 @@ GNU as checks the instruction subset; the x86-64 bridge preserves 32-bit
 registers and four-byte explicit stack slots. BIOS, IRQs, VESA and the
 full NASM kernel are not emulated. Pixel output is the real RGB565 painter.
 """
+import _repo  # Set up project imports for direct test execution.
 from pathlib import Path
 import platform
 import re
@@ -13,7 +14,7 @@ import unittest
 from test_compositor import constants
 from tools.build_start_icons155 import NAMES, generate, pixels
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parents[1]
 WM = ROOT/'src/kernel/wm'
 
 
@@ -130,6 +131,9 @@ def source155():
     desktop=(WM/'desktop.asm').read_text()
     ui=(WM/'uifont30.asm').read_text(); menu=(WM/'menubar30.asm').read_text()
     start=(WM/'start155.asm').read_text().replace('%include "starticons155.inc"',(WM/'starticons155.inc').read_text())
+    geometry = '\n'.join(line for line in comp.splitlines()
+                         if re.match(r'^comp_(?:width259|height259|pitch259|visible_bytes352|work_h352|max_[xy]352) dd ',line))
+    geometry += '\nCOMP_BAR times 64000 db 0\ncomp_element_end: ret\n'
     parts=[stage30(wnd),stage30(between(z,'wm_raise:','wm_caption_icon:')),stage30(between(sh,'sh_visible:','sh_background:')),
            between(fr,'WM_EDGE_L equ','wm_frame_press:'),between(fr,'wm_toggle_max:','; EAX desired size'),
            stage30(between(comp,'comp_target:','; Shadow contains')),
@@ -138,7 +142,7 @@ def source155():
            between(gfx,'gfx_setpixel:','; EAX=x0'),between(gfx,'gfx_textout:','%if STAGE >= 28\n; Alpha mask'),
            between(gfx,'gfx_alpha_mask:','%endif\n\ngfx_base'),stage30(gfx[gfx.index('gfx_font_chars db'):]),
            'UI_STRIDE equ 257\nUI_STYLE equ 95*UI_STRIDE\n'+ui[ui.index('ui_title_text:'):],
-           between(menu,'wm_menu_ink154:','app_menu_owner dd'),(WM/'taskswitch154.asm').read_text(),stage30(start)]
+           geometry,between(menu,'wm_menu_ink154:','app_menu_owner dd'),(WM/'taskswitch154.asm').read_text(),stage30(start)]
     prefix='.intel_syntax noprefix\n.code64\n.text\n.equ SH_BAR,566\n'
     prefix+=''.join(f'.equ {k},{v}\n' for k,v in constants().items() if k.startswith('WIN95_'))
     # Selected code has writable data embedded amongst the functions (like

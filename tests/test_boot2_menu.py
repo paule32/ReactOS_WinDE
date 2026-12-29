@@ -2,6 +2,7 @@
 instructions translated from the 16-bit menu; BIOS and VGA memory are mocked.
 It is not a full NASM, BIOS or QEMU test.
 """
+import _repo  # Set up project imports for direct test execution.
 from pathlib import Path
 import platform
 import re
@@ -11,7 +12,7 @@ import tempfile
 import unittest
 import hashlib
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parents[1]
 MENU = ROOT / 'src/include/boot2_menu.inc'
 ORIGINAL = ROOT / 'src/reference/boot2.asm'
 

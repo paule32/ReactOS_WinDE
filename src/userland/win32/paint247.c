@@ -1,5 +1,4 @@
-/* PAINT.EXE: PE32 cooperative RGB canvas. Pixels stay in private memory.
-   The supervisor takes an RGB565 snapshot and draws the text labels. */
+/* PAINT.EXE owns the artwork. USER32 renders the controls and publishes dirty RGB565 rectangles. */
 #include "mdi240.h"
 #include "project240.h"
 #include "codec247.h"
@@ -8,8 +7,18 @@ static void status(const char *s)
 {
     copy(message, sizeof message, s);
 }
+#ifdef REDE_LEGACY_FILE_PICKER_TEST
 #include "../tvision/buttons242.h"
 #include "../wdm/menu243.h"
+#else
+#include "hosted359.h"
+enum { FACE=0xc618, WHITE=0xffff, NAVY=0x0010 };
+static REDE_HWND paint_window385;
+static void artwork_damage385(int,int,int,int);
+static void view_damage385(void);
+static void paint_prompt385(int);
+static void accept247(void);
+#endif
 enum
 {
     BLACK = 0,
@@ -19,7 +28,10 @@ enum
 };
 static int W = 748, H = 522, iw, ih, zoom = 1, ox, oy, vw, vh, tool = 6, pen = 1, dirty, grid,
            solid;
-static int menu = -1, dialog, after, all, hold, sx, sy, lx, ly, tx, ty, poly, curve, canUndo,
+#ifdef REDE_LEGACY_FILE_PICKER_TEST
+static int menu = -1;
+#endif
+static int dialog, after, all, hold, sx, sy, lx, ly, tx, ty, poly, curve, canUndo,
            canRedo, oldDirty;
 static int sel, ax, ay, bx, by, clipw, cliph, clippedFree;
 static int freeX[512], freeY[512], freeCount;
@@ -32,6 +44,9 @@ static int original = -1, protectOriginal, snapshotSize250;
 static char path[PATH241], name[13], cdTitle251[64], cdPath364[256];
 static unsigned short screen[800 * 600];
 static mdi240 *wire;
+#ifndef REDE_LEGACY_FILE_PICKER_TEST
+static REDE_RECT artwork_clip385={0,0,800,600};
+#endif
 static unsigned palette[28] = {0,        0x808080, 0x800000, 0x808000, 0x008000, 0x008080,
                                0x000080, 0x800080, 0x808040, 0x004040, 0x0080ff, 0x004080,
                                0x4000ff, 0x804000, 0xffffff, 0xc0c0c0, 0xff0000, 0xffff00,
@@ -59,8 +74,13 @@ static int inside(int x, int y, int a, int b, int w, int h)
 }
 static void rect(int x, int y, int w, int h, int color)
 {
-    for (int j = high(y, 0); j < low(y + h, H); j++)
-        for (int i = high(x, 0); i < low(x + w, W); i++)
+#ifdef REDE_LEGACY_FILE_PICKER_TEST
+    struct {int left,top,right,bottom;} clip={0,0,W,H};
+#else
+    REDE_RECT clip=artwork_clip385;
+#endif
+    for (int j = high(y, clip.top); j < low(y + h, clip.bottom); j++)
+        for (int i = high(x, clip.left); i < low(x + w, clip.right); i++)
             screen[j * W + i] = color;
 }
 static void edge(int x, int y, int w, int h, int c, int d)
@@ -76,6 +96,7 @@ static void bevel(int x, int y, int w, int h, int down)
     edge(x, y, w, h, down ? GRAY : WHITE, down ? WHITE : BLACK);
     edge(x + 1, y + 1, w - 2, h - 2, down ? BLACK : FACE, down ? FACE : GRAY);
 }
+#ifdef REDE_LEGACY_FILE_PICKER_TEST
 static void text(int x, int y, int w, const char *s, int color)
 {
     unsigned n = length(s) + 1;
@@ -92,6 +113,8 @@ static void menu_text361(int x,int y,int w,const char *s,int color)
     text(x,y,w,s,color);
     if (wire->count>before) wire->items[before].h=MDI_MENU_LINE361;
 }
+
+#endif
 
 static void line(int x, int y, int u, int v, int size, unsigned c, int raster)
 {
@@ -251,6 +274,7 @@ static void bounds(void)
     ox = limit(ox, 0, high(0, iw * zoom - vw));
     oy = limit(oy, 0, high(0, ih * zoom - vh));
 }
+#ifdef REDE_LEGACY_FILE_PICKER_TEST
 static void bar(int vertical)
 {
     int n = vertical ? vh : vw, x = vertical ? CX + vw : CX, y = vertical ? CY : CY + vh;
@@ -276,6 +300,7 @@ static void bar(int vertical)
     bevel(x + (vertical ? 0 : off), y + (vertical ? off : 0), vertical ? 19 : sz,
           vertical ? sz : 19, 0);
 }
+#endif
 static void history(void)
 {
     memcpy(undoPic, pic, iw * ih * 4);
@@ -303,6 +328,9 @@ static void reset247(void)
     ox = oy = sel = hold = curve = poly = canUndo = canRedo = 0;
     tx = ty = 0;
     bounds();
+#ifndef REDE_LEGACY_FILE_PICKER_TEST
+    view_damage385();
+#endif
 }
 static void blank(int w, int h)
 {
@@ -742,7 +770,9 @@ static void type247(int c)
     tx = low(iw, tx + 12);
 }
 static const char *heads[] = {"File", "Edit", "View", "Image", "Options", "Help"};
+#ifdef REDE_LEGACY_FILE_PICKER_TEST
 static const int hx[] = {7, 55, 104, 161, 224, 299, 353};
+#endif
 /* Independent label and accelerator columns, also used for keyboard navigation. */
 typedef struct
 {
@@ -776,6 +806,7 @@ static int rowCount251(int m)
         k++;
     return k;
 }
+#ifdef REDE_LEGACY_FILE_PICKER_TEST
 enum
 {
     MENU_KEY251 = 134 + WDM_POPUP_ICON361,
@@ -786,10 +817,12 @@ static tv_rect dropdown251(int m)
     int w = (m < 2 ? 236 : 176) + WDM_POPUP_ICON361;
     return (tv_rect){low(hx[m], W - w - 8), 44, w, 6 + rowCount251(m) * MENU_ROW251};
 }
+#endif
 static const char *tools247[] = {"Free selection", "Select",    "Eraser",  "Fill",
                                  "Pick color",     "Magnifier", "Pencil",  "Brush",
                                  "Airbrush",       "Text",      "Line",    "Curve",
                                  "Rectangle",      "Polygon",   "Ellipse", "Rounded rectangle"};
+#ifdef REDE_LEGACY_FILE_PICKER_TEST
 static int hot = -1;
 static void drawMenu251(void);
 static int D(int d)
@@ -857,7 +890,9 @@ static void panelButton(int a, int y, int w, const char *label)
     text(a + 9, y + 5, w - 12, label, 0);
 }
 static void prompt(void);
+#endif
 #include "savefile250.h"
+#ifdef REDE_LEGACY_FILE_PICKER_TEST
 static void prompt(void)
 {
     int x = dx(), y = dy(), w = dw(), h = D(dialog), b = y + h - 37;
@@ -931,11 +966,23 @@ static void canvas250(void)
         text(10, 33, W - 22, "Enlarge the Paint window to continue.", 0);
         return;
     }
+#else
+static void draw_artwork385(void)
+{
+    rect(4,24,W-8,H-28,FACE);
+    if (W<356 || H<348) return;
+#endif
     edge(5, 45, W - 10, H - 131, GRAY, WHITE);
     bevel(CX - 4, CY - 4, vw + 27, vh + 27, 1);
     rect(CX, CY, vw, vh, GRAY);
-    for (int j = 0; j < vh && j + oy < ih * zoom; j++)
-        for (int i = 0; i < vw && i + ox < iw * zoom; i++)
+#ifndef REDE_LEGACY_FILE_PICKER_TEST
+    int bottom=low(vh,artwork_clip385.bottom-CY), right=low(vw,artwork_clip385.right-CX);
+    int top=high(0,artwork_clip385.top-CY), left=high(0,artwork_clip385.left-CX);
+#else
+    int bottom=vh,right=vw,top=0,left=0;
+#endif
+    for (int j = top; j < bottom && j + oy < ih * zoom; j++)
+        for (int i = left; i < right && i + ox < iw * zoom; i++)
         {
             unsigned c = pic[(j + oy) / zoom * iw + (i + ox) / zoom];
             screen[(CY + j) * W + CX + i] =
@@ -962,8 +1009,10 @@ static void canvas250(void)
                     rect(CX + u, CY + i, 1, 1, i & 2 ? WHITE : 0);
             }
     }
+#ifdef REDE_LEGACY_FILE_PICKER_TEST
     bar(0);
     bar(1);
+#endif
     int step = limit((H - 144) / 8, 25, 34);
     for (int i = 0; i < 16; i++)
     {
@@ -1003,6 +1052,7 @@ static void canvas250(void)
     edge(5, H - 30, W - 256, 24, GRAY, WHITE);
     edge(W - 250, H - 30, 132, 24, GRAY, WHITE);
     edge(W - 116, H - 30, 110, 24, GRAY, WHITE);
+#ifdef REDE_LEGACY_FILE_PICKER_TEST
     text(10, H - 26, W - 267, message, 0);
     char v[40], n[12];
     digits(v, iw);
@@ -1019,7 +1069,9 @@ static void canvas250(void)
         menu_text361(hx[i] + 6, 26, hx[i + 1] - hx[i] - 7, heads[i], BLACK);
     if (dialog && dialog != 3 && dialog != 6)
         prompt();
+#endif
 }
+#ifdef REDE_LEGACY_FILE_PICKER_TEST
 /* Commands overlay the cached RGB565 canvas. Even the unselected rows
    emit fills, so a change of highlight only damages the affected rows. */
 static void drawMenu251(void)
@@ -1040,12 +1092,18 @@ static void drawMenu251(void)
             menu_text361(x + MENU_KEY251, top + 3, w - MENU_KEY251 - 7, r->key, fgColor);
     }
 }
+#endif
+
 static void file247(int op)
 {
     if ((op == 1 || op == 2 || op == 5) && dirty)
     {
-        dialog = 1;
         after = op;
+#ifdef REDE_LEGACY_FILE_PICKER_TEST
+        dialog = 1;
+#else
+        paint_prompt385(1);
+#endif
         return;
     }
     if (op == 1)
@@ -1074,7 +1132,7 @@ static void accept247(void)
         int x = 0, y = 0, i = 0;
         while (i < 4 && name[i] >= '0' && name[i] <= '9')
             x = 10 * x + name[i++] - 48;
-        if (name[i] != 'X')
+        if (name[i] != 'X' && name[i] != 'x')
             return;
         i++;
         while (i < 9 && name[i] >= '0' && name[i] <= '9')
@@ -1097,9 +1155,13 @@ static void accept247(void)
 }
 static void action247(int m, int r)
 {
+#ifdef REDE_LEGACY_FILE_PICKER_TEST
     menu = -1;
     if (m != 0 || (r != 1 && r != 3))
-        prev250.live = 0; /* The action may change the canvas. */
+        prev250.live = 0;
+#else
+    if (m==1 || m==2 || (m==3 && r<4)) view_damage385();
+#endif
     if (m == 0)
         file247(r + 1);
     if (m == 1)
@@ -1135,8 +1197,12 @@ static void action247(int m, int r)
             append(name, 13, "X");
             digits(n, ih);
             append(name, 13, n);
+#ifdef REDE_LEGACY_FILE_PICKER_TEST
             dialog = 4;
             all = 1;
+#else
+            paint_prompt385(4);
+#endif
             return;
         }
         history();
@@ -1169,7 +1235,11 @@ static void action247(int m, int r)
     if (m == 5)
     {
         if (r)
+#ifdef REDE_LEGACY_FILE_PICKER_TEST
             openAbout254();
+#else
+            paint_prompt385(6);
+#endif
         else
             wire->run.action = RUN_HELP254;
     }
@@ -1180,13 +1250,17 @@ static void key247(unsigned c, int sc)
     {
         if (hold == 1 && tool > 1 && canUndo)
             swap247(0);
+#ifdef REDE_LEGACY_FILE_PICKER_TEST
         if (menu >= 0)
         {
             menu = -1;
             return;
         }
-        hold = sel = curve = poly = dialog = after = 0;
         menu = -1;
+#else
+        if (hold || sel) view_damage385();
+#endif
+        hold = sel = curve = poly = dialog = after = 0;
         return;
     }
     if (dialog)
@@ -1225,6 +1299,7 @@ static void key247(unsigned c, int sc)
         }
         return;
     }
+#ifdef REDE_LEGACY_FILE_PICKER_TEST
     if (sc == 0x44)
     {
         menu = menu < 0 ? 0 : -1;
@@ -1251,6 +1326,7 @@ static void key247(unsigned c, int sc)
             action247(menu, hot);
         return;
     }
+#endif
     if (c == 19 && (wire->panel.b & 0x800))
         file247(4);
     else if (sc == 59)
@@ -1258,22 +1334,31 @@ static void key247(unsigned c, int sc)
     else if (c == 14 || c == 15 || c == 19)
         file247(c == 14 ? 1 : c == 15 ? 2 : 3);
     else if (c == 26 || c == 25)
-        swap247(c == 25);
-    else if (c == 24 || c == 3 || c == 22 || sc == 83)
+        action247(1,c==25);
+    else if (c == 24 || c == 3 || c == 22 || sc == 83) {
+#ifndef REDE_LEGACY_FILE_PICKER_TEST
+        if (c!=3) view_damage385();
+#endif
         clipboard247(sc == 83 ? 127 : c);
+    }
     else if (c == 1)
         action247(1, 5);
     else if (sc == 0x48 || sc == 0x50)
         oy += sc == 0x48 ? -24 : 24;
     else if (sc == 0x4b || sc == 0x4d)
         ox += sc == 0x4b ? -24 : 24;
-    else if (tool == 9)
+    else if (tool == 9) {
+#ifndef REDE_LEGACY_FILE_PICKER_TEST
+        artwork_damage385(CX+tx*zoom-ox,CY+ty*zoom-oy,12*zoom,16*zoom);
+#endif
         type247(c);
+    }
     else if (c == 13)
         poly = curve = 0;
 }
 static void pointer247(int x, int y, int op, int right)
 {
+#ifdef REDE_LEGACY_FILE_PICKER_TEST
     if (dialog == 6)
     {
         aboutInput254(op, x, y, right);
@@ -1329,12 +1414,24 @@ static void pointer247(int x, int y, int op, int right)
             hold = 0;
         return;
     }
+#endif
     int a = limit((x - CX + ox) / zoom, 0, iw - 1), b = limit((y - CY + oy) / zoom, 0, ih - 1);
     if (hold == 1)
     {
+#ifndef REDE_LEGACY_FILE_PICKER_TEST
+        if (tool==2 || (tool>=6 && tool<=8)) {
+            int radius=tool==8?8:tool==2?5:pen/2+2;
+            int left=high(0,low(a,lx)-radius),top=high(0,low(b,ly)-radius);
+            int right=low(iw,high(a,lx)+radius+1),bottom=low(ih,high(b,ly)+radius+1);
+            artwork_damage385(high(CX,CX+left*zoom-ox),high(CY,CY+top*zoom-oy),
+                low(CX+vw,CX+right*zoom-ox)-high(CX,CX+left*zoom-ox),
+                low(CY+vh,CY+bottom*zoom-oy)-high(CY,CY+top*zoom-oy));
+        } else view_damage385();
+#endif
         stroke247(a, b, op);
         return;
     }
+#ifdef REDE_LEGACY_FILE_PICKER_TEST
     if (op != MDI_DOWN && !(menu >= 0 && op == MDI_MOVE))
         return;
     if (y >= 24 && y < 44)
@@ -1358,9 +1455,15 @@ static void pointer247(int x, int y, int op, int right)
         }
         return;
     }
+#else
+    if (op!=MDI_DOWN) return;
+#endif
     int step = limit((H - 144) / 8, 25, 34), sw = low(24, (W - 63) / 14);
     if (inside(x, y, 10, 48, 68, step * 8))
     {
+#ifndef REDE_LEGACY_FILE_PICKER_TEST
+        if (sel) view_damage385();
+#endif
         tool = (x - 10) / 34 + 2 * ((y - 48) / step);
         curve = poly = sel = 0;
         status(tools247[tool]);
@@ -1387,15 +1490,24 @@ static void pointer247(int x, int y, int op, int right)
     }
     if (right)
         return;
+#ifdef REDE_LEGACY_FILE_PICKER_TEST
     if (inside(x, y, CX + vw, CY, 19, vh) || inside(x, y, CX, CY + vh, vw, 19))
     {
         hold = (x >= CX + vw) ? 3 : 2;
         pointer247(x, y, op, 0);
         return;
     }
-    if (inside(x, y, CX, CY, low(vw, iw * zoom - ox), low(vh, ih * zoom - oy)))
+#endif
+    if (inside(x, y, CX, CY, low(vw, iw * zoom - ox), low(vh, ih * zoom - oy))) {
+#ifndef REDE_LEGACY_FILE_PICKER_TEST
+        if (tool!=4 && tool!=9) view_damage385();
+#endif
         stroke247(a, b, op);
+    }
 }
+#ifndef REDE_LEGACY_FILE_PICKER_TEST
+#include "paint_host385.h"
+#endif
 uint32_t panel_entry159(panel159_wire *p)
 {
     if (!p || p->kind != PAINT247 || p->version != PANEL159_ABI)
@@ -1406,8 +1518,12 @@ uint32_t panel_entry159(panel159_wire *p)
     p->automatic = 0;
     if (saveInput250(p))
     {
+#ifdef REDE_LEGACY_FILE_PICKER_TEST
         render250();
         return 0;
+#else
+        return paint_present385();
+#endif
     }
     if (p->op == 0)
     {
@@ -1442,6 +1558,15 @@ uint32_t panel_entry159(panel159_wire *p)
             }
         }
     }
+#ifndef REDE_LEGACY_FILE_PICKER_TEST
+    else if (p->op!=1)
+        paint_event385(p);
+    if (p->op==1 && p->a && p->b) {
+        W=limit(p->a,10,800);
+        H=limit(p->b,30,600);
+    }
+    return paint_present385();
+#else
     else if (p->op == 1 && p->a && p->b)
     {
         W = limit(p->a, 10, 800);
@@ -1464,4 +1589,5 @@ uint32_t panel_entry159(panel159_wire *p)
         pointer247((int16_t)p->a, (int16_t)(p->a >> 16), p->op, p->b == ~0u);
     render250();
     return 0;
+#endif
 }

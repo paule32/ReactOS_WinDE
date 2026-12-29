@@ -1,10 +1,11 @@
 """Regression tests for normal and numbered kernel release markers."""
+import _repo  # Set up project imports for direct test execution.
 from pathlib import Path
 import runpy
 import tempfile
 import unittest
 
-MODULE = Path(__file__).resolve().parent / 'tools/build_stamp160.py'
+MODULE = Path(__file__).resolve().parents[1] / 'tools/build_stamp160.py'
 
 
 class Release192Fix1(unittest.TestCase):

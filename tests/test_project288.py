@@ -1,9 +1,10 @@
 """Project 288: protected-mode DOS services, standalone PE fixtures and ISR gates."""
+import _repo  # Set up project imports for direct test execution.
 from pathlib import Path
 import shutil, subprocess, tempfile, unittest
 from tools.build_shell54 import build_dos21_288, DOS21_APPS288
 from tools.source_manifest import supervisor_sources, shell_sources
-ROOT=Path(__file__).resolve().parent
+ROOT=Path(__file__).resolve().parents[1]
 
 class Project288(unittest.TestCase):
     @unittest.skipUnless(shutil.which('gcc'),'GCC required')
@@ -34,7 +35,7 @@ class Project288(unittest.TestCase):
         inventory=json.loads((ROOT/'manifests/inventory.json').read_text())['sources']
         for p in ('src/kernel/userland/dos21_288.c','src/kernel/userland/dos21_288.h',
                   'src/kernel/userland/boot/dos21_boot288.inc','src/common/dos21_288.h',
-                  'src/userland/dos21/demo288.S','src/tests/dos21_288_host.c','test_project288.py'):
+                  'src/userland/dos21/demo288.S','src/tests/dos21_288_host.c','tests/test_project288.py'):
             self.assertIn(p,inventory)
 
 if __name__=='__main__':unittest.main()

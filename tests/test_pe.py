@@ -1,4 +1,5 @@
 """Independent host checks of PE headers, imports, exports, fixups and FAT storage."""
+import _repo  # Set up project imports for direct test execution.
 import struct
 import unittest
 from make_pe import make_pe, CODE

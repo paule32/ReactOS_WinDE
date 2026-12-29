@@ -3,6 +3,7 @@
 The host harness uses GNU as/ld to run the selected NASM routines in a
 32-bit Linux process. It does not claim to emulate BIOS, IRQs or VESA.
 """
+import _repo  # Set up project imports for direct test execution.
 from pathlib import Path
 import platform
 import re
@@ -13,7 +14,7 @@ import unittest
 from test_resize_cursor import gas, stage30
 from test_compositor import constants
 
-ROOT=Path(__file__).resolve().parent
+ROOT=Path(__file__).resolve().parents[1]
 WM=ROOT/'src/kernel/wm'
 
 def section(s, start, end):

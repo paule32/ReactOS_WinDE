@@ -219,6 +219,7 @@ static int mount_atapi235(shell_state54 *s)
     }
     return 0;
 }
+static shell_state54 *desktop153;
 #include "netapps.inc"
 #include "remote278.inc"
 #include "dbbridge267.inc"
@@ -639,6 +640,8 @@ static int boot_main(boot_env50 *e)
     s->service.dma_audit115 = dma115;
     s->service.dma_ctx115 = s;
     s->service.date = date;
+    s->service.registry_live336=(u8 *)(uintptr_t)0x30000u;
+    s->service.registry_next336=e->registry_next336;
     s->service.time296 = fat_time296;
     s->service.present = present;
     s->service.present50 = present50;

@@ -178,8 +178,11 @@ mdi_capture240:
  mov ebx,[edi+12]
  call sh_visible
  jc .reset
+ cmp byte [sm_window_kind155+ebp-1],5
+ je .capture382
  cmp byte [sm_window_kind155+ebp-1],17
  jb .reset
+.capture382:
  mov eax,5
  cmp ebp,[wm_focus]
  jne .cancel242
@@ -225,7 +228,7 @@ mdi_base240 dd 0
 mdi_stride247 dd 0
 mdi_capture_id240 dd 0
 
-; Forward the first right-button edge only to the visible DBIDE client.
+; Forward the first right-button edge to the active hosted client.
 ; A signed x,y pair uses the same coordinate system as left-button events.
 mdi_right241:
  pushad
@@ -250,11 +253,13 @@ mdi_right241:
  jne .pass
  mov eax,[gfx_cursor_x]
  mov ebx,[gfx_cursor_y]
- cmp ebx,SH_BAR
+ cmp ebx,[comp_work_h352]
  jae .pass
  call wm_hit
  cmp eax,4
  jb .pass
+ cmp byte [sm_window_kind155+eax-1],5
+ je .paint247
  cmp byte [sm_window_kind155+eax-1],19
  je .paint247
  cmp byte [sm_window_kind155+eax-1],HOSTWIN_KIND359
@@ -267,14 +272,17 @@ mdi_right241:
  call sh_visible
  jc .pass
  mov ebp,eax
+ cmp byte [sm_window_kind155+ebp-1],5
+ je .keep_z_order383
  call wm_raise
+.keep_z_order383:
  call wm_click_reset
  mov eax,ebp
  call wm_get
  jc .pass
- mov eax,2
  mov ecx,[gfx_cursor_y]
  sub ecx,[edi+WM_Y]
+ mov eax,2
  shl ecx,16
  mov edx,[gfx_cursor_x]
  sub edx,[edi+WM_X]
@@ -290,6 +298,7 @@ mdi_right241:
  ret
 mdi_right_state241 dd 0
 %include "mdi242.asm"
+%include "popup383.asm"
 
 ; Fixed pitch for the gutter, caret, selections and text. EDI still points
 ; at the command. Clip both strikes to the same eight-pixel cell.

@@ -38,12 +38,20 @@ ROOT = Path(__file__).resolve().parent
 def stage_win32_apps(tree, shell_files):
     """Place trusted graphical applications and the graphical console network tools."""
     apps=tree/'WIN32/APPS'; apps.mkdir(parents=True,exist_ok=True)
-    from tools.build_shell54 import GRAPH_APPS, NET_IMAGES232, NET_DIRS232, DOS21_APPS288
+    from tools.build_shell54 import (GRAPH_APPS, GRAPH_DBASE350, NET_IMAGES232, NET_DIRS232,
+                                     DOS21_IMAGES386, GUI_KERNEL386)
+    if GUI_KERNEL386 in shell_files:
+        (tree/'WIN32/KERNEL32.DLL').write_bytes(shell_files.pop(GUI_KERNEL386))
+    dbase_gui = tree/'DBASE/GUI'
+    dbase_gui.mkdir(parents=True,exist_ok=True)
     for internal,name,_,_ in GRAPH_APPS:
-        (apps/name).write_bytes(shell_files.pop(internal))
+        image = shell_files.pop(internal)
+        if internal in GRAPH_DBASE350:
+            (dbase_gui/name).write_bytes(image)
+        (apps/name).write_bytes(image)
     if 'RDPSRV.EXE' in shell_files:
         (apps/'RDPSRV.EXE').write_bytes(shell_files.pop('RDPSRV.EXE'))
-    for name,(sub,_) in DOS21_APPS288.items():
+    for name,(sub,_) in DOS21_IMAGES386.items():
         if sub==2 and name in shell_files:
             (apps/name).write_bytes(shell_files.pop(name))
     text_apps=tree/'DBASE/APPS'
@@ -76,6 +84,17 @@ def stage_win32_apps(tree, shell_files):
             (apps/name).write_bytes(shell_files[name])
     if 'AUDIOTST.EXE' in shell_files:
         (apps/'AUDIOTST.EXE').write_bytes(shell_files['AUDIOTST.EXE'])
+
+
+def stage_dbase_tui(tree, shell_files):
+    tui = tree/'DBASE/TUI'
+    tui.mkdir(parents=True,exist_ok=True)
+    for name,payload in shell_files.items():
+        if name.endswith('.EXE') and name != 'WDMHOST.EXE':
+            (tui/name).write_bytes(payload)
+    for folder in ('APPS','NET'):
+        for app in (tree/'DBASE'/folder).glob('*.EXE'):
+            shutil.copyfile(app,tui/app.name)
 
 
 def rdp_rebuild280(root, image, requested):
@@ -287,6 +306,7 @@ def main():
             amiga_apps=tree/'AMIGA/APPS';amiga_apps.mkdir(parents=True,exist_ok=True)
             for internal,name in AMIGA_APPS.items():
                 (amiga_apps/name).write_bytes(shell_files.pop(internal))
+            stage_dbase_tui(tree, shell_files)
             shutil.copytree(ROOT/'data/help',tree/'WIN32/HELP',dirs_exist_ok=True)
             from tools.help_editor import compile_po
             compile_po(ROOT/'data/help/help258.po', tree/'WIN32/HELP/HELP.MO', compress=args.compress_help)
@@ -321,17 +341,21 @@ def main():
             from tools.shell_bundle54 import RECOVERY235
             for name in (*RECOVERY235,*(('GMP32.DLL',) if 'GMP32.DLL' in shell_files else ())):
                 extract += ['-extract', '/DBASE/'+name, (workspace/name).relative_to(output.parent).as_posix()]
-            from tools.build_shell54 import DOS21_APPS288
-            for name,(sub,_) in DOS21_APPS288.items():
+            from tools.build_shell54 import DOS21_IMAGES386
+            for name,(sub,_) in DOS21_IMAGES386.items():
                 if sub==3:
                     extract += ['-extract','/DBASE/'+name,(workspace/name).relative_to(output.parent).as_posix()]
             if (tree/'DBASE/APPS/NC32.EXE').is_file():
                 extract += ['-extract','/DBASE/APPS/NC32.EXE',(workspace/'NC32-text.EXE').relative_to(output.parent).as_posix()]
+            gui_kernel = workspace / 'K32GUI.DLL'
+            extract += ['-extract', '/WIN32/KERNEL32.DLL', gui_kernel.relative_to(output.parent).as_posix()]
             check_apps = workspace / 'verified-apps'
             check_amiga = workspace / 'verified-amiga'
             from tools.build_shell54 import NET_DIRS232, NETWORK232
             extract += ['-extract', '/AMIGA/APPS', check_amiga.relative_to(output.parent).as_posix(),
                         '-extract', '/WIN32/APPS', check_apps.relative_to(output.parent).as_posix()]
+            for kind in ('TUI','GUI'):
+                extract += ['-extract', '/DBASE/'+kind, (workspace/('verified-'+kind)).relative_to(output.parent).as_posix()]
             for area in NET_DIRS232:
                 extract += ['-extract', f'/{area}/NET', (workspace/area).relative_to(output.parent).as_posix()]
         subprocess.run(['xorriso', '-osirrox', 'on', '-indev', candidate_rel, *extract], cwd=output.parent, check=True)
@@ -341,12 +365,15 @@ def main():
             for name in (*RECOVERY235,*(('GMP32.DLL',) if 'GMP32.DLL' in shell_files else ())):
                 if (workspace/name).read_bytes() != shell_files[name]:
                     raise SystemExit(f'Incorrect DBASE/{name} on ISO')
-            from tools.build_shell54 import DOS21_APPS288
-            for name,(sub,_) in DOS21_APPS288.items():
+            from tools.build_shell54 import DOS21_IMAGES386
+            for name,(sub,_) in DOS21_IMAGES386.items():
                 if sub==3 and (workspace/name).read_bytes()!=shell_files[name]:
                     raise SystemExit(f'Incorrect DBASE/{name} on ISO')
             if (tree/'DBASE/APPS/NC32.EXE').is_file() and (workspace/'NC32-text.EXE').read_bytes()!=(tree/'DBASE/APPS/NC32.EXE').read_bytes():
                 raise SystemExit('Incorrect DBASE/APPS/NC32.EXE on ISO')
+            gui_body = gui_kernel.read_bytes()
+            if gui_body != (tree/'WIN32/KERNEL32.DLL').read_bytes() or gui_body == shell_files['KERNEL32.DLL']:
+                raise SystemExit('Incorrect or duplicate WIN32/KERNEL32.DLL on ISO')
             print(f'SH235 verified {len(RECOVERY235)} dBASE boot and settings files')
             for name in NETWORK232:
                 blobs=[]
@@ -359,6 +386,10 @@ def main():
             for app in (tree/'AMIGA/APPS').iterdir():
                 if (check_amiga/app.name).read_bytes()!=app.read_bytes():
                     raise SystemExit(f'ISO Amiga application differs: {app.name}')
+            for kind in ('TUI','GUI'):
+                for app in (tree/'DBASE'/kind).iterdir():
+                    if (workspace/('verified-'+kind)/app.name).read_bytes() != app.read_bytes():
+                        raise SystemExit(f'ISO dBASE application differs: {kind}/{app.name}')
             for app in (tree / 'WIN32/APPS').rglob('*'):
                 if not app.is_file(): continue
                 relative = app.relative_to(tree / 'WIN32/APPS')

@@ -1,4 +1,5 @@
 """ISO9660 host tests with actual shell PE files and an ATAPI port mock."""
+import _repo  # Set up project imports for direct test execution.
 import pathlib
 import shutil
 import struct
@@ -7,7 +8,7 @@ import tempfile
 import unittest
 from tools.iso_manifest55 import build_manifest, verify_manifest
 from tools.shell_bundle54 import NAMES, PACKED_NAMES
-ROOT = pathlib.Path(__file__).resolve().parent
+ROOT = pathlib.Path(__file__).resolve().parents[1]
 K = ROOT / 'src/kernel/userland'
 BLOCK = 2048
 

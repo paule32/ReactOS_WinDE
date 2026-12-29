@@ -38,5 +38,5 @@ Die Dateien aus examples/break263 gemeinsam in einen eigenen, leeren Projektordn
 Die Beispiele wurden in QEMU mit 128 MiB getestet. Für die automatisierten Tests unter Linux mit GCC und GNU Assembler im Projektverzeichnis ausführen.
 
 ```sh
-python -m unittest -v test_stage263 test_input194 test_hid192 test_stage250 test_stage262 test_stage248
+python -m unittest -v tests.test_stage263 tests.test_input194 tests.test_hid192 tests.test_stage250 tests.test_stage262 tests.test_stage248
 ```

@@ -39,5 +39,5 @@ python build_iso.py --stage 30
 Integrationstests für beide Editoren unter Linux mit GCC und Clang ausführen.
 
 ```sh
-python -m unittest -v test_stage266 test_stage265 test_stage264 test_stage218
+python -m unittest -v tests.test_stage266 tests.test_stage265 tests.test_stage264 tests.test_stage218
 ```

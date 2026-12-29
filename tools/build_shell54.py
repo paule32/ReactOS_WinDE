@@ -15,18 +15,21 @@ except ImportError:
     from build_help import embed, DEFAULT
 ROOT=Path(__file__).resolve().parents[1]
 NAMES=('SHELL32.EXE','KERNEL32.DLL','TVISION.DLL')
+GUI_KERNEL386='K32GUI.DLL'
 NET_APPS={'PING.EXE':'ping.c','IPCONFIG.EXE':'ipconfig.c','NETSTAT.EXE':'netstat.c','TELNET.EXE':'telnet.c','FTP.EXE':'ftp.c','FTPSRV.EXE':'ftpsrv.c','TRACERT.EXE':'tracert.c','ARP.EXE':'arp.c','ROUTE.EXE':'route.c','NSLOOKUP.EXE':'nslookup.c','NETDUMP.EXE':'netdump.c','DISKINFO.EXE':'diskinfo.c','CHKDSK.EXE':'chkdsk.c','MEM.EXE':'mem.c','AUDIOTST.EXE':'audiotst.c','MODPLAY.EXE':'music190.c','SIDPLAY.EXE':'music190.c','PRINT.EXE':'print207.c','SPOOLSV.EXE':'print207.c','PRINTMGR.EXE':'print207.c'}
 GUI_APPS={'DNSSET.EXE':1,'NICSET.EXE':2,'FTPSET.EXE':4,'TBLDSG.EXE':5,'TBLEDIT.EXE':6,'CONSOLE.EXE':7,'EDIT.EXE':8,'DBASEC.EXE':9,'PRINTSET.EXE':10,'DBRUN.EXE':11,'NCT32.EXE':7}
 GUI_NAMES=tuple(GUI_APPS)
-DESKTOP_NAMES=('WDM.DLL','USER32.DLL','WDMHOST.EXE','GDI32.DLL')
+DESKTOP_NAMES=('WDM.DLL','USER32.DLL','WDMHOST.EXE','GDI32.DLL','ADVAPI32.DLL')
 GRAPH_APPS=(('GEDIT.EXE','EDIT.EXE',1,'Text Editor'),('GSET.EXE','SETTINGS.EXE',3,'Network Settings'),('GHELP.EXE','HELP.EXE',20,'ReactOS DE Help'),('REGEDIT.EXE','REGEDIT.EXE',5,'Registry Editor'),('EXPLORER.EXE','EXPLORER.EXE',6,'Explorer'),('CMD.EXE','CMD.EXE',7,'DOS Prompt'),('NC32.EXE','NC32.EXE',7,'DOS Prompt - NC32'),('FONTVIEW.EXE','FONTVIEW.EXE',8,'Font Viewer'),('CALC.EXE','CALC.EXE',9,'Calculator'),('SYSINFO.EXE','SYSINFO.EXE',10,'System Information'),('DEVMGR.EXE','DEVMGR.EXE',10,'Device Manager'),('GFXMON.EXE','GFXMON.EXE',10,'Graphics Performance Monitor'),('DISPLAY.EXE','DISPLAY.EXE',23,'Display Settings'),('WINDOW.EXE','WINDOW.EXE',11,'New Window'),('NETWORK.EXE','NETWORK.EXE',12,'Network Neighborhood'),('RECYCLE.EXE','RECYCLE.EXE',13,'Recycle Bin'),('SNDVOL32.EXE','SNDVOL32.EXE',15,'Volume Control'),('GPRINT.EXE','PRINTMGR.EXE',16,'Print Manager'),
             ('DBIDE.EXE','DBIDE.EXE',17,'dBASE Project Manager'),
+            ('GTBLEDIT.EXE','TBLEDIT.EXE',17,'dBASE Table Editor'),
             ('DBASEW.EXE','DBASEW.EXE',18,'dBASE Windows'),
             ('GDBRUN.EXE','DBRUN.EXE',21,'dBASE Bytecode Runtime'),
             ('PAINT.EXE','PAINT.EXE',19,'untitled - Paint'),
             ('HWNDEMO.EXE','HWNDEMO.EXE',22,'Win32 Controls Demo'),
             ('SAVEFILE.EXE','SAVEFILE.EXE',24,'Save File'),
             ('WORDPAD.EXE','WORDPAD.EXE',1,'WordPad'))
+GRAPH_DBASE350 = ('DBIDE.EXE','DBASEW.EXE','GDBRUN.EXE','GTBLEDIT.EXE')
 GRAPH_FORMAT='FORMAT.EXE'
 FILE_TOOLS261 = {'MD.EXE':1, 'MKDIR.EXE':1, 'COPY.EXE':2, 'MOVE.EXE':3,
                  'DEL.EXE':4, 'DELETE.EXE':4, 'RM.EXE':4}
@@ -46,6 +49,10 @@ NET_VARIANTS232 = tuple(n for row in NET_IMAGES232.values() for n in row[1:])
 # preserves their import-free contract and original entry point.
 DOS21_APPS288 = {'DOS21T.EXE':(3,False), 'DOS21G.EXE':(2,False),
                  'TSR21T.EXE':(3,True), 'TSR21G.EXE':(2,True)}
+DOS21_PROCESS386 = {'PROC386.EXE': None, 'RET386.EXE': 'REDE_DOS_CHILD386',
+                    'RET8.EXE': 'REDE_DOS_CHILD8'}
+DOS21_IMAGES386 = {**DOS21_APPS288, **dict.fromkeys(DOS21_PROCESS386, (3, False))}
+
 def build_dos21_288(out,cc,link):
     source=ROOT/'src/userland/dos21/demo288.S'
     for name,(sub,tsr) in DOS21_APPS288.items():
@@ -56,10 +63,11 @@ def build_dos21_288(out,cc,link):
                         '/machine:x86','/nodefaultlib','/safeseh:no','/dynamicbase:no','/fixed',
                         '/timestamp:0','/base:0x64000000','/stack:65536,65536',
                         '/out:'+str(Path(out)/name),str(obj)],check=True)
-NET_NAMES=(*AMIGA_APPS,'WS2_32.DLL','WINSPOOL.DRV','WINMM.DLL','DSOUND.DLL','CRYPTO.DLL','CABINET.DLL',*NET_APPS,*NET_VARIANTS232,GRAPH_FORMAT,*FILE_TOOLS261,*GUI_NAMES,*DESKTOP_NAMES,*(a[0] for a in GRAPH_APPS))
+NET_NAMES=(GUI_KERNEL386,*AMIGA_APPS,'WS2_32.DLL','WINSPOOL.DRV','WINMM.DLL','DSOUND.DLL','CRYPTO.DLL','CABINET.DLL',*NET_APPS,*NET_VARIANTS232,GRAPH_FORMAT,*FILE_TOOLS261,*GUI_NAMES,*DESKTOP_NAMES,*(a[0] for a in GRAPH_APPS))
 # Detect an older GUI manifest before starting a partial PE build. This is
 # a consistency check only. The manifest remains the compiler allowlist.
 GUI_PE_REQUIRED = (
+    'src/userland/advapi32/advapi32.c',
     'src/userland/gdi32/gdi32.c',
     'src/userland/user32/controls356.c',
     'src/userland/user32/window357.c',
@@ -128,7 +136,14 @@ def build(cc=None,link=None,out=None,pack=False,rdp=0,gmp=False):
         subprocess.run([*link,'/dll','/noentry','/machine:x86','/nodefaultlib','/safeseh:no','/dynamicbase:no','/base:'+hex(base),'/out:'+str(out/(name+'.DLL')),'/implib:'+str(out/(name+'.lib')),obj,*deps],check=True)
     dll('CABINET',0x61400000,compile(src/'userland/cabinet/cabinet.c','cabinet120'))
     dll('TVISION',0x61000000,compile(tv/'tvision.c','tvision54','-DTV_BUILD'))
-    dll('KERNEL32',0x61100000,compile(src/'userland/kernel32/kernel32.c','kernel3254','-DREDE_K32_BUILD'),'/def:'+str(src/'userland/kernel32/kernel32_218.def'))
+    k32=src/'userland/kernel32'
+    exports='/def:'+str(k32/'kernel32_218.def')
+    dll('KERNEL32',0x61100000,compile(k32/'kernel32.c','kernel3254','-DREDE_K32_BUILD'),exports)
+    gui_kernel=out/'win32'
+    gui_kernel.mkdir(exist_ok=True)
+    dll('win32/KERNEL32',0x61100000,
+        compile(k32/'kernel32.c','kernel32386_gui','-DREDE_K32_BUILD','-DREDE_K32_GUI386'),exports)
+    (out/GUI_KERNEL386).write_bytes((gui_kernel/'KERNEL32.DLL').read_bytes())
     mm=compile(src/'userland/winmm/winmm.c','winmm189','-DREDE_WINMM_BUILD')
     subprocess.run([*link,'/dll','/noentry','/machine:x86','/nodefaultlib','/safeseh:no','/dynamicbase:no','/base:0x61700000','/def:'+str(src/'userland/winmm/winmm.def'),'/out:'+str(out/'WINMM.DLL'),'/implib:'+str(out/'WINMM.lib'),mm,str(out/'KERNEL32.lib')],check=True)
     ds=compile(src/'userland/dsound/dsound.c','dsound190','-DREDE_DSOUND_BUILD')
@@ -136,6 +151,9 @@ def build(cc=None,link=None,out=None,pack=False,rdp=0,gmp=False):
     subprocess.run([*link,'/dll','/noentry','/machine:x86','/nodefaultlib','/safeseh:no','/dynamicbase:no','/base:0x61800000','/def:'+str(src/'userland/dsound/dsound.def'),'/out:'+str(out/'DSOUND.DLL'),'/implib:'+str(out/'DSOUND.lib'),ds,ds_rt,str(out/'KERNEL32.lib')],check=True)
     dll('WDM',0x61500000,compile(src/'userland/wdm/policy.c','wdm153','-DREDE_WDM_BUILD'),str(out/'KERNEL32.lib'))
     rt=compile(src/'native/runtime.c','netapp_runtime','-DREDE_FREESTANDING=1')
+    advapi=src/'userland/advapi32'
+    dll('ADVAPI32',0x61c00000,compile(advapi/'advapi32.c','advapi32336','-DREDE_ADVAPI32_BUILD'),
+        '/def:'+str(advapi/'advapi32.def'),rt)
     gdi=src/'userland/gdi32'
     dll('GDI32',0x61b00000,compile(gdi/'gdi32.c','gdi32356'),
         '/def:'+str(gdi/'gdi32.def'),rt,str(out/'KERNEL32.lib'))
@@ -215,7 +233,10 @@ def build(cc=None,link=None,out=None,pack=False,rdp=0,gmp=False):
         if role<6: continue
         bc=['-DREDE_DBASEW262','-DREDE_BC267',*gmpflags] if role in (18,21) else (gmpflags[:] if role==9 else [])
         if role==21: bc.append('-DREDE_DBRUN267')
-        obj=compile(src/'userland/win32'/('savefile362.c' if role==24 else 'display359.c' if role==23 else 'hostwin357.c' if role==22 else 'help254.c' if role==20 else 'paint247.c' if role==19 else 'mdi240.c' if role in (17,18,21) else 'printmgr207.c' if role==16 else 'sndvol190.c' if role==15 else 'apps160.c'),'graph_app160_'+('nc296' if internal=='NC32.EXE' else 'devmgr295' if internal=='DEVMGR.EXE' else 'gfxmon296' if internal=='GFXMON.EXE' else str(role)),*defs,*(['-DREDE_DEVMGR295'] if internal=='DEVMGR.EXE' else []),*(['-DREDE_GFXMON296'] if internal=='GFXMON.EXE' else []),*(['-DREDE_NC296_START=1'] if internal=='NC32.EXE' else []),'-DAPP160_ROLE='+str(18 if role==21 else role),*bc,'-Wno-unused-function','-Wno-unused-variable','-ffunction-sections','-fdata-sections')
+        if internal=='GTBLEDIT.EXE': bc.append('-DREDE_TABLE_EDITOR350')
+        stem = {'GTBLEDIT.EXE':'tbledit', 'NC32.EXE':'nc296', 'DEVMGR.EXE':'devmgr295',
+                'GFXMON.EXE':'gfxmon296'}.get(internal,str(role))
+        obj=compile(src/'userland/win32'/('savefile362.c' if role==24 else 'display359.c' if role==23 else 'hostwin357.c' if role==22 else 'help254.c' if role==20 else 'paint247.c' if role==19 else 'mdi240.c' if role in (17,18,21) else 'printmgr207.c' if role==16 else 'sndvol190.c' if role==15 else 'apps160.c'),'graph_app160_'+stem,*defs,*(['-DREDE_DEVMGR295'] if internal=='DEVMGR.EXE' else []),*(['-DREDE_GFXMON296'] if internal=='GFXMON.EXE' else []),*(['-DREDE_NC296_START=1'] if internal=='NC32.EXE' else []),'-DAPP160_ROLE='+str(18 if role==21 else role),*bc,'-Wno-unused-function','-Wno-unused-variable','-ffunction-sections','-fdata-sections')
         extra=[]
         if role in (18,21):
             unit='dbasew' if role==18 else 'gdbrun'
@@ -224,7 +245,7 @@ def build(cc=None,link=None,out=None,pack=False,rdp=0,gmp=False):
                    compile(src/'userland/dbasec/parser.c',unit+'_parser',*bc,'-DREDE_SCRIPT_WIN32218')]
         if role==8:
             extra=[compile(src/'native'/file, 'graph_font160_'+Path(file).stem,*defs) for file in ('ttf.c','raster.c')]
-        subprocess.run([*link,'/entry:panel_entry159','/subsystem:windows','/machine:x86','/nodefaultlib','/safeseh:no','/dynamicbase:no','/opt:ref','/base:0x66000000',('/stack:2097152,2097152' if role in (18,19,20,21,22,23,24) else '/stack:65536,65536'),'/out:'+str(out/internal),obj,rt,*extra,*(gmplibs if role in (9,18,21) else []),*([str(out/'TVISION.lib'),str(out/'WDM.lib')] if role in (17,18,19,20,21) else []),*([objs[1]] if role==7 else []),*([str(out/'USER32.lib')] if role in (16,22,23,24) else []),*([str(out/'GDI32.lib')] if role in (22,23) else []),str(out/'KERNEL32.lib')],check=True)
+        subprocess.run([*link,'/entry:panel_entry159','/subsystem:windows','/machine:x86','/nodefaultlib','/safeseh:no','/dynamicbase:no','/opt:ref','/base:0x66000000',('/stack:2097152,2097152' if role in (18,19,20,21,22,23,24) else '/stack:65536,65536'),'/out:'+str(out/internal),obj,rt,*extra,*(gmplibs if role in (9,18,21) else []),*([str(out/'TVISION.lib'),str(out/'WDM.lib')] if role in (17,18,20,21) else []),*([objs[1]] if role==7 else []),*([str(out/'USER32.lib')] if role in (16,19,22,23,24) else []),*([str(out/'GDI32.lib')] if role in (22,23) else []),str(out/'KERNEL32.lib')],check=True)
     amiga=src/'userland/amiga'
     compile(amiga/'wdm.c','amiga_wdm174','-DAMIGA_WDM_BUILD')
     # The import name must match the published DLL, not the build filename.
@@ -242,6 +263,13 @@ def build(cc=None,link=None,out=None,pack=False,rdp=0,gmp=False):
     for i,name in enumerate(('ACLOCK.EXE','ACALC.EXE')):
         amiga_exe(name,'amiga_utility_entry',0x67800000+i*0x100000,[compile(amiga/'util181.c','amiga_utility181_'+str(i),'-DAMIGA_UTIL_ROLE='+str(i+1)),rt])
     build_dos21_288(out,cc,link)
+    for index,(name,role) in enumerate(DOS21_PROCESS386.items()):
+        app=compile(src/'userland/dos21/process386.c',name.split('.')[0],
+                    *(['-D'+role] if role else []))
+        subprocess.run([*link,'/entry:process_entry','/subsystem:console','/machine:x86',
+                        '/nodefaultlib','/safeseh:no','/dynamicbase:no',
+                        '/base:'+hex(0x64010000+index*0x10000),'/stack:65536,65536',
+                        '/out:'+str(out/name),app,rt,str(out/'KERNEL32.lib')],check=True)
     marker=out/'rdp278.on'
     marker.unlink(missing_ok=True)
     if rdp:
@@ -253,7 +281,7 @@ def build(cc=None,link=None,out=None,pack=False,rdp=0,gmp=False):
         except ImportError:
             from pack_pe120 import pack_directory
         # GMP32 is linked plain above; pack exactly once before manifest hashing.
-        pack_directory(out,(*NAMES,*NET_NAMES,*DOS21_APPS288,*(('RDPSRV.EXE',) if rdp else ()),
+        pack_directory(out,(*NAMES,*NET_NAMES,*DOS21_IMAGES386,*(('RDPSRV.EXE',) if rdp else ()),
                             *(('GMP32.DLL',) if gmp else ()), 'amiga174/WDM.DLL'))
     if gmp:gmp_marker.write_text('286\n',encoding='ascii')
     return out

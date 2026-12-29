@@ -3,7 +3,6 @@
  * mappings, and has no access to the shell's disk/network/clipboard API. */
 #include "../../../userland/wdm/wdm.h"
 _Static_assert(sizeof(wdm_request153) == 68, "WDM153 wire layout");
-static shell_state54 *desktop153;
 /* Normal GUI boot uses the primary loader. A live text-to-GUI handoff
  * prepares a separate WDM host before the text shell is retired. */
 static app_slot117 desktop_policy219;
@@ -346,6 +345,8 @@ static int boot_desktop153(boot_env50 *e)
     s->service.cd = &s->iso;
     s->service.net_tracking117 = 1;
     s->service.disk = &s->disk;
+    s->service.registry_live336=(u8 *)(uintptr_t)0x30000u;
+    s->service.registry_next336=e->registry_next336;
     s->service.read = ata_pio_read;
     s->service.write = ata_pio_write;
     s->service.probe = probe;
@@ -364,6 +365,7 @@ static int boot_desktop153(boot_env50 *e)
         goto fail;
     s->service.shell_space70 = desktop_policy219.loader->space;
     boot_video_init351(s);
+    wallpaper_restore336(s);
     desktop153 = s;
     message("WDM153 RING3 READY\n");
     return 1;

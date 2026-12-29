@@ -1173,8 +1173,11 @@ sm_extra_key155:
  test dword [edi+12],1
  jz .key_press357
 %ifdef SHELL54
+ cmp byte [sm_window_kind155+ebp-1],5
+ je .send_release382
  cmp byte [sm_window_kind155+ebp-1],HOSTWIN_KIND359
  jb .used
+.send_release382:
  call panel_key159
 %endif
  jmp .used

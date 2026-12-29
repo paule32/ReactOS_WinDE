@@ -1,6 +1,7 @@
 """Project 301: run production C64 interpreter, FAT and renderer on host RAM.
 The original Commodore ROM is not needed: use a synthetic A test glyph.
 """
+import _repo  # Set up project imports for direct test execution.
 import ctypes as C
 import pathlib
 import unittest
@@ -9,7 +10,7 @@ import test_c64186 as stage186
 import test_retro30 as r
 from tools.c64asm301 import assemble, MODES
 
-ROOT=pathlib.Path(__file__).resolve().parent
+ROOT=pathlib.Path(__file__).resolve().parents[1]
 EXAMPLES=ROOT/'examples/c64301'
 
 class CPU301(unittest.TestCase):

@@ -1,4 +1,5 @@
 """Exercise the real text UI and read saved DBF bytes independently from FAT32."""
+import _repo  # Set up project imports for direct test execution.
 import ctypes as C
 import struct
 import unittest

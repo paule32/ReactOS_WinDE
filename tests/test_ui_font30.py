@@ -3,6 +3,7 @@
 GNU x86-64 bridge keeps the 32-bit operands and adapts stack operations;
 no BIOS, IRQ or VESA emulation. Real FAT/TTF tests live in test_native_kernel.
 """
+import _repo  # Set up project imports for direct test execution.
 from pathlib import Path
 import platform
 import re
@@ -13,7 +14,7 @@ import unittest
 from test_compositor import constants
 from test_resize_cursor import gas, stage30
 
-ROOT=Path(__file__).resolve().parent
+ROOT=Path(__file__).resolve().parents[1]
 WM=ROOT/'src/kernel/wm'
 
 

@@ -1,10 +1,11 @@
 """Exercise the actual Stage 221 modal and frame event instructions on Linux.
 The host substitutes only graphics and window-manager boundaries; no VGA or PE guest execution.
 """
+import _repo  # Set up project imports for direct test execution.
 from pathlib import Path
 import platform, shutil, subprocess, tempfile, unittest
 from test_desktop155 import gas155
-ROOT=Path(__file__).resolve().parent
+ROOT=Path(__file__).resolve().parents[1]
 WM=ROOT/'src/kernel/wm'
 
 @unittest.skipUnless(platform.system()=='Linux' and platform.machine()=='x86_64' and shutil.which('as') and shutil.which('ld'),'GNU x86 host required')

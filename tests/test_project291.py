@@ -1,8 +1,9 @@
 """Project 291: clean global block cache and actual ATA/ISO call sites."""
+import _repo  # Set up project imports for direct test execution.
 from pathlib import Path
 import shutil, subprocess, tempfile, unittest, os
 from unittest.mock import patch
-ROOT=Path(__file__).resolve().parent
+ROOT=Path(__file__).resolve().parents[1]
 K=ROOT/'src/kernel/userland'
 
 class Project291(unittest.TestCase):
@@ -15,6 +16,7 @@ class Project291(unittest.TestCase):
                 '-DREDE_ATA_LEGACY_HOST291','-DREDE_FREESTANDING','-DREDE_RETRO30',
                 '-Data_pio_write=legacy_ata_write','-Data_pio_read=legacy_ata_read',
                 '-Data_pio_identify=legacy_ata_identify','-Data_pio_flush=legacy_ata_flush',
+                '-Data_stage250=legacy_ata_stage',
                 '-c',str(ROOT/'src/native/ata_pio.c'),'-o',str(legacy)],check=True)
             subprocess.run(['gcc','-O2','-Wall','-Wextra','-Werror','-DREDE_ATA_HOST_TEST',
                 '-DREDE_TEXTUI_MODULE','-DREDE_FAT_ATA_TEST','-DREDE_KMOD91','-DREDE_FREESTANDING','-DREDE_DISKCACHE291',

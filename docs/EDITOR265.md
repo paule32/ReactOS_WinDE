@@ -39,5 +39,5 @@ python build_iso.py --stage 30
 Tests für beide Editoren und die Präprozessoren unter Linux mit GCC und Clang ausführen.
 
 ```sh
-python -m unittest -v test_stage265 test_stage264 test_stage243 test_editor143 test_stage218
+python -m unittest -v tests.test_stage265 tests.test_stage264 tests.test_stage243 tests.test_editor143 tests.test_stage218
 ```

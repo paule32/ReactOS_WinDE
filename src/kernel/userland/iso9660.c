@@ -53,6 +53,40 @@ static int block(iso_fs55 *f, ul32 lba)
     f->cache_valid = 1;
     return 1;
 }
+static ul32 iso_stamp354(const ul8 *p, int long_form)
+{
+    unsigned fields[6];
+    if (long_form)
+    {
+        for (unsigned i = 0; i < 6; i++)
+        {
+            unsigned number = 0;
+            for (unsigned j = 0; j < (i ? 2u : 4u); j++)
+            {
+                unsigned digit = *p++ - (unsigned)'0';
+                if (digit > 9)
+                    return 0;
+                number = number * 10 + digit;
+            }
+            fields[i] = number;
+        }
+    }
+    else
+    {
+        fields[0] = 1900u + p[0];
+        for (unsigned i = 1; i < 6; i++)
+            fields[i] = p[i];
+    }
+    static const ul8 days[] = {31,28,31,30,31,30,31,31,30,31,30,31};
+    unsigned year=fields[0], month=fields[1], day=fields[2];
+    if (year < 1980 || year > 2107 || month < 1 || month > 12 || day < 1 ||
+        day > days[month-1] + (unsigned)(month==2 && !(year%4) && (year%100 || !(year%400))) ||
+        fields[3] > 23 || fields[4] > 59 || fields[5] > 59)
+        return 0;
+    return ((year-1980)<<25) | (month<<21) | (day<<16) |
+           (fields[3]<<11) | (fields[4]<<5) | (fields[5]/2);
+}
+
 static int record(iso_fs55 *f, const ul8 *p, ul32 avail, iso_node55 *n)
 {
     if (avail < 34 || p[0] < 34 || p[0] > avail || !p[32] || 33u + p[32] + (!(p[32] & 1)) > p[0] ||
@@ -60,6 +94,7 @@ static int record(iso_fs55 *f, const ul8 *p, ul32 avail, iso_node55 *n)
         !both(p + 10, &n->size))
         return 0;
     n->flags = p[25];
+    n->stamp = iso_stamp354(p + 18, 0);
     return extent(f, n);
 }
 /* SUSP alternate names, bounded continuation chains, and directory relocation.
@@ -134,6 +169,18 @@ static int rr_name(iso_fs55 *f, ul32 len, iso_node55 *node, char name[256], ul32
                     child >= f->blocks)
                     return 0;
             }
+            else if (p[0] == 'T' && p[1] == 'F' && n >= 5 && p[3] == 1 && (p[4] & 2))
+            {
+                int long_form = !!(p[4] & 128);
+                unsigned bytes = long_form ? 17u : 7u;
+                unsigned modified = 5u + ((p[4] & 1) ? bytes : 0u);
+                if (n >= modified + bytes)
+                {
+                    ul32 stamp = iso_stamp354(p + modified, long_form);
+                    if (stamp)
+                        node->stamp = stamp;
+                }
+            }
             else if ((p[0] == 'S' && p[1] == 'L') || (p[0] == 'R' && p[1] == 'E') ||
                      (p[0] == 'S' && p[1] == 'F') || (p[0] == 'P' && p[1] == 'N'))
                 skip = 1;
@@ -160,6 +207,8 @@ static int rr_name(iso_fs55 *f, ul32 len, iso_node55 *node, char name[256], ul32
                 if (!block(f, child) || !record(f, f->buf, ISO_BLOCK, &r) || !(r.flags & 2) ||
                     r.lba != child || f->buf[32] != 1 || f->buf[33] != 0)
                     return 0;
+                if (node->stamp)
+                    r.stamp = node->stamp;
                 *node = r;
             }
             return 1;

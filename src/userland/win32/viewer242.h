@@ -1,7 +1,6 @@
 static void dispatch(int, int, int, int, unsigned);
-static void open_viewer242(void)
+static void open_viewer_path350(const char *path)
 {
-    const char *path = chosen241(2);
     if (!*path)
     {
         status("Select a DBF file first.");
@@ -44,6 +43,10 @@ static void open_viewer242(void)
     create(VIEWER);
     status(db242.live ? "Click a value to edit it. Apply saves the record."
                       : "Empty table. Click Add, enter values and choose Apply.");
+}
+static void open_viewer242(void)
+{
+    open_viewer_path350(chosen241(2));
 }
 static void run_file242(int cat)
 {

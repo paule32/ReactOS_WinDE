@@ -1,4 +1,5 @@
 """Graphical editor: real FAT32 host fixture, document state and disk failures."""
+import _repo  # Set up project imports for direct test execution.
 import ctypes as C
 import unittest
 from test_native import NativeTests, FS, File, IO

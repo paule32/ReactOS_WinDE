@@ -1,11 +1,12 @@
 """Stage 197: command, format confirmation, ISO PE placement and manifest."""
+import _repo  # Set up project imports for direct test execution.
 from pathlib import Path
 import struct, subprocess, tempfile, shutil, unittest
 from build_iso import stage_win32_apps
 from tools.build_shell54 import NET_IMAGES232, NET_DIRS232
 from tools.build_shell54 import GRAPH_APPS, GRAPH_FORMAT, GRAPH_IPCONFIG
 from tools.net_manifest70 import header
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parents[1]
 class Storage197(unittest.TestCase):
     @unittest.skipUnless(shutil.which('gcc'), 'GCC required')
     def test_host_models(self):

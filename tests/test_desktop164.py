@@ -1,8 +1,9 @@
 """Stage 164: real CMD model, caption policy and local raster/hit tests."""
+import _repo  # Set up project imports for direct test execution.
 from pathlib import Path
 import subprocess, tempfile, shutil, unittest, platform
 from test_wdm153 import DesktopPolicy
-ROOT=Path(__file__).resolve().parent
+ROOT=Path(__file__).resolve().parents[1]
 class Desktop164(unittest.TestCase):
  @unittest.skipUnless(shutil.which('gcc'),'gcc required')
  def test_dos_drive_and_streaming(self):

@@ -1,11 +1,12 @@
 """Unified registry recovery and opt-in rich printing."""
+import _repo  # Set up project imports for direct test execution.
 import ctypes as C
 import socket, threading, tempfile, subprocess, shutil, platform, unittest
 from pathlib import Path
 from tools.richprint214 import parse, colorref
 from tools.printserver202 import Server, Spool, ArchivePrinter
 from tools.winprint209 import WindowsPrinter, W
-ROOT=Path(__file__).resolve().parent
+ROOT=Path(__file__).resolve().parents[1]
 RICH=b'<print>black<b>B<i>I</i></b><u>U</u><s>S</s>H<sub>2</sub>O x<sup>2</sup><color value="#0080FF">C</color><br/>end</print>'
 class Stage214(unittest.TestCase):
     @unittest.skipUnless(platform.system()=='Linux' and shutil.which('gcc'),'Linux GCC required')
@@ -13,7 +14,7 @@ class Stage214(unittest.TestCase):
         k=ROOT/'src/kernel/userland';n=ROOT/'src/native'
         with tempfile.TemporaryDirectory() as d:
             exe=Path(d)/'registry'
-            subprocess.run(['gcc','-DREDE_DOS_HOST','-O1','-Wall','-Wextra','-Werror','-Wno-misleading-indentation',str(ROOT/'src/tests/registry214_host.c'),*map(str,sorted(k.glob('*.c'))),str(n/'fat32.c'),*[str(n/'network'/f) for f in ('network.c','dns.c','net.c')],'-o',str(exe)],check=True)
+            subprocess.run(['gcc','-DREDE_DOS_HOST','-DREDE_REGISTRY_TEST336','-O1','-Wall','-Wextra','-Werror','-Wno-misleading-indentation',str(ROOT/'src/tests/registry214_host.c'),str(ROOT/'src/userland/advapi32/advapi32.c'),*map(str,sorted(k.glob('*.c'))),str(n/'fat32.c'),*[str(n/'network'/f) for f in ('network.c','dns.c','net.c')],'-o',str(exe)],check=True)
             subprocess.run([str(exe)],check=True,timeout=20)
     def test_markup(self):
         r=dict(parse(RICH)); self.assertTrue(r['I'].bold and r['I'].italic); self.assertTrue(r['U'].underline);self.assertTrue(r['S'].strike)

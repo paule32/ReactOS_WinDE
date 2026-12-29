@@ -39,5 +39,5 @@ python build_iso.py --stage 30
 Automatisierte Integrationstests unter Linux mit GCC und Clang ausführen.
 
 ```sh
-python -m unittest -v test_stage264 test_stage218 test_stage248 test_stage262 test_stage263 test_stage240
+python -m unittest -v tests.test_stage264 tests.test_stage218 tests.test_stage248 tests.test_stage262 tests.test_stage263 tests.test_stage240
 ```

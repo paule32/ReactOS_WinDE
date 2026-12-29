@@ -1,9 +1,10 @@
 """Stage 191 host tests: real C64 renderer and UHCI register/DMA model."""
+import _repo  # Set up project imports for direct test execution.
 import ctypes as C
 import pathlib, shutil, subprocess, tempfile, unittest
 import test_c64186 as c64
 import test_retro30 as r
-ROOT=pathlib.Path(__file__).resolve().parent
+ROOT=pathlib.Path(__file__).resolve().parents[1]
 @unittest.skipUnless(shutil.which('gcc'),'requires GCC')
 class Mouse191(unittest.TestCase):
     @classmethod

@@ -1,7 +1,8 @@
 """Stage 190 host tests, independent of QEMU. Run with Python unittest."""
+import _repo  # Set up project imports for direct test execution.
 import pathlib, shutil, subprocess, tempfile, unittest
 from tools.audio_demo190 import write_samples
-ROOT=pathlib.Path(__file__).parent
+ROOT=pathlib.Path(__file__).parents[1]
 CC=shutil.which('gcc') or shutil.which('clang')
 @unittest.skipUnless(CC, 'requires GCC or Clang')
 class Audio190(unittest.TestCase):

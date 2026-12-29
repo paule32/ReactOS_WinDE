@@ -1,4 +1,5 @@
 """Run Stage 2/3 ISO smoke tests with QEMU and its debug console."""
+import _repo  # Set up project imports for direct test execution.
 import argparse
 from pathlib import Path
 import subprocess

@@ -210,8 +210,7 @@ static void bars216(void)
             assert(f[y*W+x]==0x19b0);
         }
     }
-    /* Existing TVISION accessories keep native 80-column geometry but
-       must be copied row by row to the wider desktop. */
+    /* A mode change preserves the accessory's original position and cells. */
     display_change213(0);TGadgetOpen(1,RedeGetDate());
     s.mx=79*8;s.my=24*16;s.dirty=1;textui_present(f);
     u16 reference[80*25];memcpy(reference,f,sizeof(reference));
@@ -234,7 +233,63 @@ static void bars216(void)
     assert(s.caret==NONE);
     for(int x=0;x<W;x++) assert((f[(H-1)*W+x]>>8)==0x30);
     of.open=0;textui_init();
-    puts("Stage216: full-width menu/status, legacy accessory stride and file-dialog clipping OK");
+    puts("Stage216: full-width menu/status, accessory position and file-dialog clipping OK");
+}
+static void gadget_edges(void)
+{
+    static const int widths[] = {36, 26, 25, 25};
+    static const int heights[] = {13, 15, 12, 12};
+    static const int starts_x[] = {5, 5, 35, 53};
+    u16 screen[MAX_W213 * MAX_H211 + 2], *f = screen + 1;
+    for (unsigned mode = 0; mode < DISPLAY213_COUNT; ++mode)
+    {
+        display_change213(mode);
+        for (int kind = 0; kind < 4; ++kind)
+        {
+            action(A_ASCII + kind);
+            assert(TGadgetActive() == kind + 1);
+            s.mx = (starts_x[kind] + 5) * 8;
+            s.my = (kind == 1 ? 7 : 3) * 16;
+            mouse(0, 0, 1, 0);
+            mouse(640, 400, 1, 0);
+            mouse(640, 400, 1, 0);
+            mouse(0, 0, 0, 0);
+            screen[0] = f[W * H] = 0xdead;
+            s.dirty = 1;
+            textui_present(f);
+            int x = W - widths[kind], y = H - 1 - heights[kind];
+            assert((f[y * W + x] & 255) == 218);
+            assert((f[(H - 2) * W + W - 1] & 255) == 217);
+            assert((f[(H - 1) * W + x] >> 8) == 0x30);
+            assert(screen[0] == 0xdead && f[W * H] == 0xdead);
+            s.mx = (x + 2) * 8;
+            s.my = y * 16;
+            mouse(0, 0, 1, 0);
+            mouse(0, 0, 0, 0);
+            assert(!TGadgetCount());
+        }
+    }
+
+    /* Shrinking with a window open keeps it visible and preserves its data. */
+    action(A_CALC);
+    key(0, '7', 0);
+    s.mx = 10 * 8;
+    s.my = 7 * 16;
+    mouse(0, 0, 1, 0);
+    mouse(640, 400, 1, 0);
+    mouse(640, 400, 1, 0);
+    display_change213(0);
+    mouse(-640, -400, 1, 0);
+    mouse(0, 0, 0, 0);
+    assert(TGadgetActive() == 2);
+    s.mx = 0;
+    s.my = 0;
+    s.dirty = 1;
+    textui_present(f);
+    assert((f[(H - 2) * W + W - 1] & 255) == 217);
+    assert((f[(H - 1 - 15 + 2) * W + W - 26 + 4] & 255) == '7');
+    textui_init();
+    puts("Text accessories: all seven modes, edge drawing and clicks, resize and state OK");
 }
 int main(void)
 {
@@ -244,6 +299,7 @@ int main(void)
     assert(mock_binary122("SAMPLE  PRG", (const u8 *)prg, sizeof(prg) - 1));
     textui_init();
     bars216();
+    gadget_edges();
     clock_test152();
     assert(gui_launch(GUI_CONSOLE, 'C', 0, ""));
     int a = gui_focus;

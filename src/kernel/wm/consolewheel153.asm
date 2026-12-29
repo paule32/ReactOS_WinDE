@@ -49,6 +49,8 @@ console_wheel153:
  jnc .editor160
  call panel_kind159
  jc .pass
+ cmp byte [sm_window_kind155+eax-1],5
+ je .pointer358
  cmp byte [sm_window_kind155+eax-1],17
  jb .other240
  ; DBIDE needs the same local pointer coordinates as mdi_pointer240.
@@ -75,8 +77,6 @@ console_wheel153:
  call panel_changed159
  jmp .done166
 .other240:
- call reg_wheel374
- jc .done166
  call font_wheel237
  jc .done166
  call exp_wheel168

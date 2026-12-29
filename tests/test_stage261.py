@@ -1,4 +1,5 @@
 """Large Project Manager documents and DOS Prompt file executables."""
+import _repo  # Set up project imports for direct test execution.
 from pathlib import Path
 import platform
 import shutil
@@ -9,7 +10,7 @@ import unittest
 
 from tools.build_shell54 import FILE_TOOLS261
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parents[1]
 FLAGS = ["gcc", "-O1", "-no-pie", "-std=c11", "-Wall", "-Wextra", "-Werror",
          "-Wno-unused-function"]
 

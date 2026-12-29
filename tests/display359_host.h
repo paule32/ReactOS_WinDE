@@ -6,6 +6,35 @@
 #include <stdlib.h>
 #include <string.h>
 
+static wallpaper336_pattern test_registry_pattern336;
+static REDE_LSTATUS test_registry_open336(REDE_HKEY key,const char *path,uint32_t options,
+                                        uint32_t rights,REDE_HKEY *handle)
+{
+    assert(key==HKEY_CURRENT_USER && !options && rights==KEY_QUERY_VALUE && !strcmp(path,WALL336_KEY));
+    if (!test_registry_pattern336.version) return REG336_NOT_FOUND;
+    *handle=1;
+    return REG336_OK;
+}
+static REDE_LSTATUS test_registry_query336(REDE_HKEY key,const char *name,uint32_t *reserved,
+                                         uint32_t *type,uint8_t *data,uint32_t *size)
+{
+    assert(key==1 && !reserved && !strcmp(name,WALL336_VALUE) && *size==sizeof test_registry_pattern336);
+    *type=REG336_BINARY;
+    memcpy(data,&test_registry_pattern336,*size);
+    return REG336_OK;
+}
+static REDE_LSTATUS test_registry_close336(REDE_HKEY key) { assert(key==1); return REG336_OK; }
+void *LoadLibraryA(const char *name) { assert(!strcmp(name,"ADVAPI32.DLL")); return (void *)1; }
+REDE_FARPROC GetProcAddress(void *module,const char *name)
+{
+    assert(module==(void *)1);
+    if (!strcmp(name,"RegOpenKeyExA")) return (REDE_FARPROC)test_registry_open336;
+    if (!strcmp(name,"RegQueryValueExA")) return (REDE_FARPROC)test_registry_query336;
+    if (!strcmp(name,"RegCloseKey")) return (REDE_FARPROC)test_registry_close336;
+    return 0;
+}
+int FreeLibrary(void *module) { assert(module==(void *)1); return 1; }
+
 uint32_t RedeCdStat(rede_cd56 *r) { (void)r; return REDE54_ERR; }
 uint32_t RedeCdNext(rede_cd56 *r) { (void)r; return REDE54_ERR; }
 

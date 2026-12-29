@@ -60,7 +60,7 @@ in this environment. No file-system format or public request structure changed.
 
 Run host tests:
 
-    python -m unittest test_native test_stage250 test_storage115.Storage115.test_real_supervisor_and_network test_project287 test_project288 test_project289 test_registry_recovery30 -v
+    python -m unittest tests.test_native tests.test_stage250 tests.test_storage115.Storage115.test_real_supervisor_and_network tests.test_project287 tests.test_project288 tests.test_project289 tests.test_registry_recovery30 -v
 
 For QEMU validation: compare the time needed to open the same directory,
 read a large existing file and save a new large file on C: on both builds;

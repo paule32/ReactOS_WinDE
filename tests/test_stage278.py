@@ -1,4 +1,5 @@
 """Integration with the native worker or one running guest. No QEMU in the host test."""
+import _repo  # Set up project imports for direct test execution.
 import asyncio
 import hashlib
 import os
@@ -12,7 +13,7 @@ import unittest
 from test_stage277 import command, join, server_data, wrap
 from tools.build_rdp278 import config, extract
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parents[1]
 
 
 def rle(data, limit, height=8):

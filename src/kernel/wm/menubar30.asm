@@ -11,9 +11,11 @@ APP_MENU_CONTEXT168 equ 8
 ; Draw the inactive bar into the window's own packed surface (local coords).
 wm_menu_bar:
 %ifdef SHELL54
+ cmp byte [sm_window_kind155+ebp-1],5
+ je .hosted382
  cmp byte [sm_window_kind155+ebp-1],17
  jb .normal240
- ret
+.hosted382: ret
 .normal240:
 %endif
  pushad
@@ -230,15 +232,6 @@ wm_menu_layout:
  jmp .table161
 .normal168:
 %ifdef SHELL54
- cmp eax,4
- jb .wordpad378
- cmp byte [sm_window_kind155+eax-1],5
- jne .wordpad378
- test ecx,ecx
- jne .wordpad378
- mov esi,menu_reg_file378
- jmp .table161
-.wordpad378:
  call ed_wordpad368
  jnc .usual_group368
  mov esi,[wordpad_menu_groups368+ecx*4]
@@ -395,6 +388,8 @@ wm_menu_open:
 wm_menu_bar_press:
  pushad
 %ifdef SHELL54
+ cmp byte [sm_window_kind155+eax-1],5
+ je .pass
  cmp byte [sm_window_kind155+eax-1],17
  jae .pass
 %endif
@@ -550,6 +545,8 @@ wm_menu_key:
  call sh_visible
  jc .pass
 %ifdef SHELL54
+ cmp byte [sm_window_kind155+eax-1],5
+ je .pass
  cmp byte [sm_window_kind155+eax-1],17
  jae .pass
 %endif
@@ -676,18 +673,7 @@ wm_menu_execute:
  je .wordpad_help379
  cmp ebx,84
  je .wordpad_about379
- cmp ebx,80
- jb .not_registry378
- cmp ebx,82
- ja .done
- cmp byte [sm_window_kind155+ebp-1],5
- jne .done
- lea ecx,[ebx-54]
- xor edx,edx
- mov eax,2
- call panel_call159
- call panel_changed159
- jmp .done
+ jmp .not_registry378
 .wordpad_help379:
  mov eax,5
  call sm_action155
@@ -1049,10 +1035,6 @@ wordpad_menu_groups368 dd menu_editor_file158,menu_editor_edit158,wp_format372,m
 wp_help379 dd 2,wp_application379,83,wp_about379,84
 wp_application379 db 'Application',9,'F1',0
 wp_about379 db 'About ...',0
-menu_reg_file378 dd 5,mi_reg_import378,80,mi_reg_all378,81,mi_reg_branch378,82,mi_separator158,-1,mi_close,1
-mi_reg_import378 db 'Import .reg...',0
-mi_reg_all378 db 'Export All...',0
-mi_reg_branch378 db 'Export Selected Branch...',0
 wp_format372 dd 7,mi_bold215,32,mi_italic215,33,mi_under215,34,mi_strike215,35,mi_sub215,36,mi_sup215,37,mi_reset215,38
 wp_faces_menu368 dd 4,wp_times368,60,wp_arial368,61,wp_courier368,62,wp_open_ttf371,75
 wp_sizes_menu368 dd 8,wp_sz8,63,wp_sz10,64,wp_sz12,65,wp_sz14,66,wp_sz16,67,wp_sz18,68,wp_sz24,69,wp_sz36,70

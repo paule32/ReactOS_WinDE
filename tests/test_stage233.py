@@ -1,11 +1,12 @@
 """Regression tests for the two graphical FTP profile editors."""
+import _repo  # Set up project imports for direct test execution.
 from pathlib import Path
 import shutil
 import subprocess
 import tempfile
 import unittest
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parents[1]
 
 
 class Stage233(unittest.TestCase):

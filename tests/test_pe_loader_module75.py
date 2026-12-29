@@ -1,9 +1,11 @@
 """Verify the boot-time static kernel module boundary using the real linker."""
+import _repo  # Set up project imports for direct test execution.
 import pathlib
 import shutil
 import struct
 import tempfile
 import unittest
+from boot_layout import validate_boot_api
 from tools.build_boot_userland50 import build
 
 class LoaderModule75(unittest.TestCase):
@@ -22,4 +24,4 @@ class LoaderModule75(unittest.TestCase):
             offset = len(image)-len(loader)
             self.assertEqual(image, core.ljust(offset,b'\0')+loader)
             self.assertIn(f'PE loader base: 0x{base+offset:08x}', (out/'pe_loader.kmod.map').read_text())
-            self.assertEqual(image[:8], b'ULB5\x03\0\0\0')
+            validate_boot_api(image, base, shell=True)

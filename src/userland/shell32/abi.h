@@ -1,6 +1,7 @@
 #ifndef REDE_SHELL_ABI54_H
 #define REDE_SHELL_ABI54_H
 #include <stdint.h>
+#include "../../common/dos21_386.h"
 /* Versioned, fixed-width private ABI; not a Win32 binary API. User pointers
  * are 32-bit virtual addresses, never native FAT structures or disk LBAs. */
 #define REDE54_ABI 1u
@@ -34,7 +35,8 @@ enum
     R56_READ,
     R56_NEXT
 };
-/* UTF-8 path, absolute D:\\ or D:/; NEXT uses offset as opaque cursor. */
+/* UTF-8 path, absolute D:\\ or D:/. NEXT uses offset as opaque cursor.
+ * STAT returns the FAT-format date/time in result. Zero means unknown. */
 typedef struct
 {
     uint32_t version, op, offset, length, buffer, result, size, attr;
@@ -82,7 +84,7 @@ enum
     R54_LIST130,
     R54_RENAME_DIR130,
     R54_REMOVE_DIR130,
-    R54_DATE193, /* length=0 query date (offset=1: packed timestamp and size); length=1 set date */
+    R54_DATE193, /* length=0 query; offset=1: file stamp and size; length=1 set date */
     R54_PRINT_GET209, R54_PRINT_SET209, R54_DISPLAY_GET213, R54_DISPLAY_SET213,
     R54_FTP_GET214, R54_FTP_SET214, /* large registry value, buffer/length */
     R54_FETCH250, R54_STORE250, /* bounded whole-file transfers */
@@ -97,6 +99,7 @@ enum
     R54_FTP_CREATE370, R54_FTP_APPEND370, R54_FTP_RENAME370, R54_FTP_REPLACE370,
     R54_FTP_POLL370, R54_FTP_CANCEL370
 };
+#define REDE54_METADATA354 2u /* DATE193 query: result=date/time, size=bytes, attr=attribute bits */
 enum { FTP_IO_READY370 = 1, FTP_IO_FAILED370 };
 typedef struct {
     char name[64]; /* A verified DOCX leaf or packed 8.3 component. */
@@ -188,6 +191,14 @@ typedef struct
 K32_WINAPI218 uint32_t K32_STDCALL218 GetLastError(void);
 K32_WINAPI218 void K32_STDCALL218 SetLastError(uint32_t);
 K32_WINAPI218 void K32_STDCALL218 ExitProcess(uint32_t);
+K32_WINAPI218 int K32_STDCALL218 RedeDosInt21(REDE_DOS21_REGS *);
+/* Synchronous. Returns 1 after the child finishes; 0 sets GetLastError().
+ * The optional exit_code receives the child's full DWORD on success. */
+K32_WINAPI218 int K32_STDCALL218 StartProcess(const char *path, uint32_t *exit_code);
+typedef void (K32_STDCALL218 *REDE_FARPROC)(void);
+K32_WINAPI218 void *K32_STDCALL218 LoadLibraryA(const char *);
+K32_WINAPI218 REDE_FARPROC K32_STDCALL218 GetProcAddress(void *,const char *);
+K32_WINAPI218 int K32_STDCALL218 FreeLibrary(void *);
 K32_API uint32_t RedeFsCall(rede_request54 *);
 /* Mount and eject helpers for the removable FAT namespace. The returned
  * generation in flags must be kept for file requests on the same medium. */

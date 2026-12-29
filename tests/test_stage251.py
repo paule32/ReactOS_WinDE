@@ -1,4 +1,5 @@
 """PAINT.EXE event tests using the host compiler setup from Stage 250."""
+import _repo  # Set up project imports for direct test execution.
 import platform
 import shutil
 import unittest

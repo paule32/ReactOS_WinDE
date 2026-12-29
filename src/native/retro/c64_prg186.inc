@@ -75,6 +75,7 @@ static int prg_decode(unsigned size,int commit)
     }
     return -1;
 }
+#include "c64_d64_basic384.inc"
 static void bfile(int save)
 {
     if(basic_running) { basic_error=1; return; }
@@ -83,20 +84,47 @@ static void bfile(int save)
     if(name.len>=3 && name.data[0]=='@' && name.data[1]=='0' && name.data[2]==':') { overwrite=1; at=3; }
     if(bchar(',')) { int d=binteger(bexpr(0),0,255); if(d!=8) basic_error=11; if(bchar(',')) { int a=binteger(bexpr(0),0,255); if(a!=0 && (save || a!=1)) basic_error=4; else absolute=a; } }
     bspace(); if(*bp && *bp!=':') basic_error=1;
-    char path[24]="C64        /           "; unsigned n=0;
-    while(at<name.len && name.data[at]!='.')
-    {
-        unsigned c=name.data[at++];
-        if(n==8 || !((c>='A'&&c<='Z')||(c>='0'&&c<='9')||c=='_'||c=='-')) { basic_error=13; break; }
-        path[12+n++]=(char)c;
-    }
-    if(at<name.len && (name.len-at!=4 || name.data[at]!='.' || name.data[at+1]!='P' || name.data[at+2]!='R' || name.data[at+3]!='G')) basic_error=13;
-    if(!n) basic_error=13;
-    path[20]='P'; path[21]='R'; path[22]='G';
     if(basic_error) return;
-    if(!prg_io) { basic_error=11; return; }
-    u32 size=save?prg_encode():0;
-    int result=prg_io(save?(overwrite?2:1):0,path,prg_bytes,PRG_CAP,&size);
+    if(!save && !overwrite && name.len==1 && name.data[0]=='$') {
+        if(absolute) basic_error=4;
+        else disk_load_directory385();
+        return;
+    }
+    char path[24];
+    if(disk_suffix384(name.data+at,name.len-at)) {
+        if(save || overwrite || absolute || !disk_path384(name.data,name.len,path)) { basic_error=13; return; }
+        basic_error=disk_call(C64_D64_MOUNT,path,0,0,0,0);
+        if(!basic_error) disk_attach384(path);
+        return;
+    }
+    u32 size=0;
+    int result;
+    if(image_path384[0]) {
+        u8 member[17];
+        if(overwrite && !save) { basic_error=12; return; }
+        if(!disk_prg_name384(member,name.data+at,name.len-at,save)) { basic_error=13; return; }
+        if(save) size=prg_encode();
+        int operation=save?(overwrite?C64_D64_REPLACE:C64_D64_SAVE):C64_D64_LOAD;
+        result=disk_call(operation,image_path384,member,prg_bytes,PRG_CAP,&size);
+        if (save && (!result || result==C64_D64_RECLAIM || result==C64_D64_IMAGE_ENTRY))
+            directory_loaded385=0;
+    } else {
+        unsigned n=0;
+        const char pattern[]="C64        /        PRG";
+        for (unsigned i=0;i<sizeof pattern;++i) path[i]=pattern[i];
+        while(at<name.len && name.data[at]!='.')
+        {
+            unsigned c=name.data[at++];
+            if(n==8 || !((c>='A'&&c<='Z')||(c>='0'&&c<='9')||c=='_'||c=='-')) { basic_error=13; break; }
+            path[12+n++]=(char)c;
+        }
+        if(at<name.len && (name.len-at!=4 || name.data[at]!='.' || name.data[at+1]!='P' || name.data[at+2]!='R' || name.data[at+3]!='G')) basic_error=13;
+        if(!n) basic_error=13;
+        if(basic_error) return;
+        if(!prg_io) { basic_error=11; return; }
+        if(save) size=prg_encode();
+        result=prg_io(save?(overwrite?2:1):0,path,prg_bytes,PRG_CAP,&size);
+    }
     if(result) { basic_error=result; return; }
     if(!save)
     {
@@ -108,9 +136,11 @@ static void bfile(int save)
             unsigned start=prg_word(0), length=size-2;
             if(start<0x0800u || start>=0xd000u || length>0xd000u-start) { basic_error=13; return; }
             for(unsigned i=0;i<length;i++) c64_mem_write(start+i,prg_bytes[i+2]);
+            directory_loaded385=0;
             return;
         }
         if(size>PRG_CAP || prg_decode(size,0)) { basic_error=13; return; }
         (void)prg_decode(size,1); breset_vars();
+        directory_loaded385=0;
     }
 }

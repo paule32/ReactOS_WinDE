@@ -30,6 +30,9 @@ wdm_start153:
  call ul_desktop_start153
  cmp eax,1
  sete byte [wdm_ready153]
+ jne .done
+ mov byte [comp_dirty],1
+.done:
  popad
  ret
 ; EDX operation. Clear and initialize wire, preserve registers.

@@ -1,6 +1,7 @@
 """Stage 220: execute the real VBE query instructions with a simulated BIOS.
 The BIOS and segment accesses are mocked; this does not execute a guest.
 """
+import _repo  # Set up project imports for direct test execution.
 from pathlib import Path
 import platform
 import re
@@ -10,7 +11,7 @@ import tempfile
 import unittest
 from boot_layout import KERNEL_BASE_30, kernel_bytes, kernel_disk_bytes
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parents[1]
 
 class Stage220(unittest.TestCase):
     def test_reported_budget(self):
@@ -18,7 +19,7 @@ class Stage220(unittest.TestCase):
         self.assertEqual(base, 0x11faf0)
         self.assertGreaterEqual(KERNEL_BASE_30 + kernel_bytes(30) - base, 133973)
         self.assertLessEqual(KERNEL_BASE_30 + kernel_bytes(30), 0x180000)
-        self.assertEqual(kernel_disk_bytes(30), 192 * 1024)
+        self.assertEqual(kernel_disk_bytes(30), 208 * 1024)
         self.assertEqual(kernel_bytes(30), 448 * 1024)
 
     @unittest.skipUnless(platform.system() == 'Linux' and platform.machine() == 'x86_64' and shutil.which('gcc'), 'Linux x86-64 GCC required')

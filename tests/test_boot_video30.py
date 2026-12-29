@@ -1,6 +1,7 @@
 """Hidden Stage 30 desktop boot: source checks and x86 RAM-backed scanout test.
 Only CLI and PMM/diagnostic services are mocked. No BIOS/QEMU is emulated.
 """
+import _repo  # Set up project imports for direct test execution.
 import errno
 import platform
 import re
@@ -12,7 +13,7 @@ from pathlib import Path
 from test_compositor import constants
 from test_resize_cursor import gas, instructions, stage30
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parents[1]
 WM = ROOT / 'src/kernel/wm'
 
 
@@ -35,7 +36,9 @@ class BootVideo30(unittest.TestCase):
                  'call wm_cursor_selftest', 'call comp_boot_finish', 'mov esi,wm_ready']
         self.assertEqual([kernel.index(x) for x in order], sorted(kernel.index(x) for x in order))
         comp = (WM / 'compositor.asm').read_text()
-        self.assertIn('cmp ebx,COMP_BOOT_END', comp)
+        boot = (WM / 'bootvideo30.asm').read_text()
+        self.assertIn('cmp ebx,[comp_boot_end352]', boot)
+        self.assertIn('mov ebx,COMP353_BOOT', boot)
         self.assertIn('call comp_boot_begin', comp.split('comp_init:', 1)[1].split('comp_target:', 1)[0])
         # Fatal/STOP paths remain independent of the redirected compositor target.
         fill = (ROOT / 'src/kernel/kernel.asm').read_text().split('fill_screen:', 1)[1].split('debug_string:', 1)[0]
@@ -44,9 +47,9 @@ class BootVideo30(unittest.TestCase):
 
     @unittest.skipUnless(platform.system() == 'Linux' and platform.machine() in ('x86_64', 'i386', 'i686') and shutil.which('as') and shutil.which('ld'), 'requires Linux x86 GNU assembler/linker')
     def test_hidden_then_full_frame_instructions(self):
-        prefix = '.intel_syntax noprefix\n.code32\n.equ SH_BAR,566\n.equ SH_MENU,454\n.equ CUR_W,15\n.equ CUR_H,19\n.equ CUR_COLOR,0x9e66\n.equ CON_ROW_H,10\n.equ CON_TEXT_TOP,45\n.equ CON_CLIENT_TOP,43\n.equ CON_SCROLL_W,14\n'
+        prefix = '.intel_syntax noprefix\n.code32\n.equ SH_BAR,566\n.equ WIN95_FACE,0xc618\n.equ WIN95_HIGHLIGHT,0xffff\n.equ SH_MENU,454\n.equ CUR_W,15\n.equ CUR_H,19\n.equ CUR_COLOR,0x9e66\n.equ CON_ROW_H,10\n.equ CON_TEXT_TOP,45\n.equ CON_CLIENT_TOP,43\n.equ CON_SCROLL_W,14\n'
         bi = (ROOT / 'src/include/bootinfo.inc').read_text()
-        for name in ('BI_FB', 'BI_PITCH', 'BI_WIDTH', 'BI_HEIGHT'):
+        for name in ('BI_VIDEO', 'BI_FB', 'BI_PITCH', 'BI_WIDTH', 'BI_HEIGHT'):
             offset = re.search(r'^%define\s+' + name + r'\s+(\S+)', bi, re.M)[1]
             prefix += f'.equ {name},{offset}\n'
         prefix += '.text\n'
@@ -54,11 +57,12 @@ class BootVideo30(unittest.TestCase):
         gfx = stage30((ROOT / 'src/drivers/video/gfxtest.asm').read_text().split('gfx_init:', 1)[1].split('gfx_test_surface times', 1)[0])
         getpixel = (ROOT / 'src/drivers/video/gfx.asm').read_text().split('gfx_getpixel:', 1)[1].split('; EAX=x EBX=y ECX=width', 1)[0]
         boot = (WM / 'bootvideo30.asm').read_text().split('comp_boot_real_base dd', 1)[0]
-        asm = gas('boot_clear_graphics:' + loader + '\ngfx_init:' + gfx + '\ngfx_getpixel:' + getpixel + '\n' + boot)
+        binding = (ROOT / 'src/drivers/video/video_mode258.asm').read_text().split('; EAX descriptor', 1)[0]
+        asm = gas(binding + '\nboot_clear_graphics:' + loader + '\ngfx_init:' + gfx + '\ngfx_getpixel:' + getpixel + '\n' + boot)
         # Address syntax differences; the hardware test uses a memory-backed LFB.
         asm = re.sub(r'\bBI\+', 'boot_info+', asm)
         asm = re.sub(r'\bmov esi,(comp_boot_\w+_msg|gfx_vesa_ok|gfx_error)\b', r'lea esi,[\1]', asm)
-        asm = re.sub(r'(?<=,)COMP_BOOT_(FB|END)\b', r'OFFSET FLAT:COMP_BOOT_\1', asm)
+        asm = re.sub(r'(?<=,)COMP353_BOOT\b', r'OFFSET FLAT:COMP353_BOOT', asm)
         # CLI is privileged; allocation and IRQ exclusion are not host-tested.
         asm = re.sub(r'^cli$', 'nop', asm, flags=re.M)
         previous = (ROOT / 'src/tests/resize_cursor_host.S').read_text().replace('_start:', 'previous_cases:', 1)

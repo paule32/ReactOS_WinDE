@@ -1,9 +1,10 @@
 """Local tray + TLS integration test on a disposable QEMU snapshot.
 
-Build with --rdp 16, then run python test_stage279.py dbase-dos.img
+Build with --rdp 16, then run python tests/test_stage279.py dbase-dos.img
 from the project root. Use --disabled when testing a build without --rdp.
 Extra QEMU firmware paths via repeated --firmware.
 """
+import _repo  # Set up project imports for direct test execution.
 import argparse
 import asyncio
 from pathlib import Path

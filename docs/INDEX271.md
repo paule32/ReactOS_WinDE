@@ -42,7 +42,7 @@ DBIDE baut die Bäume bei jedem Speichern aus den aktiven Datensätzen neu auf. 
 Im Ordner reactos-de ausführen.
 
 ```sh
-python3 -B -m unittest -v test_stage242 test_stage269 test_stage270 test_stage271
+python3 -B -m unittest -v tests.test_stage242 tests.test_stage269 tests.test_stage270 tests.test_stage271
 ```
 
 Der C-Test bedient die DBIDE-Oberfläche über ihre Panelschnittstelle und simuliert das FAT-Dateisystem. Er prüft unter anderem geteilte Memo-Blöcke, Schreibfehler, geänderte Indexdateien, Kopieren und Löschen. Python liest die exportierten Dateien separat, prüft die Seiten und vergleicht Schlüssel und Satznummern mit einer Sortierung der DBF bei 1.250 Datensätzen.

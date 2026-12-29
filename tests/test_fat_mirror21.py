@@ -1,4 +1,5 @@
 """Offline FAT mirror recovery and actual C driver fault injection."""
+import _repo  # Set up project imports for direct test execution.
 import ctypes as C
 import hashlib
 from pathlib import Path
@@ -12,7 +13,7 @@ from tools.import_file import import_root
 from tools.repair_fat import Geometry, read_mirrors, inspect, repair, entry
 from test_native import IO, FS, File
 
-ROOT=Path(__file__).resolve().parent
+ROOT=Path(__file__).resolve().parents[1]
 
 
 def digest(path):

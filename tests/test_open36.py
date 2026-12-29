@@ -1,3 +1,4 @@
+import _repo  # Set up project imports for direct test execution.
 import struct
 from pathlib import Path
 import test_dos30 as dos

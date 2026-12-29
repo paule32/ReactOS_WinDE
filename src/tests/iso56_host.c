@@ -84,7 +84,11 @@ int main(int argc, char **argv)
         assert(call(&r) == REDE54_ERR);
         goto done;
     }
-    assert(!call(&r) && r.size == 4100 && r.attr == 1);
+    ul32 recorded = ((2026u - 1980u) << 25) | (12u << 21) | (1u << 16);
+    ul32 modified = ((2027u - 1980u) << 25) | (12u << 21) | (29u << 16) |
+                    (14u << 11) | (37u << 5) | (28u / 2);
+    assert(!call(&r) && r.size == 4100 && r.attr == (rock ? 3u : 1u));
+    assert(r.result == (rock ? modified : recorded));
     op(&r, R56_READ, path);
     r.offset = 2040;
     r.length = 40;
@@ -104,7 +108,7 @@ int main(int argc, char **argv)
     r.buffer = 0x100000;
     assert(call(&r) == REDE54_ERR);
     r.buffer = buf;
-    r.length = 4097;
+    r.length = REDE298_IO + 1;
     assert(call(&r) == REDE54_ERR);
     op(&r, R56_STAT, "C:\\DATA");
     assert(call(&r) == REDE54_ERR);

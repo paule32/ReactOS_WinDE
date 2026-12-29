@@ -24,6 +24,8 @@ enum
     UL218_GET_LAST_ERROR,
     UL218_SET_LAST_ERROR
 };
+enum { DOS288_STANDALONE=1, DOS386_LINKED };
+
 typedef struct
 {
     ul_platform43 *platform;

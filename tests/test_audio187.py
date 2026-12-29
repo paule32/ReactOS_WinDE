@@ -1,7 +1,8 @@
 """Stage 187: host audio protocol, protected syscall and analog filter tests."""
+import _repo  # Set up project imports for direct test execution.
 import pathlib, subprocess, tempfile, unittest, shutil
 from test_c64186 import C64Stage186
-ROOT=pathlib.Path(__file__).parent
+ROOT=pathlib.Path(__file__).parents[1]
 @unittest.skipUnless(shutil.which('gcc'),'requires GCC')
 class Audio187(unittest.TestCase):
     def run_host(self,source,extra=()):

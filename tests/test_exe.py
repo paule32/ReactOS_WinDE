@@ -1,4 +1,5 @@
 """Independent checks of the Stage 16 PE32 and FAT12 fixture."""
+import _repo  # Set up project imports for direct test execution.
 import struct
 import unittest
 from make_exe import make_exe, CODE
