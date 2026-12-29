@@ -7,7 +7,6 @@ __pycache__/
 
 # Required, user-provided character ROM (not a generated binary).
 !/src/apps/c64/chargen-901225-01.bin
-/tmp
-stage187-audio.wav
-userland52.log
-kernel.pak
+
+# Private RDP account codes survive dist/ cleanup.
+/.rdp-local/
