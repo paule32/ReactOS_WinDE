@@ -45,6 +45,30 @@ static void type242(const char *text)
 #ifndef FIXTURE_ONLY243
 int main(void)
 {
+#ifdef REDE_TABLE_EDITOR350
+    TestFile *table_file = disk;
+    strcpy(table_file->name, "SALES   DBF");
+    const unsigned char header[66] = {
+        [0] = 3, [8] = 65, [10] = 9, [32] = 'N', [33] = 'A', [34] = 'M', [35] = 'E',
+        [43] = 'C', [48] = 8, [64] = 13, [65] = 26
+    };
+    memcpy(table_file->data, header, sizeof header);
+    table_file->size = sizeof header;
+    send(0, 0, 0);
+    assert(!children[PROJECT].state && ide_picker365.mode && operation365 == OPEN364_START);
+    assert(!strcmp(requested365.choices.caption, "Open DBF Table"));
+    assert(!strcmp(requested365.choices.extensions[0], "DBF") && requested365.drives == IDE_DRIVE_C365);
+    open_dialog_file365('C', "SALES   DBF");
+    assert(active == VIEWER && !db242.live && !strcmp(viewer.path, table_file->name));
+    record_action242(1);
+    type242("JENS");
+    send(MDI_KEY, 13, 0);
+    record_action242(0);
+    complete242();
+    assert(lookup("SALES   DBF")->data[4] == 1);
+    assert(!memcmp(lookup("SALES   DBF")->data + 66, "JENS", 4));
+    return 0;
+#else
     send(0, 0, 0);
     selected = 2;
     assert(add_path241("SALES   DBF", 1));
@@ -179,5 +203,6 @@ int main(void)
     assert(!record_value242(&price, tmp, (unsigned char *)"23.123", 6));
     puts("Stage 242 DBF editing, scrolling, WDM/TVISION capture and FAT publication OK");
     return 0;
+#endif
 }
 #endif

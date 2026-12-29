@@ -1,4 +1,5 @@
 """Regression tests for the dBASE menu when the optical drive is unavailable."""
+import _repo  # Set up project imports for direct test execution.
 from pathlib import Path
 import shutil
 import struct
@@ -11,7 +12,7 @@ from tools.net_manifest70 import header
 from tools.shell_bundle54 import RECOVERY235, build_bundle, parse_bundle
 from tools.pack_kernel import packed_info
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parents[1]
 PE = ROOT / 'dist/shell54'
 K = ROOT / 'src/kernel/userland'
 IMAGE = ROOT / 'reactos-de-stage30.img'

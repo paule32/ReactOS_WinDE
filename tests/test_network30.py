@@ -1,5 +1,6 @@
 """Exercise the actual freestanding protocol C code with an in-memory Ethernet link.
 No host network access, emulator or root privileges needed."""
+import _repo  # Set up project imports for direct test execution.
 import ctypes as C
 import pathlib
 import struct as S
@@ -9,7 +10,7 @@ import unittest
 import os
 from test_usb_console30 import State
 
-ROOT=pathlib.Path(__file__).resolve().parent
+ROOT=pathlib.Path(__file__).resolve().parents[1]
 MAC=bytes.fromhex('525400123456')
 GATE=bytes.fromhex('52550a000202')
 BCAST=b'\xff'*6
@@ -128,6 +129,46 @@ class Network30(unittest.TestCase):
             self.assertEqual(result,b'OK 42\n')
             self.assertEqual(L.net_tcp_status71(s,h),5)
             self.assertEqual(L.net_tcp_abort71(s,h),0)
+
+    def test_inbound_tcp_queues_four_segments(self):
+        self.bound()
+        net, state = self.L, self.s
+        pointer, integer = C.c_void_p, C.c_int
+        for name, args in {
+            'net_tcp_listen71': [pointer, C.c_uint16],
+            'net_tcp_accept71': [pointer, integer, pointer, pointer],
+            'net_tcp_recv71': [pointer, integer, pointer, C.c_uint32],
+        }.items():
+            entry = getattr(net, name)
+            entry.restype, entry.argtypes = integer, args
+
+        listener = net.net_tcp_listen71(state, 2122)
+        self.assertGreater(listener, 0)
+        self.assertEqual(self.inject(tcp(54321, 2122, 1000, 0, 2)), 0)
+        syn_ack = self.frames[-1]
+        ack = (S.unpack_from('!I', syn_ack, 38)[0] + 1) & 0xffffffff
+        self.assertEqual(S.unpack_from('!H', syn_ack, 48)[0], 5840)
+        self.assertEqual(S.unpack_from('!H', syn_ack, 56)[0], 1460)
+        self.assertEqual(self.inject(tcp(54321, 2122, 1001, ack, 0x10)), 0)
+        stream = net.net_tcp_accept71(state, listener, None, None)
+        self.assertGreater(stream, 0)
+        segments = [bytes((i, 255 - i)) * 730 for i in range(4)]
+        seq = 1001
+        for i, segment in enumerate(segments):
+            self.assertEqual(self.inject(tcp(54321, 2122, seq, ack, 0x18, segment)), 0)
+            seq += len(segment)
+            self.assertEqual(S.unpack_from('!H', self.frames[-1], 48)[0], (3 - i) * 1460)
+        self.assertEqual(self.inject(tcp(54321, 2122, seq, ack, 0x18, b'x')), -1)
+        self.assertEqual(self.inject(tcp(54321, 2122, seq, ack, 0x11)), 0)
+
+        buf = C.create_string_buffer(512)
+        received = bytearray()
+        for size in [512] * 11 + [208]:
+            self.assertEqual(net.net_tcp_recv71(state, stream, buf, len(buf)), size)
+            received.extend(buf.raw[:size])
+        self.assertEqual(received, b''.join(segments))
+        self.assertEqual(net.net_tcp_recv71(state, stream, buf, len(buf)), 0)
+        self.assertEqual(S.unpack_from('!H', self.frames[-1], 48)[0], 5840)
 
     def test_multiple_tcp71_and_listener(self):
         self.bound();L=self.L;s=self.s;P=C.c_void_p;I=C.c_int;U=C.c_uint32;H=C.c_uint16

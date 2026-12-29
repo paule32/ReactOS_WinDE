@@ -1,4 +1,5 @@
 """Read-only check of the actual El Torito boot kernel inside a Stage 30 ISO."""
+import _repo  # Set up project imports for direct test execution.
 import argparse
 import hashlib
 from pathlib import Path

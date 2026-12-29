@@ -272,6 +272,96 @@ static void check_import_export378(void)
     assert(!reg378_export(&view,1,copy,8,&omitted));
     puts(".reg: selected branch, full export, encoding, FAT remount, typed values and transactional errors OK");
 }
+#include "../userland/advapi32/advapi32.h"
+#include "../common/wallpaper361.h"
+
+unsigned registry_test_call336(rede_registry336 *r)
+{
+    assert(ul_copy46(&p,space,req,r,sizeof *r,1));
+    unsigned status=ul_shell_service54(&service,&p,space,REDE_REGISTRY336,req,0);
+    if (!status) assert(ul_copy46(&p,space,req,r,sizeof *r,0));
+    return status;
+}
+
+static void check_registry_api336(void)
+{
+    u8 saved[REG214_SIZE], cm[REG160_BYTES];
+    u32 seq,next;
+    int which;
+    assert(!reg214_load(&service.fs,saved,&seq,&which));
+    memcpy(cm,saved+4,sizeof cm);
+    next=reg214_get(saved);
+    service.registry_next336=&next;
+    service.registry_live336=cm;
+    REDE_HKEY key, read_key, software, blocked;
+    uint32_t disposition,size,type;
+    assert(RegOpenKeyExA(HKEY_LOCAL_MACHINE,"",0,KEY_SET_VALUE,&blocked)==REG336_ACCESS_DENIED);
+    assert(RegOpenKeyExA(HKEY_CURRENT_USER,"Software",0,KEY_READ,&software)==REG336_OK);
+    size=0;
+    assert(RegQueryValueExA(software,"PrintToken",0,0,0,&size)==REG336_ACCESS_DENIED);
+    assert(RegCloseKey(software)==REG336_OK);
+    assert(RegOpenKeyExA(HKEY_CURRENT_USER,"Stage 336",0,KEY_READ,&blocked)==REG336_NOT_FOUND);
+    assert(RegCreateKeyExA(HKEY_CURRENT_USER,"Stage 336\\Nested",0,0,REG_OPTION_NON_VOLATILE,
+                          KEY_ALL_ACCESS,0,&key,&disposition)==REG336_OK);
+    assert(disposition==REG_CREATED_NEW_KEY);
+    assert(RegCreateKeyExA(HKEY_CURRENT_USER,"stage 336\\NESTED",0,0,0,KEY_READ,0,
+                          &read_key,&disposition)==REG336_OK);
+    assert(disposition==REG_OPENED_EXISTING_KEY);
+    const u8 text[]="persistent";
+    u8 number[]={0x78,0x56,0x34,0x12};
+    assert(RegSetValueExA(read_key,0,0,REG_SZ,text,sizeof text)==REG336_ACCESS_DENIED);
+    assert(RegSetValueExA(key,0,0,REG_SZ,text,sizeof text)==REG336_OK);
+    assert(RegSetValueExA(key,"Number",0,REG_DWORD,number,sizeof number)==REG336_OK);
+    assert(RegSetValueExA(key,"Empty",0,REG_BINARY,0,0)==REG336_OK);
+    assert(RegSetValueExA(key,"Number",0,REG_DWORD,text,2)==REG336_INVALID_DATA);
+    size=0;
+    assert(RegQueryValueExA(read_key,0,0,&type,0,&size)==REG336_OK);
+    assert(size==sizeof text && type==REG_SZ);
+    u8 value[64]={0};
+    size=1;
+    assert(RegQueryValueExA(read_key,0,0,&type,value,&size)==REG336_MORE_DATA);
+    assert(size==sizeof text && !value[0]);
+    deny_write228=1;
+    number[0]=0;
+    assert(RegSetValueExA(key,"Number",0,REG_DWORD,number,sizeof number)==REG336_WRITE_FAULT);
+    deny_write228=0;
+    size=sizeof value;
+    assert(RegQueryValueExA(read_key,"number",0,&type,value,&size)==REG336_OK &&
+           size==4 && type==REG_DWORD && value[0]==0x78);
+    assert(RegCloseKey(key)==REG336_OK && RegCloseKey(key)==REG336_INVALID_HANDLE);
+    assert(RegCloseKey(read_key)==REG336_OK);
+
+    rede_registry336 tile={.version=REDE_REGISTRY_ABI336,.operation=REG336_SET,.key=REDE_HKCU336,
+        .path=WALL336_KEY,.name=WALL336_VALUE,.type=REG_BINARY,.size=sizeof(wallpaper336_pattern),
+        .data={WALL336_PATTERN_VERSION,WALL336_READY|WALL336_ACTIVE,0x81}};
+    unsigned before=next;
+    deny_write228=1;
+    assert(ul_registry_api336(&service,&tile,1)==REG336_WRITE_FAULT && before==next);
+    assert(RegOpenKeyExA(HKEY_CURRENT_USER,WALL336_KEY,0,KEY_READ,&key)==REG336_NOT_FOUND);
+    deny_write228=0;
+    assert(ul_registry_api336(&service,&tile,1)==REG336_OK);
+    memset(cm,0,sizeof cm);
+    fat32 reopened;
+    assert(!fat_mount(&reopened,0,read197,write197,TEST_SECTORS197));
+    assert(!reg214_load(&reopened,saved,&seq,&which));
+    assert(reg214_get(saved)==next);
+    ul_registry_restore336(&service);
+    assert(!memcmp(cm,saved+4,sizeof cm));
+    assert(RegOpenKeyExA(HKEY_CURRENT_USER,WALL336_KEY,0,KEY_READ,&key)==REG336_OK);
+    size=sizeof value;
+    assert(RegQueryValueExA(key,WALL336_VALUE,0,&type,value,&size)==REG336_OK &&
+           type==REG_BINARY && size==sizeof(wallpaper336_pattern) && !memcmp(value,tile.data,size));
+    assert(RegCloseKey(key)==REG336_OK);
+    assert(RegOpenKeyExA(HKEY_CURRENT_USER,"Stage 336\\Nested",0,KEY_READ,&key)==REG336_OK);
+    size=sizeof value;
+    assert(RegQueryValueExA(key,0,0,&type,value,&size)==REG336_OK &&
+           type==REG_SZ && size==sizeof text && !memcmp(value,text,size));
+    assert(RegCloseKey(key)==REG336_OK);
+    assert(!strcmp((char *)reg214_value(saved,"OtherSetting",0)+44,"preserved"));
+    service.registry_next336=0;
+    service.registry_live336=0;
+    puts("ADVAPI32: API handles, typed values, failed-write isolation and pattern persistence OK");
+}
 int main(void){
     disk197=calloc(TEST_SECTORS197,512);assert(disk197);
     ul_backend backend;assert(ul_platform_backend(&p,&backend)&&backend.create(backend.ctx,&space));assert(backend.map(backend.ctx,space,req,0,4096,0xc0000000u));
@@ -327,6 +417,7 @@ int main(void){
     check_regedit375(snap);
     check_manage377();
     check_import_export378();
+    check_registry_api336();
     assert(!fat_open(fs,REG214_A,&f)&&!reg214_write(&f,0,old,512));
     assert(!fat_open(fs,REG214_B,&f)&&!reg214_write(&f,0,old,512));
     unsigned before=writes197;assert(!ul_registry_flush228(&service)&&writes197==before);

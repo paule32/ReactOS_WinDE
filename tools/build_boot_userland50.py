@@ -22,9 +22,9 @@ def build(base,cc=None,ld=None,objcopy=None,out=None,shell=False,iso_only=False,
         cache_define='-DREDE_DISKCACHE_MIB291='+('-1' if cache_mib=='auto' else cache_mib)
         if str(ROOT) not in sys.path:sys.path.insert(0,str(ROOT))
         from tools.net_manifest70 import header
-        from tools.build_shell54 import NET_NAMES,DOS21_APPS288,build as build_shell
+        from tools.build_shell54 import NET_NAMES,DOS21_IMAGES386,build as build_shell
         pe_dir=ROOT/'dist/shell54'
-        if any(not (pe_dir/name).is_file() for name in (*NET_NAMES,*DOS21_APPS288)):build_shell()
+        if any(not (pe_dir/name).is_file() for name in (*NET_NAMES,*DOS21_IMAGES386)):build_shell()
         (out/'net_hashes70.h').write_text(header(pe_dir))
         from tools.build_peloader91 import build as build_peloader
         from tools.build_reloc_kmod91 import build_reloc

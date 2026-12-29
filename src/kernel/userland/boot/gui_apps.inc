@@ -87,8 +87,8 @@ static ul_process *text_runner267(shell_state54 *s,gui_slot *g)
     a->invoke=s->invoke;
     a->invoke.service.loader=a->loader;
     ul_process *p=ul_spawn_source50(a->loader,&s->processes,&s->shared.platform,&s->shared,
-        &s->service.fs,"DBASE      /APPS       /DBRUN   EXE",0,"DBASE      ",
-        ul_dll_invoke50,&a->invoke,app_image70,s);
+        &s->service.fs,DBASE_TUI350 "DBRUN   EXE",0,"DBASE      ",
+        ul_dll_invoke50,&a->invoke,s==desktop153?gui_image386:app_image70,s);
     if(!p)return 0;
     a->pid=p->pid;
     ul_backend *b=&s->processes.ops;
@@ -108,7 +108,7 @@ static ul_process *text_nc296(shell_state54 *s,gui_slot *g)
     if(!a->loader)return 0;
     zero(a->loader,sizeof *a->loader);a->invoke=s->invoke;a->invoke.service.loader=a->loader;
     ul_process *p=ul_spawn_source50(a->loader,&s->processes,&s->shared.platform,&s->shared,
-        &s->service.fs,"DBASE      /APPS       /NC32    EXE",0,"DBASE      ",ul_dll_invoke50,&a->invoke,app_image70,s);
+        &s->service.fs,DBASE_TUI350 "NC32    EXE",0,"DBASE      ",ul_dll_invoke50,&a->invoke,s==desktop153?gui_image386:app_image70,s);
     if(p){a->pid=p->pid;child->space141=p->space;}
     return p;
 }
@@ -166,9 +166,8 @@ static int gui_call(void *ctx, rede_gui *r)
             ((r->kind == GUI_TABLE || r->kind == GUI_DESIGN || r->kind == GUI_EDIT) &&
              s->service.format_pending))
             return gui_failure(r);
-        if ((r->kind == GUI_TABLE && !r->path[0]) ||
-            ((r->kind == GUI_TABLE || (r->kind == GUI_EDIT && r->path[0])) &&
-             (r->drive != 'C' && r->drive != 'D' && r->drive != 'E')))
+        if ((r->kind == GUI_TABLE || (r->kind == GUI_EDIT && r->path[0])) &&
+            r->drive != 'C' && r->drive != 'D' && r->drive != 'E')
             return gui_failure(r);
         for (unsigned i = 0; i < GUI_LIMIT; i++)
         {
@@ -198,9 +197,9 @@ static int gui_call(void *ctx, rede_gui *r)
             if (s->recovery235 && !s->service.cd && mount_atapi235(s))
                 message("SH235 ISO9660 REMOUNT OK\n");
 #endif
-            char path[24] = "DBASE      /";
+            char path[36] = DBASE_TUI350;
             for (unsigned i = 0; i < 12; i++)
-                path[12 + i] = name[i];
+                path[24 + i] = name[i];
             g->kind = r->kind;
             g->drive = r->drive;
             g->media = r->media;
@@ -217,11 +216,10 @@ static int gui_call(void *ctx, rede_gui *r)
             g->app.invoke.service.loader = g->app.loader;
             const char *exe = path;
             if (r->kind == GUI_DBASEC)
-                exe = r->path[0] ? "DBASE      /APPS       /DBRUN   EXE"
-                                 : "DBASE      /APPS       /DBASEC  EXE";
+                exe = r->path[0] ? DBASE_TUI350 "DBRUN   EXE" : path;
             p = ul_spawn_source50(g->app.loader, &s->processes, &s->shared.platform, &s->shared,
                                   &s->service.fs, exe, 0, "DBASE      ", ul_dll_invoke50,
-                                  &g->app.invoke, app_image70, s);
+                                  &g->app.invoke, s==desktop153?gui_image386:app_image70, s);
             if (!p)
             {
                 ul32 why=g->app.loader->spawn_error229;
@@ -367,10 +365,16 @@ static int gui_call(void *ctx, rede_gui *r)
             r->op=op;
         }
     }
-    if (r->console_edit && (g->kind != GUI_CONSOLE || (r->console_edit != 1 && r->console_edit != 2) ||
+    if (r->console_edit && (g->kind != GUI_CONSOLE ||
+                            (r->console_edit != GUI_CONSOLE_EDIT && r->console_edit != GUI_CONSOLE_DBRUN &&
+                             r->console_edit != GUI_CONSOLE_TBLEDIT) ||
                             (r->drive != 'C' && r->drive != 'D' && r->drive != 'E')))
         return gui_failure(r);
-    if ((op == GUI_SAVE || op == GUI_SAVE_AS) && r->search_result == 1)
+    int table_opened = g->kind == GUI_TABLE && !g->path[0] && r->path[0] &&
+                       (op == GUI_KEY || op == GUI_MOUSE);
+    if (table_opened && r->drive != 'C' && r->drive != 'D' && r->drive != 'E')
+        return gui_failure(r);
+    if (table_opened || ((op == GUI_SAVE || op == GUI_SAVE_AS) && r->search_result == 1))
     {
         g->drive = r->drive;
         g->media = r->media;

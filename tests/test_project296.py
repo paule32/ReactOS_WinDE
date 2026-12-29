@@ -1,8 +1,9 @@
 """Project 296: bytecode timestamps and NC32 dual-panel viewer."""
+import _repo  # Set up project imports for direct test execution.
 from pathlib import Path
 import shutil, subprocess, tempfile, unittest
 from test_stage267 import Bytecode267
-ROOT=Path(__file__).resolve().parent
+ROOT=Path(__file__).resolve().parents[1]
 class Project296(unittest.TestCase):
     @unittest.skipUnless(shutil.which('gcc'),'gcc required')
     def test_metadata(self):

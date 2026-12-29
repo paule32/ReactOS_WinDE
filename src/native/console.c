@@ -606,7 +606,7 @@ int con_key(con_state *s, u32 key, const u8 *r, fat32 *fs)
             unsigned env=dos21_environment287();
             if(!env){line(s,"INT 21h service unavailable.");return 0;}
             line(s,env==DOS21_GUI287?"ReactOS DE / INT 21h resident / WIN32":"ReactOS DE / INT 21h resident");
-            if(dos21_command288(arg,s,dos21_gui_line288))return 0;
+            if(dos21_command288(arg,s,dos21_gui_line288,0))return 0;
             if(*arg){unsigned sub=dos21_probe287(arg);line(s,sub==DOS21_WIN32_PE287?"PE32: WIN32 graphical application":sub==DOS21_DOS32_PE287?"PE32: DOS32/console application":"PE32: not found or unsupported");}
             return 0;
         }

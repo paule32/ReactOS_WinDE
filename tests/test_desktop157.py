@@ -1,4 +1,5 @@
 """Stage 157: actual x86 cache/icon/overlay paths and ISO resource packaging."""
+import _repo  # Set up project imports for direct test execution.
 from pathlib import Path
 import io
 import platform
@@ -13,7 +14,7 @@ from test_compositor import constants
 from tools.desktop_assets156 import stage_iso_assets
 from tools.desktop_resources157 import BRAND_W, BRAND_H, brand_mask
 
-ROOT=Path(__file__).resolve().parent
+ROOT=Path(__file__).resolve().parents[1]
 
 
 def ico_fixture(path):

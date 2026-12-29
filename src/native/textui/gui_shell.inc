@@ -133,6 +133,13 @@ static int gui_reply(int slot)
     v->caret = r->caret;
     v->cols=(int)r->cols;v->rows=(int)r->rows;
     v->editor_flags = r->editor_flags;
+    if (r->kind == GUI_TABLE && !v->path[0] && (r->op == GUI_KEY || r->op == GUI_MOUSE) &&
+        r->path[0])
+    {
+        v->drive = r->drive;
+        v->media = r->media;
+        dos_copy(v->path, r->path);
+    }
     for (unsigned i = 0; i < GUI_CELLS; i++)
         v->cells[i] = r->cells[i];
     if (r->capture)
@@ -196,7 +203,7 @@ static int gui_launch(u32 kind, u32 drive, u32 media, const char *path)
     for (int i = 0; i <= length(path); i++)
         r->path[i] = path[i];
     if (kind == GUI_EDIT && !path[0]) dos_copy(r->cwd_c,dos.cwd);
-    if (kind == GUI_CONSOLE)
+    if (kind == GUI_CONSOLE || (kind == GUI_TABLE && !path[0]))
     {
         r->cwd_drive = cd_active56 ? 'D' : dos_usb_active69 ? 'E' : 'C';
         r->cwd_media = dos_usb69.fat;
@@ -247,7 +254,9 @@ static void gui_finish(int slot)
         char path[GUI_PATH];
         dos_copy(path, gui_request.path);
         u32 drive = gui_request.drive, media = gui_request.media;
-        if (!gui_launch(gui_request.console_edit == 2 ? GUI_DBASEC : GUI_EDIT, drive, media, path))
+        u32 kind = gui_request.console_edit == GUI_CONSOLE_TBLEDIT ? GUI_TABLE
+                   : gui_request.console_edit == GUI_CONSOLE_DBRUN ? GUI_DBASEC : GUI_EDIT;
+        if (!gui_launch(kind, drive, media, path))
             open_modal(gui_open_oom143() ? M_MEMORY143 : M_GUI_ERROR);
     }
 }

@@ -169,6 +169,12 @@ int main(void)
     assert(wallpaper_updates==2 && published.mode==WALL361_TILE &&
            published.width==16 && published.height==16 && applied_tile361[0]==0 &&
            applied_tile361[1]==0xffff && wire->mode==4);
+    assert(published.pattern.flags==(WALL336_READY|WALL336_ACTIVE) && !published.pixels);
+    test_registry_pattern336=published.pattern;
+    applied_mode361=wallpaper_choice361=pattern_ready361=0;
+    wallpaper_load336();
+    assert(pattern_ready361 && wallpaper_choice361==1 && applied_mode361==WALL361_TILE &&
+           applied_tile361[0]==0 && applied_tile361[1]==0xffff);
     click(145,27);
     assert(view==SAVER);
     click(230,96);

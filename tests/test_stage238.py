@@ -1,4 +1,5 @@
 """Stage 238: high handles, pixel publication and legacy icon mattes."""
+import _repo  # Set up project imports for direct test execution.
 import platform, re, shutil, subprocess, tempfile, unittest
 from pathlib import Path
 from test_desktop155 import source155, stage30, gas155, between, WM

@@ -1,3 +1,4 @@
+import _repo  # Set up project imports for direct test execution.
 import pathlib,struct,tempfile,unittest
 from build_usb import assemble,START
 class USB68(unittest.TestCase):

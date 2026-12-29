@@ -1,13 +1,14 @@
 """Stage 119 layout checks and host execution of the actual loader instructions.
 The x86-64 harness translates the small NASM subset; it does not emulate BIOS.
 """
+import _repo  # Set up project imports for direct test execution.
 import pathlib, platform, shutil, struct, subprocess, tempfile, unittest
 from native_layout119 import (check, image_info, STAGE_BASE, RAMDISK_STAGE,
     LOAD_BASE, CODE_END, BSS_END, CODE_BYTES, BSS_BYTES, SECTORS, META_OFFSET, META_MAGIC)
 from boot_layout import (native_lba, native_sectors, amiga_png_lba, c64_rom_lba,
     shell_bundle_lba, SHELL_BUNDLE_MAX, FLOPPY_BYTES)
 
-ROOT = pathlib.Path(__file__).resolve().parent
+ROOT = pathlib.Path(__file__).resolve().parents[1]
 
 class NativeLayout119(unittest.TestCase):
     def test_layout(self):
@@ -21,7 +22,7 @@ class NativeLayout119(unittest.TestCase):
         self.assertEqual(CODE_END-LOAD_BASE,CODE_BYTES)
         self.assertEqual(BSS_END-CODE_END,BSS_BYTES)
         self.assertEqual(BSS_END,0x210000)
-        self.assertEqual((native_lba(30),amiga_png_lba(30),c64_rom_lba(30),shell_bundle_lba(30)),(465,849,1105,1114))
+        self.assertEqual((native_lba(30),amiga_png_lba(30),c64_rom_lba(30),shell_bundle_lba(30)),(497,881,1137,1146))
         self.assertLessEqual(shell_bundle_lba(30)*512+SHELL_BUNDLE_MAX,FLOPPY_BYTES)
 
     def test_metadata(self):
@@ -86,7 +87,7 @@ host_es: .word 0
 '''
         with tempfile.TemporaryDirectory() as d:
             p=pathlib.Path(d);(p/'loader.S').write_text(asm)
-            subprocess.run(['gcc','-O2','-fno-pie','-no-pie','-Wall','-Wextra','-Werror','-I',str(ROOT/'src/include'),str(ROOT/'src/tests/native_layout119_host.c'),str(p/'loader.S'),'-o',str(p/'test')],check=True)
+            subprocess.run(['gcc','-O2','-fno-pie','-no-pie','-Wall','-Wextra','-Werror',f'-DNATIVE_DISK_LBA119={native_lba(30)}','-I',str(ROOT/'src/include'),str(ROOT/'src/tests/native_layout119_host.c'),str(p/'loader.S'),'-o',str(p/'test')],check=True)
             subprocess.run([str(p/'test')],check=True,timeout=10)
 
 if __name__=='__main__':unittest.main()

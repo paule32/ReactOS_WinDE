@@ -1,4 +1,5 @@
 """Private account migration and in-memory RDP stream tests."""
+import _repo  # Set up project imports for direct test execution.
 import ctypes as C
 from pathlib import Path
 import shutil

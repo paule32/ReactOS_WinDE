@@ -355,23 +355,32 @@ static void put32(u8 *p, u32 v)
    transaction has ambiguous durability: disable ALL writes until remount.
    Never guess which sector reached the disk, and never retry allocation
    from one potentially stale copy. Offline repair is intentionally separate. */
-static int mirror_read253(fat32 *f, u32 l, u8 *a)
+static int mirror_match(fat32 *f, u32 l, const u8 *a)
 {
     u8 b[512];
-    if (!f->write || f->read(f->ctx, l, a) ||
-        (f->nf == 2 && (f->read(f->ctx, l + f->spf, b) || !same_sector(a, b))))
+    if (f->nf < 2)
+        return 0;
+    int rc = f->read(f->ctx, l + f->spf, b) ? FAT_SEEDED_FAT_READ :
+             same_sector(a, b) ? 0 : FAT_SEEDED_FAT_MIRROR;
+    if (rc)
+        f->write = 0;
+    return rc;
+}
+static int mirror_read253(fat32 *f, u32 l, u8 *a)
+{
+    if (!f->write || f->read(f->ctx, l, a))
     {
         f->write = 0;
-        return -1;
+        return FAT_SEEDED_FAT_READ;
     }
-    return 0;
+    return mirror_match(f, l, a);
 }
 static int mirror_write253(fat32 *f, u32 l, u8 *a)
 {
     if (!f->write || f->write(f->ctx, l, a) || (f->nf == 2 && f->write(f->ctx, l + f->spf, a)))
     {
         f->write = 0;
-        return -1;
+        return FAT_SEEDED_FAT_WRITE;
     }
     return 0;
 }
@@ -379,8 +388,11 @@ static int setnext(fat32 *f, u32 c, u32 v)
 {
     u8 a[512];
     u32 l = f->fat + c / 128, o = c % 128 * 4;
-    if (!valid(f, c) || mirror_read253(f, l, a))
+    if (!valid(f, c))
         return -1;
+    int rc = mirror_read253(f, l, a);
+    if (rc)
+        return rc;
     put32(a + o, (le(a + o) & 0xf0000000) | (v & 0xfffffff));
     return mirror_write253(f, l, a);
 }
@@ -413,14 +425,14 @@ static int alloc_from(fat32 *f, u32 hint, u32 *out)
         if (!valid(f, ++c))
             c = 2;
     }
-    return -1;
+    return FAT_SEEDED_FULL;
 }
 /* Allocate a contiguous run in a single FAT sector. Keep mirror verification
  * and zero every sector before linking the run to a visible file. */
 static int alloc_run179(fat32 *f, u32 hint, u32 limit, u32 *first, u32 *last, u32 *count,
                         fat_init250 init, void *ctx, u32 predecessor, int *joined)
 {
-    u8 a[512], b[512], z[512] = {0};
+    u8 a[512], z[512] = {0};
     u32 c = valid(f, hint) ? hint : 2, scanned = 0;
     if (!f->write || !limit)
         return -1;
@@ -432,9 +444,10 @@ static int alloc_run179(fat32 *f, u32 hint, u32 limit, u32 *first, u32 *last, u3
         if (n > f->clusters - scanned)
             n = f->clusters - scanned;
         if (f->read(f->ctx, l, a))
-            return -1;
-        if (f->nf == 2 && (f->read(f->ctx, l + f->spf, b) || !same_sector(a, b)))
-            goto fail;
+            return FAT_SEEDED_FAT_READ;
+        int rc = mirror_match(f, l, a);
+        if (rc)
+            return rc;
         u32 i = 0;
         while (i < n && (le(a + (idx + i) * 4) & 0xfffffff))
             i++;
@@ -486,21 +499,22 @@ static int alloc_run179(fat32 *f, u32 hint, u32 limit, u32 *first, u32 *last, u3
             put32(p, (le(p) & 0xf0000000) | begin);
             *joined = 1;
         }
-        if (f->write(f->ctx, l, a) || (f->nf == 2 && f->write(f->ctx, l + f->spf, a)))
-            goto fail;
+        rc = mirror_write253(f, l, a);
+        if (rc)
+            return rc;
         *first = begin;
         *last = begin + run - 1;
         *count = run;
         return 0;
     }
-    return -1;
+    return FAT_SEEDED_FULL;
 fail:
     f->write = 0;
     return -1;
 }
 int fat_alloc_cluster(fat32 *f, u32 *out)
 {
-    return alloc_from(f, 2, out);
+    return alloc_from(f, 2, out) ? -1 : 0;
 }
 /* Retired chains are already detached. Clear the visited links in one
    verified sector pair before moving to the next sector. No write-back
@@ -629,7 +643,10 @@ static int slot(fat32 *f, u32 c, const char *name, u32 *lba, u32 *off)
                 *off = fo;
                 return 0;
             }
-            if (alloc_from(f, c + 1, &n) || setnext(f, c, n))
+            int rc = alloc_from(f, c + 1, &n);
+            if (rc)
+                return rc;
+            if (setnext(f, c, n))
                 return -1;
             *lba = f->data + (n - 2) * f->spc;
             *off = 0;
@@ -667,10 +684,10 @@ static void stamp_entry(u8 *p)
     p[17] = p[19] = p[25] = (u8)(dos_entry_date >> 8);
 }
 #endif
-static int write_entry(fat32 *f, u32 l, u32 o, const char *name, u8 attr, u32 first)
+static int prepare_entry(fat32 *f, u8 *b, u32 l, u32 o, const char *name,
+                         u8 attr, u32 first, u32 size)
 {
-    u8 b[512];
-    if (f->read(f->ctx, l, b))
+    if (f->read(f->ctx, l, b) || (b[o] && b[o] != 229))
         return -1;
     int end = !b[o];
     for (u32 i = 0; i < 32; i++)
@@ -684,9 +701,15 @@ static int write_entry(fat32 *f, u32 l, u32 o, const char *name, u8 attr, u32 fi
         b[o + 11] |= 32;
 #endif
     set_cluster(b + o, first);
+    put32(b + o + 28, size);
     if (end && o < 480)
         b[o + 32] = 0;
-    return f->write(f->ctx, l, b);
+    return 0;
+}
+static int write_entry(fat32 *f, u32 l, u32 o, const char *name, u8 attr, u32 first)
+{
+    u8 b[512];
+    return prepare_entry(f, b, l, o, name, attr, first, 0) ? -1 : f->write(f->ctx, l, b);
 }
 int fat_create(fat32 *f, const char *path, fatfile *out)
 {
@@ -855,13 +878,45 @@ static int append_extent(void *ctx, u32 lba, u32 sectors)
     return 0;
 }
 
+/* Build one detached chain. Append may publish the old tail together with a
+ * single complete run when both links share one FAT sector. */
+static int allocate_extents250(fat32 *v, u32 last, u32 need, fat_init250 init, void *ctx,
+                               int append, u32 *head, int *joined)
+{
+    u32 tail = 0;
+    *head = 0;
+    *joined = 0;
+    while (need)
+    {
+        u32 first, end, run;
+        int rc = alloc_run179(v, tail ? tail + 1 : last + 1, need, &first, &end, &run,
+                              init, ctx, append && !*head ? last : 0, joined);
+        if (rc)
+        {
+            (void)free_chain(v, *head);
+            return rc;
+        }
+        if (tail)
+        {
+            rc = setnext(v, tail, first);
+            if (rc)
+                return rc;
+        }
+        else
+            *head = first;
+        tail = end;
+        need -= run;
+    }
+    return 0;
+}
+
 /* Append a separately allocated chain. Commit the directory size last.
    After an ambiguous media failure, prefer leaked allocation to cross-links. */
 static int grow250(fatfile *f, u32 size, fat_init250 init, void *ctx, const u8 *append)
 {
     fat32 *v = f->fs;
     u32 cb = v->spc * 512, need = size / cb + (size % cb != 0), c = f->first, last = 0, count = 0,
-        n, head = 0, tail = 0;
+        n, head;
     u8 zero[512] = {0};
     if (size < f->size || !v->write || need > v->clusters)
         return -1;
@@ -917,26 +972,10 @@ static int grow250(fatfile *f, u32 size, fat_init250 init, void *ctx, const u8 *
         init = append_extent;
         ctx = &input;
     }
-    int joined = 0;
-    while (count < need)
-    {
-        u32 end, run;
-        if (alloc_run179(v, tail ? tail + 1 : last + 1, need - count, &n, &end, &run, init, ctx,
-                         append && !head ? last : 0, &joined))
-        {
-            free_chain(v, head);
-            return -1;
-        }
-        if (tail)
-        {
-            if (setnext(v, tail, n))
-                return -1;
-        }
-        else
-            head = n;
-        tail = end;
-        count += run;
-    }
+    int joined;
+    if (allocate_extents250(v, last, count < need ? need - count : 0,
+                            init, ctx, !!append, &head, &joined))
+        return -1;
     if (head && last && !joined && setnext(v, last, head))
         return -1;
     if (commit_size(f, f->first ? f->first : head, size))
@@ -953,6 +992,37 @@ int fat_seed250(fatfile *f, u32 size, fat_init250 init, void *ctx)
     if (!init || f->first || f->size || !size)
         return -1;
     return grow250(f, size, init, ctx, 0);
+}
+int fat_create_seeded(fat32 *f, const char *path, u32 size, fat_init250 init, void *ctx)
+{
+    u32 dir, lba, off, first;
+    const char *name;
+    if (!f->write || !init || !size || parent(f, path, &dir, &name))
+        return FAT_SEEDED_SLOT;
+    u32 cb = f->spc * 512, need = size / cb + (size % cb != 0);
+    if (need > f->clusters)
+        return FAT_SEEDED_FULL;
+    int rc = slot(f, dir, name, &lba, &off);
+    if (rc)
+        return rc == FAT_SEEDED_FULL ? rc : FAT_SEEDED_SLOT;
+    int joined;
+    rc = allocate_extents250(f, 0, need, init, ctx, 0, &first, &joined);
+    if (rc)
+        return rc;
+    u8 b[512];
+    if (prepare_entry(f, b, lba, off, name, 32, first, size))
+    {
+        (void)free_chain(f, first);
+        return FAT_SEEDED_PUBLISH;
+    }
+    if (f->write(f->ctx, lba, b))
+    {
+        /* The entry may have reached disk even if the write reported a
+           failure. Keep the chain allocated and stop writes until remount. */
+        f->write = 0;
+        return FAT_SEEDED_PUBLISH;
+    }
+    return 0;
 }
 int fat_truncate(fatfile *f, u32 size)
 {
@@ -1048,7 +1118,6 @@ int fat_enum(fat32 *f, const char *path, u32 *cursor, char name[12], u8 *attr)
     }
     return -1;
 }
-#if defined(REDE_TEXTUI_MODULE) || defined(REDE_DOS_HOST)
 /* Distinguish an absent short name from a damaged/unreadable directory.
  * Renaming must never overwrite a duplicate after a failed lookup. */
 static int find117(fat32 *f, u32 c, const char *name, u8 *entry, u32 *lba, u32 *off)
@@ -1087,6 +1156,31 @@ static int find117(fat32 *f, u32 c, const char *name, u8 *entry, u32 *lba, u32 *
     }
     return -1;
 }
+int fat_probe(fat32 *f, const char *path, u8 *attr, fatfile *file)
+{
+    u32 cluster=f->root, lba, off;
+    u8 entry[32];
+    for (unsigned depth=0;depth<64;++depth) {
+        if (!name_ok(path)) return -1;
+        int found=find117(f,cluster,path,entry,&lba,&off);
+        if (found!=1) return found;
+        u32 first=entry_cluster(entry);
+        if (!path[11]) {
+            if (file && !(entry[11]&24)) {
+                u32 size=le(entry+28);
+                if (size && (!valid(f,first) || first==f->root)) return -1;
+                *file=(fatfile){f,first,size,0,lba,off,0,0};
+            }
+            if (attr) *attr=entry[11];
+            return 1;
+        }
+        if (!(entry[11]&16) || (entry[11]&8) || !valid(f,first) || first==f->root) return -1;
+        cluster=first;
+        path+=12;
+    }
+    return -1;
+}
+
 static int tail117(fat32 *f, u32 c, u32 *last)
 {
     chain253 cache;
@@ -1108,6 +1202,75 @@ static int tail117(fat32 *f, u32 c, u32 *last)
     }
     return -1;
 }
+int fat_replace_seeded(fatfile *file, fat_init250 init, void *seed_ctx,
+                       fat_edit_seeded edit, void *edit_ctx)
+{
+    fat32 *f = file->fs;
+    u32 old = file->first, lba = file->dir_lba, offset = file->dir_off, last;
+    u8 sector[512], original[32];
+    if (!f->write || !init || !edit || !old || !file->size || offset > 480 || offset % 32 ||
+        f->read(f->ctx, lba, sector) || tail117(f, old, &last))
+        return FAT_SEEDED_SLOT;
+    u8 *entry = sector + offset;
+    if (!entry[0] || entry[0] == 229 || (entry[11] & 25) ||
+        entry_cluster(entry) != old || le(entry + 28) != file->size)
+        return FAT_SEEDED_SLOT;
+    for (unsigned i = 0; i < sizeof original; ++i)
+        original[i] = entry[i];
+
+    u32 cb = f->spc * 512, need = file->size / cb + (file->size % cb != 0), first;
+    if (need > f->clusters)
+        return FAT_SEEDED_FULL;
+    int joined;
+    int rc = allocate_extents250(f, 0, need, init, seed_ctx, 0, &first, &joined);
+    if (rc)
+        return rc;
+    fatfile staged = { .fs=f, .first=first, .size=file->size };
+    rc = edit(&staged, edit_ctx);
+    if (!rc)
+    {
+        if (f->read(f->ctx, lba, sector))
+            rc = FAT_SEEDED_SLOT;
+        else
+            for (unsigned i = 0; i < sizeof original; ++i)
+                if (entry[i] != original[i])
+                {
+                    rc = FAT_SEEDED_SLOT;
+                    break;
+                }
+    }
+    if (rc)
+    {
+        if (free_chain(f, first))
+            f->write = 0;
+        return rc;
+    }
+
+    /* Preserve the original name and update the data and modification metadata. */
+    set_cluster(entry, first);
+    entry[11] |= 32;
+#if defined(REDE_TEXTUI_MODULE) || defined(REDE_DOS_HOST)
+    entry[22] = (u8)dos_entry_time296;
+    entry[23] = (u8)(dos_entry_time296 >> 8);
+    entry[24] = (u8)dos_entry_date;
+    entry[25] = (u8)(dos_entry_date >> 8);
+#endif
+    if (f->write(f->ctx, lba, sector))
+    {
+        /* Either chain may now be live. Keep both until the disk is checked. */
+        f->write = 0;
+        return FAT_SEEDED_PUBLISH;
+    }
+    file->first = first;
+    file->cursor_cluster = file->cursor_index = 0;
+    if (free_chain(f, old))
+    {
+        f->write = 0;
+        return FAT_SEEDED_RECLAIM;
+    }
+    return 0;
+}
+
 static int replace_entry117(fat32 *f,const u8 *a,u32 l,u32 o,
                             const u8 *z,u32 dl,u32 doff)
 {
@@ -1171,6 +1334,7 @@ int fat_rename117(fat32 *f, const char *from, const char *to, int replace)
     return replace_entry117(f,a,l,o,z,dl,doff);
 }
 
+#if defined(REDE_TEXTUI_MODULE) || defined(REDE_DOS_HOST)
 #include "fat_docx369.inc"
 
 int fat_remove_dir130(fat32 *f, const char *p)
@@ -1388,12 +1552,36 @@ int fat_dos_attr(fat32 *f, const char *path, u8 set, u8 clear, u8 *out)
     }
     return 0;
 }
-/* Single directory lookup for timestamp and file length. */
-int fat_stat296(fat32 *f,const char *path,u32 *stamp,u32 *size)
+/* Read an entry without opening its data chain. FAT has no parent entry for
+ * the volume root, so its modification time is unknown. */
+int fat_metadata354(fat32 *f, const char *path, u32 *stamp, u32 *size, u8 *attr)
 {
-    u8 e[32];u32 dir,l,o;const char *name;
-    if(parent(f,path,&dir,&name)||lookup(f,dir,name,e,&l,&o)||(e[11]&16))return -1;
-    *stamp=(s16(e+24)<<16)|s16(e+22);*size=le(e+28);return 0;
+    if (!*path)
+    {
+        *stamp = *size = 0;
+        *attr = 16;
+        return valid(f, f->root) ? 0 : -1;
+    }
+    u8 e[32];
+    u32 dir, l, o;
+    const char *name;
+    if (parent(f, path, &dir, &name) || lookup(f, dir, name, e, &l, &o))
+        return -1;
+    *attr = e[11];
+    *stamp = ((u32)s16(e + 24) << 16) | s16(e + 22);
+    *size = e[11] & 16 ? 0 : le(e + 28);
+    return 0;
+}
+/* Compiled program caches still accept regular files only. */
+int fat_stat296(fat32 *f, const char *path, u32 *stamp, u32 *size)
+{
+    u32 value, bytes;
+    u8 attr;
+    if (fat_metadata354(f, path, &value, &bytes, &attr) || (attr & 16))
+        return -1;
+    *stamp = value;
+    *size = bytes;
+    return 0;
 }
 /* Read or preserve the FAT modification date without changing other metadata. */
 int fat_date193(fat32 *f, const char *path, int set, u16 date, u16 *out)

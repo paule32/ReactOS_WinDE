@@ -1,6 +1,7 @@
 """Host tests for the real HID decoder, console and FAT32 command layer.
 No privileged I/O is executed here; QEMU USB transactions are a separate test.
 """
+import _repo  # Set up project imports for direct test execution.
 import ctypes as C
 import errno
 import platform
@@ -15,7 +16,7 @@ from test_native import IO, FS, File
 from tools.make_hdd import create
 from test_compositor import constants
 
-ROOT=pathlib.Path(__file__).parent
+ROOT=pathlib.Path(__file__).parents[1]
 U32=C.c_uint32
 U8=C.c_uint8
 

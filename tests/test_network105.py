@@ -1,9 +1,10 @@
 """Stage 93-105 protocol tests: real C stack, in-memory Ethernet, no NIC emulation."""
+import _repo  # Set up project imports for direct test execution.
 import ctypes as C
 import pathlib, struct as S, subprocess, tempfile, unittest
 import test_network92 as t92
 import test_network30 as old
-ROOT=pathlib.Path(__file__).resolve().parent
+ROOT=pathlib.Path(__file__).resolve().parents[1]
 ARP,ROUTE,CONFIG,STATS,CAPTURE=18,19,20,21,22
 class Network105(t92.Network92):
     def request(self,op,expected=0,**fields):

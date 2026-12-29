@@ -357,6 +357,7 @@ static int writable(ul_shell54 *s, const char *p)
 }
 
 #include "registry214.inc"
+#include "registry336.inc"
 #include "network231.inc"
 #include "store250.inc"
 /* local is never derived from a syscall: only the supervisor transfer worker
@@ -448,7 +449,8 @@ static int fileop(ul_shell54 *s, ul_platform43 *p, ul32 space, rede_request54 *r
     int docx=(r->op==R54_OPEN || r->op==R54_READ || r->op==R54_FETCH250 ||
               r->op==R54_STORE250) && docx_path369(r->path);
     if (!docx && !validpath(r->path,r->op==R54_LIST130 || r->op==R54_LIST ||
-                           r->op==R54_LIST_DOCX369 || r->op==R54_DIR || r->op==R54_FREE))
+                           r->op==R54_LIST_DOCX369 || r->op==R54_DIR || r->op==R54_FREE ||
+                           (r->op==R54_DATE193 && !r->length && r->offset==REDE54_METADATA354)))
         return -1;
     if (docx && r->op==R54_STORE250 && ul_transfer_busy300(s)) return -1;
     if(space&&writes300(r)&&ul_transfer_protect300(s,'C',r->path,space))return -1;
@@ -613,7 +615,12 @@ release298:
     {
         u16 date=0;
         if (r->length<=1 && r->offset<=65535u && !r->flags && (!r->length || !regdir160(r->path))) {
-            if(!r->length && r->offset==1){
+            if (!r->length && r->offset == REDE54_METADATA354)
+            {
+                rc = fat_metadata354(&s->fs, r->path, &r->result, &r->size, &a);
+                r->attr = a;
+            }
+            else if(!r->length && r->offset==1){
 #ifdef REDE_FREESTANDING
                 rc=fat_stat296(&s->fs,r->path,&r->result,&r->size);
 #else
@@ -697,7 +704,13 @@ static ul32 cd_service56(ul_shell54 *s, ul_platform43 *p, ul32 space, ul32 a)
             r.attr = 1u | ((entry.flags & 2) ? 16u : 0u);
         }
     }
-    else if (r.op != R56_STAT)
+    else if (r.op == R56_STAT)
+    {
+        r.result = n.stamp;
+        if (n.flags & 1)
+            r.attr |= 2u;
+    }
+    else
         return REDE54_ERR;
     return ul_copy46(p, space, a, &r, sizeof r, 1) ? 0 : REDE54_ERR;
 }
@@ -993,6 +1006,14 @@ ul32 ul_shell_service54(void *ctx, ul_platform43 *p, ul32 space, ul32 fn, ul32 a
     ul_shell54 *s = ctx;
     if (!s || !p)
         return REDE54_ERR;
+    if (fn == REDE_REGISTRY336) {
+        rede_registry336 r;
+        if (b || !ul_user_range(p,space,a,sizeof r,1) || !ul_copy46(p,space,a,&r,sizeof r,0))
+            return REG336_INVALID_PARAMETER;
+        unsigned status=ul_registry_api336(s,&r,0);
+        if (status) return status;
+        return ul_copy46(p,space,a,&r,sizeof r,1)?REG336_OK:REG336_INVALID_PARAMETER;
+    }
     if (fn == REDE_PCM187)
     {
         rede_pcm187 r;

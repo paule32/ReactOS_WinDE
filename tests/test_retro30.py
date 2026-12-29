@@ -1,4 +1,5 @@
 """Real C renderers / input logic on guarded host RAM. No BIOS or USB hardware."""
+import _repo  # Set up project imports for direct test execution.
 from pathlib import Path
 import ctypes as C
 import re
@@ -11,7 +12,7 @@ from array import array
 from boot_layout import c64_rom_lba, C64_ROM_BYTES, C64_ROM_SECTORS, SECTOR_BYTES, AMIGA_PNG_MAX, AMIGA_PNG_BASE, AMIGA_PNG_END
 from c64_asset import load_rom, pack_rom
 
-ROOT=Path(__file__).resolve().parent
+ROOT=Path(__file__).resolve().parents[1]
 W,H=800,600
 ROM=ROOT/'src/apps/c64/chargen-901225-01.bin'
 
@@ -39,8 +40,8 @@ class Assets(unittest.TestCase):
         self.assertEqual(packed[:8],b'C64R'+struct.pack('<I',4096))
         self.assertEqual(packed[8:4104],path.read_bytes())
         self.assertEqual(len(packed),C64_ROM_SECTORS*SECTOR_BYTES)
-        self.assertEqual(c64_rom_lba(30),1105)
-        self.assertEqual((c64_rom_lba(30)-849)*512,AMIGA_PNG_END-AMIGA_PNG_BASE)
+        self.assertEqual(c64_rom_lba(30),1137)
+        self.assertEqual((c64_rom_lba(30)-881)*512,AMIGA_PNG_END-AMIGA_PNG_BASE)
         self.assertEqual(AMIGA_PNG_MAX+8,AMIGA_PNG_END-AMIGA_PNG_BASE)
         self.assertLess((c64_rom_lba(30)+C64_ROM_SECTORS)*512,1474560)
         for bad in (b'',bytes(4095),bytes(4097)):

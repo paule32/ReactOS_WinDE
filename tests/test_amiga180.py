@@ -1,4 +1,5 @@
 """Stage 180: disk gauge colors, clipping and full-range block arithmetic."""
+import _repo  # Set up project imports for direct test execution.
 import ctypes as C
 import pathlib, shutil, subprocess, tempfile, unittest
 from test_retro30 import Renderers, ROOT, W, H, BLUE, BLACK, WHITE, rgb

@@ -1,9 +1,10 @@
 """Decode the actual slow-path wire stream from the native worker.
 
 Run python -B -m unittest -v test_stage283 on Linux. For one local QEMU
-instance use python -B test_stage283.py --guest (account 01 must be free).
+instance use python -B tests/test_stage283.py --guest (account 01 must be free).
 The guest test opens and moves a window, then disconnects without saving.
 """
+import _repo  # Set up project imports for direct test execution.
 import asyncio
 from collections import Counter
 import os

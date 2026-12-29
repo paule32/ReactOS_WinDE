@@ -1,4 +1,5 @@
 """Stage 237: model, real x86 icon and list instructions, canonical ICO resources."""
+import _repo  # Set up project imports for direct test execution.
 from pathlib import Path
 import platform, shutil, struct, subprocess, tempfile, unittest
 from unittest.mock import patch

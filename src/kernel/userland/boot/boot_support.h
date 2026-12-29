@@ -29,6 +29,7 @@ typedef struct
     void (*video_stats296)(void *);
     int (*video_catalog351)(video351_catalog *);
     void (*mouse_yield357)(void);
+    ul32 *registry_next336;
 } boot_env50;
 typedef struct
 {

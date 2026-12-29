@@ -9,19 +9,21 @@
 #include "../../tests/share122_fatmock.h"
 #include <assert.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 int table_a_entry(rede_gui *);
 int table_b_entry(rede_gui *);
 int console_entry(rede_gui *);
+int console_b_entry(rede_gui *);
 int designer_entry(rede_gui *);
-static int ticks, net_active;
+static int ticks, net_active, console_opened;
 static u32 last_kind;
 static struct
 {
     u32 id, kind;
     char path[256];
     int (*entry)(rede_gui *);
-} slots[4];
+} slots[5];
 u32 RedePresent(const uint16_t *p, int c)
 {
     (void)p;
@@ -36,20 +38,103 @@ u32 RedeBeep(void)
 {
     return 0;
 }
+void *GetProcessHeap(void)
+{
+    return 0;
+}
+void *HeapAlloc(void *heap, u32 flags, u32 size)
+{
+    (void)heap;
+    return flags == HEAP_ZERO_MEMORY ? calloc(1, size) : malloc(size);
+}
+void *HeapReAlloc(void *heap, u32 flags, void *memory, u32 size)
+{
+    (void)heap;
+    assert(!flags);
+    return realloc(memory, size);
+}
+int HeapFree(void *heap, u32 flags, void *memory)
+{
+    (void)heap;
+    assert(!flags);
+    free(memory);
+    return 1;
+}
+static const struct {
+    const char *name, *contents;
+    u32 attr;
+} cd_items[] = {
+    {"one.TXT", "disc-first\r\n", 1},
+    {"two.txt", "disc-next", 1},
+    {"CDTABLE.DBF", "", 1},
+    {"FOLDER.TXT", "", 16},
+};
+static const char *cd_test_contents(const char *path)
+{
+    const char prefix[] = "D:/DBASE/";
+    if (strncmp(path, prefix, sizeof prefix - 1))
+        return 0;
+    for (unsigned i = 0; i < sizeof cd_items / sizeof *cd_items; i++)
+        if (!(cd_items[i].attr & 16) && !strcmp(path + sizeof prefix - 1, cd_items[i].name))
+            return cd_items[i].contents;
+    return 0;
+}
 u32 RedeCdStat(rede_cd56 *r)
 {
-    (void)r;
-    return REDE54_ERR;
+    if (!strcmp(r->path, "D:/") || !strcmp(r->path, "D:/DBASE") ||
+        !strcmp(r->path, "D:/DBASE/FOLDER.TXT") ||
+        !strcmp(r->path, "D:/DBASE/FOLDER.TXT/DATEN.TXT"))
+    {
+        r->attr = 16;
+        return 0;
+    }
+    const char *contents = cd_test_contents(r->path);
+    if (!contents)
+        return REDE54_ERR;
+    r->attr = 1;
+    r->size = (u32)strlen(contents);
+    r->result = ((2026u - 1980u) << 25) | (12u << 21) | (29u << 16) | (15u << 11);
+    return 0;
 }
 u32 RedeCdNext(rede_cd56 *r)
 {
-    (void)r;
-    return REDE54_ERR;
+    if (!strcmp(r->path, "D:/DBASE/FOLDER.TXT/DATEN.TXT"))
+    {
+        r->result = 0;
+        return 0;
+    }
+    if (!strcmp(r->path, "D:/DBASE/FOLDER.TXT"))
+    {
+        r->result = r->offset < 2;
+        if (r->result)
+        {
+            int directory = r->offset++ != 0;
+            strcpy(r->name, directory ? "DATEN.TXT" : "nested.TXT");
+            r->attr = directory ? 16 : 1;
+            r->size = 0;
+        }
+        return 0;
+    }
+    if (strcmp(r->path, "D:/DBASE"))
+        return REDE54_ERR;
+    r->result = r->offset < sizeof cd_items / sizeof *cd_items;
+    if (r->result)
+    {
+        unsigned i = r->offset++;
+        strcpy(r->name, cd_items[i].name);
+        r->attr = cd_items[i].attr;
+        r->size = (u32)strlen(cd_items[i].contents);
+    }
+    return 0;
 }
 u32 RedeCdRead(rede_cd56 *r)
 {
-    (void)r;
-    return REDE54_ERR;
+    const char *contents = cd_test_contents(r->path);
+    if (!contents || (size_t)r->offset + r->length > strlen(contents))
+        return REDE54_ERR;
+    memcpy((void *)(uintptr_t)r->buffer, contents + r->offset, r->length);
+    r->result = r->length;
+    return 0;
 }
 u32 RedeNetCall(rede_net70 *r)
 {
@@ -91,10 +176,9 @@ u32 RedeGuiCall(rede_gui *r)
     if (r->op == GUI_OPEN)
     {
         last_kind = r->kind;
-        i = r->kind == GUI_CONSOLE            ? 0
-            : r->kind == GUI_DESIGN           ? 1
-            : !strcmp(r->path, "FIRST   DBF") ? 2
-                                              : 3;
+        i = r->kind == GUI_CONSOLE ? (console_opened++ ? 4 : 0)
+            : r->kind == GUI_DESIGN ? 1
+            : !r->path[0] || !strcmp(r->path, "FIRST   DBF") ? 2 : 3;
         assert(r->kind == GUI_CONSOLE || r->kind == GUI_DESIGN || r->kind == GUI_TABLE);
         if (slots[i].id)
         {
@@ -107,13 +191,14 @@ u32 RedeGuiCall(rede_gui *r)
             slots[i].entry = i == 0   ? console_entry
                              : i == 1 ? designer_entry
                              : i == 2 ? table_a_entry
-                                      : table_b_entry;
+                             : i == 3 ? table_b_entry
+                                      : console_b_entry;
             strcpy(slots[i].path, r->path);
         }
         copy.id = slots[i].id;
     }
     else
-        for (int j = 0; j < 4; j++)
+        for (int j = 0; j < 5; j++)
             if (slots[j].id && slots[j].id == r->id)
                 i = j;
     if (i < 0)
@@ -123,6 +208,9 @@ u32 RedeGuiCall(rede_gui *r)
     }
     copy.kind = slots[i].kind;
     assert(slots[i].entry(&copy) == 0);
+    if (copy.kind == GUI_TABLE && !slots[i].path[0] && copy.path[0] &&
+        (copy.op == GUI_KEY || copy.op == GUI_MOUSE))
+        strcpy(slots[i].path, copy.path);
     *r = copy;
     if (r->status != GUI_LIVE)
         slots[i].id = 0;
@@ -299,12 +387,71 @@ int main(void)
     set_term("omega");
     search_run140();
     assert(s.active == first && ed->pos == 18);
-    /* Multiple table processes, field selector and actual bounded FAT reads. */
-    assert(gui_launch(GUI_TABLE, 'C', 0, "FIRST   DBF"));
+    /* The DOS Prompt starts the separate table editor in chooser or file mode. */
+    assert(gui_launch(GUI_CONSOLE, 'C', 0, ""));
+    console = gui_focus;
+    type("D:");
+    key(0, 13, 0);
+    type("cd DBASE");
+    key(0, 13, 0);
+    assert(!strcmp(cd_cwd56, "D:/DBASE"));
+    type("FOR /F %A IN (*.TXT) DO ECHO %A");
+    key(0, 13, 0);
+    assert(contains(gui_views[console].cells, "disc-first"));
+    assert(contains(gui_views[console].cells, "disc-next"));
+    type("FOR /R %A IN (*.TXT) DO ECHO %A");
+    key(0, 13, 0);
+    assert(contains(gui_views[console].cells, "D:\\DBASE\\FOLDER.TXT\\nested.TXT"));
+    type("FOR /D %A IN (D:\\DBASE\\*.TXT) DO ECHO dir=[%A]");
+    key(0, 13, 0);
+    assert(contains(gui_views[console].cells, "dir=[D:\\DBASE\\FOLDER.TXT]"));
+    assert(!contains(gui_views[console].cells, "dir=[D:\\DBASE\\one.TXT]"));
+    type("FOR /D /R D:\\DBASE %A IN (*.TXT) DO ECHO tree=[%A]");
+    key(0, 13, 0);
+    assert(contains(gui_views[console].cells, "tree=[D:\\DBASE\\FOLDER.TXT]"));
+    assert(contains(gui_views[console].cells, "tree=[D:\\DBASE\\FOLDER.TXT\\DATEN.TXT]"));
+    assert(!contains(gui_views[console].cells, "tree=[D:\\DBASE\\FOLDER.TXT\\nested.TXT]"));
+    type("FOR %A IN (.\\FOLDER.TXT\\nested.TXT) DO ECHO path=[%~dpA] name=[%~nxA]");
+    key(0, 13, 0);
+    assert(contains(gui_views[console].cells, "path=[D:\\DBASE\\FOLDER.TXT\\] name=[nested.TXT]"));
+    type("C:");
+    key(0, 13, 0);
+    type("FOR %A IN (d:one.TXT) DO ECHO full=[%~fA]");
+    key(0, 13, 0);
+    assert(contains(gui_views[console].cells, "full=[D:\\DBASE\\one.TXT]"));
+    type("FOR %A IN (D:one.TXT C:\\FIRST.DBF) DO ECHO meta=[%~zA] [%~tA] [%~aA]");
+    key(0, 13, 0);
+    assert(contains(gui_views[console].cells, "meta=[12] [2026-12-29 15:00:00] [-r---]"));
+    assert(contains(gui_views[console].cells, "meta=[1288]"));
+    type("D:");
+    key(0, 13, 0);
+    type("tbledit.exe");
+    key(0, 13, 0);
     int a = gui_focus;
-    assert(gui_launch(GUI_TABLE, 'C', 0, "SECOND  DBF"));
+    assert(a != console && gui_views[a].kind == GUI_TABLE);
+    assert(contains(gui_views[a].cells, "Open DBF table"));
+    assert(contains(gui_views[a].cells, "CDTABLE.DBF"));
+    assert(!contains(gui_views[a].cells, "one.TXT"));
+    click(59, 3);
+    click(20, 4);
+    type("C:\\FIRST.DBF");
+    key(0, 13, 0);
+    assert(contains(gui_views[a].cells, "1 / 70"));
+    assert(gui_views[a].drive == 'C' && !strcmp(gui_views[a].path, "FIRST   DBF"));
+    gui_raise(console);
+    type("D:\\DBASE\\TUI\\TBLEDIT.EXE C:\\SECOND.DBF");
+    key(0, 13, 0);
     int b = gui_focus;
-    assert(a != b);
+    assert(b != a && b != console && gui_views[b].kind == GUI_TABLE);
+    assert(contains(gui_views[b].cells, "1 / 4"));
+    gui_raise(console);
+    type("C:");
+    key(0, 13, 0);
+    type("exit");
+    key(0, 13, 0);
+    assert(!gui_views[console].id);
+    /* Multiple table processes, field selector and actual bounded FAT reads. */
+    gui_raise(b);
     select_search();
     assert(search140.id == gui_views[b].id && search140.nfields == 2 &&
            !strcmp(search140.fields[1], "CITY"));

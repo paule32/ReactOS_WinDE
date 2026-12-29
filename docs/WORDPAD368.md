@@ -34,7 +34,7 @@ Ihre Lizenz liegt in `docs/licenses/wordpad-fonts.txt`.
 ```text
 python build.py --stage 30 --pack-pe --pack-kernel=lzma --pack-native=lzma
 python build_iso.py --stage 30
-python -m unittest test_project368 test_project367 test_editor159
+python -m unittest tests.test_project368 tests.test_project367 tests.test_editor159
 ```
 
 Der vollständige ISO-Build nutzt die Start-Icons, Amiga-Bootgrafik und das

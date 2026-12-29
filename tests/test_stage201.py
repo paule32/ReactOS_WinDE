@@ -1,7 +1,8 @@
 """Stage 201 dBASE language, limits and memory regression."""
+import _repo  # Set up project imports for direct test execution.
 from pathlib import Path
 import shutil, subprocess, tempfile, unittest
-ROOT=Path(__file__).resolve().parent
+ROOT=Path(__file__).resolve().parents[1]
 class Stage201(unittest.TestCase):
     @unittest.skipUnless(shutil.which('gcc'),'gcc required')
     def test_interpreter(self):

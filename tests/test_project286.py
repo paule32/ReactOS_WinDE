@@ -1,4 +1,5 @@
 """Project 286: private GMP32 host regression and real relocated IA-32 PE test."""
+import _repo  # Set up project imports for direct test execution.
 from pathlib import Path
 import platform
 import errno
@@ -7,7 +8,7 @@ import shutil
 import subprocess
 import tempfile
 import unittest
-ROOT=Path(__file__).resolve().parent
+ROOT=Path(__file__).resolve().parents[1]
 SRC=ROOT/'src/userland/gmp32'
 
 
@@ -86,7 +87,7 @@ class PackedGmp32(unittest.TestCase):
             self.assertLess(len(packed), len(plain))
             self.assertEqual(p.dirs[0], q.dirs[0])
             self.assertEqual(p.relocs(), q.relocs())
-            self.assertTrue(q.full299)
+            self.assertTrue(q.full361)
             self.assertEqual(q.entry,p.entry)
             self.assertEqual(q.dirs,p.dirs)
             self.assertEqual(q.size,p.size)

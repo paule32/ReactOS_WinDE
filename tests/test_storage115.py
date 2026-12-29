@@ -1,6 +1,7 @@
 """Read-only mount diagnostics and network coexistence using actual C services."""
+import _repo  # Set up project imports for direct test execution.
 import pathlib, subprocess, tempfile, shutil, unittest, struct
-ROOT=pathlib.Path(__file__).resolve().parent
+ROOT=pathlib.Path(__file__).resolve().parents[1]
 @unittest.skipUnless(shutil.which('gcc'),'gcc required')
 class Storage115(unittest.TestCase):
  def test_real_supervisor_and_network(self):

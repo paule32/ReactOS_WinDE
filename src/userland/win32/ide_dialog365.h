@@ -33,6 +33,11 @@ static void ide_open365(int project)
         copy(ide_options365.choices.extensions[0],4,"PRJ");
         copy(ide_options365.initial_file.path,sizeof ide_options365.initial_file.path,projectName241);
     } else {
+#ifdef REDE_TABLE_EDITOR350
+        copy(ide_options365.choices.caption,sizeof ide_options365.choices.caption,"Open DBF Table");
+        copy(ide_options365.choices.extensions[0],4,"DBF");
+        copy(ide_options365.initial_file.path,sizeof ide_options365.initial_file.path,viewer.path);
+#else
         copy(ide_options365.choices.caption,sizeof ide_options365.choices.caption,"Open dBASE File");
         ide_options365.drives|=IDE_DRIVE_D365;
         copy(ide_options365.cd_root,sizeof ide_options365.cd_root,"D:/WIN32/PROJECT");
@@ -43,6 +48,7 @@ static void ide_open365(int project)
             copy(ide_options365.extra_extensions[i],4,other[i]);
         /* The shared picker starts in the parent of the supplied filename. */
         join259(ide_options365.initial_file.path,projectBase259,"DBIDE   PRJ");
+#endif
     }
     ide_start365(OPEN364_START,project?IDE_OPEN_PROJECT365:IDE_OPEN365);
 }
@@ -109,6 +115,16 @@ static int sample_name365(const char *a,const char *b)
 static void ide_load365(int mode)
 {
     const char *path=ide_picker365.file.path;
+#ifdef REDE_TABLE_EDITOR350
+    if (mode == IDE_OPEN365)
+    {
+        if (ide_picker365.file.drive == 'C' && cat246(path) == 2)
+            open_viewer_path350(path);
+        else
+            status("Choose a DBF table on C:.");
+        return;
+    }
+#endif
     int cat=-1;
     if (ide_picker365.file.drive=='C') {
         cat=cat246(path);

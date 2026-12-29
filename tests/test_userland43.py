@@ -1,5 +1,6 @@
+import _repo  # Set up project imports for direct test execution.
 import pathlib, subprocess, tempfile, unittest
-ROOT=pathlib.Path(__file__).parent
+ROOT=pathlib.Path(__file__).parents[1]
 class Tests(unittest.TestCase):
  def test_page_tables_and_cleanup(self):
   with tempfile.TemporaryDirectory() as td:

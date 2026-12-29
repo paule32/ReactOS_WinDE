@@ -1,4 +1,5 @@
 """Stage 182: bounded shell scrolling, cursor-only context menu and OFS gauge."""
+import _repo  # Set up project imports for direct test execution.
 import ctypes as C
 import unittest
 import test_amiga179 as prev

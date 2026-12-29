@@ -1,9 +1,10 @@
 """Execute the actual 32-bit queue/PS2 instructions via GNU as in user mode.
 CLI is removed for this single-threaded host harness only; no IRQ/QEMU claim.
 """
+import _repo  # Set up project imports for direct test execution.
 import errno, pathlib, platform, re, shutil, subprocess, tempfile, unittest
 from test_resize_cursor import gas, stage30
-ROOT=pathlib.Path(__file__).resolve().parent
+ROOT=pathlib.Path(__file__).resolve().parents[1]
 
 @unittest.skipUnless(platform.system()=='Linux' and platform.machine() in ('x86_64','i686','i386') and shutil.which('as') and shutil.which('ld'), 'Linux x86 GNU assembler required')
 class Input194(unittest.TestCase):

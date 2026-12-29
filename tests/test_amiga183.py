@@ -1,4 +1,5 @@
 """Stage 183: icon-drag damage, scrollbar invalidation, framebuffer equality."""
+import _repo  # Set up project imports for direct test execution.
 import ctypes as C
 import pathlib, shutil, subprocess, tempfile, unittest
 import test_retro30 as retro

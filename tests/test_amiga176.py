@@ -1,4 +1,5 @@
 """Stage 176: cursor navigation, explicit mount, real FAT32 and OFS driver."""
+import _repo  # Set up project imports for direct test execution.
 import ctypes as C
 import pathlib
 import shutil
@@ -6,7 +7,7 @@ import subprocess
 import tempfile
 import unittest
 import test_amiga174 as old
-ROOT=pathlib.Path(__file__).resolve().parent
+ROOT=pathlib.Path(__file__).resolve().parents[1]
 @unittest.skipUnless(shutil.which('gcc'),'GCC required')
 class FatAdf176(unittest.TestCase):
     def test_real_supervisor_and_adf(self):

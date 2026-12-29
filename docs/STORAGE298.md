@@ -71,7 +71,7 @@ boot sector, recursive FAT/USB operations, stale media rejection, and
 previous NC32/Explorer/Amiga regressions. Run:
 
 ```
-python -m unittest test_project298 test_project297 test_usb69 -v
+python -m unittest tests.test_project298 tests.test_project297 tests.test_usb69 -v
 ```
 
 PE32 applications and native/supervisor components were compiled/linked in

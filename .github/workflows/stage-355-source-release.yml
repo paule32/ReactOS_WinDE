@@ -1,0 +1,52 @@
+name: ReactOS DE Stage 355 source release
+
+on:
+  push:
+    branches: [release/stage-355]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  source-release:
+    if: github.ref == 'refs/heads/release/stage-355'
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      SOURCE_ZIP: ReactOS_DE_Stage355_FOR_Combined_USER32_Edit_Source.zip
+      SESSION_DOC: docs/REACTOS_DE_SITZUNG_BIS_STAGE_355.md
+    steps:
+      - uses: actions/checkout@v6
+      - name: Verify and package the Stage 355 sources
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import base64
+          import hashlib
+          import json
+          import os
+          from pathlib import Path
+          from zipfile import ZIP_DEFLATED, ZipFile
+
+          manifest = json.loads(Path('.github/stage-355-source.json').read_text(encoding='utf-8'))
+          workflows = manifest['archive_workflows']
+          with ZipFile(os.environ['SOURCE_ZIP'], 'x', compression=ZIP_DEFLATED, compresslevel=9) as archive:
+              for name, digest in manifest['files'].items():
+                  if name in workflows:
+                      data = base64.b64decode(workflows[name])
+                  else:
+                      data = Path(name).read_bytes() if digest else b''
+                  if digest and hashlib.sha256(data).hexdigest() != digest:
+                      raise ValueError(f'Stage 355 source checksum mismatch for {name}')
+                  archive.writestr('reactos-de/' + name, data)
+          with ZipFile(os.environ['SOURCE_ZIP']) as archive:
+              if archive.testzip() is not None:
+                  raise ValueError('Stage 355 ZIP integrity check failed')
+          PY
+      - name: Publish Stage 355 source release
+        shell: bash
+        run: |
+          gh release create stage-355 "$SOURCE_ZIP" "$SESSION_DOC" \
+            --target "$GITHUB_SHA" --title 'ReactOS DE Stage 355' --latest=false \
+            --notes 'Vollständiger Quellcode auf Basis von Stage 354. Kombinierte FOR-Modifikatoren und erweiterte Maus- und Tastaturauswahl in den einzeiligen USER32-Edit-Feldern. DOS-Prompt- und GUI-Hosttests bestanden. Das Release enthält den Quellcode und die Sitzungsdokumentation.'

@@ -1,4 +1,5 @@
 """Manifest parity, safe source analysis, backups, CLI, Qt viewer and build trace."""
+import _repo  # Set up project imports for direct test execution.
 import importlib.util
 import json
 import os

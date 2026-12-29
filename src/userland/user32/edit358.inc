@@ -1,8 +1,15 @@
 /* A single-line editor shared by EDIT and SpinEdit. Indices address bytes in
  * the existing ANSI control text. The caret remains within the text well. */
-enum { EDIT_MARGIN=2, SPIN_ARROWS=14 };
+enum { EDIT_MARGIN=2, SPIN_ARROWS=14, EDIT_DOUBLE_TICKS=50, EDIT_DOUBLE_DISTANCE=4 };
 static unsigned default_font=REDE_UI_LINE_HEIGHT, default_decoration;
 static int shift_down,ctrl_down,alt_down;
+static struct {
+    REDE_HWND target;
+    uint32_t time;
+    unsigned first,last;
+    int x,y;
+} edit_click;
+static REDE_HWND edit_double_press;
 
 static int is_edit(const window *w)
 {
@@ -88,16 +95,58 @@ static void select_text(window *w,unsigned anchor,unsigned caret)
     mark(bounds(w));
 }
 
-static unsigned mouse_character(const window *w,int x)
+static unsigned mouse_character(const window *w,int x,int nearest)
 {
     int position=x-EDIT_MARGIN+w->text_scroll;
     unsigned i=0;
     for (;w->edit_text[i];++i) {
         int step=rede_char_width((unsigned char)w->edit_text[i],font_height(w));
-        if (position<(step+1)/2) break;
+        if (position<(nearest?(step+1)/2:step)) break;
         position-=step;
     }
     return i;
+}
+
+static int near_edit_click(int x,int y)
+{
+    return (unsigned)(x-edit_click.x+EDIT_DOUBLE_DISTANCE)<=2*EDIT_DOUBLE_DISTANCE &&
+           (unsigned)(y-edit_click.y+EDIT_DOUBLE_DISTANCE)<=2*EDIT_DOUBLE_DISTANCE;
+}
+
+static int edit_word_byte(unsigned char c)
+{
+    return (c>='a' && c<='z') || (c>='A' && c<='Z') || (c>='0' && c<='9') || c=='_' || c>=128;
+}
+
+static void edit_press(REDE_HWND h,window *w,int x,int y)
+{
+    unsigned cursor=mouse_character(w,x,1);
+    unsigned character=mouse_character(w,x,0);
+    int in_text=x>=EDIT_MARGIN && x<edit_right(w) && w->edit_text[character];
+    edit_double_press=0;
+    if (pointer_time_known && edit_click.target==h && near_edit_click(x,y) &&
+        pointer_time382-edit_click.time<=EDIT_DOUBLE_TICKS && in_text && !shift_down) {
+        if (character>=edit_click.first && character<edit_click.last)
+            select_text(w,0,text_length(w->edit_text));
+        else if (w->edit_text[character]==' ' || w->edit_text[character]=='\t')
+            select_text(w,cursor,cursor);
+        else {
+            unsigned first=character,last=character+1;
+            if (edit_word_byte((unsigned char)w->edit_text[character])) {
+                while (first && edit_word_byte((unsigned char)w->edit_text[first-1])) --first;
+                while (edit_word_byte((unsigned char)w->edit_text[last])) ++last;
+            }
+            select_text(w,first,last);
+        }
+        edit_click.target=0;
+        edit_double_press=h;
+    } else {
+        edit_click.target=pointer_time_known && in_text && !shift_down?h:0;
+        edit_click.time=pointer_time382;
+        edit_click.x=x; edit_click.y=y;
+        edit_click.first=selection_start(w); edit_click.last=selection_end(w);
+        select_text(w,shift_down?w->anchor:cursor,cursor);
+    }
 }
 
 static void replace_selection(window *w,const char *paste,unsigned count)
@@ -107,6 +156,7 @@ static void replace_selection(window *w,const char *paste,unsigned count)
     unsigned room=edit_capacity(w)-1-(length-last+first);
     if (count>room) count=room;
     if (first==last && !count) return;
+    if (edit_click.target==handle(w)) edit_click.target=0;
     char *text=w->edit_text;
     unsigned tail=length-last+1;
     if (first+count>last) {
@@ -199,8 +249,8 @@ static int clipboard_edit(window *w,unsigned msg)
         if (!data) return 0;
         int ok=RedeClipboardGet(data,n);
         if (ok) {
-            unsigned len=0;
-            while (len<n && len<63 && (unsigned char)data[len]>=32) ++len;
+            unsigned len=0, limit=edit_capacity(w)-1;
+            while (len<n && len<limit && (unsigned char)data[len]>=32) ++len;
             if (len) replace_selection(w,data,len);
         }
         if (data!=local) VirtualFree(data,0,MEM_RELEASE);
@@ -232,6 +282,10 @@ static int edit_key(REDE_HWND h,window *w,unsigned key)
 {
     unsigned n=text_length(w->edit_text);
     unsigned cursor=w->caret;
+    if (key==45 && (ctrl_down || shift_down)) {
+        clipboard_edit(w,ctrl_down?REDE_WM_COPY:REDE_WM_PASTE);
+        return 1;
+    }
     if (ctrl_down) {
         if (key=='A') { select_text(w,0,n); return 1; }
         if (key=='X'||key=='C'||key=='V') {
@@ -259,8 +313,8 @@ static REDE_LPARAM edit_message(REDE_HWND h,window *w,unsigned m,REDE_WPARAM a,R
     switch (m) {
     case REDE_WM_LBUTTONDOWN:
         w->spin_pressed=spin_arrow(w,x,y);
-        if (w->spin_pressed) { mark(bounds(w)); break; }
-        select_text(w,shift_down?w->anchor:mouse_character(w,x),mouse_character(w,x));
+        if (w->spin_pressed) { edit_click.target=0; mark(bounds(w)); break; }
+        edit_press(h,w,x,y);
         break;
     case REDE_WM_LBUTTONUP:
         if (w->spin_pressed) {
@@ -273,19 +327,28 @@ static REDE_LPARAM edit_message(REDE_HWND h,window *w,unsigned m,REDE_WPARAM a,R
             }
             break;
         }
-        if (capture==h) select_text(w,w->anchor,mouse_character(w,x));
+        if (edit_double_press==h) { edit_double_press=0; break; }
+        if (edit_click.target==h && !near_edit_click(x,y)) edit_click.target=0;
+        if (capture==h) select_text(w,w->anchor,mouse_character(w,x,1));
         break;
     case REDE_WM_CANCELMODE:
         if (w->spin_pressed) { w->spin_pressed=0; mark(bounds(w)); }
         break;
     case REDE_WM_MOUSEMOVE:
-        if (capture==h && !w->spin_pressed) select_text(w,w->anchor,mouse_character(w,x));
+        if (edit_click.target==h && !near_edit_click(x,y)) edit_click.target=0;
+        if (capture==h && !w->spin_pressed && edit_double_press!=h)
+            select_text(w,w->anchor,mouse_character(w,x,1));
         break;
     case REDE_WM_RBUTTONDOWN: case REDE_WM_RBUTTONUP:
-        if (w->caret==w->anchor) select_text(w,mouse_character(w,x),mouse_character(w,x));
+        edit_click.target=0;
+        if (w->caret==w->anchor) {
+            unsigned cursor=mouse_character(w,x,1);
+            select_text(w,cursor,cursor);
+        }
         edit_context(h,w,x,y);
         break;
     case REDE_WM_KEYDOWN:
+        edit_click.target=0;
         return edit_key(h,w,(unsigned)a);
     case REDE_WM_CHAR:
         if (a==8) edit_delete(w,1);
@@ -301,6 +364,7 @@ static REDE_LPARAM edit_message(REDE_HWND h,window *w,unsigned m,REDE_WPARAM a,R
         return first|(last<<16);
     }
     case REDE_EM_SETSEL: {
+        if (edit_click.target==h) edit_click.target=0;
         unsigned n=text_length(w->edit_text);
         if ((intptr_t)a==-1) select_text(w,w->caret,w->caret);
         else select_text(w,a<n?(unsigned)a:n,b>=0 && (uintptr_t)b<n?(unsigned)b:n);

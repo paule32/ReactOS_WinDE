@@ -1,14 +1,16 @@
 """Stage 141: production text UI + real FAT32, with isolated host child states."""
+import _repo  # Set up project imports for direct test execution.
 from pathlib import Path
 import subprocess, tempfile, unittest, shutil
 from tools.build_help import embed, DEFAULT
-ROOT=Path(__file__).resolve().parent
-@unittest.skipUnless(shutil.which('clang'),'clang required')
+ROOT=Path(__file__).resolve().parents[1]
+CC=shutil.which('clang') or shutil.which('gcc')
+@unittest.skipUnless(CC,'clang or gcc required')
 class Search140(unittest.TestCase):
     def test_shell_and_children(self):
         with tempfile.TemporaryDirectory() as d:
             out=Path(d); embed(DEFAULT,out/'help_catalog.inc')
-            cc=['clang','-Wall','-Wextra','-Werror','-Wno-unused-function','-Wno-unused-variable','-Wno-unused-parameter','-fno-pie','-I'+d]
+            cc=[CC,'-Wall','-Wextra','-Werror','-Wno-unused-function','-Wno-unused-variable','-Wno-unused-parameter','-fno-pie','-I'+d]
             defs=['-DREDE_SHELL54=1','-DREDE_NETWORK70=1','-DREDE_TEXTUI_MODULE=1','-DREDE_EMBEDDED_HELP=1','-DREDE_GUI_CHILD=1']
             objs=[]
             for name,role in [('console_a',7),('console_b',7),('edit_a',8),('edit_b',8)]:

@@ -1,4 +1,5 @@
 """Stage 156: ISO resources, ICO override and actual in-memory TTF atlas."""
+import _repo  # Set up project imports for direct test execution.
 import ctypes as C
 from pathlib import Path
 import shutil
@@ -9,7 +10,7 @@ from unittest.mock import patch
 from tools.desktop_assets156 import stage_iso_assets, ico_pixels
 from tools.build_start_icons155 import generate
 
-ROOT=Path(__file__).resolve().parent
+ROOT=Path(__file__).resolve().parents[1]
 
 class Desktop156Resources(unittest.TestCase):
     def test_iso_staging(self):

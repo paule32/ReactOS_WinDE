@@ -1,4 +1,5 @@
 """Build-time TLS identity regression tests. No credentials are printed."""
+import _repo  # Set up project imports for direct test execution.
 import hashlib
 from pathlib import Path
 import shutil

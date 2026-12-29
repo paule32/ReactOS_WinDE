@@ -39,8 +39,8 @@ that advertises mode switching. The Stage 306 BIOS binding remains fixed.
 
 ## Tests
 
-`python test_project354.py` executes the real native rectangle renderer and
-hit testing with a mock font boundary. `python test_project351.py` covers
+`python tests/test_project354.py` executes the real native rectangle renderer and
+hit testing with a mock font boundary. `python tests/test_project351.py` covers
 mouse and keyboard tab switching, isolated page values, saver timing,
 save/cancel and the verified mode-trial path. Project 350 persistence, the
 packed ISO verification profile, boot publication and resize regressions

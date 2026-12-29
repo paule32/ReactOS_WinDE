@@ -1,8 +1,9 @@
 """Stage 189 targeted source/host integration tests."""
+import _repo  # Set up project imports for direct test execution.
 import pathlib, subprocess, tempfile, unittest, shutil, wave, struct
 from tools.audio_demo189 import write_sample
 from test_c64186 import C64Stage186
-ROOT=pathlib.Path(__file__).parent
+ROOT=pathlib.Path(__file__).parents[1]
 @unittest.skipUnless(shutil.which('gcc'),'requires GCC')
 class Audio189(unittest.TestCase):
     def host(self,name,*extra):

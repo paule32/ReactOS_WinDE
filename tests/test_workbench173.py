@@ -1,4 +1,5 @@
 """Exercise Stage 173 through the real renderer and HID event translator."""
+import _repo  # Set up project imports for direct test execution.
 import ctypes as C
 from pathlib import Path
 import subprocess

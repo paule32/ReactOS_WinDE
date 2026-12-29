@@ -1,13 +1,14 @@
 """Stage 160 Fix 2 tests. ISO fixtures are synthetic; no BIOS/guest execution."""
+import _repo  # Set up project imports for direct test execution.
 from pathlib import Path
 import shutil, subprocess, tempfile, unittest
-from boot_layout import kernel_bytes, kernel_disk_bytes, fat_lba, native_lba, KERNEL_BASE_30, KERNEL_STAGE_BASE
+from boot_layout import kernel_bytes, kernel_disk_bytes, fat_lba, native_lba, KERNEL_BASE_30, KERNEL_STAGE_BASE, SHELL_BOOT_API_SIGNATURE
 from tools.pack_kernel import pack_kernel_image, unpack_kernel_image
 from tools.build_shell54 import GRAPH_APPS
 from build_iso import stage_win32_apps
 from tools.build_shell54 import NET_IMAGES232, NET_DIRS232
 from test_iso55 import BLOCK, both, record, directory
-ROOT=Path(__file__).resolve().parent
+ROOT=Path(__file__).resolve().parents[1]
 K=ROOT/'src/kernel/userland'
 PE=ROOT/'dist/shell54'
 
@@ -38,9 +39,9 @@ def ping_iso(tamper=False):
 
 
 class Fix160_2(unittest.TestCase):
-    def test_expanded_kernel_disk_slot_unchanged(self):
-        self.assertEqual(kernel_bytes(30),458752);self.assertEqual(kernel_disk_bytes(30),196608)
-        self.assertEqual((fat_lba(30),native_lba(30)),(401,465))
+    def test_kernel_disk_slot_and_execution_size(self):
+        self.assertEqual(kernel_bytes(30),458752);self.assertEqual(kernel_disk_bytes(30),212992)
+        self.assertEqual((fat_lba(30),native_lba(30)),(433,497))
         self.assertEqual(KERNEL_STAGE_BASE+kernel_disk_bytes(30),0x40000)
         self.assertEqual(KERNEL_BASE_30+kernel_bytes(30),0x170000)
         loader=(ROOT/'src/loader.asm').read_text()
@@ -51,7 +52,7 @@ class Fix160_2(unittest.TestCase):
     def test_actual_supervisor_fits_reported_base(self):
         mod=ROOT/'dist/shell-kernel54/boot50.bin'
         if not mod.exists():self.skipTest('build supervisor at 0x11a540 first')
-        payload=mod.read_bytes();self.assertEqual(payload[:8],b'ULB5\x03\0\0\0')
+        payload=mod.read_bytes();self.assertEqual(payload[:8],SHELL_BOOT_API_SIGNATURE)
         # The NASM bytes are intentionally not invented; use a zero prefix solely to test packing the actual module.
         raw=(bytes(107840)+payload).ljust(kernel_bytes(30),b'\0')
         self.assertEqual(len(raw),kernel_bytes(30));packed=pack_kernel_image(raw)

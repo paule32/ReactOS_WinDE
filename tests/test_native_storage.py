@@ -1,3 +1,4 @@
+import _repo  # Set up project imports for direct test execution.
 import ctypes as C
 import pathlib, tempfile, unittest
 from test_native import NativeTests, File

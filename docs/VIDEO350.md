@@ -56,7 +56,7 @@ fallback. Registry persistence does not change the legacy VGA text mode.
 
 ## Tests
 
-- `python3 test_project350.py`: real FAT32 registry service with
+- `python3 tests/test_project350.py`: real FAT32 registry service with
   mapped guest buffer, 16-monitor roundtrip/remount, generation conflict,
   invalid bpp and pointer, locked disk, text-mode isolation, chunk
   cleanup, corrupt-pair refusal; panel model PCI ID, draft/confirmation,

@@ -354,6 +354,20 @@ static void bfail(void)
                     : basic_error == 14 ? "?DISK ERROR"
                     : basic_error == 15 ? "?UNSUPPORTED CPU OPCODE"
                     : basic_error == 16 ? "?CPU INSTRUCTION LIMIT"
+                    : basic_error == 17 ? "?DISK FULL ERROR"
+                    : basic_error == 18 ? "?WRITE PROTECT ERROR"
+                    : basic_error == C64_D64_FAT_DIR ? "?DISK ERROR: FAT32 DIRECTORY"
+                    : basic_error == C64_D64_CREATE_DIR ? "?DISK ERROR: CREATE C64 DIR"
+                    : basic_error == C64_D64_WRITE_IMAGE ? "?DISK ERROR: WRITE D64"
+                    : basic_error == C64_D64_READ_IMAGE ? "?DISK ERROR: READ D64"
+                    : basic_error == C64_D64_IMAGE_SLOT ? "?DISK ERROR: FIND D64 DIR SLOT"
+                    : basic_error == C64_D64_IMAGE_ENTRY ? "?DISK ERROR: WRITE D64 DIR ENTRY"
+                    : basic_error == C64_D64_FAT_FULL ? "?DISK FULL ERROR: FAT32"
+                    : basic_error == C64_D64_RECLAIM ? "?D64 UPDATED: FAT32 CLEANUP ERROR"
+                    : basic_error == C64_D64_FAT_READ ? "?DISK ERROR: READ FAT32 TABLE"
+                    : basic_error == C64_D64_FAT_MIRROR ? "?DISK ERROR: FAT32 MIRROR MISMATCH"
+                    : basic_error == C64_D64_FAT_WRITE ? "?DISK ERROR: WRITE FAT32 TABLE"
+                    : basic_error == C64_D64_IMAGE_FLUSH ? "?DISK ERROR: FLUSH D64"
                                        : "?SYNTAX ERROR";
     if (c64_cx)
         c64_newline();
@@ -555,13 +569,22 @@ static int bstatement(int depth)
             bp++;
         return 2;
     }
-    if (bmatch("PRINT") || bchar('?'))
+    int print=bmatch("PRINT");
+    if (print && bchar('#')) { disk_print386(); return 0; }
+    if (print || bchar('?'))
     {
         bprint();
         return 0;
     }
-    if (bmatch("INPUT")) { binput_start(); return 1; }
+    if (bmatch("INPUT"))
+    {
+        if (bchar('#')) { disk_input(); return 0; }
+        binput_start();
+        return 1;
+    }
     if (bmatch("GET")) { bget(); return 0; }
+    if (bmatch("OPEN")) { disk_open384(); return 0; }
+    if (bmatch("CLOSE")) { disk_close384(); return 0; }
     if (bmatch("SAVE")) { bfile(1); return 0; }
     if (bmatch("LOAD")) { bfile(0); return 0; }
     if (bmatch("FOR"))
@@ -708,6 +731,7 @@ static int bstatement(int depth)
             basic_error = 1;
             return 0;
         }
+        directory_loaded385 = 0;
         breset_vars();
         basic_pc = basic_offset = 0;
         basic_running = basic_count > 0;
@@ -728,6 +752,7 @@ static int bstatement(int depth)
             return 0;
         }
         basic_count = 0;
+        directory_loaded385 = 0;
         breset_vars();
         return 0;
     }
@@ -740,6 +765,11 @@ static int bstatement(int depth)
         }
         int32_t lo = 0, hi = 63999;
         bspace();
+        if (directory_loaded385 && (!*bp || *bp==':')) {
+            directory_next385=0;
+            disk_list_page385();
+            return directory_paging385;
+        }
         if (bdigit(*bp))
         {
             lo = binteger(bnumber(),0,63999);
@@ -832,8 +862,10 @@ static void basic_enter(void)
         int32_t n = binteger(bnumber(),0,63999);
         if (!(n >= 0 && n <= 63999))
             basic_error = 4;
-        if (!basic_error)
+        if (!basic_error) {
             bstore((unsigned)n, bp);
+            if (!basic_error) directory_loaded385=0;
+        }
         if (basic_error)
             bfail();
         return;
@@ -854,7 +886,7 @@ static void basic_enter(void)
     }
     if (basic_error)
         bfail();
-    else if (!basic_running && !basic_wait)
+    else if (!basic_running && !basic_wait && !directory_paging385)
         bready();
 }
 static void c64_key185(u32 scan, u32 ascii, u32 flags)
@@ -870,6 +902,16 @@ static void c64_key185(u32 scan, u32 ascii, u32 flags)
         return;
     c64_rx191=c64_ry191=0;
     c64_mark(c64_cx, c64_cy);
+    if (directory_paging385) {
+        if (s==1 || (c64_ctrl && (ascii==3 || ascii=='C' || ascii=='c'))) {
+            directory_paging385=0;
+            bready();
+        } else if (ascii==' ' || ascii==13 || s==0x1c) {
+            disk_list_page385();
+            if (!directory_paging385) bready();
+        }
+        goto done;
+    }
     if (basic_running || basic_wait)
     {
         if (s == 1 || (c64_ctrl && (ascii == 3 || ascii == 'c' || ascii == 'C')))
@@ -943,7 +985,7 @@ static void c64_key185(u32 scan, u32 ascii, u32 flags)
         c64_putc(ascii);
     }
 done:
-    c64_cursor_on = !basic_running || basic_wait;
+    c64_cursor_on = !directory_paging385 && (!basic_running || basic_wait);
     c64_mark(c64_cx, c64_cy);
     c64_present();
 }
@@ -956,6 +998,8 @@ int retro_c64_draw(const u8 *rom, u16 *surface, volatile u16 *fb, u32 pitch)
     stride = pitch / 2;
     c64_rom = rom;
     c64_active = 1;
+    image_path384[0]=0; command_open384=0; disk_status=(c64_dos_status){0};
+    directory_loaded385=directory_paging385=0;
     basic_count = basic_running = basic_pc = basic_offset = basic_error = 0;
     breset_vars();
     c64_chip_reset(surface);

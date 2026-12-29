@@ -18,7 +18,7 @@ Jedes Fenster hat rechts einen eigenen vertikalen Scrollbalken. Die Pfeile versc
 
 Die Register merken sich ihre jeweilige Scrollposition. Tab und Umschalt+Tab bringen beim Bearbeiten das gewählte Eigenschaftsfeld in den sichtbaren Bereich. Höhen und Scrollpositionen gelten je geöffnetem Dokument und bleiben beim Wechsel mit F4 erhalten. Sie werden beim Schließen verworfen. Die WFM-Datei und ihre Änderungshistorie bleiben davon unberührt.
 
-![Beispiel mit drei aktiven Scrollbalken](FORM276.png)
+![Beispiel mit drei aktiven Scrollbalken](../FORM276.png)
 
 Die Vorschau wurde auf dem Host aus den Zeichenbefehlen des Designers für das Beispielformular erzeugt. Gegenüber der Ausgangsanordnung ist der Object Inspector um 68 Pixel höher, die Palette um 30 Pixel niedriger.
 
@@ -34,5 +34,5 @@ python build_iso.py --stage 30
 Der zusätzliche Bedienungstest läuft unter Linux mit GCC im Projektverzeichnis.
 
 ```sh
-python3 -B -m unittest -v test_stage276 test_stage275 test_stage274 test_stage273
+python3 -B -m unittest -v tests.test_stage276 tests.test_stage275 tests.test_stage274 tests.test_stage273
 ```

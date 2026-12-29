@@ -35,7 +35,8 @@
       "src/userland/tvision/tvision.c",
       "src/userland/winmm/winmm.c",
       "src/userland/ws2_32/ws2_32.c",
-      "src/userland/dos21/demo288.S"
+      "src/userland/dos21/demo288.S",
+      "src/userland/dos21/process386.c"
     ],
     "experimental_apps": [
       "src/userland/apps/dbfdes.c",

@@ -1,4 +1,5 @@
 """Independent host-side validation of generated FAT fixtures (not a kernel test)."""
+import _repo  # Set up project imports for direct test execution.
 import unittest
 import struct
 from make_fat import volume, PAYLOAD

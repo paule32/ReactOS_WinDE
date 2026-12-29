@@ -35,6 +35,7 @@ static void cache_reset(void)
 static int mounted, have_saved, font_ready, font_io_error, registry_load_io;
 #ifdef REDE_RETRO30
 #include "retro/c64_storage186.inc"
+#include "retro/c64_d64_384.inc"
 #endif
 static void copy(void *d, const void *s, u32 n)
 {
@@ -142,6 +143,7 @@ int native_attach(void *ctx, sector_io reader, sector_io writer, u32 sectors, vo
     mounted = 1;
 #ifdef REDE_RETRO30
     retro_c64_bind_storage(c64_fat_io186);
+    retro_c64_bind_d64(c64_d64_io384);
 #endif
 #ifdef REDE_PING_PE
     /* A failed install does not prevent FAT32 or the registry from working. */

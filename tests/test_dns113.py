@@ -1,6 +1,7 @@
 """DNS106-113 regression tests with real C resolver/WS2 and injected Ethernet.
 These are protocol/ABI tests, not a live QEMU or Windows DNS proxy test.
 """
+import _repo  # Set up project imports for direct test execution.
 import ctypes as C
 import struct as S
 import unittest

@@ -1,6 +1,7 @@
 """Check shared boot/idle event routing, and the real driver against the DMA model."""
+import _repo  # Set up project imports for direct test execution.
 import pathlib, unittest
-ROOT = pathlib.Path(__file__).resolve().parent
+ROOT = pathlib.Path(__file__).resolve().parents[1]
 
 class SharedHID192(unittest.TestCase):
     def test_shared_boot_and_idle(self):

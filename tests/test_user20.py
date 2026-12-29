@@ -1,4 +1,5 @@
 """Independent PE directory and FAT checks for Stage 20."""
+import _repo  # Set up project imports for direct test execution.
 import struct
 import unittest
 from pathlib import Path
@@ -81,7 +82,7 @@ class User20Test(unittest.TestCase):
         pe=make_pe(); sys=make_sys()
         disk=bytes(81*512)+volume(12,pe=pe,sys=sys,exe=h,dlls=files)
         self.assertEqual(extract_fixtures(disk,20),{'hello.txt':PAYLOAD,'demo.dll':pe,'demo.sys':sys,'hello.exe':h,**files})
-        self.assertEqual(Path(__file__).with_name('src').joinpath('include','user20_profile.inc').read_text(),profile_text())
+        self.assertEqual((Path(__file__).resolve().parents[1]/'src'/'include'/'user20_profile.inc').read_text(),profile_text())
     def test_reject_bad_code(self):
         for name in BASES:
             with self.assertRaises(ValueError): make_module(name,b'\xc3')

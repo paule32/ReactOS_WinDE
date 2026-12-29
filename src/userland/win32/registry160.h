@@ -1,11 +1,14 @@
 #ifndef REDE_REGISTRY160_H
 #define REDE_REGISTRY160_H
 #include <stddef.h>
+#include "../../common/popup383.h"
 #include "panel159.h"
 #define REG160_KEYS 32u
 #define REG160_VALUES 32u
 #define REG160_BYTES (32u*40u+32u*108u)
 #define REG160_KIND 5u
+#define REG382_REPLY UINT32_C(0x80000000)
+#define REG382_CLOSE_MODE 10u
 #define REG374_MAX_VALUES (REG160_VALUES+1u)
 #define REG374_DEFAULT_W 560u
 #define REG374_DEFAULT_H 300u
@@ -33,7 +36,6 @@ enum { REG374_SPLIT=1, REG374_TYPE_EDGE, REG374_DATA_EDGE,
        REG377_RENAME_VALUE, REG377_DELETE_VALUE,
        REG377_CONTEXT_KEY, REG377_CONTEXT_VALUE,
        REG378_IMPORT=26, REG378_EXPORT_ALL, REG378_EXPORT_BRANCH, REG378_RESULT,
-       REG379_POPUP=30, REG379_MOVE, REG379_DOWN, REG379_UP, REG379_KEY, REG379_DISMISS,
        REG379_SCROLL_TREE=36, REG379_SCROLL_VALUES, REG379_LEFT_TREE, REG379_LEFT_VALUES };
 enum { REG374_LEAF, REG374_OPEN, REG374_CLOSED };
 enum { REG375_SAVED, REG375_ONE_COPY, REG375_STORAGE, REG375_CHANGED,
@@ -79,9 +81,13 @@ typedef struct
     char name[32], text[REG374_DATA], message[80];
     uint32_t action, menu_mask;
 } reg375_dialog;
+static inline int reg_is_reply382(uint32_t command)
+{
+    return command==(REG382_REPLY|REG375_RESULT) || command==(REG382_REPLY|REG378_RESULT);
+}
 typedef struct {
-    uint32_t x,y,w,h,pixels;
-} reg379_popup;
+    uint32_t pixels, dirty_from, dirty_to, close;
+} reg382_frame;
 typedef struct {
     uint32_t tree_rows, tree_top, tree_total, value_top, value_total;
     uint32_t tree_left, tree_max, value_left, value_max;
@@ -97,36 +103,21 @@ typedef struct reg375_edit
 typedef struct
 {
     panel159_wire panel;
-    reg374_view view;
-    reg375_dialog dialog;
-    reg379_popup popup;
-    reg379_scrolls scroll;
-} reg374_presentation;
-typedef struct
-{
-    panel159_wire panel;
     reg160_key keys[REG160_KEYS];
     reg160_value values[REG160_VALUES];
     reg374_view view;
     reg375_dialog dialog;
-    reg379_popup popup;
+    reg382_frame frame;
     reg379_scrolls scroll;
     reg375_edit edit;
     uint32_t import_address, import_size;
+    uint32_t client_origin, desktop_size;
+    rede_popup_scene383 popups;
 } registry160_wire;
 _Static_assert(sizeof(reg160_key) == 40, "CM key layout");
 _Static_assert(sizeof(reg160_value) == 108, "CM value layout");
 _Static_assert(offsetof(registry160_wire,view)==sizeof(panel159_wire)+REG160_BYTES,
                "Registry PE snapshot layout");
-_Static_assert(offsetof(reg374_presentation,view)==804 && offsetof(reg374_view,tree)==44 &&
-               offsetof(reg374_view,values)==1196 && sizeof(reg374_value_row)==240 &&
-               sizeof(reg374_tree_row)==36, "Registry compositor layout");
-_Static_assert(offsetof(reg374_presentation,dialog)==9920 &&
-               offsetof(reg375_dialog,text)==48 && offsetof(reg375_dialog,message)==240 &&
-               offsetof(reg375_dialog,action)==320 && offsetof(reg375_dialog,menu_mask)==324,
-               "Registry edit compositor layout");
-_Static_assert(offsetof(reg374_presentation,popup)==10248 && offsetof(reg374_presentation,scroll)==10268,"Registry popup compositor layout");
-
 /* CM stores parent IDs and key IDs little-endian in the low byte. */
 static inline uint32_t reg377_tree(const unsigned char *cm, unsigned key)
 {

@@ -1,9 +1,10 @@
 """Stage 168 models, PE images, and actual RGB565 drawing instructions."""
+import _repo  # Set up project imports for direct test execution.
 from pathlib import Path
 import platform, shutil, struct, subprocess, tempfile, unittest
 from test_desktop155 import gas155, WM
 from test_desktop158 import source158
-ROOT=Path(__file__).resolve().parent
+ROOT=Path(__file__).resolve().parents[1]
 
 @unittest.skipUnless(shutil.which('gcc'),'gcc required')
 class Models168(unittest.TestCase):

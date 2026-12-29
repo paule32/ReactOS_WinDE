@@ -1,4 +1,5 @@
 """Exercise the actual freestanding PNG decoder, raw boot payload and ABI."""
+import _repo  # Set up project imports for direct test execution.
 import ctypes as C
 import hashlib
 from pathlib import Path
@@ -13,7 +14,7 @@ import zlib
 from amiga_asset import pack_png, load_asset, SIGNATURE
 from boot_layout import AMIGA_PNG_MAX, AMIGA_PNG_BASE, AMIGA_PNG_END, amiga_png_lba
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parents[1]
 WORK_BYTES = 192 * 1024
 
 
@@ -61,7 +62,7 @@ class AmigaAsset(unittest.TestCase):
         self.assertEqual(p[8:8+len(source)], source)
         self.assertEqual(len(p)%512, 0)
         self.assertLessEqual(len(p), AMIGA_PNG_END-AMIGA_PNG_BASE)
-        self.assertEqual(amiga_png_lba(30), 849)
+        self.assertEqual(amiga_png_lba(30), 881)
         with tempfile.TemporaryDirectory() as d:
             folder = Path(d)/'src/apps/amiga';folder.mkdir(parents=True)
             (folder/'boot-fallback.png').write_bytes(source)

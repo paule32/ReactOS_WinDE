@@ -1,4 +1,5 @@
 """Deterministic tests of the exact PE controller without a wall clock or network."""
+import _repo  # Set up project imports for direct test execution.
 from pathlib import Path
 import subprocess
 import tempfile
@@ -100,7 +101,7 @@ class FlowTests(unittest.TestCase):
     def test_controller(self):
         with tempfile.TemporaryDirectory() as work:
             exe = Path(work)/'flow284'
-            include = Path(__file__).resolve().parent/'src/userland/rdp278'
+            include = Path(__file__).resolve().parents[1]/'src/userland/rdp278'
             subprocess.run(['gcc','-std=c11','-O2','-Wall','-Wextra','-Werror',
                             '-I',str(include),'-x','c','-','-o',str(exe)],
                            input=HARNESS,text=True,check=True)

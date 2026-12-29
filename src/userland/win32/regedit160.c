@@ -180,7 +180,6 @@ static void value_row(reg374_value_row *row, const reg160_value *v)
 
 #include "regedit_dialog375.h"
 #include "regedit_dialog379.h"
-#include "regedit_popup379.h"
 
 static void geometry(reg374_view *v, unsigned command, int arg)
 {
@@ -262,7 +261,7 @@ static unsigned move(unsigned at, unsigned total, unsigned scan, unsigned rows)
     return at;
 }
 
-uint32_t panel_entry159(panel159_wire *p)
+static uint32_t registry_model382(panel159_wire *p)
 {
     if (!p || p->version!=PANEL159_ABI || p->kind!=REG160_KIND ||
         (p->op>3 && (p->op!=6 || p->b!=REDE_FILE_DIALOG_EVENT)))
@@ -286,7 +285,6 @@ uint32_t panel_entry159(panel159_wire *p)
         editor.split=170; editor.name_width=112; editor.type_width=96;
         editor.key=1;
         editor.tree_left=editor.value_left=0;
-        popup_input379(REG379_DISMISS,0);
         editor.tree_top=editor.value=editor.value_top=editor.data_offset=editor.focus=editor.collapsed=0;
     }
     int layout=p->op==1 && p->a && p->b && p->a<=REG374_LIMIT && p->b<=REG374_LIMIT;
@@ -297,8 +295,6 @@ uint32_t panel_entry159(panel159_wire *p)
     }
     unsigned command=p->op==2 ? p->a : 0;
     unsigned scan=p->op==3 ? p->b : 0;
-    if (command>=REG379_MOVE && command<=REG379_DISMISS)
-        command=popup_input379(command,p->b);
     w->edit.key=0;
     w->import_size=0;
     if (p->op==6 && !read_dialog379(w))
@@ -411,7 +407,6 @@ uint32_t panel_entry159(panel159_wire *p)
     if (command==REG377_CONTEXT_KEY || command==REG377_CONTEXT_VALUE)
     {
         context_key=editor.key;
-        popup_context379(command==REG377_CONTEXT_VALUE,p->b==UINT32_MAX);
         context_has_value=command==REG377_CONTEXT_VALUE && p->b<v->rows && selected &&
                           p->b+editor.value_top<count;
         if (context_has_value) literal(context_value,sizeof context_value,selected->name);
@@ -508,9 +503,6 @@ uint32_t panel_entry159(panel159_wire *p)
     if (!w->edit.key && !w->import_size) launch_dialog379();
     w->dialog=dialog;
     w->dialog.menu_mask=key_menu_mask(w,editor.key)|value_menu_mask(selected);
-    if (command==REG379_POPUP)
-        popup_open379(w->dialog.menu_mask,p->b);
-    popup_snapshot379(w);
     p->mode=dialog.type!=0;
     p->adapter=p->available=p->automatic=p->focus=p->help=p->selected=0;
     literal(p->status,sizeof p->status,feedback ? feedback : editor.focus ?
@@ -518,3 +510,5 @@ uint32_t panel_entry159(panel159_wire *p)
             "Left/Right expand/collapse | Tab switches panes");
     return 0;
 }
+
+#include "regedit_host382.h"

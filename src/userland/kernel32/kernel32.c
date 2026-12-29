@@ -1,17 +1,49 @@
 #include "../shell32/abi.h"
 #include "../shell32/pcm.h"
-static uint32_t trap(uint32_t n, uint32_t a, uint32_t b)
+static uint32_t trap3(uint32_t n, uint32_t a, uint32_t b, uint32_t c)
 {
 #if defined(__i386__) || defined(_M_IX86)
-    __asm__ volatile("int $0x80" : "+a"(n) : "b"(a), "c"(b) : "memory", "cc");
+    __asm__ volatile("int $0x80" : "+a"(n) : "b"(a), "c"(b), "d"(c) : "memory", "cc");
     return n;
 #else
     (void)n;
     (void)a;
     (void)b;
+    (void)c;
     return REDE54_ERR;
 #endif
 }
+static uint32_t trap(uint32_t n,uint32_t a,uint32_t b)
+{
+    return trap3(n,a,b,0);
+}
+
+enum { K32_LOAD336=0x104u, K32_FREE336=0x105u, K32_EXPORT336=0x106u };
+
+K32_WINAPI218 void *K32_STDCALL218 LoadLibraryA(const char *name)
+{
+    uint32_t base=trap(K32_LOAD336,(uint32_t)(uintptr_t)name,0);
+    if (!base || base==REDE54_ERR) { SetLastError(126u); return 0; }
+    return (void *)(uintptr_t)base;
+}
+
+K32_WINAPI218 REDE_FARPROC K32_STDCALL218 GetProcAddress(void *module,const char *name)
+{
+    uintptr_t symbol=(uintptr_t)name;
+    uint32_t address=trap3(K32_EXPORT336,(uint32_t)(uintptr_t)module,
+                           symbol>0xffffu?(uint32_t)symbol:0,
+                           symbol<=0xffffu?(uint32_t)symbol:0);
+    if (!address || address==REDE54_ERR) { SetLastError(127u); return 0; }
+    return (REDE_FARPROC)(uintptr_t)address;
+}
+
+K32_WINAPI218 int K32_STDCALL218 FreeLibrary(void *module)
+{
+    if (!trap(K32_FREE336,(uint32_t)(uintptr_t)module,0)) return 1;
+    SetLastError(6u);
+    return 0;
+}
+
 /* Win32 names and stdcall ABI; error state belongs to the calling guest process. */
 K32_WINAPI218 uint32_t K32_STDCALL218 GetLastError(void)
 {
@@ -21,8 +53,80 @@ K32_WINAPI218 void K32_STDCALL218 SetLastError(uint32_t error)
 {
     (void)trap(REDE218_SET_LAST_ERROR, error, 0);
 }
+_Static_assert(sizeof(REDE_DOS21_REGS) == 32, "INT 21h register ABI");
+K32_WINAPI218 int K32_STDCALL218 RedeDosInt21(REDE_DOS21_REGS *registers)
+{
+    if (!registers)
+        return 0;
+#if defined(__i386__) || defined(_M_IX86)
+    /* Keep the buffer pointer on the stack so EBP can be passed as an
+       ordinary register. Restore the caller's frame pointer before return. */
+    __asm__ volatile(
+        "pushl %[buffer]\n\t"
+        "pushl %%ebp\n\t"
+        "movl 4(%%esp), %%ebp\n\t"
+        "movl 0(%%ebp), %%eax\n\t"
+        "movl 4(%%ebp), %%ebx\n\t"
+        "movl 8(%%ebp), %%ecx\n\t"
+        "movl 12(%%ebp), %%edx\n\t"
+        "movl 16(%%ebp), %%esi\n\t"
+        "movl 20(%%ebp), %%edi\n\t"
+        "movl 24(%%ebp), %%ebp\n\t"
+        "int $0x21\n\t"
+        "pushfl\n\t"
+        "pushl %%ebp\n\t"
+        "movl 12(%%esp), %%ebp\n\t"
+        "movl %%eax, 0(%%ebp)\n\t"
+        "movl %%ebx, 4(%%ebp)\n\t"
+        "movl %%ecx, 8(%%ebp)\n\t"
+        "movl %%edx, 12(%%ebp)\n\t"
+        "movl %%esi, 16(%%ebp)\n\t"
+        "movl %%edi, 20(%%ebp)\n\t"
+        "popl %%eax\n\t"
+        "movl %%eax, 24(%%ebp)\n\t"
+        "popl %%eax\n\t"
+        "movl %%eax, 28(%%ebp)\n\t"
+        "popl %%ebp\n\t"
+        "addl $4, %%esp"
+        : : [buffer] "m"(registers)
+        : "eax","ebx","ecx","edx","esi","edi","memory","cc");
+#else
+    registers->eax = 1;
+    registers->flags = REDE_DOS21_CF;
+#endif
+    return (registers->flags & REDE_DOS21_CF) == 0;
+}
+
+K32_WINAPI218 int K32_STDCALL218 StartProcess(const char *path, uint32_t *exit_code)
+{
+    uint32_t result = REDE_DOS21_EXEC;
+#if defined(__i386__) || defined(_M_IX86)
+    uint32_t resident = 0;
+    unsigned char carry;
+    __asm__ volatile("int $0x21; setc %2"
+                     : "+a"(result), "+b"(resident), "=qm"(carry)
+                     : "d"(path) : "memory", "cc");
+    if (!carry) {
+        if (exit_code)
+            *exit_code = result;
+        return 1;
+    }
+#else
+    (void)path;
+    (void)exit_code;
+    result = 1;
+#endif
+    SetLastError(result);
+    return 0;
+}
+
 K32_WINAPI218 void K32_STDCALL218 ExitProcess(uint32_t code)
 {
+#if !defined(REDE_K32_GUI386) && (defined(__i386__) || defined(_M_IX86))
+    uint32_t function = REDE_DOS21_EXIT32;
+    __asm__ volatile("int $0x21" : "+a"(function) : "d"(code) : "memory", "cc");
+#endif
+    /* Compatibility with supervisors that only implement the INT 80h exit. */
     (void)trap(0x100u, code, 0);
 #if defined(__i386__) || defined(_M_IX86)
     __asm__ volatile("ud2");

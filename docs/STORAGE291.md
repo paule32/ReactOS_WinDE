@@ -84,7 +84,7 @@ included in the pressure-bypass count. Counters are 32-bit and may wrap.
 
 ## Verified host evidence
 
-`python -m unittest test_project291 test_native test_stage250 test_storage115.Storage115.test_real_supervisor_and_network test_project287 test_project288 test_project289 test_registry_recovery30 test_vmm178 -v`
+`python -m unittest tests.test_project291 tests.test_native tests.test_stage250 tests.test_storage115.Storage115.test_real_supervisor_and_network tests.test_project287 tests.test_project288 tests.test_project289 tests.test_registry_recovery30 tests.test_vmm178 -v`
 
 27 tests passed in this environment. The new tests exercise the production
 cache and the production ATA PIO driver against its task-file model, including

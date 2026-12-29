@@ -1,4 +1,5 @@
 """Stage 169: real PE models, dirty pane raster, dispatch and ISO packaging."""
+import _repo  # Set up project imports for direct test execution.
 from pathlib import Path
 import platform, shutil, subprocess, tempfile, unittest
 from test_desktop155 import gas155, WM
@@ -6,7 +7,7 @@ from test_desktop158 import source158
 from build_iso import stage_win32_apps
 from tools.build_shell54 import NET_IMAGES232, NET_DIRS232
 from tools.build_shell54 import GRAPH_APPS, GRAPH_IPCONFIG
-ROOT=Path(__file__).resolve().parent
+ROOT=Path(__file__).resolve().parents[1]
 
 class Stage169(unittest.TestCase):
  @unittest.skipUnless(shutil.which('gcc'),'gcc required')

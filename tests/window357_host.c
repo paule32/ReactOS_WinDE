@@ -1,5 +1,7 @@
 #include "../src/userland/user32/window357.h"
 #include "../src/userland/user32/paint358.h"
+#include "../src/userland/win32/hosted359.h"
+#include "../src/userland/shell32/heap.h"
 #include <assert.h>
 #include <stdlib.h>
 #include <string.h>
@@ -67,6 +69,82 @@ static void click_at(REDE_HWND h,unsigned x,unsigned y)
 {
     pointer_event(h,REDE_WM_LBUTTONDOWN,x,y);
     pointer_event(h,REDE_WM_LBUTTONUP,x,y);
+}
+
+static void edit_click359(hosted359 *host,REDE_HWND h,unsigned x,unsigned tick)
+{
+    panel159_wire event={.op=MDI_DOWN,.a=(uint32_t)point(x+4,66+24),.b=tick};
+    hosted_pointer359(host,h,&event);
+    event.op=MDI_UP;
+    hosted_pointer359(host,h,&event);
+}
+
+static void edit_keys359(hosted359 *host,REDE_HWND h,unsigned modifier,unsigned scan)
+{
+    panel159_wire event={.b=modifier};
+    hosted_key359(host,h,&event);
+    event.b=scan;
+    hosted_key359(host,h,&event);
+    event.b|=0x100;
+    hosted_key359(host,h,&event);
+    event.b=modifier|0x100;
+    hosted_key359(host,h,&event);
+}
+
+static void edit_state355(REDE_HWND h,const char *expected,unsigned first,unsigned last)
+{
+    char text[192];
+    assert(SendMessageA(h,REDE_WM_GETTEXT,sizeof text,(REDE_LPARAM)(uintptr_t)text)==(REDE_LPARAM)strlen(expected));
+    assert(!strcmp(text,expected) && SendMessageA(h,REDE_EM_GETSEL,0,0)==(first|(last<<16)));
+}
+
+static void edit_controls355(REDE_HWND h,uint16_t *frame)
+{
+    hosted359 host={0};
+    REDE_RECT damage;
+    const char *initial="alpha beta";
+    assert(SendMessageA(child_edit,REDE_WM_SETTEXT,0,(REDE_LPARAM)(uintptr_t)initial));
+    SetFocus(child_edit);
+    assert(RedeHostUpdate565(h,frame,250,230,&damage));
+    unsigned beta=12+(unsigned)rede_text_width("alpha b");
+    edit_click359(&host,h,beta,100);
+    edit_click359(&host,h,beta,110);
+    edit_state355(child_edit,initial,6,10);
+    edit_click359(&host,h,beta,130);
+    edit_click359(&host,h,beta,140);
+    edit_state355(child_edit,initial,0,10);
+    assert(RedeHostUpdate565(h,frame,250,230,&damage));
+    assert(damage.left==10 && damage.right==120 && damage.top==60 && damage.bottom==60+REDE_UI_LINE_HEIGHT+4);
+    unsigned middle=12+(unsigned)rede_text_width("al");
+    edit_click359(&host,h,middle,200);
+    edit_state355(child_edit,initial,2,2);
+    edit_click359(&host,h,middle,260);
+    edit_state355(child_edit,initial,2,2);
+
+    assert(RedeHostInput(h,REDE_WM_KEYDOWN,35,0)); /* End */
+    edit_keys359(&host,h,0x2a,0x24b);
+    edit_keys359(&host,h,0x2a,0x24b);
+    edit_state355(child_edit,initial,8,10);
+    assert(RedeHostInput(h,REDE_WM_KEYDOWN,36,0)); /* Home */
+    edit_keys359(&host,h,0x36,0x24d);
+    edit_keys359(&host,h,0x36,0x24d);
+    edit_state355(child_edit,initial,0,2);
+    edit_keys359(&host,h,0x1d,0x2e); /* Ctrl+C */
+    edit_state355(child_edit,initial,0,2);
+    assert(RedeHostInput(h,REDE_WM_KEYDOWN,35,0));
+    edit_keys359(&host,h,0x1d,0x2f); /* Ctrl+V */
+    edit_state355(child_edit,"alpha betaal",12,12);
+    edit_keys359(&host,h,0x1d,0x1e); /* Ctrl+A */
+    edit_state355(child_edit,"alpha betaal",0,12);
+    edit_keys359(&host,h,0x1d,0x252); /* Ctrl+Insert */
+    edit_state355(child_edit,"alpha betaal",0,12);
+    char copied[12];
+    assert(RedeClipboardSize()==sizeof copied && RedeClipboardGet(copied,sizeof copied) &&
+           !memcmp(copied,"alpha betaal",sizeof copied));
+    edit_keys359(&host,h,0x1d,0x2d); /* Ctrl+X */
+    edit_state355(child_edit,"",0,0);
+    edit_keys359(&host,h,0x2a,0x252); /* Shift+Insert */
+    edit_state355(child_edit,"alpha betaal",12,12);
 }
 
 static void controls358(void)
@@ -168,6 +246,19 @@ static void controls358(void)
     assert(RedeHostUpdate565(h,frame,250,230,&r) && frame[26*250+4]==0x0010);
     click_at(h,10,26);
     assert(action358==110);
+    REDE_HWND radio1=CreateWindow("Button","First",style|REDE_WS_GROUP|REDE_BS_AUTORADIOBUTTON,
+                                  12,170,90,20,h,34,0,0);
+    REDE_HWND radio2=CreateWindow("Button","Second",style|REDE_BS_AUTORADIOBUTTON,
+                                  110,170,90,20,h,35,0,0);
+    assert(radio1 && radio2);
+    click_at(h,22,179);
+    assert(action358==34 && SendMessageA(radio1,REDE_BM_GETCHECK,0,0)==1);
+    assert(RedeHostUpdate565(h,frame,250,230,&r));
+    click_at(h,122,179);
+    assert(action358==35 && !SendMessageA(radio1,REDE_BM_GETCHECK,0,0));
+    assert(SendMessageA(radio2,REDE_BM_GETCHECK,0,0)==1);
+    assert(RedeHostUpdate565(h,frame,250,230,&r) && r.top==170 && r.bottom==190);
+    edit_controls355(h,frame);
     assert(DestroyWindow(h) && !allocated);
 }
 

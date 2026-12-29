@@ -1,3 +1,4 @@
+import _repo  # Set up project imports for direct test execution.
 import unittest
 from boot_layout import fat_lba
 from export_fixtures import extract_fixtures

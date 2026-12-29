@@ -1,7 +1,8 @@
 """Stage 213: all seven VGA geometries and real FAT-backed display registry."""
+import _repo  # Set up project imports for direct test execution.
 import platform, shutil, subprocess, tempfile, unittest
 from pathlib import Path
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parents[1]
 @unittest.skipUnless(platform.system() == 'Linux' and shutil.which('clang') and shutil.which('gcc'), 'Linux clang/GCC required')
 class Stage213(unittest.TestCase):
     def test_vga_modes(self):

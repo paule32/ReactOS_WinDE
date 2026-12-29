@@ -1,4 +1,5 @@
 """Stage 174: actual ADF structures, user-mode logic and dirty compositing."""
+import _repo  # Set up project imports for direct test execution.
 import ctypes as C
 import hashlib
 from pathlib import Path

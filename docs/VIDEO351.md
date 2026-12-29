@@ -81,14 +81,14 @@ are not automatically applied at boot.
 
 ## Validation
 
-- `python3 test_project351.py` – actual shell-service transport and mock
+- `python3 tests/test_project351.py` – actual shell-service transport and mock
   backend: fixed/invalid catalogs, stale generation, unauthorized
   mutation, malformed and overlapping pointers, confirm/cancel,
   15-second deadline including counter wrap, teardown, failure after
   partial apply, inconsistent readback, recovery after query loss,
   failed recovery latch. DISPLAY panel model: driver-mode selection,
   mock countdown, confirm, abort, timeout and independent registry save.
-- `python3 test_project350.py` – existing preference/registry and panel
+- `python3 tests/test_project350.py` – existing preference/registry and panel
   regressions including fixed backend presentation.
 - i386 freestanding compilation: shell_service.c, DISPLAY app TU,
   boot_shell.c (synthetic generated manifest headers for compile-only

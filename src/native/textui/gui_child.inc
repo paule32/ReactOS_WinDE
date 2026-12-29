@@ -110,6 +110,17 @@ static int child_open(rede_gui *r)
     td_show();
     return 1;
 #elif GUI_ROLE==6
+    if (!r->path[0])
+    {
+        dos_copy(dos.cwd, r->cwd_c);
+        cd_copy56(cd_cwd56, r->cwd_d[0] ? r->cwd_d : "D:/");
+        dos_copy(dos_usb_cwd69, r->cwd_e);
+        cd_active56 = r->drive == 'D';
+        dos_usb_active69 = r->drive == 'E';
+        dos_usb69.fat = r->media;
+        of_show();
+        return 1;
+    }
     fatfile f = {0};
     fat32 *fs = &dos_fs;
     of_copy(db.path, r->path);
@@ -180,6 +191,8 @@ static int child_live(void)
     return ftpui122.open;
 #elif GUI_ROLE==5
     return td.open;
+#elif GUI_ROLE==6
+    return db.open || of.open;
 #elif GUI_ROLE==7
     return dos.open;
 #elif GUI_ROLE==8
@@ -197,7 +210,7 @@ static void child_key(u32 scan, u32 ch, u32 flags)
     nic_key121(scan, ch);
 #elif GUI_ROLE==4
     ftp_key122(scan, ch);
-#elif GUI_ROLE==5
+#elif GUI_ROLE==5 || GUI_ROLE==6
     if (s.help_open)
     {
         help_key(scan, ch);
@@ -206,9 +219,17 @@ static void child_key(u32 scan, u32 ch, u32 flags)
     if (of.open)
         of_key(scan, ch);
     else
+#if GUI_ROLE==5
         td_key(scan, ch);
+#else
+        db_key(scan, ch);
+#endif
 #elif GUI_ROLE==7
-    if (scan == 0x3b && !dos.confirm)
+    if (scan == 0x3b && !dos.confirm
+#ifdef REDE_DOS_BATCH
+        && !dos.paused
+#endif
+    )
         gui_child_topic = 5;
     else
         dos_key(scan, ch);
@@ -229,7 +250,7 @@ static void child_mouse(rede_gui *r)
     nic_mouse121(x, y, pressed, held);
 #elif GUI_ROLE==4
     ftp_mouse122(x, y, pressed, held, wheel);
-#elif GUI_ROLE==5
+#elif GUI_ROLE==5 || GUI_ROLE==6
     if (s.help_open)
     {
         int dx = x * 8 - s.mx, dy = y * 16 - s.my;
@@ -245,7 +266,11 @@ static void child_mouse(rede_gui *r)
             of_mouse(x, y, pressed, held, wheel);
     }
     else
+#if GUI_ROLE==5
         td_mouse(x, y, pressed, held, wheel);
+#else
+        db_mouse(x, y, pressed, held, wheel);
+#endif
 #elif GUI_ROLE==7
     cw_mouse141(x, y, pressed, held, wheel);
 #elif GUI_ROLE==8
@@ -264,6 +289,8 @@ static int child_capture(void)
     return !!(ftpui122.drag || ftpui122.scroll || ftpui122.capture != NONE);
 #elif GUI_ROLE==5
     return !!(td.drag || of.drag || of.scroll || of.button || s.drag || s.button_capture != NONE);
+#elif GUI_ROLE==6
+    return !!(db.drag || of.drag || of.scroll || of.button || s.drag || s.button_capture != NONE);
 #elif GUI_ROLE==7
     return cw141.drag != 0;
 #elif GUI_ROLE==8
@@ -291,6 +318,13 @@ static void child_draw(void)
     td_draw();
     if (of.open)
         of_draw();
+    if (s.help_open)
+        draw_help();
+#elif GUI_ROLE==6
+    if (of.open)
+        of_draw();
+    else
+        db_draw();
     if (s.help_open)
         draw_help();
 #elif GUI_ROLE==7
@@ -358,6 +392,9 @@ int gui_entry(rede_gui *r)
     for (int i = 0; i < s.cliplen; i++)
         s.clip[i] = r->clip[i];
 #endif
+#endif
+#if GUI_ROLE==6
+    int choosing_table = of.open;
 #endif
     if (r->op == GUI_KEY)
         child_key(r->scan, r->ch, (u32)r->field);
@@ -475,6 +512,12 @@ int gui_entry(rede_gui *r)
     {
         find140.active = 0;
         r->search_result = 0;
+    }
+    if (choosing_table && db.open)
+    {
+        r->drive = of_cd ? 'D' : of_usb69 ? 'E' : 'C';
+        r->media = of_usb69 ? of_usbfs69.fat : 0;
+        dos_copy(r->path, db.path);
     }
 #endif
 #if GUI_ROLE==4

@@ -1,6 +1,7 @@
 """Stage 177: real FAT32/OFS application and Workbench event integration."""
+import _repo  # Set up project imports for direct test execution.
 import pathlib, shutil, subprocess, tempfile, unittest
-ROOT=pathlib.Path(__file__).resolve().parent
+ROOT=pathlib.Path(__file__).resolve().parents[1]
 @unittest.skipUnless(shutil.which('gcc'),'requires GCC')
 class Amiga177(unittest.TestCase):
     def test_workbench_filesystem_operations(self):

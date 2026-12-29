@@ -1,6 +1,7 @@
 """Project 297: actual FAT32/USB service, mapped Amiga images and OFS/FFS."""
+import _repo  # Set up project imports for direct test execution.
 import pathlib, subprocess, tempfile, unittest, shutil
-ROOT=pathlib.Path(__file__).resolve().parent
+ROOT=pathlib.Path(__file__).resolve().parents[1]
 @unittest.skipUnless(shutil.which('gcc'),'GCC required')
 class Project297(unittest.TestCase):
  def run_host(self,name,sources,extra=()):

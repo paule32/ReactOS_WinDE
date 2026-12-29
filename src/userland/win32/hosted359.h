@@ -25,6 +25,7 @@ static unsigned hosted_key_code359(unsigned code,unsigned ch)
     case 0x3e: return 115;
     case 0xc7: return 36;
     case 0xcf: return 35;
+    case 0xd2: return 45;
     case 0xd3: return 46;
     case 0x1e: if (!ch || ch==1) return 'A'; break;
     case 0x2d: if (!ch || ch==24) return 'X'; break;
@@ -68,13 +69,14 @@ static void hosted_pointer359(hosted359 *host,REDE_HWND hwnd,const panel159_wire
     uint32_t point=p->op==MDI_WHEEL?p->b:p->a;
     if (p->op==MDI_UP && point==0x80008000u) message=REDE_WM_CANCELMODE;
     int32_t x=(int16_t)point-4, y=(int16_t)(point>>16)-24;
+    if (message==REDE_WM_LBUTTONDOWN) RedeHostPointerTime(hwnd,p->b);
     if (p->op==MDI_DOWN && message==REDE_WM_LBUTTONDOWN) host->captured=1;
     if (p->op==MDI_UP) host->captured=0;
     uint32_t param=message==REDE_WM_MOUSEWHEEL?(uint32_t)(uint16_t)((int16_t)p->a*120)<<16:host->captured;
     RedeHostInput(hwnd,message,param,(REDE_LPARAM)((uint32_t)(uint16_t)y<<16|(uint16_t)x));
 }
 
-static int hosted_size359(hosted359 *host,unsigned width,unsigned height)
+static inline int hosted_size359(hosted359 *host,unsigned width,unsigned height)
 {
     if (width<64 || width>800 || height<48 || height>600) return 0;
     host->width=width;
@@ -82,7 +84,7 @@ static int hosted_size359(hosted359 *host,unsigned width,unsigned height)
     return 1;
 }
 
-static uint32_t hosted_present359(hosted359 *host,REDE_HWND hwnd,mdi240 *view,uint16_t *frame)
+static inline uint32_t hosted_present359(hosted359 *host,REDE_HWND hwnd,mdi240 *view,uint16_t *frame)
 {
     panel159_wire *p=&view->panel;
     REDE_RECT changed={0};

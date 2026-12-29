@@ -997,6 +997,7 @@ static void display_change213(unsigned mode)
     if(!rows)return;
     s.mx=s.mx*cols/W;s.my=s.my*rows/H;
     display_cols213=cols;display_rows211=rows;
+    TGadgetSetDesktop(W, H);
     s.drag=DR_NONE;s.button_capture=NONE;
     if(s.help_open){s.help_view.x=clamp(s.help_view.x,0,W-2);s.help_view.y=clamp(s.help_view.y,1,H-2);s.help_view.w=min(s.help_view.w,W);s.help_view.h=min(s.help_view.h,H-2);}
     if(search140.open){search140.x=clamp(search140.x,0,max(0,W-SEARCH_W));search140.y=clamp(search140.y,1,max(1,H-1-SEARCH_H));search140.drag=search140.drop=0;search140.capture=NONE;}
@@ -1960,6 +1961,9 @@ static void mouse(int dx, int dy, int buttons, int wheel)
                 dos.input[i] = 0;
             dos_clear_input();
 #endif
+#ifdef REDE_DOS_BATCH
+            dos_jobs_cancel();
+#endif
             dos.open = 0;
         }
         return;
@@ -2474,7 +2478,11 @@ static void key(u32 scan, u32 ch, u32 flags)
 #ifndef REDE_GUI_EXTERNAL
     if (dos.open)
     {
-        if (scan == 0x3b && !dos.confirm)
+        if (scan == 0x3b && !dos.confirm
+#ifdef REDE_DOS_BATCH
+            && !dos.paused
+#endif
+        )
             help_show();
         else
             dos_key(scan, ch);
@@ -3303,21 +3311,10 @@ static void draw_menu123(void)
     }
 }
 #ifdef REDE_SHELL54
-/* TVISION accessories still use an 80x25 ABI. Never let a fixed-stride
- * routine draw directly into a 132-column desktop. Keep native cells and
- * coordinates, including the original workspace clipping (rows 1..23). */
 static void gadget_draw216(void)
 {
-    if (W == 80) {
-        TGadgetDraw(s.frame);
-        return;
-    }
-    u16 legacy[80 * 25];
-    for (int y=0;y<25;y++)
-        for (int x=0;x<80;x++) legacy[y*80+x]=s.frame[y*W+x];
-    TGadgetDraw(legacy);
-    for (int y=1;y<24;y++)
-        for (int x=0;x<80;x++) s.frame[y*W+x]=legacy[y*80+x];
+    tv_surface surface = {s.frame, W, H};
+    TGadgetDrawSurface(&surface);
 }
 #endif
 static void render(void)
@@ -3535,6 +3532,7 @@ void textui_init(void)
     menu_clock_dirty152 = 0;
 #endif
     TGadgetOpen(0, 0);
+    TGadgetSetDesktop(W, H);
 #endif
 #if defined(REDE_GUI_EXTERNAL)
     gui_focus = gui_capture = NONE;
@@ -3560,6 +3558,10 @@ void textui_init(void)
     db.open = 0;
     td.open = 0;
     td_beeps = 0;
+#endif
+#ifdef REDE_DOS_BATCH
+    dos_jobs_cancel();
+    dos_env_reset();
 #endif
     for (u32 i = 0; i < sizeof(dos); i++)
     {

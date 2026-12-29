@@ -1,8 +1,12 @@
 """Stage 160 Fix 1: provenance and transactional ISO publication.
 The xorriso boundary is mocked for failure-path tests; no BIOS is emulated.
 """
+import _repo  # Set up project imports for direct test execution.
 from pathlib import Path
 import sys
+import runpy
+import random
+import struct
 import shutil
 import platform
 import tempfile
@@ -10,10 +14,21 @@ import unittest
 from unittest.mock import patch
 import subprocess
 import build_iso
+from amiga_asset import SIGNATURE
+from boot_layout import (
+    C64_ROM_BYTES, FLOPPY_BYTES, KERNEL_BASE_30, KERNEL_LBA, SECTOR_BYTES,
+    TEXTUI_OFFSET, amiga_png_lba, bootcodec223_lba, c64_rom_lba, native_lba, kernel_disk_bytes,
+    pad_kernel, shell_bundle_lba,
+)
+from make_pe import make_pe
+from native_layout119 import CODE_BYTES, CODE_END, META_MAGIC, META_OFFSET
+from tools.pack_kernel import checksum, pack_kernel_image
+from tools.pack_pe120 import pack_full299
+from tools.shell_bundle54 import RECOVERY235, build_bundle
 from tools.build_stamp160 import (source_digest, finish, verify, invalidate,
                                  stamp_path, RELEASE, KERNEL_MARKER)
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parents[1]
 
 
 class BootProvenance160(unittest.TestCase):
@@ -139,6 +154,126 @@ class BootProvenance160(unittest.TestCase):
                     self.package(mode)
                 self.assertEqual(self.output.read_bytes(), b'old ISO')
                 self.assertEqual(list(self.output.parent.iterdir()), [self.output])
+
+
+class PackedShellIso(unittest.TestCase):
+    # The reported build appended the supervisor at 0x127860.
+    module_offset = 0x127860 - KERNEL_BASE_30
+
+    def kernel(self, *, version=5, offset=None, last_entry=None, legacy=False):
+        if offset is None:
+            offset = self.module_offset
+        kernel = bytearray(pad_kernel(KERNEL_MARKER + b'\n\0RDP278 LISTEN 3389\0', 30))
+        first_entry = KERNEL_BASE_30 + offset + 72
+        entries = [first_entry + 4*i for i in range(16)]
+        if last_entry is not None:
+            entries[-1] = last_entry
+        struct.pack_into('<4sI16I', kernel, offset, b'ULB5', version, *entries)
+        kernel[offset + 72:offset + 128] = b'\xc3' * 56
+        if legacy:
+            kernel[TEXTUI_OFFSET:TEXTUI_OFFSET + 8] = b'TUI1\x04\0\0\0'
+        return kernel
+
+    def test_api_rejects_stale_misaligned_or_out_of_range_entries(self):
+        for options in (
+            {'version': 4},
+            {'offset': self.module_offset + 1},
+            {'last_entry': 0},
+            {'last_entry': KERNEL_BASE_30 + self.module_offset + 64},
+            {'last_entry': 0x170000},
+        ):
+            with self.subTest(**options):
+                with self.assertRaisesRegex(ValueError, 'supervisor API v5'):
+                    build_iso.validate_shell_kernel(self.kernel(**options))
+        truncated = self.kernel()[:self.module_offset + 64]
+        with self.assertRaisesRegex(ValueError, 'supervisor API v5'):
+            build_iso.validate_shell_kernel(truncated)
+
+    def test_iso_uses_producer_abi_even_with_an_old_layout_import(self):
+        def old_validator(*args, **kwargs):
+            raise ValueError('old API validator')
+
+        # Simulate the reported v4 boot_layout.py loaded alongside the v5 C module.
+        with patch.multiple('boot_layout', SHELL_BOOT_API_VERSION=4,
+                            SHELL_BOOT_API_SIGNATURE=b'ULB5\x04\0\0\0',
+                            validate_boot_api=old_validator):
+            iso = runpy.run_path(str(ROOT/'build_iso.py'))
+            self.assertEqual(iso['SHELL_BOOT_API_VERSION'], 5)
+            iso['validate_shell_kernel'](self.kernel())
+            with self.assertRaisesRegex(ValueError, 'supervisor API v5'):
+                iso['validate_shell_kernel'](self.kernel(version=4))
+
+    def test_api_rejects_legacy_text_ui_even_with_a_valid_supervisor(self):
+        with self.assertRaisesRegex(ValueError, 'embedded legacy text UI'):
+            build_iso.validate_shell_kernel(self.kernel(legacy=True))
+
+    def test_reported_rebuild_profile_reaches_iso_staging(self):
+        # Synthetic disk with real LZMA envelopes and real recovery bundle
+        # framing. Only the toolchain and the ISO staging boundary are mocked.
+        class ReachedStaging(Exception):
+            pass
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            image = root/'reactos-de-stage30.img'
+            shell = root/'dist/shell54'
+            shell.mkdir(parents=True)
+            packed_pe = pack_full299(make_pe())
+            for name in RECOVERY235:
+                (shell/name).write_bytes(packed_pe)
+
+            disk = bytearray(FLOPPY_BYTES)
+            disk[510:512] = b'\x55\xaa'
+            def put(lba, payload):
+                offset = lba * SECTOR_BYTES
+                disk[offset:offset + len(payload)] = payload
+
+            kernel=self.kernel()
+            start=self.module_offset+128
+            noise=random.Random(330).randbytes(198700)
+            kernel[start:start+len(noise)]=noise
+            packed=pack_kernel_image(kernel,'lzma')
+            self.assertGreater(len(packed),192*1024)
+            self.assertLessEqual(len(packed),kernel_disk_bytes(30))
+            put(KERNEL_LBA,packed)
+            native = bytearray(CODE_BYTES)
+            native[:8] = b'RDN4\x01\0\0\0'
+            struct.pack_into('<4I', native, META_OFFSET, META_MAGIC,
+                             META_OFFSET + 16, CODE_END, CODE_END)
+            put(native_lba(30), pack_kernel_image(native, 'lzma'))
+            put(amiga_png_lba(30), b'APNG' + struct.pack('<I', 45) +
+                SIGNATURE + bytes(45 - len(SIGNATURE)))
+            put(c64_rom_lba(30), b'C64R' + struct.pack('<I', C64_ROM_BYTES) + bytes(C64_ROM_BYTES))
+            put(shell_bundle_lba(30), build_bundle(shell, recovery=True))
+            codec = b'\xc3'
+            put(bootcodec223_lba(30),
+                b'B224' + struct.pack('<III', len(codec), checksum(codec), 0) + codec)
+            expected = bytes(disk)
+
+            flags = ['--stage', '30', '--pack-pe', '--pack-kernel=lzma',
+                     '--pack-native=lzma', '--rebuild', '--rdp', '16']
+
+            def simulate_build(command, *, cwd, check):
+                self.assertEqual(command, [sys.executable, str(root/'build.py'),
+                    '--stage', '30', '--pack-pe', '--rdp', '16',
+                    '--pack-kernel', 'lzma', '--pack-native', 'lzma'])
+                self.assertEqual(cwd, root)
+                self.assertTrue(check)
+                image.write_bytes(expected)
+                finish(root, image, source_digest(root), rdp_accounts=16)
+
+            def verify_staging(data, stage, tree):
+                self.assertEqual(stage, 30)
+                self.assertEqual(data, expected)
+                self.assertEqual((tree/'boot.img').read_bytes(), expected)
+                raise ReachedStaging
+
+            with patch.object(build_iso, 'ROOT', root), patch.object(sys, 'argv', ['build_iso.py', *flags]), \
+                 patch.object(build_iso.shutil, 'which', return_value='xorriso'), \
+                 patch.object(build_iso.subprocess, 'run', side_effect=simulate_build), \
+                 patch.object(build_iso, 'export_fixtures', side_effect=verify_staging):
+                with self.assertRaises(ReachedStaging):
+                    build_iso.main()
 
 
 class GuiWiring160(unittest.TestCase):

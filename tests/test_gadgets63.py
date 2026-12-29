@@ -1,5 +1,6 @@
+import _repo  # Set up project imports for direct test execution.
 import pathlib, subprocess, tempfile, unittest, shutil
-ROOT=pathlib.Path(__file__).resolve().parent
+ROOT=pathlib.Path(__file__).resolve().parents[1]
 class Gadgets63(unittest.TestCase):
  def test_independent_states_and_z_order(self):
   source=r'''#include "tvision.c"
@@ -19,7 +20,7 @@ int main(void){
  TGadgetOpen(2,0);assert(TGadgetMouse(8,3,1,1));assert(TGadgetActive()==2);TGadgetMouse(8,3,0,0);
  /* x=8 is close button; reopening creates only the closed accessory. */
  assert(TGadgetCount()==3);TGadgetOpen(1,0);assert(TGadgetCount()==4);
- TGadgetMouse(12,3,1,1);TGadgetMouse(79,24,0,1);TGadgetMouse(79,24,0,0);assert(slots63[1].x<=78&&slots63[1].y==23);
+ TGadgetMouse(12,3,1,1);TGadgetMouse(79,24,0,1);TGadgetMouse(79,24,0,0);assert(g62.x+gw62()==80&&g62.y+gh62()==24);
  TGadgetOpen(2,0);assert(TGadgetMouse(8,13,1,1));assert(TGadgetMouse(0,0,0,0));assert(g62.value==7000);
  assert(!TGadgetMouse(0,0,1,1)&&!TGadgetActive()&&TGadgetCount()==4);assert(!TGadgetKey(0,'9'));
  TGadgetOpen(3,0);assert(g62.month==3);TGadgetKey(0,27);assert(TGadgetCount()==3);

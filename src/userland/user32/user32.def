@@ -47,3 +47,12 @@ _RedeSaveFileResult@4 EXPORTAS RedeSaveFileResult
 _RedeOpenFileA@8 EXPORTAS RedeOpenFileA
 _RedeOpenFileResult@8 EXPORTAS RedeOpenFileResult
 _RedeSetListModelA@16 EXPORTAS RedeSetListModelA
+_RedeSetChildRect@20 EXPORTAS RedeSetChildRect
+_RedeSetReportViewA@16 EXPORTAS RedeSetReportViewA
+_RedeHostPointerTime@8 EXPORTAS RedeHostPointerTime
+_RedeHostHorizontalResize@4 EXPORTAS RedeHostHorizontalResize
+_RedeSetPopupDesktop@20 EXPORTAS RedeSetPopupDesktop
+_RedeHostPopupLayer@8 EXPORTAS RedeHostPopupLayer
+_SetScrollInfo@16 EXPORTAS SetScrollInfo
+_GetScrollInfo@12 EXPORTAS GetScrollInfo
+_RedePaintPixels565@16 EXPORTAS RedePaintPixels565

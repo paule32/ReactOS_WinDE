@@ -1,6 +1,7 @@
+import _repo  # Set up project imports for direct test execution.
 import pathlib, subprocess, tempfile, unittest
 from make_fat import volume
-ROOT=pathlib.Path(__file__).parent
+ROOT=pathlib.Path(__file__).parents[1]
 class RuntimeTests(unittest.TestCase):
  def test_execution_io_modules_ipc(self):
   with tempfile.TemporaryDirectory() as td:

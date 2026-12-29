@@ -1548,7 +1548,7 @@ void *retro_wb_exchange174(unsigned op)
     }
     if (op == 5)
     {
-        if (c64_active && !c64_graphics191() && (!basic_running || basic_wait))
+        if (c64_active && !directory_paging385 && !c64_graphics191() && (!basic_running || basic_wait))
         {
             c64_cursor_on = !c64_cursor_on;
             c64_mark(c64_cx, c64_cy);
@@ -1706,7 +1706,7 @@ void retro_wb_mouse(int dx, int dy, u32 buttons, u32 ticks)
         return;
     if (c64_active)
     {
-        c64_mouse_event191(dx, dy, !basic_running && !basic_wait);
+        c64_mouse_event191(dx, dy, !basic_running && !basic_wait && !directory_paging385);
         return;
     }
     if(external174&&request174.format_progress){

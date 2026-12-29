@@ -596,6 +596,13 @@ comp_publish:
 .row:
  cmp byte [comp_only_cursor],0
  je .consider
+%ifdef SHELL54
+ cmp edx,[popup_dirty_top383]
+ jb .base_dirty383
+ cmp edx,[popup_dirty_bottom383]
+ jb .consider
+.base_dirty383:
+%endif
 %if STAGE >= 30
  cmp byte [comp_only_cursor],2
  jb .cursor_rows
@@ -626,8 +633,10 @@ comp_publish:
  push esi
 %ifdef SHELL54
  call desk_row237
- jnc .normal_row237
- ; ESI now points at the scratch row containing the translucent icon.
+ call popup_scanline383
+ cmp esi,COMP_CURSOR_ROW
+ jne .normal_row237
+ ; ESI points at the scratch row with the desktop overlays.
  mov eax,edx
  sub eax,[gfx_cursor_origin_y]
  cmp eax,[gfx_cursor_origin_h]
@@ -683,6 +692,11 @@ comp_publish:
 %ifdef SHELL54
  cmp byte [comp_only_cursor],3
  jne .normal_compare238
+ cmp edx,[popup_dirty_top383]
+ jb .client_span383
+ cmp edx,[popup_dirty_bottom383]
+ jb .normal_compare238
+.client_span383:
  mov eax,edx
  sub eax,[gfx_cursor_draw_y]
  cmp eax,[gfx_cursor_draw_h]
@@ -843,6 +857,8 @@ comp_publish:
  mov byte [gfx_cursor_visible],0 ; legacy save/restore no longer owns screen
  mov byte [comp_first],1
 %ifdef SHELL54
+ mov dword [popup_dirty_top383],-1
+ mov dword [popup_dirty_bottom383],0
  call comp_notify280
 %endif
 %if STAGE >= 30

@@ -1,8 +1,9 @@
 """Stage 144 host tests: real parser, editor/SHELL entry and FAT paging."""
+import _repo  # Set up project imports for direct test execution.
 from pathlib import Path
 import subprocess, tempfile, unittest, shutil
 from tools.build_help import embed, DEFAULT
-ROOT=Path(__file__).resolve().parent
+ROOT=Path(__file__).resolve().parents[1]
 @unittest.skipUnless(shutil.which('clang'),'clang required')
 class Stage144(unittest.TestCase):
     def cc(self,*args):

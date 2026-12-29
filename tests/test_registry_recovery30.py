@@ -2,6 +2,7 @@
 NASM retry instructions through the existing GNU x86 host bridge.
 No physical device or complete guest kernel is emulated by these tests.
 """
+import _repo  # Set up project imports for direct test execution.
 from pathlib import Path
 import ctypes as C
 import platform
@@ -15,7 +16,7 @@ from test_native import IO, FS, File
 from tools.make_hdd import create
 from test_resize_cursor import gas
 
-ROOT=Path(__file__).resolve().parent
+ROOT=Path(__file__).resolve().parents[1]
 BRIDGE=(ROOT/'src/kernel/wm/nativebridge.asm').read_text()
 CM_BYTES=32*40+32*108
 
@@ -125,6 +126,128 @@ class RegistryRecovery(unittest.TestCase):
 
 @unittest.skipUnless(platform.system()=='Linux' and platform.machine()=='x86_64' and shutil.which('as') and shutil.which('ld'),'Linux x86-64 GNU tools required')
 class RegistryRetryInstructions(unittest.TestCase):
+    def test_primary_ide_boot_recovery(self):
+        from test_ui_font30 import run_x86
+
+        ata=(ROOT/'src/drivers/storage/ata.asm').read_text()
+        kernel=(ROOT/'src/kernel/kernel.asm').read_text()
+        self.assertLess(kernel.index(' call irq_selftest'),kernel.index(' call ata_boot_recover381'))
+        for entry in (' call fs_selftest',' call native_boot',' call ul_boot_test50'):
+            self.assertLess(kernel.index(' call ata_boot_recover381'),kernel.index(entry))
+        code=ata[ata.index('ata_boot_recover381:'):ata.index('ata_boot_reset381 db')]
+        code=(code.replace(' in al,dx',' call read_status')
+                  .replace(' out dx,al',' call control')
+                  .replace(' pushfd',' pushfq')
+                  .replace(' popfd',' popfq')
+                  .replace(' sti','')
+                  .replace(' mov esi,ata_boot_reset_msg381',' mov esi,OFFSET FLAT:ata_boot_reset_msg381')
+                  .replace(' mov eax,[timer_ticks]',' inc dword [timer_ticks]\n mov eax,[timer_ticks]'))
+        data="""
+timer_ticks: .long 0
+write_count: .long 0
+assert_tick: .long 0
+release_tick: .long 0
+log_count: .long 0
+status: .byte 0
+transient: .byte 0
+ata_boot_reset381: .byte 0
+ata_boot_reset_msg381: .asciz "ATA381 PRIMARY IDE RESET AFTER STALE BOOT DRQ"
+"""
+        harness="""
+.global _start
+_start:
+ mov BYTE PTR [status],0xff
+ call ata_boot_recover381
+ mov BYTE PTR [status],0x00
+ call ata_boot_recover381
+ mov BYTE PTR [status],0x50
+ call ata_boot_recover381
+ mov BYTE PTR [status],0x88
+ call ata_boot_recover381
+ mov BYTE PTR [status],0x78
+ call ata_boot_recover381
+ mov BYTE PTR [status],0x59
+ call ata_boot_recover381
+ cmp DWORD PTR [write_count],0
+ jne fail
+ cmp DWORD PTR [timer_ticks],0
+ jne fail
+ mov BYTE PTR [status],0x58
+ mov BYTE PTR [transient],1
+ call ata_boot_recover381
+ cmp DWORD PTR [write_count],0
+ jne fail
+ cmp DWORD PTR [timer_ticks],2
+ jne fail
+ mov BYTE PTR [transient],0
+ mov BYTE PTR [status],0x58
+ mov eax,0x12345678
+ mov ecx,0xaabbccdd
+ mov edx,0x87654321
+ call ata_boot_recover381
+ jnc fail
+ cmp eax,0x12345678
+ jne fail
+ cmp ecx,0xaabbccdd
+ jne fail
+ cmp edx,0x87654321
+ jne fail
+ cmp DWORD PTR [write_count],2
+ jne fail
+ cmp DWORD PTR [assert_tick],4
+ jne fail
+ cmp DWORD PTR [release_tick],6
+ jne fail
+ cmp DWORD PTR [timer_ticks],8
+ jne fail
+ call ata_boot_recover381
+ jc fail
+ cmp DWORD PTR [write_count],2
+ jne fail
+ cmp DWORD PTR [log_count],1
+ jne fail
+ xor edi,edi
+ jmp exit
+fail: mov edi,1
+exit: mov eax,60
+ syscall
+
+read_status:
+ cmp dx,0x3f6
+ jne fail
+ mov al,[status]
+ cmp BYTE PTR [transient],0
+ je read_done
+ mov BYTE PTR [status],0x50
+read_done:
+ ret
+
+control:
+ cmp dx,0x3f6
+ jne fail
+ inc DWORD PTR [write_count]
+ cmp DWORD PTR [write_count],1
+ jne release_reset
+ cmp al,6
+ jne fail
+ mov eax,[timer_ticks]
+ mov [assert_tick],eax
+ ret
+release_reset:
+ cmp al,2
+ jne fail
+ mov eax,[timer_ticks]
+ mov [release_tick],eax
+ ret
+
+debug_string:
+ cmp esi,OFFSET FLAT:ata_boot_reset_msg381
+ jne fail
+ inc DWORD PTR [log_count]
+ ret
+"""
+        self.assertEqual(run_x86(code,data,harness),0)
+
     def test_retry_backoff_and_diagnostics(self):
         code=BRIDGE[BRIDGE.index('native_save_result:'):BRIDGE.index('; F opens')]
         code=re.sub(r'\bmov esi,(native_save_\w+)\b',r'mov esi,OFFSET FLAT:\1',code)

@@ -1,7 +1,8 @@
 """Read-only ISO extensions, D: syscall and AHCI command-state tests."""
+import _repo  # Set up project imports for direct test execution.
 import pathlib, shutil, subprocess, tempfile, unittest
 from test_iso55 import BLOCK, both, record, directory
-ROOT=pathlib.Path(__file__).resolve().parent
+ROOT=pathlib.Path(__file__).resolve().parents[1]
 K=ROOT/'src/kernel/userland'
 
 def susp(sig,data=b''):
@@ -32,10 +33,11 @@ def fixture(rock=False,bad=False):
         er=susp(b'ER',bytes([10,0,0,1])+b'RRIP_1991A')+susp(b'ST')
         put(30,er,2040) # crosses a sector boundary
         rootext=susp(b'SP',b'\xbe\xef\0')+ce(30,2040,len(er))+susp(b'ST')
-        second=nm('äöü.txt'.encode())+susp(b'ST');put(32,second,2040)
+        modified=susp(b'TF',b'\x83'+b'2026010203040500\0'+b'2027122914372800\0')
+        second=nm('äöü.txt'.encode())+modified+susp(b'ST');put(32,second,2040)
         long=nm(b'Langer Dateiname ',1)+ce(64 if bad else 32,2040,len(second))+susp(b'ST')
         rr=lambda name,lba,size,flags,ext:rr_record(name,lba,size,flags,ext+susp(b'ST'))
-        put(21,directory([rr_record(b'\0',21,BLOCK,2,rootext),record(b'\1',21,BLOCK,2),rr_record(b'LONG.TXT;1',40,len(p),0,long),rr(b'LINK;1',44,2,0,nm(b'link')+susp(b'SL',b'\0')),rr(b'TIEF',0,0,0,nm(b'Tief')+susp(b'CL',both(24))),rr(b'RR_MOVED',24,BLOCK,2,nm(b'RR_MOVED')+susp(b'RE')),rr(b'CASE1.TXT;1',40,len(p),0,nm(b'Case.TXT')),rr(b'CASE2.TXT;1',44,2,0,nm(b'case.TXT'))]))
+        put(21,directory([rr_record(b'\0',21,BLOCK,2,rootext),record(b'\1',21,BLOCK,2),rr_record(b'LONG.TXT;1',40,len(p),1,long),rr(b'LINK;1',44,2,0,nm(b'link')+susp(b'SL',b'\0')),rr(b'TIEF',0,0,0,nm(b'Tief')+susp(b'CL',both(24))),rr(b'RR_MOVED',24,BLOCK,2,nm(b'RR_MOVED')+susp(b'RE')),rr(b'CASE1.TXT;1',40,len(p),0,nm(b'Case.TXT')),rr(b'CASE2.TXT;1',44,2,0,nm(b'case.TXT'))]))
         put(24,directory([record(b'\0',24,BLOCK,2),record(b'\1',21,BLOCK,2),rr(b'FILE.TXT;1',40,len(p),0,nm(b'FILE.TXT'))]))
     else:put(21,directory([record(b'\0',21,BLOCK,2),record(b'\1',21,BLOCK,2),record(b'ALIAS.TXT;1',40,len(p))]))
     return image

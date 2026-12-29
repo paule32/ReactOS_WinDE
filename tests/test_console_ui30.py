@@ -1,6 +1,7 @@
 """Run actual NASM console routines (GNU Intel-syntax translation) and real
 freestanding C console callbacks in an isolated Linux x86 process (i386 or x86-64 ABI adapter).
 This is not a complete NASM kernel or QEMU guest test."""
+import _repo  # Set up project imports for direct test execution.
 from pathlib import Path
 import platform
 import errno
@@ -10,7 +11,7 @@ import subprocess
 import tempfile
 import unittest
 from test_resize_cursor import gas
-ROOT=Path(__file__).resolve().parent
+ROOT=Path(__file__).resolve().parents[1]
 @unittest.skipUnless(platform.system()=='Linux' and platform.machine() in ('x86_64','i686','i386') and all(shutil.which(x) for x in ('gcc','as','ld')), 'Linux x86 GNU tools required')
 class ConsoleUI30(unittest.TestCase):
     def test_native_mouse_clipboard_keyboard_and_blink(self):

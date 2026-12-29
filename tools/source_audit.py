@@ -62,11 +62,11 @@ def audit(root=ROOT, options=None):
     optional_roots=manifest_sources|{'build_iso.py','build_usb.py'}|{p for p in files if p.startswith('tools/build_')}
     analysis_only={'tools/source_audit.py','tools/source_cleanup.py','tools/source_dependencies.py','tools/analyse.py','build_iso.py','build_usb.py','regression.py'}
     conditional={'tools/pack_pe120.py','tools/iso_manifest55.py'}
-    active_edges={p:[q for q in v if q in roots or (q not in analysis_only and q not in conditional and not q.startswith('test_') and (not q.startswith('tools/build_') or q=='tools/build_report227.py'))] for p,v in edges.items()}
+    active_edges={p:[q for q in v if q in roots or (q not in analysis_only and q not in conditional and not q.startswith(('tests/','src/tests/')) and (not q.startswith('tools/build_') or q=='tools/build_report227.py'))] for p,v in edges.items()}
     active=closure(active_edges,roots)
-    tests={p for p in files if p.startswith('test_') or p.startswith('src/tests/') or p=='regression.py'}
+    tests={p for p in files if p.startswith(('tests/','src/tests/')) or p=='regression.py'}
     test_deps=closure(edges,tests)
-    optional=closure({p:[q for q in v if q not in analysis_only and not q.startswith('test_')] for p,v in edges.items()},optional_roots)
+    optional=closure({p:[q for q in v if q not in analysis_only and not q.startswith(('tests/','src/tests/'))] for p,v in edges.items()},optional_roots)
     host_roots={p for p in files if p.startswith('tools/') and p.endswith('.py') and not p.startswith('tools/build_')}
     host_roots.update(analysis_only-{'build_iso.py','build_usb.py','regression.py'})
     host_roots.difference_update(conditional|{'tools/net_manifest70.py','tools/shell_bundle54.py','tools/kmod_manifest91.py','tools/pe_toolchain52.py','tools/source_migration.py','tools/source_manifest.py','tools/pack_kernel.py','tools/desktop_assets156.py','tools/desktop_resources157.py'})
