@@ -264,9 +264,14 @@ retro_environment_switch:
  jne .gui_failed
  call .leave
  mov [BI+BI_TARGET],ebp
- call gfx_init
- jc fatal
+ ; Workbench already owns the verified 800x600 scanout. Compose the first
+ ; GUI frame off-screen while the live framebuffer still contains Workbench.
+ mov byte [gfx_active],1
+ mov byte [gfx_cursor_visible],0
+ mov dword [gfx_cursor_x],400
+ mov dword [gfx_cursor_y],300
  mov dword [gfx_base],COMP353_BOOT
+ mov dword [gfx_pitch],1600
  mov byte [wdm_ready153],1
  call desktop_remove_fixture237
  call wm_paint
