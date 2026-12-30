@@ -336,13 +336,8 @@ if shell_mode and not args.iso_only:
         raise SystemExit('Invalid Stage 235 network recovery slot')
     payload=payload.ljust(at,b'\0')+module
 if args.stage >= 30:
-<<<<<<< HEAD
     from amiga_asset import load_reactos_logo, pack_logo
     from boot_layout import amiga_logo_lba, reactos_logo_lba
-=======
-    from amiga_asset import pack_logo
-    from boot_layout import amiga_logo_lba
->>>>>>> 0fc014fceb9efeecdddac9ba69a2d352062515de
     at = amiga_logo_lba(args.stage) * SECTOR_BYTES
     if len(payload) > at:
         raise SystemExit('Amiga boot logo overlaps earlier payloads')
@@ -350,7 +345,6 @@ if args.stage >= 30:
     logo = pack_logo(asset[8:8+size])
     payload = payload.ljust(at, b'\0') + logo
     print(f'Amiga early boot logo: {len(logo)} bytes on boot image')
-<<<<<<< HEAD
     at = reactos_logo_lba(args.stage) * SECTOR_BYTES
     if len(payload) > at:
         raise SystemExit('ReactOS boot logo overlaps earlier payloads')
@@ -360,8 +354,6 @@ if args.stage >= 30:
         raise SystemExit(str(exc)) from exc
     payload = payload.ljust(at, b'\0') + logo
     print(f'ReactOS early boot logo: {len(logo)} bytes on boot image')
-=======
->>>>>>> 0fc014fceb9efeecdddac9ba69a2d352062515de
 if len(payload) > FLOPPY_BYTES:
     raise SystemExit('Boot payload exceeds floppy capacity')
 atomic_write(image, payload.ljust(FLOPPY_BYTES, b'\0'))

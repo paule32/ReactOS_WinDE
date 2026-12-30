@@ -1180,15 +1180,12 @@ load_amiga_logo:
  mov cx,8
  jmp load_amiga_asset
 
-<<<<<<< HEAD
 load_reactos_logo:
  mov ax,REACTOS_LOGO_LBA
  mov edx,AMIGA_LOGO_MAGIC
  mov cx,8
  jmp load_amiga_asset
 
-=======
->>>>>>> 0fc014fceb9efeecdddac9ba69a2d352062515de
 load_amiga_png:
  mov ax,AMIGA_PNG_LBA
  mov edx,AMIGA_PNG_MAGIC
@@ -1212,12 +1209,9 @@ load_amiga_asset:
  mov ax,[amiga_seg]
  mov es,ax
  cmp dword [es:0],edx
-<<<<<<< HEAD
  je .magic_ok
 %ifdef PACK223
  cmp byte [boottarget],BOOT_TARGET_DESKTOP
-=======
->>>>>>> 0fc014fceb9efeecdddac9ba69a2d352062515de
  jne .bad
  cmp dword [es:0],BOOT_LOGO_PACKED_MAGIC
  jne .bad
@@ -1385,7 +1379,6 @@ protected:
 %if STAGE >= 30
 %ifdef NATIVE28
  cmp dword [BI+BI_TARGET],BOOT_TARGET_AMIGA
-<<<<<<< HEAD
  je .logo
  cmp dword [BI+BI_TARGET],BOOT_TARGET_DESKTOP
  jne .clear
@@ -1393,10 +1386,6 @@ protected:
  jne .clear
 .logo:
  call boot_draw_logo
-=======
- jne .clear
- call boot_draw_amiga_logo
->>>>>>> 0fc014fceb9efeecdddac9ba69a2d352062515de
  jnc .enter
 .clear:
 %endif
@@ -1594,30 +1583,15 @@ boot_relocate_native119:
  stc
  ret
 
-<<<<<<< HEAD
 ; Paint the logo before unpacking either kernel image. Compressed RGB565
 ; uses the verified boot codec and the still unused kernel destination.
 boot_draw_logo:
  pushad
-=======
-; The asset contains RGB565 runs bounded to a single row. Paint it before
-; starting either decoder, without calling the native PNG renderer.
-boot_draw_amiga_logo:
- pushad
- cmp dword [AMIGA_PNG_BASE],AMIGA_LOGO_MAGIC
- jne .bad
->>>>>>> 0fc014fceb9efeecdddac9ba69a2d352062515de
  mov ecx,[AMIGA_PNG_BASE+4]
  cmp ecx,8
  jb .bad
  cmp ecx,AMIGA_PNG_MAX
  ja .bad
-<<<<<<< HEAD
-=======
- test cl,3
- jnz .bad
- lea ebp,[AMIGA_PNG_BASE+8+ecx]
->>>>>>> 0fc014fceb9efeecdddac9ba69a2d352062515de
  movzx ebx,word [AMIGA_PNG_BASE+8]
  lea eax,[ebx-1]
  cmp eax,AMIGA_LOGO_W-1
@@ -1626,7 +1600,6 @@ boot_draw_amiga_logo:
  lea eax,[edx-1]
  cmp eax,AMIGA_LOGO_H-1
  ja .bad
-<<<<<<< HEAD
  mov esi,AMIGA_PNG_BASE+12
  cmp dword [AMIGA_PNG_BASE],AMIGA_LOGO_MAGIC
  je .rle
@@ -1669,16 +1642,10 @@ boot_draw_amiga_logo:
  push ebx
  push edx
  push esi
-=======
-
- push ebx
- push edx
->>>>>>> 0fc014fceb9efeecdddac9ba69a2d352062515de
  xor eax,eax
  xor ebx,ebx
  mov ecx,800
  mov edx,600
-<<<<<<< HEAD
  xor esi,esi
  cmp dword [BI+BI_TARGET],BOOT_TARGET_AMIGA
  jne .fill
@@ -1698,17 +1665,6 @@ boot_draw_amiga_logo:
  sub edx,ecx
  shr edx,1
 .offset:
-=======
- mov esi,0xffff
- call boot_gfx_fill_rect
- pop ecx
- pop ebx
- push ecx
- mov esi,AMIGA_PNG_BASE+12
- mov edi,[BI+BI_FB]
- mov edx,AMIGA_LOGO_H+8
- sub edx,ecx
->>>>>>> 0fc014fceb9efeecdddac9ba69a2d352062515de
  imul edx,[BI+BI_PITCH]
  add edi,edx
  mov edx,800
@@ -1716,15 +1672,12 @@ boot_draw_amiga_logo:
  and edx,-2
  add edi,edx
 .row:
-<<<<<<< HEAD
  test ebp,ebp
  jnz .runs
  mov ecx,ebx
  rep movsw
  jmp .next_row
 .runs:
-=======
->>>>>>> 0fc014fceb9efeecdddac9ba69a2d352062515de
  mov edx,ebx
 .run:
  cmp esi,ebp
@@ -1740,17 +1693,13 @@ boot_draw_amiga_logo:
  rep stosw
  test edx,edx
  jnz .run
-<<<<<<< HEAD
 .next_row:
-=======
->>>>>>> 0fc014fceb9efeecdddac9ba69a2d352062515de
  add edi,[BI+BI_PITCH]
  sub edi,ebx
  sub edi,ebx
  dec dword [esp]
  jnz .row
  pop eax
-<<<<<<< HEAD
  test ebp,ebp
  jz .ready
  cmp esi,ebp
@@ -1768,11 +1717,6 @@ boot_draw_amiga_logo:
  add eax,20-288
  mov [boot_progress_offset],eax
 .done:
-=======
- cmp esi,ebp
- jne .bad
- mov dword [BI+BI_AMIGA_SPLASH],AMIGA_SPLASH_MAGIC
->>>>>>> 0fc014fceb9efeecdddac9ba69a2d352062515de
  popad
  clc
  ret
@@ -2062,15 +2006,7 @@ boot_draw_progress_text:
 
 boot_draw_progress_graphics:
  pushad
-<<<<<<< HEAD
  mov edi,[boot_progress_offset]
-=======
- xor edi,edi
- cmp dword [BI+BI_AMIGA_SPLASH],AMIGA_SPLASH_MAGIC
- jne .frame
- mov edi,176
-.frame:
->>>>>>> 0fc014fceb9efeecdddac9ba69a2d352062515de
  ; Initialize the frame once. Afterwards fill just the newly completed columns.
  cmp ebp,0xffffffff
  jne .advance
@@ -2079,13 +2015,8 @@ boot_draw_progress_graphics:
  mov ecx,404
  mov edx,24
  mov esi,0xffff
-<<<<<<< HEAD
  cmp dword [BI+BI_AMIGA_SPLASH],AMIGA_SPLASH_MAGIC
  jne .border
-=======
- test edi,edi
- jz .border
->>>>>>> 0fc014fceb9efeecdddac9ba69a2d352062515de
  xor esi,esi
 .border:
  call boot_gfx_fill_rect
@@ -2094,13 +2025,8 @@ boot_draw_progress_graphics:
  mov ecx,400
  mov edx,20
  mov esi,0x2104
-<<<<<<< HEAD
  cmp dword [BI+BI_AMIGA_SPLASH],AMIGA_SPLASH_MAGIC
  jne .track
-=======
- test edi,edi
- jz .track
->>>>>>> 0fc014fceb9efeecdddac9ba69a2d352062515de
  mov esi,0xdefb
 .track:
  call boot_gfx_fill_rect
@@ -2124,13 +2050,8 @@ boot_draw_progress_graphics:
  mov edx,16
  xor esi,esi
  mov ebp,0xffff
-<<<<<<< HEAD
  cmp dword [BI+BI_AMIGA_SPLASH],AMIGA_SPLASH_MAGIC
  jne .label
-=======
- test edi,edi
- jz .label
->>>>>>> 0fc014fceb9efeecdddac9ba69a2d352062515de
  mov esi,0xffff
  xor ebp,ebp
 .label:
