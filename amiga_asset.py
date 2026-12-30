@@ -9,6 +9,7 @@ SIGNATURE = b'\x89PNG\r\n\x1a\n'
 LOGO_W, LOGO_H = 800, 448
 
 
+<<<<<<< HEAD
 def _rgb565(image):
     pixels = iter(image.tobytes())
     return ((r >> 3) << 11 | (g >> 2) << 5 | b >> 3
@@ -31,10 +32,24 @@ def pack_logo(png, *, background='white', compressed=False):
     if image.width > LOGO_W or image.height > LOGO_H:
         # A matching matte is supplied by the loader at full screen size.
         bounds = ImageChops.difference(image, Image.new('RGB', image.size, background)).getbbox()
+=======
+def pack_logo(png):
+    """Encode row-bounded RGB565 runs, preserving the original pixels if they fit."""
+    from PIL import Image, ImageChops
+
+    with Image.open(BytesIO(png)) as source:
+        image = Image.new('RGBA', source.size, 'white')
+        image.alpha_composite(source.convert('RGBA'))
+    image = image.convert('RGB')
+    if image.width > LOGO_W or image.height > LOGO_H:
+        # A surrounding white matte is supplied by the loader at full screen size.
+        bounds = ImageChops.difference(image, Image.new('RGB', image.size, 'white')).getbbox()
+>>>>>>> 0fc014fceb9efeecdddac9ba69a2d352062515de
         if bounds:
             image = image.crop(bounds)
         image.thumbnail((LOGO_W, LOGO_H), Image.Resampling.LANCZOS)
 
+<<<<<<< HEAD
     if compressed and image.width * image.height * 2 <= KERNEL_BYTES_30:
         from tools.pack_kernel import pack_kernel_image
 
@@ -49,10 +64,18 @@ def pack_logo(png, *, background='white', compressed=False):
     while True:
         body = bytearray(struct.pack('<HH', *image.size))
         colors = _rgb565(image)
+=======
+    while True:
+        body = bytearray(struct.pack('<HH', *image.size))
+        pixels = iter(image.tobytes())
+        colors = ((r >> 3) << 11 | (g >> 2) << 5 | b >> 3
+                  for r, g, b in zip(pixels, pixels, pixels))
+>>>>>>> 0fc014fceb9efeecdddac9ba69a2d352062515de
         for _ in range(image.height):
             for color, run in groupby(islice(colors, image.width)):
                 body += struct.pack('<HH', sum(1 for _ in run), color)
         if len(body) <= AMIGA_PNG_MAX:
+<<<<<<< HEAD
             return _pad_logo(b'R565', body)
         # Very detailed bitmaps may not fit the conventional-memory asset slot.
         image = image.resize((max(1, image.width * 4 // 5), max(1, image.height * 4 // 5)),
@@ -65,6 +88,13 @@ def load_reactos_logo(root, *, compressed):
         return pack_logo(path.read_bytes(), background='black', compressed=compressed)
     except (OSError, ValueError) as exc:
         raise ValueError(f'{path}: {exc}') from exc
+=======
+            blob = b'R565' + struct.pack('<I', len(body)) + body
+            return blob.ljust((len(blob) + SECTOR_BYTES - 1) // SECTOR_BYTES * SECTOR_BYTES, b'\0')
+        # Very detailed bitmaps may not fit the conventional-memory asset slot.
+        image = image.resize((max(1, image.width * 4 // 5), max(1, image.height * 4 // 5)),
+                             Image.Resampling.LANCZOS)
+>>>>>>> 0fc014fceb9efeecdddac9ba69a2d352062515de
 
 
 def pack_png(data):

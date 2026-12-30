@@ -125,7 +125,10 @@ def net235_lba(stage):
 def amiga_logo_lba(stage):
     """Early RGB565 logo after the reserved recovery network slot."""
     return net235_lba(stage) + NET235_BYTES // SECTOR_BYTES
+<<<<<<< HEAD
 
 
 def reactos_logo_lba(stage):
     return amiga_logo_lba(stage) + (AMIGA_PNG_END - AMIGA_PNG_BASE) // SECTOR_BYTES
+=======
+>>>>>>> 0fc014fceb9efeecdddac9ba69a2d352062515de

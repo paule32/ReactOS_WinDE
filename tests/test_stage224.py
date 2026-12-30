@@ -161,7 +161,10 @@ extern uint32_t boot_progress_percent,boot_progress_base224,boot_progress_total2
 extern uint16_t text_vga[2000],framebuffer[600][808];
 extern unsigned char font[4096];
 extern uint32_t BI[4];
+<<<<<<< HEAD
 extern uint32_t boot_progress_offset;
+=======
+>>>>>>> 0fc014fceb9efeecdddac9ba69a2d352062515de
 extern void boot_progress_init(void),report(uint32_t),finish(void);
 static void text_check(unsigned pct){
     unsigned x, i=12*80+14;
@@ -171,7 +174,11 @@ static void text_check(unsigned pct){
     for(x=0;x<18;x++)assert(text_vga[14*80+31+x]==(0x0f00|(unsigned char)label[x]));
 }
 static void gfx_check(unsigned pct, int amiga){
+<<<<<<< HEAD
     unsigned x,y, offset=boot_progress_offset;
+=======
+    unsigned x,y, offset=amiga?176:0;
+>>>>>>> 0fc014fceb9efeecdddac9ba69a2d352062515de
     unsigned label_y=324+offset, bar_y=288+offset;
     uint16_t white=0xffff, ink=amiga?0:white, paper=amiga?white:0;
     char label[32];snprintf(label,sizeof(label),"%3u %%  Loading ...",pct);
@@ -192,11 +199,18 @@ static void gfx_check(unsigned pct, int amiga){
 }
 int main(void){
     for(unsigned ch=0;ch<256;ch++)for(unsigned y=0;y<16;y++)font[ch*16+y]=ch;
+<<<<<<< HEAD
     for(unsigned mode=0;mode<4;mode++)for(unsigned raw=0;raw<2;raw++){
         int amiga=mode==2, kernel_only=raw;
         graphics=mode!=0;NATIVE_STAGE_BASE=raw?0x344e4452:0x334d434b;
         BI[2]=amiga?4:0;BI[3]=amiga?0x474f4c41:0;
         boot_progress_offset=amiga?176:mode==3?172:0;
+=======
+    for(unsigned mode=0;mode<3;mode++)for(unsigned raw=0;raw<2;raw++){
+        int amiga=mode==2, kernel_only=raw;
+        graphics=mode!=0;NATIVE_STAGE_BASE=raw?0x344e4452:0x334d434b;
+        BI[2]=amiga?4:0;BI[3]=amiga?0x474f4c41:0;
+>>>>>>> 0fc014fceb9efeecdddac9ba69a2d352062515de
         memset(framebuffer,0x55,sizeof(framebuffer));boot_progress_init();
         assert(boot_progress_total224==(kernel_only?327680:524288));
         assert(boot_progress_percent==0);if(mode)gfx_check(0,amiga);else text_check(0);

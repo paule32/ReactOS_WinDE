@@ -11,10 +11,15 @@ import tempfile
 import unittest
 import zlib
 
+<<<<<<< HEAD
 from amiga_asset import load_asset, load_reactos_logo, pack_logo, pack_png, SIGNATURE
 from boot_layout import (AMIGA_PNG_MAX, AMIGA_PNG_BASE, AMIGA_PNG_END, amiga_png_lba,
                          amiga_logo_lba, reactos_logo_lba, net235_lba, NET235_BYTES)
 from tools.pack_kernel import packed_info, unpack_kernel_image
+=======
+from amiga_asset import pack_logo, pack_png, load_asset, SIGNATURE
+from boot_layout import AMIGA_PNG_MAX, AMIGA_PNG_BASE, AMIGA_PNG_END, amiga_png_lba, amiga_logo_lba, net235_lba, NET235_BYTES
+>>>>>>> 0fc014fceb9efeecdddac9ba69a2d352062515de
 
 ROOT = Path(__file__).resolve().parents[1]
 WORK_BYTES = 192 * 1024
@@ -57,6 +62,7 @@ def filtered(rows, bpp):
 
 
 class AmigaAsset(unittest.TestCase):
+<<<<<<< HEAD
     def test_reactos_logo_uses_full_resolution_and_separate_disk_slot(self):
         blob = load_reactos_logo(ROOT, compressed=True)
         magic, length, width, height = struct.unpack_from('<4sIHH', blob)
@@ -73,6 +79,8 @@ class AmigaAsset(unittest.TestCase):
         self.assertEqual(fallback[:4], b'R565')
         self.assertLessEqual(len(fallback), AMIGA_PNG_END-AMIGA_PNG_BASE)
 
+=======
+>>>>>>> 0fc014fceb9efeecdddac9ba69a2d352062515de
     def test_early_logo_runs_keep_source_pixels_and_disk_slots(self):
         source = png(3, 2, 8, 2, bytes.fromhex('00 ff0000 ff0000 00ff00 00 00ff00 0000ff 0000ff'))
         blob = pack_logo(source)

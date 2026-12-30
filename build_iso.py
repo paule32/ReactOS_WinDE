@@ -19,14 +19,22 @@ import argparse
 from export_fixtures import export_fixtures
 from boot_layout import (
     KERNEL_LBA, TEXTUI_OFFSET, TEXTUI_SIGNATURE, KERNEL_BASE_30,
+<<<<<<< HEAD
     native_lba, amiga_png_lba, amiga_logo_lba, reactos_logo_lba, AMIGA_PNG_MAX, SECTOR_BYTES, c64_rom_lba,
+=======
+    native_lba, amiga_png_lba, amiga_logo_lba, AMIGA_PNG_MAX, SECTOR_BYTES, c64_rom_lba,
+>>>>>>> 0fc014fceb9efeecdddac9ba69a2d352062515de
     C64_ROM_BYTES, kernel_bytes, kernel_disk_bytes,
 )
 from tools.boot_api50 import (
     SHELL_BOOT_API_ALIGNMENT, SHELL_BOOT_API_SIGNATURE, SHELL_BOOT_API_VERSION,
     shell_rdp_accounts, validate_boot_api,
 )
+<<<<<<< HEAD
 from amiga_asset import SIGNATURE, load_reactos_logo, pack_logo
+=======
+from amiga_asset import SIGNATURE, pack_logo
+>>>>>>> 0fc014fceb9efeecdddac9ba69a2d352062515de
 from tools.pack_kernel import unpack_kernel_image, packed_info, METHODS, MAGICS
 import struct
 import hashlib
@@ -271,6 +279,7 @@ def main():
         logo = pack_logo(data[asset_offset+8:asset_offset+8+length])
         if data[logo_offset:logo_offset+len(logo)] != logo:
             raise SystemExit('Stage 30 boot image lacks the matching RGB565 Amiga logo')
+<<<<<<< HEAD
         logo_offset = reactos_logo_lba(args.stage) * SECTOR_BYTES
         try:
             logo = load_reactos_logo(ROOT, compressed=any(extension))
@@ -278,6 +287,8 @@ def main():
             raise SystemExit(str(exc)) from exc
         if data[logo_offset:logo_offset+len(logo)] != logo:
             raise SystemExit('Stage 30 boot image lacks the matching RGB565 ReactOS logo')
+=======
+>>>>>>> 0fc014fceb9efeecdddac9ba69a2d352062515de
         rom_offset = c64_rom_lba(args.stage)*SECTOR_BYTES
         if data[rom_offset:rom_offset+8] != b'C64R'+struct.pack('<I',C64_ROM_BYTES):
             raise SystemExit('Stage 30 image lacks C64 ROM; rebuild with build.py --stage 30')
