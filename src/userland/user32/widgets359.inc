@@ -231,6 +231,10 @@ static void paint_widget359(control_painter *p,const window *w,REDE_HWND h)
             rede_fill(p,x,y,width,height,LIGHT);
             rede_edges(p,x,y,width,height,1,0);
         }
+        if (w->style&REDE_SS_CENTER) {
+            int left=(width-rede_text_width(c->text))/2;
+            if (left>2) { x+=left-2; width-=left-2; }
+        }
         rede_text(p,x+2,y+1,x+width-2,height-2,c->text,ink);
         break;
     case REDE_GROUP: {

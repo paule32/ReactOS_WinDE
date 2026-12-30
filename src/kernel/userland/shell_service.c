@@ -389,8 +389,10 @@ static int video_service351(ul_shell54 *s,ul_platform43 *p,ul32 space,rede_reque
         if(r->offset||r->flags)return -1;
     }else{
         if(!space||space!=s->video_ui_space351)return -1;
-        if(op==R54_VIDEO_BEGIN351)rc=v351_begin(c,space,now,r->offset,r->flags);
-        else {
+        if(op==R54_VIDEO_BEGIN351){
+            rc=v351_begin(c,space,now,r->offset,r->flags);
+            if(rc==V351_OK) c->started=now=*s->video_ticks351;
+        }else {
             if(r->flags)return -1;
             rc=v351_finish(c,space,r->offset,now,op==R54_VIDEO_CONFIRM351);
         }

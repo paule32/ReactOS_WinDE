@@ -37,6 +37,7 @@ start:
 %endif
 %if STAGE >= 30
  call query_graphics220
+ call read_monitor_edid391
 %endif
  call load_kernel
  jc fatal
@@ -127,6 +128,37 @@ query_graphics220:
  mov [text_gui_fb219],eax
 .done:
  popad
+ ret
+ ; Read the base EDID block without setting a video mode. Clear its
+; signature unless the firmware reports a complete read.
+read_monitor_edid391:
+ pushf
+ pushad
+ push ds
+ push es
+ xor ax,ax
+ mov es,ax
+ mov di,BI_EDID
+ mov cx,64
+ rep stosw
+ cmp byte [boot_graphics220],1
+ jne .done
+ mov di,BI_EDID
+ xor cx,cx                  ; first display controller
+ xor dx,dx                  ; base block
+ mov ax,0x4f15
+ mov bx,1
+ int 0x10
+ cmp ax,0x004f
+ je .done
+ xor ax,ax
+ mov es,ax
+ mov word [es:BI_EDID],0
+.done:
+ pop es
+ pop ds
+ popad
+ popf
  ret
 text_gui_fb219 dd 0
 boot_graphics220 db 0

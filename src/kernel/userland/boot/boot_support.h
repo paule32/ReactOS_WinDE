@@ -30,6 +30,9 @@ typedef struct
     int (*video_catalog351)(video351_catalog *);
     void (*mouse_yield357)(void);
     ul32 *registry_next336;
+    int (*video_prepare391)(unsigned);
+    void (*video_bind391)(unsigned,unsigned);
+    const ul8 *monitor_edid391;
 } boot_env50;
 typedef struct
 {

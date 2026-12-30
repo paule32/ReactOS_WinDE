@@ -12,7 +12,7 @@ static video351_view capabilities351;
 static unsigned owned351;
 static const char *display351_status(unsigned rc){
     switch(rc){
-    case V351_OK:return "Preview started; Enter keep, Esc revert";
+    case V351_OK:return "Display mode test started";
     case V351_SAME:return "This is already the active mode";
     case V351_STALE:return "Mode list changed; select again";
     case V351_UNSUPPORTED:return "Live switch is not supported by this backend";
@@ -21,7 +21,7 @@ static const char *display351_status(unsigned rc){
     case V351_APPLY_FAILED:return "Switch failed; previous mode verified";
     case V351_CANCELLED:return "Previous mode restored";
     case V351_EXPIRED:return "Time expired; previous mode restored";
-    case V351_CONFIRMED:return "Current mode kept; S saves preference separately";
+    case V351_CONFIRMED:return "Current display mode kept";
     case V351_RECOVERY_FAILED:return "Recovery failed; switching disabled until reboot";
     case V351_LOST:return "Mode changed unexpectedly; previous mode restored";
     default:return "Mode unavailable or invalid";
@@ -49,6 +49,18 @@ static unsigned display351_match(void){
         m->height==c->modes[i].height&&draft350.bpp==c->modes[i].bpp)return i;
     return V351_MAX;
 }
+static int display351_draft(unsigned index)
+{
+    const video351_catalog *c=&capabilities351.catalog;
+    if(index>=c->count || draft350.count!=1) return -1;
+    vm293_monitor *m=&draft350.monitors[0];
+    m->width=c->modes[index].width;
+    m->height=c->modes[index].height;
+    m->adapter=c->adapter;
+    m->scanout=c->scanout;
+    draft350.bpp=c->modes[index].bpp;
+    return 0;
+}
 static void display351_select(void){
     const video351_catalog *c=&capabilities351.catalog;
     if(!v351_catalog_valid(c)||draft350.count!=1){
@@ -56,10 +68,8 @@ static void display351_select(void){
     }
     unsigned i=display351_match();
     i=i<c->count?(i+1)%c->count:c->active;
-    vm293_monitor *m=&draft350.monitors[0];
-    m->width=c->modes[i].width;m->height=c->modes[i].height;
-    m->adapter=c->adapter;m->scanout=c->scanout;draft350.bpp=c->modes[i].bpp;
-    status350="Verified driver mode selected as draft; V to test";
+    (void)display351_draft(i);
+    status350="Verified driver mode selected; V to test";
 }
 static void display350_load(void) {
     rede_request54 r={0};
@@ -109,7 +119,7 @@ static void display350_command(unsigned key)
     else if(key=='M')display351_select();
     else if(key=='V'){
         unsigned i=display351_match();
-        if(i==V351_MAX)status350="Draft is not a verified driver mode; M selects one";
+        if(i==V351_MAX)status350="This resolution and color depth cannot be tested";
         else{
             unsigned rc=display351_call(R54_VIDEO_BEGIN351,capabilities351.generation,i);
             status350=display351_status(rc);

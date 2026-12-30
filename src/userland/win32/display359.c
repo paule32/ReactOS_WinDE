@@ -12,7 +12,7 @@
 
 enum { BACKGROUND, SAVER, APPEARANCE, SETTINGS, ADVANCED, SAVE_PROMPT, MODE_TRIAL, SMALL_VIEW, PATTERN_VIEW361 };
 enum { CLOSE=1, ABOUT=2, TABS=10, CHOICE, SPIN, PREVIEW, DEPTH, RESOLUTION, ADVANCE, BACK,
-       ACTIVE=20, DIMENSIONS, MONITOR, POSITION, HARDWARE, STATUS,
+       ACTIVE=20, DIMENSIONS, MONITOR, POSITION, HARDWARE, STATUS, TRIAL_COUNTDOWN,
        BROWSE361=111, PATTERN361, APPLY_WALL361, WALL_FIT361,
        PAT_BLACK361=124, PAT_WHITE361, PAT_INVERT361, PAT_CLEAR361,
        PAT_LOAD361, PAT_SAVE361, PAT_CANCEL361, PAT_USE361, ACTION=400 };
@@ -41,7 +41,7 @@ static REDE_HWND dialog,tabs,status;
 static REDE_HMENU display_menu361;
 static unsigned wallpaper_modal361;
 static struct { REDE_HWND w; unsigned id; } children[28];
-static unsigned child_count,slot359;
+static unsigned child_count,slot359,resolution_count;
 static unsigned page=SETTINGS,view=~0u,pick[3],advanced,wait_minutes=1;
 static unsigned playing,phase,ticks,preview_started;
 static int build_failed;
@@ -127,8 +127,8 @@ static void make_page(unsigned next)
 {
     while (child_count) DestroyWindow(children[--child_count].w);
     view=next;
-    const int modal=next==PATTERN_VIEW361;
-    EnableWindow(tabs,!modal && next!=SAVE_PROMPT && next!=MODE_TRIAL && next!=SMALL_VIEW);
+    const int modal=next==PATTERN_VIEW361 || next==MODE_TRIAL;
+    EnableWindow(tabs,!modal && next!=SAVE_PROMPT && next!=SMALL_VIEW);
     ShowWindow(tabs,modal?REDE_SW_HIDE:REDE_SW_SHOW);
     SetMenu(dialog,modal?0:display_menu361);
     if (next==PATTERN_VIEW361) {
@@ -152,12 +152,13 @@ static void make_page(unsigned next)
             }
             button(CLOSE,"Close",311,344,97,24);
         } else if (next==SETTINGS) {
+            child("STATIC","",MONITOR,REDE_SS_CENTER,18,44,392,17);
             group(101,"Color depth",20,207,174,70);
             group(102,"Resolution",205,207,194,70);
             REDE_HWND combo=child("COMBOBOX","",DEPTH,0,27,227,161,22);
             for (unsigned i=0;i<3;++i) send_text(combo,REDE_CB_ADDSTRING,depth_names[i]);
-            REDE_HWND slider=child("msctls_trackbar32","",RESOLUTION,0,227,229,153,23);
-            SendMessageA(slider,REDE_TBM_SETRANGEMAX,1,D355_MODE_COUNT-1);
+            child("msctls_trackbar32","",RESOLUTION,0,227,229,153,23);
+            resolution_count=0;
             label(DIMENSIONS,"",229,253,151,18);
             label(ACTIVE,"",25,293,240,23);
             button(ADVANCE,"Advanced...",276,293,119,27);
@@ -175,12 +176,18 @@ static void make_page(unsigned next)
             label(ACTIVE,"",25,211,367,17);
             label(HARDWARE,"",25,230,367,17);
             button(BACK,"Back",311,344,97,23);
+        } else if (next==MODE_TRIAL) {
+            group(101,"Confirm display mode",22,94,384,145);
+            label(ACTIVE,"",36,119,355,20);
+            label(TRIAL_COUNTDOWN,"",36,148,355,18);
+            label(102,"Choose Reset to revert or Apply to keep this mode.",36,169,355,19);
+            button(ACTION+27,"Reset",104,201,100,24);
+            button(ACTION+13,"Apply",224,201,100,24);
+            SetFocus(control(ACTION+27));
         } else {
-            label(101,next==MODE_TRIAL?"Keep this display mode?":"Save this display preference?",
-                  32,90,365,22);
-            label(ACTIVE,"",32,118,365,24);
-            button(ACTION+13,next==MODE_TRIAL?"Keep mode":"Save",190,344,100,24);
-            button(ACTION+27,next==MODE_TRIAL?"Revert":"Cancel",296,344,100,24);
+            label(101,"Save this display preference?",32,90,365,22);
+            button(ACTION+13,"Save",190,344,100,24);
+            button(ACTION+27,"Cancel",296,344,100,24);
         }
     }
     InvalidateRect(dialog,0,1);
@@ -196,8 +203,9 @@ static void show_about(void)
 
 static void refresh(void)
 {
-    unsigned target=host.width<420 || host.height<DISPLAY359_HEIGHT ? SMALL_VIEW :
-        owned351 ? MODE_TRIAL : confirm350 ? SAVE_PROMPT : wallpaper_modal361 ? wallpaper_modal361 :
+    unsigned target=owned351 ? MODE_TRIAL :
+        host.width<420 || host.height<DISPLAY359_HEIGHT ? SMALL_VIEW :
+        confirm350 ? SAVE_PROMPT : wallpaper_modal361 ? wallpaper_modal361 :
         advanced ? ADVANCED : page;
     if (target!=view) make_page(target);
     if (build_failed) return;
@@ -236,9 +244,26 @@ static void refresh(void)
         if (view==SETTINGS) {
             unsigned i=0;
             while (i+1<3 && depths[i]!=draft350.bpp) ++i;
-            SendMessageA(control(DEPTH),REDE_CB_SETCURSEL,i,0);
-            unsigned mode=display355_mode_index(m);
-            SendMessageA(control(RESOLUTION),REDE_TBM_SETPOS,1,mode<D355_MODE_COUNT?(int)mode:0);
+            REDE_HWND depth=control(DEPTH);
+            SendMessageA(depth,REDE_CB_SETCURSEL,i,0);
+            const video351_catalog *catalog=&capabilities351.catalog;
+            int other_depth=!(catalog->flags&V351_SWITCH);
+            for (unsigned j=0;j<catalog->count && !other_depth;++j)
+                other_depth=catalog->modes[j].bpp!=draft350.bpp;
+            EnableWindow(depth,other_depth);
+            set_text(control(MONITOR),catalog->monitor_name[0]?catalog->monitor_name:"Standard Monitor");
+            REDE_HWND slider=control(RESOLUTION);
+            unsigned mode=display355_mode_index(m),count=D355_MODE_COUNT;
+            if (catalog->flags&V351_SWITCH) {
+                count=catalog->count;
+                mode=display351_match();
+                if (mode>=count) mode=catalog->active;
+            }
+            if (count!=resolution_count) {
+                SendMessageA(slider,REDE_TBM_SETRANGEMAX,1,count-1);
+                resolution_count=count;
+            }
+            SendMessageA(slider,REDE_TBM_SETPOS,1,mode<count?(int)mode:0);
         } else {
             char mon[32]="Monitor ",pos[32]="X ",pci[55]="PCI displays: ";
             number(mon,sizeof mon,monitor350+1);
@@ -264,12 +289,14 @@ static void refresh(void)
             set_text(control(HARDWARE),pci);
         }
     }
-    char countdown[56]="Enter keeps, Esc reverts (";
     if (view==MODE_TRIAL) {
-        number(countdown,sizeof countdown,(capabilities351.remaining+99)/100);
-        append(countdown,sizeof countdown," s)");
+        char countdown[64]="Previous mode will be restored in ";
+        unsigned remaining=(capabilities351.remaining+V351_TICKS_PER_SECOND-1)/V351_TICKS_PER_SECOND;
+        number(countdown,sizeof countdown,remaining);
+        append(countdown,sizeof countdown,remaining==1?" second.":" seconds.");
+        set_text(control(TRIAL_COUNTDOWN),countdown);
     }
-    set_text(status,view==MODE_TRIAL?countdown:confirm350?"Save this display preference?":
+    set_text(status,view==MODE_TRIAL?"":confirm350?"Save this display preference?":
         view==BACKGROUND || view==PATTERN_VIEW361?wallpaper_note361:
         view==APPEARANCE?"Color scheme preview":
         view==SAVER?"Screen saver preview (automatic activation unavailable)":status350?status350:"Ready");
@@ -406,13 +433,17 @@ static REDE_LPARAM REDE_GDI_CALL display_proc(REDE_HWND h,uint32_t msg,REDE_WPAR
     }
     case REDE_WM_HSCROLL:
         if ((REDE_HWND)b==control(RESOLUTION) && view==SETTINGS) {
-            int changed=display355_set_mode(&draft350,monitor350,(unsigned)a>>16);
+            unsigned index=(unsigned)a>>16;
+            int changed=capabilities351.catalog.flags&V351_SWITCH?
+                display351_draft(index):display355_set_mode(&draft350,monitor350,index);
             status350=changed?"Resolution exceeds the layout limits":"Resolution draft updated";
         }
         return 0;
     case REDE_WM_COMMAND: {
         unsigned id=(unsigned)a&65535u;
-        if (view==PATTERN_VIEW361) pattern_command361(id);
+        if (view==MODE_TRIAL) {
+            if (id==ACTION+13 || id==ACTION+27) display350_command(id-ACTION);
+        } else if (view==PATTERN_VIEW361) pattern_command361(id);
         else if (id==BROWSE361 && view==BACKGROUND) open_picker361(PICK_IMAGE361);
         else if (id==PATTERN361 && view==BACKGROUND) {
             for (unsigned i=0;i<sizeof pattern361;++i)
@@ -511,6 +542,15 @@ static int initialize(const dev295_snapshot *pci)
 static void display_key(const panel159_wire *p)
 {
     unsigned scan=p->b&127u,key=p->a;
+    if (owned351) {
+        if (p->b&256u) return;
+        if (scan==1) display350_command(27);
+        else if (scan==0x1c || key==13) display350_command(RedeGetFocus()==control(ACTION+13)?13:27);
+        else if (scan==0x0f || scan==0x4b || scan==0x4d)
+            SetFocus(control(RedeGetFocus()==control(ACTION+13)?ACTION+27:ACTION+13));
+        else if (key==' ') hosted_key359(&host,dialog,p);
+        return;
+    }
     if (p->b&256u) { hosted_key359(&host,dialog,p); return; }
     if (scan==0x3b) { show_about(); return; }
     if (RedeHostPopupActive(dialog)) { hosted_key359(&host,dialog,p); return; }
@@ -519,7 +559,7 @@ static void display_key(const panel159_wire *p)
         else hosted_key359(&host,dialog,p);
         return;
     }
-    if (confirm350 || owned351) {
+    if (confirm350) {
         if (scan==1 || scan==0x1c || key) display350_command(scan==0x1c?13:scan==1?27:key);
         return;
     }

@@ -207,9 +207,9 @@ ul_boot_env50:
 %ifdef SHELL54
  dd wm_messagebox193,ul_poll_break263
  dd ul_video_map275,ul_video_unmap275
- dd ul_pci_claim278,ul_pci_release278,ul_pci_size278,ul_video_stats296,ul_video_catalog351,input_cursor_yield357,cm_next
+ dd ul_pci_claim278,ul_pci_release278,ul_pci_size278,ul_video_stats296,ul_video_catalog351,input_cursor_yield357,cm_next,ul_video_prepare391,ul_video_bind391,BI_EDID
 %else
- dd 0,0,0,0,0,0,0,0,0,0,0
+ dd 0,0,0,0,0,0,0,0,0,0,0,0,0,0
 %endif
 %ifdef SHELL54
 ul_video_stats296:
@@ -228,8 +228,8 @@ ul_video_catalog351:
  call video258_get_mode
  jc .bad
  mov ecx,[esp+4]
- mov dword [ecx],416
- mov dword [ecx+4],1
+ mov dword [ecx],432
+ mov dword [ecx+4],2
  mov dword [ecx+8],1 ; BIOS
  mov dword [ecx+12],0 ; no live switch
  mov dword [ecx+16],1
@@ -247,6 +247,15 @@ ul_video_catalog351:
  mov [ecx+48],edx ; physical pitch
  mov edx,[eax+28]
  mov [ecx+52],edx ; format
+ mov edx,[comp_output_width391]
+ cmp edx,800
+ je .done
+ mov [ecx+36],edx
+ add edx,edx
+ mov [ecx+48],edx
+ mov edx,[comp_output_height391]
+ mov [ecx+40],edx
+.done:
  xor eax,eax
  ret
 .bad:

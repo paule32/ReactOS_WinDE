@@ -200,6 +200,7 @@ static int boot_switch_environment221(unsigned op)
     if(environment_prepared221||!gui_switch_idle221(s))return 0;
     if(target==POWER228)return power_prepare228(s);
     if(s->service.mounted&&s->service.fs.write&&ata_pio_flush(&s->disk))return 0;
+    if(!boot_video_reset391(s))return 0;
     if(target==TEXT221)return environment_text221(s);
     if(target==C64221){if(ul_transfer_busy300(&s->service)||!environment_c64221(s))return 0;}
     else if(target==AMIGA221){if(!environment_amiga221(s))return 0;}

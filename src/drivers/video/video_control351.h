@@ -21,6 +21,8 @@ static inline uint32_t v351_next(uint32_t n){return ++n?n:1;}
 static inline int v351_catalog_eq(const video351_catalog *a,const video351_catalog *b){
     if(a->size!=b->size||a->abi!=b->abi||a->backend!=b->backend||a->flags!=b->flags||
        a->count!=b->count||a->active!=b->active||a->adapter!=b->adapter||a->scanout!=b->scanout)return 0;
+    for(unsigned i=0;i<sizeof a->monitor_name;i++)
+        if(a->monitor_name[i]!=b->monitor_name[i])return 0;
     for(unsigned i=0;i<a->count;i++)if(!v351_mode_eq(&a->modes[i],&b->modes[i]))return 0;
     return 1;
 }

@@ -17,19 +17,11 @@ static ul32 desktop_syscall153(void *ctx, ul_platform43 *p, ul32 space, ul32 fn,
     return loader && space == loader->space && fn == REDE_WDM153_VERSION && !a && !b ? WDM153_ABI
                                                                                   : REDE54_ERR;
 }
-static int boot_video_query351(void *ctx,video351_catalog *out){
-    boot_env50 *e=ctx;return e->video_catalog351?e->video_catalog351(out):-1;
-}
-static void boot_video_init351(shell_state54 *s){
-    s->service.video351=(video351_control){0};
-    s->service.video351.ctx=s->env;s->service.video351.query=boot_video_query351;
-    s->service.video_ticks351=s->env->ticks;
-    /* No set callback until compositor and driver can switch atomically. */
-}
+#include "desktop_video391.inc"
 static void desktop_stop153(shell_state54 *s)
 {
     boot_env50 *e = s->env;
-    v351_drop(&s->service.video351,0);
+    (void)boot_video_reset391(s);
     wallpaper_drop361(s);
     ul_transfer_drop300(&s->service,&s->shared.platform);
 #ifdef REDE_RDP278

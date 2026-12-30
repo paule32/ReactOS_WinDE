@@ -1,3 +1,4 @@
+#include "../drivers/video/monitor_edid.h"
 /* Real supervisor transport plus deterministic mock mode backend.
  * No host graphics hardware is touched. */
 #define main storage_main351
@@ -28,6 +29,25 @@ static int set351(void *ctx,const video351_mode *mode){
     }
     return -1;
 }
+static void monitor_edid391(void)
+{
+    uint8_t edid[128]={0,255,255,255,255,255,255,0};
+    char name[16];
+    edid[18]=1;
+    edid[57]=0xfc;
+    memcpy(edid+59,"Test Monitor\n",13);
+    for(unsigned i=0;i<127;++i) edid[127]-=edid[i];
+    monitor_edid_name(edid,name);
+    assert(!strcmp(name,"Test Monitor"));
+    ++edid[99];
+    monitor_edid_name(edid,name);
+    assert(!name[0]);
+    --edid[99];
+    --edid[57];
+    ++edid[127];
+    monitor_edid_name(edid,name);
+    assert(!name[0]);
+}
 static void transactions351(void){
     fake351 f={.cat=catalog351()};
     video351_control c={.ctx=&f,.query=query351,.set=set351};video351_view v;
@@ -37,7 +57,7 @@ static void transactions351(void){
     assert(v351_begin(&c,7,0,gen,2)==V351_INVALID&&!f.sets);
     assert(v351_begin(&c,7,0,gen,0)==V351_SAME&&!f.sets);
     assert(v351_begin(&c,7,0,gen,1)==V351_OK&&f.cat.active==1);
-    v351_view(&c,7,100,&v);assert(v.owned&&v.token&&v.remaining==1400);
+    v351_view(&c,7,100,&v);assert(v.owned&&v.token&&v.remaining==V351_TIMEOUT-100);
     uint32_t token=v.token;
     v351_view(&c,8,100,&v);assert(!v.owned&&!v.token&&v.state==V351_TRIAL);
     assert(v351_begin(&c,8,100,c.generation,0)==V351_BUSY);
@@ -46,8 +66,8 @@ static void transactions351(void){
     assert(v351_finish(&c,7,token,100,0)==V351_CANCELLED&&f.cat.active==0);
     uint32_t start=0xffffff00u;
     assert(v351_begin(&c,7,start,c.generation,1)==V351_OK);
-    assert(v351_poll(&c,start+1499)==V351_OK&&f.cat.active==1);
-    assert(v351_poll(&c,start+1500)==V351_EXPIRED&&f.cat.active==0);
+    assert(v351_poll(&c,start+V351_TIMEOUT-1)==V351_OK&&f.cat.active==1);
+    assert(v351_poll(&c,start+V351_TIMEOUT)==V351_EXPIRED&&f.cat.active==0);
     assert(v351_begin(&c,7,2000,c.generation,1)==V351_OK);
     assert(v351_finish(&c,7,c.token,2001,1)==V351_CONFIRMED&&f.cat.active==1);
     assert(v351_begin(&c,7,2002,c.generation,0)==V351_OK);
@@ -62,9 +82,9 @@ static void transactions351(void){
     assert(v351_begin(&c,7,2400,c.generation,1)==V351_OK);
     f.fail_query=1;assert(v351_poll(&c,2401)==V351_LOST&&f.cat.active==0&&!f.fail_query);
     assert(v351_begin(&c,7,2500,c.generation,1)==V351_OK);
-    f.fail_restore=1;assert(v351_poll(&c,4000)==V351_RECOVERY_FAILED&&c.state==V351_FAULT);
+    f.fail_restore=1;assert(v351_poll(&c,2500+V351_TIMEOUT)==V351_RECOVERY_FAILED&&c.state==V351_FAULT);
     unsigned calls=f.sets;
-    assert(v351_begin(&c,7,4001,c.generation,0)==V351_RECOVERY_FAILED&&f.sets==calls);
+    assert(v351_begin(&c,7,2500+V351_TIMEOUT+1,c.generation,0)==V351_RECOVERY_FAILED&&f.sets==calls);
     /* Fixed BIOS provider and malformed capability entries. */
     f.cat=catalog351();f.cat.count=1;f.cat.active=0;f.sets=0;
     c=(video351_control){.ctx=&f,.query=query351};
@@ -82,6 +102,7 @@ static video351_view response351(void){
     video351_view v;assert(ul_copy46(&p,space,buffer351,&v,sizeof v,0));return v;
 }
 int main(void){
+    monitor_edid391();
     transactions351();
     ul_backend b;assert(ul_platform_backend(&p,&b)&&b.create(b.ctx,&space));
     assert(b.map(b.ctx,space,req,0,4096,0xc0000000u));
@@ -101,7 +122,7 @@ int main(void){
     req351(&r,R54_VIDEO_BEGIN351,gen,1);assert(!call(&r)&&r.result==V351_OK&&f.cat.active==1);
     v=response351();assert(v.owned&&v.state==V351_TRIAL);
     service.video_ui_space351=0;req351(&r,R54_VIDEO_CONFIRM351,v.token,0);assert(call(&r));
-    ticks351=1500;req351(&r,R54_VIDEO_QUERY351,0,0);assert(!call(&r));
+    ticks351=V351_TIMEOUT;req351(&r,R54_VIDEO_QUERY351,0,0);assert(!call(&r));
     v=response351();assert(v.last==V351_EXPIRED&&v.state==V351_IDLE&&f.cat.active==0);
     service.video_ui_space351=space;
     req351(&r,R54_VIDEO_BEGIN351,v.generation,1);assert(!call(&r));v=response351();

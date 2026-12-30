@@ -687,6 +687,10 @@ comp_publish:
 %endif
  mov esi,COMP_CURSOR_ROW
 .compare:
+%ifdef SHELL54
+ cmp dword [comp_output_width391],800
+ jne .scaled391
+%endif
  cmp byte [comp_first],0
  je .copy
 %ifdef SHELL54
@@ -811,6 +815,25 @@ comp_publish:
  pop eax
  jmp .row_done
 %endif
+%ifdef SHELL54
+.scaled391:
+ cmp byte [comp_first],0
+ je .write_scaled391
+ push esi
+ mov edi,ebx
+ mov ecx,[comp_dwords259]
+ repe cmpsd
+ pop esi
+ je .row_done
+.write_scaled391:
+ inc dword [comp_changed]
+ call comp_scale_row391
+ mov edi,ebx
+ mov ecx,[comp_dwords259]
+ rep movsd
+ jmp .row_done
+%endif
+
 .copy:
  inc dword [comp_changed]
 %ifdef SHELL54
@@ -1344,6 +1367,8 @@ comp_mark280:
  ret
 ; Full-width bounding rectangle; software writes already completed.
 comp_notify280:
+ cmp dword [comp_output_width391],800
+ jne .done
  ; A cooperative load callback is already inside the supervisor. Never
  ; re-enter a PE or the video acceleration service from its cursor blit.
  cmp byte [input_yield_active357],0
@@ -1377,6 +1402,7 @@ align 4
 comp_min280 dd -1
 comp_max280 dd 0
 comp_request280 times 8 dd 0
+%include "display_scanout391.asm"
 %endif
 
 %if STAGE >= 30

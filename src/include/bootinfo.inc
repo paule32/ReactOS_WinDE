@@ -22,5 +22,7 @@
 %define BOOT_TARGET_DESKTOP 2
 %define BOOT_TARGET_C64 3
 %define BOOT_TARGET_AMIGA 4
+; VBE/DDC base block, below the CP437 font handoff at 0x47fc.
+%define BI_EDID 0x4500
 %define MAP 0x5000
 %define KERNEL KERNEL_BASE

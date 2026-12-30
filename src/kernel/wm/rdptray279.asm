@@ -592,6 +592,8 @@ rdp_check280:
  jb .done
  mov eax,[timer_ticks]
  mov [rdp_checked280],eax
+ cmp dword [comp_output_width391],800
+ jne .done
  mov edi,[comp_hw_base]
  cmp edi,[BI+BI_FB]
  jne .done
