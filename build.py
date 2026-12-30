@@ -335,6 +335,16 @@ if shell_mode and not args.iso_only:
     if len(payload)>at or not 0<len(module)<=NET235_BYTES:
         raise SystemExit('Invalid Stage 235 network recovery slot')
     payload=payload.ljust(at,b'\0')+module
+if args.stage >= 30:
+    from amiga_asset import pack_logo
+    from boot_layout import amiga_logo_lba
+    at = amiga_logo_lba(args.stage) * SECTOR_BYTES
+    if len(payload) > at:
+        raise SystemExit('Amiga boot logo overlaps earlier payloads')
+    size = int.from_bytes(asset[4:8], 'little')
+    logo = pack_logo(asset[8:8+size])
+    payload = payload.ljust(at, b'\0') + logo
+    print(f'Amiga early boot logo: {len(logo)} bytes on boot image')
 if len(payload) > FLOPPY_BYTES:
     raise SystemExit('Boot payload exceeds floppy capacity')
 atomic_write(image, payload.ljust(FLOPPY_BYTES, b'\0'))

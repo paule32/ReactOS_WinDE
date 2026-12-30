@@ -178,6 +178,8 @@ c64_mode:
 amiga_mode:
  mov byte [boottarget],BOOT_TARGET_AMIGA
 %ifdef NATIVE28
+ call load_amiga_logo
+ jnc try_graphics
  call load_amiga_png
  jc menu_asset_error
 %endif
@@ -1166,24 +1168,39 @@ load_shell54:
  ret
 %endif
 
+load_amiga_logo:
+ mov ax,AMIGA_LOGO_LBA
+ mov edx,AMIGA_LOGO_MAGIC
+ mov cx,8
+ jmp load_amiga_asset
+
 load_amiga_png:
- pusha
+ mov ax,AMIGA_PNG_LBA
+ mov edx,AMIGA_PNG_MAGIC
+ mov cx,45
+load_amiga_asset:
+ pushad
  push es
+ mov [amiga_lba],ax
+ push ecx
+ push edx
  push ds
  int 0x12
  pop ds
  cmp ax,AMIGA_PNG_END/1024
- jb .bad
- mov word [amiga_lba],AMIGA_PNG_LBA
+ jb .no_memory
  mov word [amiga_seg],AMIGA_PNG_BASE/16
  call amiga_read_sector
+ pop edx
+ pop ecx
  jc .bad
  mov ax,[amiga_seg]
  mov es,ax
- cmp dword [es:0],AMIGA_PNG_MAGIC
+ cmp dword [es:0],edx
  jne .bad
  mov eax,[es:4]
- cmp eax,45
+ movzx ecx,cx
+ cmp eax,ecx
  jb .bad
  cmp eax,AMIGA_PNG_MAX
  ja .bad
@@ -1199,12 +1216,15 @@ load_amiga_png:
  jnc .next
 .bad:
  pop es
- popa
+ popad
  stc
  ret
+.no_memory:
+ add sp,8
+ jmp .bad
 .ok:
  pop es
- popa
+ popad
  clc
  ret
 
@@ -1336,35 +1356,26 @@ protected:
  mov dword [BI+BI_WIDTH],800
  mov dword [BI+BI_HEIGHT],600
 %if STAGE >= 30
+%ifdef NATIVE28
+ cmp dword [BI+BI_TARGET],BOOT_TARGET_AMIGA
+ jne .clear
+ call boot_draw_amiga_logo
+ jnc .enter
+.clear:
+%endif
  ; VBE mode set did not request preservation. Explicitly clear the visible
  ; RGB565 area in protected mode, before any kernel initialization.
  call boot_clear_graphics
 %endif
 .enter:
 %if STAGE >= 30
-%ifdef NATIVE28
- ; Amiga needs the native PNG decoder before the kernel is unpacked.
- cmp dword [BI+BI_TARGET],BOOT_TARGET_AMIGA
- jne .kernel
-%ifdef PACK223
- call verify_codec223
- jc pm_fatal
-%endif
- call boot_relocate_native119
- jc pm_fatal
- call boot_draw_amiga_logo
-.kernel:
-%endif
  ; Both disk payloads are staged in disjoint low-memory windows.
  ; Copy the kernel FIRST, then restore FAT12 over the old staging area.
  call boot_relocate_payloads
  jc pm_fatal
 %ifdef NATIVE28
- cmp dword [BI+BI_TARGET],BOOT_TARGET_AMIGA
- je .native_ready
  call boot_relocate_native119
  jc pm_fatal
-.native_ready:
 %ifdef PACK223
  ; Both images are verified. Release the temporary code and workspace.
  mov edi,BOOTCODEC223_BASE
@@ -1481,10 +1492,6 @@ boot_relocate_native119:
  mov ecx,(NATIVE_BSS_END-NATIVE_LOAD_BASE)/4
  rep stosd
  push dword boot_progress_callback224
- cmp dword [BI+BI_TARGET],BOOT_TARGET_AMIGA
- jne .notify
- mov dword [esp],0     ; Amiga unpacks native before the kernel bar starts.
-.notify:
  push dword NATIVE_CODE_END-NATIVE_LOAD_BASE
  push dword NATIVE_LOAD_BASE
  push dword NATIVE_CODE_END-NATIVE_LOAD_BASE
@@ -1550,63 +1557,83 @@ boot_relocate_native119:
  stc
  ret
 
-; Render off-screen in the validated kernel destination and reclaimed native
-; staging area. Neither temporary buffer overlaps the staged kernel or FAT12.
-%define AMIGA_LOGO_W 560
-%define AMIGA_LOGO_H 400
-%define AMIGA_PNG_WORK 0x30000
-%if AMIGA_LOGO_W*AMIGA_LOGO_H*2 > KERNEL_BYTES || AMIGA_PNG_WORK > NATIVE_STAGE_END-NATIVE_STAGE_BASE
- %error Amiga boot logo exceeds the loader scratch ranges
-%endif
+; The asset contains RGB565 runs bounded to a single row. Paint it before
+; starting either decoder, without calling the native PNG renderer.
 boot_draw_amiga_logo:
  pushad
- cmp dword [NATIVE_LOAD_BASE+0x84],0x31474e50 ; PNG1
- jne .done
- mov eax,[NATIVE_LOAD_BASE+0x88]
- cmp eax,NATIVE_LOAD_BASE
- jb .done
- cmp eax,NATIVE_CODE_END
- jae .done
- push dword AMIGA_PNG_WORK
- push dword NATIVE_STAGE_BASE
- push dword AMIGA_LOGO_H
- push dword AMIGA_LOGO_W
- push dword KERNEL_BASE
- mov edx,AMIGA_PNG_BASE
- push dword [edx+4]
- add edx,8
- push edx
- call eax
- add esp,28
- mov ebp,eax
- xor eax,eax
- mov edi,NATIVE_STAGE_BASE
- mov ecx,AMIGA_PNG_WORK/4
- rep stosd
- test ebp,ebp
- jnz .done
+ cmp dword [AMIGA_PNG_BASE],AMIGA_LOGO_MAGIC
+ jne .bad
+ mov ecx,[AMIGA_PNG_BASE+4]
+ cmp ecx,8
+ jb .bad
+ cmp ecx,AMIGA_PNG_MAX
+ ja .bad
+ test cl,3
+ jnz .bad
+ lea ebp,[AMIGA_PNG_BASE+8+ecx]
+ movzx ebx,word [AMIGA_PNG_BASE+8]
+ lea eax,[ebx-1]
+ cmp eax,AMIGA_LOGO_W-1
+ ja .bad
+ movzx edx,word [AMIGA_PNG_BASE+10]
+ lea eax,[edx-1]
+ cmp eax,AMIGA_LOGO_H-1
+ ja .bad
 
+ push ebx
+ push edx
+ xor eax,eax
  xor ebx,ebx
  mov ecx,800
  mov edx,600
  mov esi,0xffff
  call boot_gfx_fill_rect
- mov esi,KERNEL_BASE
+ pop ecx
+ pop ebx
+ push ecx
+ mov esi,AMIGA_PNG_BASE+12
  mov edi,[BI+BI_FB]
- mov edx,[BI+BI_PITCH]
- imul eax,edx,48
- lea edi,[edi+eax+(800-AMIGA_LOGO_W)]
- sub edx,AMIGA_LOGO_W*2
- mov ebx,AMIGA_LOGO_H
-.row:
- mov ecx,AMIGA_LOGO_W/2
- rep movsd
+ mov edx,AMIGA_LOGO_H+8
+ sub edx,ecx
+ imul edx,[BI+BI_PITCH]
  add edi,edx
- dec ebx
+ mov edx,800
+ sub edx,ebx
+ and edx,-2
+ add edi,edx
+.row:
+ mov edx,ebx
+.run:
+ cmp esi,ebp
+ jae .bad_row
+ lodsd
+ movzx ecx,ax
+ test ecx,ecx
+ jz .bad_row
+ cmp ecx,edx
+ ja .bad_row
+ sub edx,ecx
+ shr eax,16
+ rep stosw
+ test edx,edx
+ jnz .run
+ add edi,[BI+BI_PITCH]
+ sub edi,ebx
+ sub edi,ebx
+ dec dword [esp]
  jnz .row
+ pop eax
+ cmp esi,ebp
+ jne .bad
  mov dword [BI+BI_AMIGA_SPLASH],AMIGA_SPLASH_MAGIC
-.done:
  popad
+ clc
+ ret
+.bad_row:
+ pop eax
+.bad:
+ popad
+ stc
  ret
 %endif
 
@@ -1733,8 +1760,6 @@ boot_progress_init:
  mov dword [boot_progress_base224],0
  mov eax,KERNEL_BYTES
 %ifdef NATIVE28
- cmp dword [BI+BI_TARGET],BOOT_TARGET_AMIGA
- je .total                              ; native is already relocated
  cmp dword [NATIVE_STAGE_BASE],0x344e4452 ; raw RDN4
  je .total
  add eax,NATIVE_CODE_END-NATIVE_LOAD_BASE

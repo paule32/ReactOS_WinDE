@@ -11,8 +11,8 @@ import tempfile
 import unittest
 import zlib
 
-from amiga_asset import pack_png, load_asset, SIGNATURE
-from boot_layout import AMIGA_PNG_MAX, AMIGA_PNG_BASE, AMIGA_PNG_END, amiga_png_lba
+from amiga_asset import pack_logo, pack_png, load_asset, SIGNATURE
+from boot_layout import AMIGA_PNG_MAX, AMIGA_PNG_BASE, AMIGA_PNG_END, amiga_png_lba, amiga_logo_lba, net235_lba, NET235_BYTES
 
 ROOT = Path(__file__).resolve().parents[1]
 WORK_BYTES = 192 * 1024
@@ -55,6 +55,19 @@ def filtered(rows, bpp):
 
 
 class AmigaAsset(unittest.TestCase):
+    def test_early_logo_runs_keep_source_pixels_and_disk_slots(self):
+        source = png(3, 2, 8, 2, bytes.fromhex('00 ff0000 ff0000 00ff00 00 00ff00 0000ff 0000ff'))
+        blob = pack_logo(source)
+        magic, length, width, height = struct.unpack_from('<4sIHH', blob)
+        self.assertEqual((magic, width, height), (b'R565', 3, 2))
+        runs = list(struct.iter_unpack('<HH', blob[12:8+length]))
+        self.assertEqual(runs, [(2, 0xf800), (1, 0x07e0), (1, 0x07e0), (2, 0x001f)])
+        self.assertEqual(amiga_logo_lba(30), net235_lba(30) + NET235_BYTES//512)
+        path, _ = load_asset(ROOT)
+        self.assertEqual(path.name, 'boot.png')
+        expected = struct.unpack_from('>II', path.read_bytes(), 16)
+        self.assertEqual(struct.unpack_from('<HH', pack_logo(path.read_bytes()), 8), expected)
+
     def test_exact_png_payload_and_preference(self):
         source = (ROOT/'src/apps/amiga/boot-fallback.png').read_bytes()
         p = pack_png(source)

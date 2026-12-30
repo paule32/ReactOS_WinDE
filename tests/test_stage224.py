@@ -190,7 +190,7 @@ static void gfx_check(unsigned pct, int amiga){
 int main(void){
     for(unsigned ch=0;ch<256;ch++)for(unsigned y=0;y<16;y++)font[ch*16+y]=ch;
     for(unsigned mode=0;mode<3;mode++)for(unsigned raw=0;raw<2;raw++){
-        int amiga=mode==2, kernel_only=raw||amiga;
+        int amiga=mode==2, kernel_only=raw;
         graphics=mode!=0;NATIVE_STAGE_BASE=raw?0x344e4452:0x334d434b;
         BI[2]=amiga?4:0;BI[3]=amiga?0x474f4c41:0;
         memset(framebuffer,0x55,sizeof(framebuffer));boot_progress_init();

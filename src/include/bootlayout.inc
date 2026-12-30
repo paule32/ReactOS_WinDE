@@ -103,6 +103,14 @@
 %define NET235_BASE SHELL54_LIMIT
 %define NET235_SECTORS 56
 %define NET235_END (NET235_BASE+NET235_SECTORS*512)
+; On Amiga boot the early raster reuses the legacy PNG staging window.
+%define AMIGA_LOGO_LBA (NET235_LBA+NET235_SECTORS)
+%define AMIGA_LOGO_MAGIC 0x35363552 ; R565
+%define AMIGA_LOGO_W 800
+%define AMIGA_LOGO_H 448
+%if AMIGA_LOGO_LBA+(AMIGA_PNG_END-AMIGA_PNG_BASE)/512 > 2880
+ %error Amiga boot logo exceeds floppy geometry
+%endif
 %if NET235_END > 0x9f000 || NET235_LBA+NET235_SECTORS > 2880
  %error SHELL32 boot bundle exceeds floppy geometry
 %endif
