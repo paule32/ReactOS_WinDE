@@ -8,6 +8,7 @@
 #define A233_FTP_WIDTH 400
 #define A233_FTP_HEIGHT 270
 #define A233_FTP_CLOSE 13
+enum { A233_FTP_OPEN = 1, A233_FTP_CLICK, A233_FTP_DISMISS, A233_FTP_DRAG, A233_FTP_CONTEXT };
 #define A174_ENV_DIALOG 3
 #define A174_ENV_X 210
 #define A174_ENV_WIDTH 380
@@ -35,6 +36,11 @@ static inline int amiga_environment_y(int screen_top)
 #define A182_DIRTY_CONTENT 3
 #define A182_DIRTY_CONTEXT 4
 #define A183_DIRTY_ICON 5
+#define A174_DIRTY_EDIT_MENU 6
+#define A174_DIRTY_FOLDER_EDIT 7
+#define A174_EDIT_MENU_W 150
+#define A174_EDIT_MENU_ROW 20
+#define A174_EDIT_MENU_H (3 * A174_EDIT_MENU_ROW + 4)
 typedef struct
 {
     int l, t, r, b;
@@ -143,11 +149,13 @@ typedef struct
     unsigned icon_tracks;          /* bit 0 horizontal, bit 1 vertical */
     unsigned net_status232, net_background232, net_result232;
     char net_prompt232[32];
-    unsigned ftp_open233, ftp_action233; /* WDM: 1 open, 2 click */
+    unsigned ftp_open233, ftp_action233;
     char ftp_lines233[12][48], ftp_status233[80];
     int ftp_slot233, ftp_double_click;
     int shell_anchor, dialog_anchor;
     unsigned cursor_edges, environment_target; /* 1 text, 2 GUI, 3 C64 */
+    unsigned edit_menu_open, edit_menu_enabled, edit_command;
+    int edit_menu_x, edit_menu_y, edit_menu_hover;
 } amiga174;
 #ifdef _WIN32
 #ifdef AMIGA_WDM_BUILD

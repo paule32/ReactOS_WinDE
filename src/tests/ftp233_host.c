@@ -50,6 +50,15 @@ static void type233(const char *s)
     while (*s) send233(3, (unsigned char)*s++, 0);
 }
 static void click233(unsigned x, unsigned y) { send233(2, x, y); }
+static void wb_mouse(amiga174 *wb, int x, int y, unsigned buttons, unsigned ticks)
+{
+    wb->op = A174_MOUSE;
+    wb->dx = x - wb->wm.mx;
+    wb->dy = y - wb->wm.my;
+    wb->flags = buttons;
+    wb->scan = ticks;
+    assert(!amiga_entry(wb));
+}
 static void key233(unsigned scan) { send233(3, 0, scan); }
 static void start233(void) { click233(12, 0); assert(panel.mode == 3); }
 int main(void)
@@ -142,6 +151,20 @@ int main(void)
     assert(!amiga_entry(&wb) && wb.ftp_lines233[11][3]>wb.ftp_lines233[11][2]);
     wb.flags=0;wb.scan=0x4f;
     assert(!amiga_entry(&wb) && !strcmp(wb.ftp_lines233[0],"2125|"));
+    int field_x = wb.wm.win[ftp_slot].x + 139;
+    int field_y = wb.wm.win[ftp_slot].y + 99;
+    wb_mouse(&wb, field_x, field_y, 1, 120);
+    wb_mouse(&wb, field_x + 35, field_y, 1, 121);
+    wb_mouse(&wb, field_x + 35, field_y, 0, 122);
+    wb_mouse(&wb, field_x + 14, field_y, 2, 130);
+    wb_mouse(&wb, field_x + 14, field_y, 0, 131);
+    assert(wb.edit_menu_open && (wb.edit_menu_enabled & 3) == 3);
+    int menu_x = wb.edit_menu_x + 6, menu_y = wb.edit_menu_y + 6;
+    wb_mouse(&wb, menu_x, menu_y, 1, 132);
+    wb_mouse(&wb, menu_x, menu_y, 0, 133);
+    assert(!wb.edit_menu_open && !strcmp(wb.ftp_lines233[0], "|"));
+    wb.op = A174_KEY; wb.scan = 0x52; wb.flags = 10;
+    assert(!amiga_entry(&wb) && !strcmp(wb.ftp_lines233[0], "2125|"));
     /* A click outside the FTP window focuses the other window without closing FTP. */
     wb.op=A174_MOUSE;wb.dx=116-wb.wm.mx;wb.dy=116-wb.wm.my;wb.flags=1;wb.scan=150;
     assert(!amiga_entry(&wb) && wb.ftp_open233 && wb.wm.front!=ftp_slot);

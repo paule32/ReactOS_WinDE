@@ -96,8 +96,10 @@ int state(int n,int f){Win*v=win+n;switch(f){case 0:return v->x;case 1:return v-
 int slot(void){return shell_slot;}int rows(void){return shell_slot>=0?shell_rows(win+shell_slot):0;}int cols(void){return shell_slot>=0?shell_cols(win+shell_slot):0;}
 int caret(void){return shell_caret;}
 int anchor(void){return request174.shell_anchor;}
+int edit_menu(int field){switch(field){case 0:return request174.edit_menu_open;case 1:return request174.edit_menu_enabled;case 2:return request174.edit_menu_x;default:return request174.edit_menu_y;}}
 unsigned resize_cursor(void){return request174.cursor_edges;}
 int modal(void){return request174.dialog;}
+const char*folder_name(void){return request174.folder;}
 const char*input(void){return shell_input;}const char*line(int i){return shell_lines[i];}int count(void){return shell_count;}
 const char*program(void){return request174.program;}const char*argument(void){return request174.argument;}
 int active_drive179(void){return request174.active_drive;}
@@ -110,7 +112,7 @@ void result(int success){request174.op=A174_RESULT;request174.success=success;re
 ''')
         dst=p/'wb.so';subprocess.run(['gcc','-shared','-fPIC','-O2','-Wall','-Wextra','-Werror','-I',str(ROOT),str(p/'wb.c'),str(A/'shell.c'),str(A/'wdm.c'),'-o',str(dst)],check=True)
         cls.lib=C.CDLL(str(dst));cls.lib.retro_wb_start.argtypes=[C.POINTER(C.c_uint16),C.POINTER(C.c_uint16),C.c_uint32,C.c_void_p,C.c_void_p,C.c_uint32];cls.lib.retro_wb_mouse.argtypes=[C.c_int,C.c_int,C.c_uint32,C.c_uint32];cls.lib.retro_wb_key.argtypes=[C.c_uint32]*3
-        for name in ('input','line','program','argument'):getattr(cls.lib,name).restype=C.c_char_p
+        for name in ('input','line','program','argument','folder_name'):getattr(cls.lib,name).restype=C.c_char_p
     @classmethod
     def tearDownClass(cls):cls.tmp.cleanup()
     setUp=Renderers.setUp;start=Renderers.start;guards=Renderers.guards
@@ -169,6 +171,92 @@ void result(int success){request174.op=A174_RESULT;request174.success=success;re
         self.assertEqual(self.lib.modal(),3)
         self.lib.retro_wb_key(1,27,0);self.lib.dispatch()
         self.assertEqual(self.lib.modal(),0)
+        self.guards()
+    def test_drag_selection_and_clipboard(self):
+        self.start();self.lib.activate();self.click(130,200,10);self.type(b'abc def')
+        slot=self.lib.slot()
+        start=self.lib.state(slot,0)+17+8*7
+        y=self.lib.state(slot,1)+27
+
+        def drag(first,last,t):
+            self.move(start+first*7,y,1,t)
+            self.move(start+last*7,y,1,t+1)
+            self.move(start+last*7,y,0,t+2)
+            self.assertEqual((self.lib.anchor(),self.lib.caret()),(first,last))
+
+        def key(scan,ascii,flags):
+            self.lib.retro_wb_key(scan,ascii,flags);self.lib.dispatch()
+
+        drag(1,3,100)
+        pixels={self.scene[row*W+x] for row in range(y-2,y+12)
+                for x in range(start+7,start+21)}
+        self.assertIn(rgb(96,160,224),pixels)
+        self.assertIn(65535,pixels)
+        self.move(start+14,y,2,110);self.move(start+14,y,0,111)
+        self.assertEqual(self.lib.edit_menu(0),1)
+        self.assertEqual(self.lib.edit_menu(1)&3,3)
+        self.assertEqual((self.lib.anchor(),self.lib.caret()),(1,3))
+        menu_x,menu_y=[self.lib.edit_menu(i) for i in (2,3)]
+        self.move(menu_x+10,menu_y+5,0,112)
+        dirty=C.string_at(self.scene,W*H*2)
+        self.lib.repaint()
+        self.assertEqual(dirty,C.string_at(self.scene,W*H*2))
+        self.click(menu_x+10,menu_y+5,115)
+        self.assertEqual(self.lib.edit_menu(0),0)
+        self.assertEqual(self.lib.input(),b'a def')
+        key(0x52,0,10)
+        self.assertEqual(self.lib.input(),b'abc def')
+
+        drag(7,4,160)
+        key(0x52,0,34)
+        self.assertEqual(self.lib.input(),b'abc def')
+        key(0x47,0,2);key(0x2f,22,32)
+        self.assertEqual(self.lib.input(),b'defabc def')
+        drag(3,0,200)
+        key(0x2d,24,32)
+        self.assertEqual(self.lib.input(),b'abc def')
+        key(0x4f,0,2);key(0x52,0,10)
+        self.assertEqual(self.lib.input(),b'abc defdef')
+
+        def menu_action(click_at,row,t):
+            self.move(click_at,y,2,t);self.move(click_at,y,0,t+1)
+            self.assertEqual(self.lib.edit_menu(0),1)
+            x,top=[self.lib.edit_menu(i) for i in (2,3)]
+            self.click(x+10,top+5+row*20,t+3)
+            self.assertEqual(self.lib.edit_menu(0),0)
+
+        drag(0,3,250)
+        menu_action(start+7,1,260)
+        self.assertEqual(self.lib.input(),b'abc defdef')
+        self.click(start+7*10,y,268)
+        menu_action(start+7*10,2,270)
+        self.assertEqual(self.lib.input(),b'abc defdefabc')
+        drag(0,3,295)
+        key(0x2e,3,32)
+        key(0x47,0,2);key(0x52,0,10)
+        self.assertEqual(self.lib.input(),b'abcabc defdefabc')
+        self.guards()
+    def test_folder_field_clipboard(self):
+        self.start();self.lib.activate();self.click(130,200,10)
+        self.type(b'format test.adf');self.enter();self.lib.result(1)
+        self.click(575,80,100);self.click(575,80,110);self.lib.result(1)
+        slot=next(i for i in range(16) if self.lib.state(i,6)==16)
+        x=self.lib.state(slot,0)+30
+        y=self.lib.state(slot,1)+self.lib.state(slot,3)-50
+        self.move(x,y,2,200);self.move(x,y,0,201)
+        self.click(x+30,y+128,210);self.click(x+235,y+128,220)
+        self.assertEqual(self.lib.modal(),1)
+        self.type(b'New Folder')
+        self.move(247,297,1,230)
+        self.assertEqual(self.move(247+4*7,297,1,231),7)
+        dirty=C.string_at(self.scene,W*H*2)
+        self.lib.repaint()
+        self.assertEqual(dirty,C.string_at(self.scene,W*H*2))
+        self.move(247+4*7,297,0,232)
+        self.lib.retro_wb_key(0x2d,24,32);self.lib.dispatch()
+        self.assertEqual(self.lib.folder_name(),b'Folder')
+        self.lib.retro_wb_key(0x52,0,10);self.lib.dispatch()
+        self.assertEqual(self.lib.folder_name(),b'New Folder')
         self.guards()
     def test_external_shell_wrap_and_commands(self):
         self.start();self.lib.activate();self.click(130,200,10);self.assertGreaterEqual(self.lib.slot(),0)

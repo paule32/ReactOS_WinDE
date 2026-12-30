@@ -40,6 +40,7 @@ _Static_assert(sizeof(void *) == 4, "Retro kernel requires 32-bit pointers");
 #define BLACK 0u
 #define ORANGE RGB(255,136,0)
 #define GRAY RGB(170,170,170)
+#define EDIT_SELECTION RGB(96,160,224)
 typedef amiga_window174 Win;
 typedef struct
 {
@@ -615,6 +616,15 @@ static void shell_row182(int x, int y, const char *s, int n)
     row[n] = 0;
     text(x, y, row, WHITE);
 }
+static void selected_text(int x, int y, const char *value, int count)
+{
+    box(x, y, count * 7, 16, EDIT_SELECTION);
+    for (int i = 0; i < count; ++i)
+    {
+        char glyph[2] = {value[i], 0};
+        text(x + i * 7, y + 1, glyph, WHITE);
+    }
+}
 static void shell_render(const Win *v)
 {
     int x = v->x + 17, y = v->y + screen_offset() + 25 - v->sy, cols = shell_cols(v), row = 0;
@@ -658,19 +668,22 @@ static void shell_render(const Win *v)
         shell_row182(x, y + (row + j / cols) * 16, line + j, k);
     }
     int caret = external174 ? shell_caret : shell_len, pos = 8 + caret;
+    int selecting = 0;
     if (external174 && !request174.net_status232)
     {
         int anchor = request174.shell_anchor;
         int first = anchor < caret ? anchor : caret, last = anchor > caret ? anchor : caret;
-        for (int j = first; j < last; ++j)
+        selecting = first != last;
+        while (first < last)
         {
-            int cell = 8 + j, cx = x + (cell % cols) * 7, cy = y + (row + cell / cols) * 16;
-            char glyph[2] = {shell_input[j], 0};
-            box(cx, cy, 7, 14, CURSOR_COLOR);
-            text(cx, cy, glyph, BLACK);
+            int cell = 8 + first, column = cell % cols;
+            int run = clamp(last - first, 0, cols - column);
+            selected_text(x + column * 7, y + (row + cell / cols) * 16 - 1,
+                          shell_input + first, run);
+            first += run;
         }
     }
-    if (front == shell_slot)
+    if (front == shell_slot && !selecting)
     {
         int cx = x + (pos % cols) * 7, cy = y + (row + pos / cols) * 16;
         if (cy + 14 > clip_t && cy < clip_b)
@@ -761,8 +774,7 @@ static void utility_render181(int n, int x, int y, int w, int h)
 }
 static void draw_ftp_window(const Win *v, int y, int focused)
 {
-    const unsigned mocha = RGB(218, 183, 151), navy = RGB(0, 0, 128),
-                   yellow = RGB(255, 255, 0), selection_blue = RGB(45, 70, 180);
+    const unsigned mocha = RGB(218, 183, 151), navy = RGB(0, 0, 128), yellow = RGB(255, 255, 0);
     int x = v->x, w = v->w, h = v->h;
     char (*lines)[48] = request174.ftp_lines233;
     static const char *const buttons[] = {"Server", "PASV", "Users", "Save", "Cancel",
@@ -788,14 +800,14 @@ static void draw_ftp_window(const Win *v, int y, int focused)
         int fy = y + 94 + i * 24, info = !lines[11][0] && i >= 2;
         text(x + 12, fy + 3, lines[i + 5], BLACK);
         if (!info) box(x + 132, fy, w - 140, 20, navy);
+        text(x + 139, fy + 3, lines[i], info ? BLACK : yellow);
         if (focused && i == lines[11][1])
         {
             int start = lines[11][2], end = lines[11][3];
             frame(x + 131, fy - 1, w - 138, 22, ORANGE);
             if (start >= 0 && end <= 22 && end > start)
-                box(x + 139 + start * 7, fy + 2, (end - start) * 7, 16, selection_blue);
+                selected_text(x + 139 + start * 7, fy + 2, lines[i] + start, end - start);
         }
-        text(x + 139, fy + 3, lines[i], info ? BLACK : yellow);
     }
     clip(clamp(x + 12, WB_LEFT, WB_RIGHT), clamp(y + h - 22, screen_top + WB_BAR, WB_BOTTOM),
          clamp(x + w - 12, WB_LEFT, WB_RIGHT), clamp(y + h - 4, screen_top + WB_BAR, WB_BOTTOM));
@@ -1065,9 +1077,9 @@ static void draw_scene(void)
             box(242, y + 26, 312, 27, BLUE);
             int a = request174.dialog_anchor, b = request174.dialog_caret;
             if (a > b) { int tmp = a; a = b; b = tmp; }
-            if (b > a) box(247 + a * 7, y + 31, (b - a) * 7, 16, BLACK);
             text(247, y + 32, request174.folder, WHITE);
-            box(247 + request174.dialog_caret * 7, y + 32, 7, 14, CURSOR_COLOR);
+            if (b > a) selected_text(247 + a * 7, y + 31, request174.folder + a, b - a);
+            else box(247 + request174.dialog_caret * 7, y + 32, 7, 14, CURSOR_COLOR);
             const char *buttons[] = {"Ok", "Cancel", "Help"};
             for (int i = 0; i < 3; i++)
             {
@@ -1081,6 +1093,23 @@ static void draw_scene(void)
         {
             box(WB_LEFT, WB_BOTTOM - 18, WB_RIGHT - WB_LEFT, 18, WHITE);
             text(WB_LEFT + 5, WB_BOTTOM - 16, request174.notice, BLACK);
+        }
+        if (request174.edit_menu_open)
+        {
+            int x = request174.edit_menu_x, y = request174.edit_menu_y;
+            static const char *const labels[] = {"Cut", "Copy", "Paste"};
+            static const char *const shortcuts[] = {"CTRL + X", "CTRL + C", "CTRL + V"};
+            bevel(x, y, A174_EDIT_MENU_W, A174_EDIT_MENU_H);
+            for (int i = 0; i < 3; ++i)
+            {
+                int row = y + 2 + i * A174_EDIT_MENU_ROW;
+                int enabled = (request174.edit_menu_enabled & (1u << i)) != 0;
+                int selected = enabled && request174.edit_menu_hover == i;
+                if (selected) box(x + 2, row, A174_EDIT_MENU_W - 4, A174_EDIT_MENU_ROW, BLUE);
+                unsigned fg = selected ? WHITE : enabled ? BLACK : GRAY;
+                text(x + 7, row + 3, labels[i], fg);
+                text(x + 82, row + 3, shortcuts[i], fg);
+            }
         }
     }
     full_clip();
@@ -1718,15 +1747,15 @@ void *retro_wb_exchange174(unsigned op)
     screen_top = m->screen_top;
     shell_slot = m->shell_slot;
     shell_caret = clamp(request174.caret, 0, request174.len);
+    shell_len = clamp(request174.len, 0, A174_INPUT);
+    for (int j = 0; j <= shell_len; j++)
+        shell_input[j] = request174.input[j];
     if ((request174.op != A174_MOUSE && request174.op != A181_TICK) || m->shell_opened)
     {
         shell_count = clamp(request174.count, 0, SHELL_ROWS);
-        shell_len = clamp(request174.len, 0, A174_INPUT);
         for (int i = 0; i < shell_count; i++)
             for (int j = 0; j <= SHELL_COLS; j++)
                 shell_lines[i][j] = request174.lines[i][j];
-        for (int j = 0; j <= shell_len; j++)
-            shell_input[j] = request174.input[j];
     }
     if (m->dirty == 1)
         publish();
@@ -1740,6 +1769,16 @@ void *retro_wb_exchange174(unsigned op)
     {
         int x = request174.context_x, y = request174.context_y;
         publish_region182(x, y, x + (request174.context_new ? 308 : 210), y + 144, ox, oy);
+    }
+    else if (m->dirty == A174_DIRTY_EDIT_MENU)
+    {
+        int x = request174.edit_menu_x, y = request174.edit_menu_y;
+        publish_region182(x, y, x + A174_EDIT_MENU_W, y + A174_EDIT_MENU_H, ox, oy);
+    }
+    else if (m->dirty == A174_DIRTY_FOLDER_EDIT)
+    {
+        int y = clamp(260, screen_top + WB_BAR, WB_BOTTOM - 112);
+        publish_region182(242, y + 26, 554, y + 53, ox, oy);
     }
     else if (mx != ox || my != oy || old_edges != cursor_edges)
     {

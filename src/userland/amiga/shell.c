@@ -2,6 +2,7 @@
 #include "edit.h"
 #include "../shell32/app.h"
 #ifdef _WIN32
+#include "../shell32/heap.h"
 #include "../shell32/pcm.h"
 #include "../shell32/transfer_client300.h"
 #endif
@@ -463,36 +464,197 @@ static void network_key232(amiga174 *r)
 }
 #ifdef REDE_FTP233
 #include "../netapps/ftp_editor233.h"
+#endif
+
+#ifndef _WIN32
+/* The host fixtures run the same editor without the guest clipboard syscall. */
+static char host_clipboard[A174_INPUT];
+static unsigned host_clipboard_size;
+static unsigned RedeClipboardSize(void) { return host_clipboard_size; }
+static int RedeClipboardSet(const void *src, unsigned size)
+{
+    if (size > sizeof host_clipboard) return 0;
+    for (unsigned i = 0; i < size; ++i) host_clipboard[i] = ((const char *)src)[i];
+    host_clipboard_size = size;
+    return 1;
+}
+static int RedeClipboardGet(void *dst, unsigned size)
+{
+    if (size != host_clipboard_size) return 0;
+    for (unsigned i = 0; i < size; ++i) ((char *)dst)[i] = host_clipboard[i];
+    return 1;
+}
+#endif
+
+enum { EDIT_COMMAND_LINE, EDIT_FOLDER_NAME, EDIT_FTP_FIELD };
+typedef struct
+{
+    char *text;
+    int *caret, *anchor;
+    int length, limit, kind, secret;
+} amiga_edit_target;
+
+static amiga_edit_target current_edit(amiga174 *r)
+{
+    if (r->dialog == 1)
+        return (amiga_edit_target){r->folder, &r->dialog_caret, &r->dialog_anchor,
+                                   r->dialog_len, 30, EDIT_FOLDER_NAME, 0};
+    if (r->dialog) return (amiga_edit_target){0};
+#ifdef REDE_FTP233
+    if (r->ftp_open233 && r->ftp_slot233 == r->wm.front && rows233())
+    {
+        char *field = field233(ftp233.row);
+        if (field) return (amiga_edit_target){field, &ftp233.pos, &ftp233.anchor,
+                                            (int)len(field), edit_capacity233(), EDIT_FTP_FIELD,
+                                            ftp233.page == 2 && ftp233.row == 3};
+    }
+#endif
+    if (r->wm.shell_slot >= 0 && r->wm.front == r->wm.shell_slot && !r->net_status232)
+        return (amiga_edit_target){r->input, &r->caret, &r->shell_anchor,
+                                   r->len, A174_INPUT, EDIT_COMMAND_LINE, 0};
+    return (amiga_edit_target){0};
+}
+
+static int paste_edit(amiga_edit_target *edit, int room)
+{
+    unsigned size = RedeClipboardSize();
+    char local[A174_INPUT], *data = local;
+    if (room <= 0 || !size || size > 65536) return 0;
+    if (size > sizeof local)
+    {
+#ifdef _WIN32
+        data = VirtualAlloc(0, size, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
+        if (!data) return 0;
+#else
+        return 0;
+#endif
+    }
+    int count = 0;
+    if (RedeClipboardGet(data, size))
+    {
+        while (count < room && (unsigned)count < size)
+        {
+            unsigned char ch = data[count];
+            if (ch < 32 || ch == 127) break;
+            if (edit->kind == EDIT_FOLDER_NAME && (ch >= 127 || ch == '/' || ch == ':')) break;
+#ifdef REDE_FTP233
+            if (edit->kind == EDIT_FTP_FIELD && ch > 126 && !umlaut122(ch)) break;
+#endif
+            ++count;
+        }
+        if (count)
+        {
+            int n = amiga_edit_erase(edit->text, edit->length, edit->caret, edit->anchor);
+            int at = *edit->caret;
+            for (int i = n; i >= at; --i) edit->text[i + count] = edit->text[i];
+            for (int i = 0; i < count; ++i) edit->text[at + i] = data[i];
+            *edit->caret = *edit->anchor = at + count;
+            edit->length = n + count;
+        }
+    }
+#ifdef _WIN32
+    if (data != local) VirtualFree(data, 0, MEM_RELEASE);
+#endif
+    return count != 0;
+}
+
+static void clipboard_edit(amiga174 *r, unsigned command)
+{
+    amiga_edit_target edit = current_edit(r);
+    if (!edit.text) return;
+    int a = amiga_edit_position(*edit.anchor, edit.length);
+    int b = amiga_edit_position(*edit.caret, edit.length);
+    int start = a < b ? a : b, end = a > b ? a : b;
+    if (command == AMIGA_EDIT_PASTE)
+    {
+        *edit.anchor = a;
+        *edit.caret = b;
+        if (!paste_edit(&edit, edit.limit - edit.length + end - start)) return;
+    }
+    else
+    {
+        if (edit.secret || start == end || !RedeClipboardSet(edit.text + start, end - start) ||
+            command == AMIGA_EDIT_COPY) return;
+        *edit.anchor = a;
+        *edit.caret = b;
+        edit.length = amiga_edit_erase(edit.text, edit.length, edit.caret, edit.anchor);
+    }
+    if (edit.kind == EDIT_COMMAND_LINE)
+    {
+        r->len = edit.length;
+        /* Reflow the shell and keep its new caret in view for both entry paths. */
+        unsigned op = r->op;
+        r->op = A174_RESULT;
+        AmigaWindowEvent174(r);
+        r->op = op;
+    }
+    else if (edit.kind == EDIT_FOLDER_NAME)
+    {
+        r->dialog_len = edit.length;
+        if (!r->wm.dirty) r->wm.dirty = A174_DIRTY_FOLDER_EDIT;
+    }
+#ifdef REDE_FTP233
+    else
+    {
+        edited233(edit.text);
+        project233(r->ftp_lines233, r->ftp_status233);
+        if (!r->wm.dirty)
+        {
+            r->wm.dirty = A182_DIRTY_CONTENT;
+            r->wm.dirty_slot = r->ftp_slot233;
+        }
+    }
+#endif
+}
+
+#ifdef REDE_FTP233
+static int ftp_mouse_position(int x, unsigned row)
+{
+    int column = (x - 139) / 7;
+    if (row != ftp233.row) return column;
+    int at = edit_origin233() + column;
+    return at > ftp233.pos ? at - 1 : at; /* Skip the projected caret glyph. */
+}
 static void ftp_dialog233(amiga174 *r, unsigned action, unsigned key, unsigned scan)
 {
     const char *done = 0;
     r->ftp_action233 = 0;
-    r->wm.dirty = 1;
-    r->wm.dirty_slot = -1;
-    if (action == 1)
+    if (!r->wm.dirty || action == A233_FTP_OPEN || action == A233_FTP_DISMISS)
+    {
+        r->wm.dirty = 1;
+        r->wm.dirty_slot = -1;
+    }
+    if (action == A233_FTP_OPEN)
     {
         if (!open233()) done = FTP233_ERROR;
     }
-    else if (action == 3)
+    else if (action == A233_FTP_DISMISS)
         done = event233(5, 0, 0, 0);
-    else if (action == 2 && r->ftp_slot233 >= 0)
+    else if (action && r->ftp_slot233 >= 0)
     {
         const amiga_window174 *v = &r->wm.win[r->ftp_slot233];
         int x = r->wm.mx - v->x, y = r->wm.my - v->y - (r->wm.screen_top - 36);
         unsigned button = x >= 392 && x < v->w - 5 && y >= 94 && y < 214 ?
                           hit233(391, y) : hit233(x, y);
         unsigned row = button - 20;
-        if (row < rows233() && field233(row))
+        if (action == A233_FTP_DRAG)
         {
-            int origin = row == ftp233.row ? edit_origin233() : 0;
-            int column = (x - 139) / 7;
-            if (row == ftp233.row && origin + column > ftp233.pos) --column;
-            focus233(ftp233.page, row, "");
-            const char *field = field233(row);
-            amiga_edit_click(field, len70(field), origin + column, r->ftp_double_click,
-                             &ftp233.pos, &ftp233.anchor);
+            const char *field = rows233() ? field233(ftp233.row) : 0;
+            if (field)
+                ftp233.pos = amiga_edit_position(ftp_mouse_position(x, ftp233.row), len70(field));
         }
-        else if (button)
+        else if (row < rows233() && field233(row))
+        {
+            if (action != A233_FTP_CONTEXT || row != ftp233.row || ftp233.anchor == ftp233.pos)
+            {
+                int pos = ftp_mouse_position(x, row);
+                focus233(ftp233.page, row, "");
+                const char *field = field233(row);
+                amiga_edit_click(field, len70(field), pos, r->ftp_double_click,
+                                 &ftp233.pos, &ftp233.anchor);
+            }
+        }
+        else if (button && action == A233_FTP_CLICK)
             done = event233(button, 0, 0, 0);
     }
     else done = event233(0, key, scan, r->flags & 8);
@@ -556,11 +718,20 @@ int amiga_entry(amiga174 *r)
         }
         sync_mounts(r);
         prompt179(r);
+        unsigned menu_was_open = r->edit_menu_open;
         AmigaWindowEvent174(r);
 #ifdef REDE_FTP233
         if (r->ftp_action233)
             ftp_dialog233(r, r->ftp_action233, 0, 0);
 #endif
+        if (r->edit_menu_open && !menu_was_open)
+        {
+            amiga_edit_target edit = current_edit(r);
+            r->edit_menu_enabled = edit.text && RedeClipboardSize() ? 4u : 0u;
+            if (edit.text && !edit.secret && *edit.caret != *edit.anchor)
+                r->edit_menu_enabled |= 3u;
+        }
+        if (r->edit_command) clipboard_edit(r, r->edit_command);
         if (r->wm.shell_slot < 0 && r->net_status232)
         {
             clear_secret232();
@@ -674,6 +845,20 @@ int amiga_entry(amiga174 *r)
     }
     if (r->op != A174_KEY)
         return 0;
+    if (r->edit_menu_open)
+    {
+        AmigaWindowEvent174(r);
+        if (r->edit_command) clipboard_edit(r, r->edit_command);
+        return 0;
+    }
+    unsigned command = amiga_edit_shortcut(r->scan, r->ascii, r->flags);
+    if (command && current_edit(r).text)
+    {
+        r->wm.dirty = 0;
+        r->wm.dirty_slot = -1;
+        clipboard_edit(r, command);
+        return 0;
+    }
 #ifdef REDE_FTP233
     if (r->ftp_open233 && r->ftp_slot233 == r->wm.front && !r->dialog)
     {

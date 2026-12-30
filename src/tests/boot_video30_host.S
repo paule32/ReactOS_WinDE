@@ -11,8 +11,23 @@ _start:
  rep stosw
  call boot_clear_graphics
  call assert_black
+ /* The Amiga loader leaves a white splash, including both corner pixels. */
+ mov DWORD PTR [case_no],106
+ mov DWORD PTR [boot_info+BI_TARGET],BOOT_TARGET_AMIGA
+ mov DWORD PTR [boot_info+BI_AMIGA_SPLASH],AMIGA_SPLASH_MAGIC
+ mov WORD PTR [real_fb],0xffff
+ mov WORD PTR [real_fb+599*1632+799*2],0xffff
  call gfx_init
  jc fail
+ cmp WORD PTR [real_fb],0xffff
+ jne fail
+ /* A later switch to the desktop sees a black framebuffer. */
+ mov DWORD PTR [case_no],107
+ mov DWORD PTR [boot_info+BI_TARGET],2
+ call boot_clear_graphics
+ call gfx_init
+ jc fail
+ mov DWORD PTR [case_no],101
  call assert_black
  cmp BYTE PTR [gfx_active],1
  jne fail
@@ -179,6 +194,8 @@ debug_string: ret
 .balign 4
 boot_info: .zero BI_VIDEO
 .long 1,real_fb,1632,800,600
+.zero BI_AMIGA_SPLASH-(BI_HEIGHT+4)
+.long 0
 video258_mode: .zero 32
 comp_visible_bytes352: .long 960000
 comp_boot_end352: .long COMP353_BOOT+962560

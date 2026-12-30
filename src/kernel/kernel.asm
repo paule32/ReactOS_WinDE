@@ -291,6 +291,12 @@ start:
  call retro_pm32_start
  jc fatal
 %ifdef NATIVE28
+ cmp dword [BI+BI_AMIGA_SPLASH],AMIGA_SPLASH_MAGIC
+ jne .draw_amiga_png
+ mov esi,amiga_png_ok
+ call debug_string
+ jmp .amiga_ready
+.draw_amiga_png:
  call boot_png_amiga
  jnc .amiga_ready
 %endif

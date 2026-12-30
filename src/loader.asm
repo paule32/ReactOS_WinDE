@@ -1306,6 +1306,7 @@ protected:
 %if STAGE >= 30
  movzx eax,byte [boottarget]
  mov [BI+BI_TARGET],eax
+ mov dword [BI+BI_AMIGA_SPLASH],0
 %ifdef SHELL54
  mov dword [BI+BI_GUI219_FB],0
  mov dword [BI+BI_GUI219_MAGIC],0
@@ -1341,13 +1342,29 @@ protected:
 %endif
 .enter:
 %if STAGE >= 30
+%ifdef NATIVE28
+ ; Amiga needs the native PNG decoder before the kernel is unpacked.
+ cmp dword [BI+BI_TARGET],BOOT_TARGET_AMIGA
+ jne .kernel
+%ifdef PACK223
+ call verify_codec223
+ jc pm_fatal
+%endif
+ call boot_relocate_native119
+ jc pm_fatal
+ call boot_draw_amiga_logo
+.kernel:
+%endif
  ; Both disk payloads are staged in disjoint low-memory windows.
  ; Copy the kernel FIRST, then restore FAT12 over the old staging area.
  call boot_relocate_payloads
  jc pm_fatal
 %ifdef NATIVE28
+ cmp dword [BI+BI_TARGET],BOOT_TARGET_AMIGA
+ je .native_ready
  call boot_relocate_native119
  jc pm_fatal
+.native_ready:
 %ifdef PACK223
  ; Both images are verified. Release the temporary code and workspace.
  mov edi,BOOTCODEC223_BASE
@@ -1464,6 +1481,10 @@ boot_relocate_native119:
  mov ecx,(NATIVE_BSS_END-NATIVE_LOAD_BASE)/4
  rep stosd
  push dword boot_progress_callback224
+ cmp dword [BI+BI_TARGET],BOOT_TARGET_AMIGA
+ jne .notify
+ mov dword [esp],0     ; Amiga unpacks native before the kernel bar starts.
+.notify:
  push dword NATIVE_CODE_END-NATIVE_LOAD_BASE
  push dword NATIVE_LOAD_BASE
  push dword NATIVE_CODE_END-NATIVE_LOAD_BASE
@@ -1527,6 +1548,65 @@ boot_relocate_native119:
 .bad:
  popad
  stc
+ ret
+
+; Render off-screen in the validated kernel destination and reclaimed native
+; staging area. Neither temporary buffer overlaps the staged kernel or FAT12.
+%define AMIGA_LOGO_W 560
+%define AMIGA_LOGO_H 400
+%define AMIGA_PNG_WORK 0x30000
+%if AMIGA_LOGO_W*AMIGA_LOGO_H*2 > KERNEL_BYTES || AMIGA_PNG_WORK > NATIVE_STAGE_END-NATIVE_STAGE_BASE
+ %error Amiga boot logo exceeds the loader scratch ranges
+%endif
+boot_draw_amiga_logo:
+ pushad
+ cmp dword [NATIVE_LOAD_BASE+0x84],0x31474e50 ; PNG1
+ jne .done
+ mov eax,[NATIVE_LOAD_BASE+0x88]
+ cmp eax,NATIVE_LOAD_BASE
+ jb .done
+ cmp eax,NATIVE_CODE_END
+ jae .done
+ push dword AMIGA_PNG_WORK
+ push dword NATIVE_STAGE_BASE
+ push dword AMIGA_LOGO_H
+ push dword AMIGA_LOGO_W
+ push dword KERNEL_BASE
+ mov edx,AMIGA_PNG_BASE
+ push dword [edx+4]
+ add edx,8
+ push edx
+ call eax
+ add esp,28
+ mov ebp,eax
+ xor eax,eax
+ mov edi,NATIVE_STAGE_BASE
+ mov ecx,AMIGA_PNG_WORK/4
+ rep stosd
+ test ebp,ebp
+ jnz .done
+
+ xor ebx,ebx
+ mov ecx,800
+ mov edx,600
+ mov esi,0xffff
+ call boot_gfx_fill_rect
+ mov esi,KERNEL_BASE
+ mov edi,[BI+BI_FB]
+ mov edx,[BI+BI_PITCH]
+ imul eax,edx,48
+ lea edi,[edi+eax+(800-AMIGA_LOGO_W)]
+ sub edx,AMIGA_LOGO_W*2
+ mov ebx,AMIGA_LOGO_H
+.row:
+ mov ecx,AMIGA_LOGO_W/2
+ rep movsd
+ add edi,edx
+ dec ebx
+ jnz .row
+ mov dword [BI+BI_AMIGA_SPLASH],AMIGA_SPLASH_MAGIC
+.done:
+ popad
  ret
 %endif
 
@@ -1653,6 +1733,8 @@ boot_progress_init:
  mov dword [boot_progress_base224],0
  mov eax,KERNEL_BYTES
 %ifdef NATIVE28
+ cmp dword [BI+BI_TARGET],BOOT_TARGET_AMIGA
+ je .total                              ; native is already relocated
  cmp dword [NATIVE_STAGE_BASE],0x344e4452 ; raw RDN4
  je .total
  add eax,NATIVE_CODE_END-NATIVE_LOAD_BASE
@@ -1808,20 +1890,33 @@ boot_draw_progress_text:
 
 boot_draw_progress_graphics:
  pushad
+ xor edi,edi
+ cmp dword [BI+BI_AMIGA_SPLASH],AMIGA_SPLASH_MAGIC
+ jne .frame
+ mov edi,176
+.frame:
  ; Initialize the frame once. Afterwards fill just the newly completed columns.
  cmp ebp,0xffffffff
  jne .advance
  mov eax,198
- mov ebx,288
+ lea ebx,[288+edi]
  mov ecx,404
  mov edx,24
  mov esi,0xffff
+ test edi,edi
+ jz .border
+ xor esi,esi
+.border:
  call boot_gfx_fill_rect
  mov eax,200
- mov ebx,290
+ lea ebx,[290+edi]
  mov ecx,400
  mov edx,20
  mov esi,0x2104
+ test edi,edi
+ jz .track
+ mov esi,0xdefb
+.track:
  call boot_gfx_fill_rect
  xor ebp,ebp
 .advance:
@@ -1830,7 +1925,7 @@ boot_draw_progress_graphics:
  jbe .status
  shl ecx,2
  lea eax,[200+ebp*4]
- mov ebx,290
+ lea ebx,[290+edi]
  mov edx,20
  mov esi,0x07e0
  call boot_gfx_fill_rect
@@ -1838,13 +1933,18 @@ boot_draw_progress_graphics:
  call boot_make_loading_string
  ; Clear only the status label, not the progress bar or full screen.
  mov eax,328
- mov ebx,324
+ lea ebx,[324+edi]
  mov ecx,144
  mov edx,16
  xor esi,esi
+ mov ebp,0xffff
+ test edi,edi
+ jz .label
+ mov esi,0xffff
+ xor ebp,ebp
+.label:
  call boot_gfx_fill_rect
  mov eax,328
- mov ebx,324
  mov esi,progress_status225
  call boot_gfx_draw_text
  popad
@@ -1877,18 +1977,16 @@ boot_gfx_draw_char:
  cmp ecx,16
  jae .done
  movzx edx,byte [esi+ecx]
- mov edi,[BI+BI_FB]
- mov ebp,ebx
- add ebp,ecx
- imul ebp,dword [BI+BI_PITCH]
- add edi,ebp
+ lea edi,[ebx+ecx]
+ imul edi,dword [BI+BI_PITCH]
+ add edi,[BI+BI_FB]
  lea edi,[edi+eax*2]
  push ebx
  mov ebx,8
 .bits:
  test dl,0x80
  jz .skip
- mov word [edi],0xffff
+ mov [edi],bp
 .skip:
  add edi,2
  shl dl,1

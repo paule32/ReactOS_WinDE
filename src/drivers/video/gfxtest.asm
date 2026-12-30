@@ -103,22 +103,28 @@ gfx_init:
  call video258_bind_boot
  jc .bad
 %if STAGE >= 30
- ; Do not display the old GDI demo during desktop startup. The loader
- ; cleared the real LFB. Verify its black endpoints without colored writes.
+ ; Verify the loader's viewport without changing the boot display.
+ xor esi,esi
+ cmp dword [BI+BI_TARGET],BOOT_TARGET_AMIGA
+ jne .sample
+ cmp dword [BI+BI_AMIGA_SPLASH],AMIGA_SPLASH_MAGIC
+ jne .sample
+ mov esi,0xffff
+.sample:
  xor eax,eax
  xor ebx,ebx
  call gfx_getpixel
  jc .bad
- test eax,eax
- jnz .bad
+ cmp eax,esi
+ jne .bad
  mov eax,[gfx_width]
  dec eax
  mov ebx,[gfx_height]
  dec ebx
  call gfx_getpixel
  jc .bad
- test eax,eax
- jnz .bad
+ cmp eax,esi
+ jne .bad
  mov dword [gfx_cursor_x],400
  mov dword [gfx_cursor_y],300
  mov byte [gfx_cursor_visible],0
