@@ -3,7 +3,7 @@ from io import BytesIO
 from itertools import groupby, islice
 from pathlib import Path
 import struct
-from boot_layout import AMIGA_PNG_MAX, KERNEL_BYTES_30, SECTOR_BYTES
+from boot_layout import AMIGA_PNG_MAX, C64_LOGO_MAX, KERNEL_BYTES_30, SECTOR_BYTES
 
 SIGNATURE = b'\x89PNG\r\n\x1a\n'
 LOGO_W, LOGO_H = 800, 448
@@ -20,7 +20,7 @@ def _pad_logo(magic, body):
     return blob.ljust((len(blob) + SECTOR_BYTES - 1) // SECTOR_BYTES * SECTOR_BYTES, b'\0')
 
 
-def pack_logo(png, *, background='white', compressed=False):
+def pack_logo(png, *, background='white', compressed=False, limit=AMIGA_PNG_MAX):
     """Pack RGB565 pixels for the loader, preserving dimensions if they fit."""
     from PIL import Image, ImageChops
 
@@ -41,9 +41,9 @@ def pack_logo(png, *, background='white', compressed=False):
         pixels = struct.pack(f'<{image.width * image.height}H', *_rgb565(image))
         dimensions = struct.pack('<HH', *image.size)
         body = dimensions + pack_kernel_image(pixels, 'lz4')
-        if len(body) > AMIGA_PNG_MAX:
+        if len(body) > limit:
             body = dimensions + pack_kernel_image(pixels, 'deflate')
-        if len(body) <= AMIGA_PNG_MAX:
+        if len(body) <= limit:
             return _pad_logo(b'RZ65', body)
 
     while True:
@@ -52,7 +52,7 @@ def pack_logo(png, *, background='white', compressed=False):
         for _ in range(image.height):
             for color, run in groupby(islice(colors, image.width)):
                 body += struct.pack('<HH', sum(1 for _ in run), color)
-        if len(body) <= AMIGA_PNG_MAX:
+        if len(body) <= limit:
             return _pad_logo(b'R565', body)
         # Very detailed bitmaps may not fit the conventional-memory asset slot.
         image = image.resize((max(1, image.width * 4 // 5), max(1, image.height * 4 // 5)),
@@ -60,9 +60,16 @@ def pack_logo(png, *, background='white', compressed=False):
 
 
 def load_reactos_logo(root, *, compressed):
-    path = Path(root) / 'src/apps/reactos/boot.png'
+    return _load_dark_logo(Path(root) / 'src/apps/reactos/boot.png', compressed, AMIGA_PNG_MAX)
+
+
+def load_c64_logo(root, *, compressed):
+    return _load_dark_logo(Path(root) / 'src/apps/c64/boot.png', compressed, C64_LOGO_MAX)
+
+
+def _load_dark_logo(path, compressed, limit):
     try:
-        return pack_logo(path.read_bytes(), background='black', compressed=compressed)
+        return pack_logo(path.read_bytes(), background='black', compressed=compressed, limit=limit)
     except (OSError, ValueError) as exc:
         raise ValueError(f'{path}: {exc}') from exc
 

@@ -167,7 +167,7 @@ desktop_mode:
  mov byte [boottarget],BOOT_TARGET_DESKTOP
 %ifdef NATIVE28
  call load_reactos_logo
- setnc byte [reactos_logo_ready]
+ setnc byte [boot_logo_ready]
 %endif
  jmp try_graphics
 
@@ -176,6 +176,8 @@ c64_mode:
 %ifdef NATIVE28
  call load_c64_rom
  jc menu_c64_error
+ call load_c64_logo
+ setnc byte [boot_logo_ready]
 %endif
  jmp try_graphics
 
@@ -733,7 +735,7 @@ align 4
 boot_font_ptr dd 0
 boot_progress_percent dd 0xffffffff
 boot_progress_offset dd 0
-reactos_logo_ready db 0
+boot_logo_ready db 0
 progress_status225 db '  0 %  Loading ...',0
 %ifdef PACK223
 codec_error223 db 'BOOT CODEC ERROR',0
@@ -1186,6 +1188,12 @@ load_reactos_logo:
  mov cx,8
  jmp load_amiga_asset
 
+load_c64_logo:
+ mov ax,C64_LOGO_LBA
+ mov edx,AMIGA_LOGO_MAGIC
+ mov cx,8
+ jmp load_amiga_asset
+
 load_amiga_png:
  mov ax,AMIGA_PNG_LBA
  mov edx,AMIGA_PNG_MAGIC
@@ -1201,7 +1209,13 @@ load_amiga_asset:
  pop ds
  cmp ax,AMIGA_PNG_END/1024
  jb .no_memory
- mov word [amiga_seg],AMIGA_PNG_BASE/16
+ mov bx,AMIGA_PNG_BASE/16
+ cmp byte [boottarget],BOOT_TARGET_C64
+ jne .stage
+ ; Keep the character ROM intact for the emulator's first frame.
+ mov bx,C64_LOGO_BASE/16
+.stage:
+ mov [amiga_seg],bx
  call amiga_read_sector
  pop edx
  pop ecx
@@ -1211,8 +1225,8 @@ load_amiga_asset:
  cmp dword [es:0],edx
  je .magic_ok
 %ifdef PACK223
- cmp byte [boottarget],BOOT_TARGET_DESKTOP
- jne .bad
+ cmp byte [boottarget],BOOT_TARGET_AMIGA
+ je .bad
  cmp dword [es:0],BOOT_LOGO_PACKED_MAGIC
  jne .bad
 %else
@@ -1223,7 +1237,11 @@ load_amiga_asset:
  movzx ecx,cx
  cmp eax,ecx
  jb .bad
- cmp eax,AMIGA_PNG_MAX
+ movzx ebx,word [amiga_seg]
+ shl ebx,4
+ mov edx,AMIGA_PNG_END-8
+ sub edx,ebx
+ cmp eax,edx
  ja .bad
  add eax,8+511
  shr eax,9
@@ -1380,9 +1398,7 @@ protected:
 %ifdef NATIVE28
  cmp dword [BI+BI_TARGET],BOOT_TARGET_AMIGA
  je .logo
- cmp dword [BI+BI_TARGET],BOOT_TARGET_DESKTOP
- jne .clear
- cmp byte [reactos_logo_ready],1
+ cmp byte [boot_logo_ready],1
  jne .clear
 .logo:
  call boot_draw_logo
@@ -1587,24 +1603,32 @@ boot_relocate_native119:
 ; uses the verified boot codec and the still unused kernel destination.
 boot_draw_logo:
  pushad
- mov ecx,[AMIGA_PNG_BASE+4]
+ mov esi,AMIGA_PNG_BASE
+ cmp dword [BI+BI_TARGET],BOOT_TARGET_C64
+ jne .header
+ mov esi,C64_LOGO_BASE
+.header:
+ mov ecx,[esi+4]
  cmp ecx,8
  jb .bad
- cmp ecx,AMIGA_PNG_MAX
+ mov eax,AMIGA_PNG_END-8
+ sub eax,esi
+ cmp ecx,eax
  ja .bad
- movzx ebx,word [AMIGA_PNG_BASE+8]
+ movzx ebx,word [esi+8]
  lea eax,[ebx-1]
  cmp eax,AMIGA_LOGO_W-1
  ja .bad
- movzx edx,word [AMIGA_PNG_BASE+10]
+ movzx edx,word [esi+10]
  lea eax,[edx-1]
  cmp eax,AMIGA_LOGO_H-1
  ja .bad
- mov esi,AMIGA_PNG_BASE+12
- cmp dword [AMIGA_PNG_BASE],AMIGA_LOGO_MAGIC
+ mov eax,[esi]
+ add esi,12
+ cmp eax,AMIGA_LOGO_MAGIC
  je .rle
 %ifdef PACK223
- cmp dword [AMIGA_PNG_BASE],BOOT_LOGO_PACKED_MAGIC
+ cmp eax,BOOT_LOGO_PACKED_MAGIC
  jne .bad
  cmp ecx,4+PACKED_KERNEL_HEADER+1
  jb .bad
@@ -1636,7 +1660,7 @@ boot_draw_logo:
 .rle:
  test cl,3
  jnz .bad
- lea ebp,[AMIGA_PNG_BASE+8+ecx]
+ lea ebp,[esi+ecx-4]
 
 .draw:
  push ebx
@@ -1657,6 +1681,7 @@ boot_draw_logo:
  pop ebx
  push ecx
  mov edi,[BI+BI_FB]
+ mov eax,176
  mov edx,AMIGA_LOGO_H+8
  sub edx,ecx
  cmp dword [BI+BI_TARGET],BOOT_TARGET_AMIGA
@@ -1664,7 +1689,9 @@ boot_draw_logo:
  mov edx,600
  sub edx,ecx
  shr edx,1
+ lea eax,[edx+ecx+20-288]
 .offset:
+ mov [boot_progress_offset],eax
  imul edx,[BI+BI_PITCH]
  add edi,edx
  mov edx,800
@@ -1706,16 +1733,8 @@ boot_draw_logo:
  jne .bad
 .ready:
  cmp dword [BI+BI_TARGET],BOOT_TARGET_AMIGA
- jne .desktop
+ jne .done
  mov dword [BI+BI_AMIGA_SPLASH],AMIGA_SPLASH_MAGIC
- mov dword [boot_progress_offset],176
- jmp .done
-.desktop:
- movzx eax,word [AMIGA_PNG_BASE+10]
- add eax,600
- shr eax,1
- add eax,20-288
- mov [boot_progress_offset],eax
 .done:
  popad
  clc
@@ -1723,6 +1742,7 @@ boot_draw_logo:
 .bad_row:
  pop eax
 .bad:
+ mov dword [boot_progress_offset],0
  popad
  stc
  ret

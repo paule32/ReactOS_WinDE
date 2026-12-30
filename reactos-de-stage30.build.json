@@ -1,10 +1,10 @@
 {
-  "built_utc": "2026-12-30T04:38:49.459505+00:00",
+  "built_utc": "2026-12-30T15:17:06.950156+00:00",
   "format": 1,
   "gmp32": true,
   "image": "reactos-de-stage30.img",
-  "image_sha256": "0bf996ac5abc0cb682cba196d9ea1a599edba4942d507f461ddfd286c998ab82",
+  "image_sha256": "74bd3ff725bf5866ba72c34464633c3db2a1451f6332aadb9e8e1f24085675e8",
   "rdp_accounts": 16,
   "release": "Stage 335",
-  "source_sha256": "54e01980f81f2f8898ed865de7034e5b29c74a7bce8e1629340e8991142a11c0"
+  "source_sha256": "bd338072b1a67d27821485c8d161676fd586560d8921685a3764fd16180bb5ab"
 }

@@ -11,9 +11,10 @@ import tempfile
 import unittest
 import zlib
 
-from amiga_asset import load_asset, load_reactos_logo, pack_logo, pack_png, SIGNATURE
+from amiga_asset import load_asset, load_c64_logo, load_reactos_logo, pack_logo, pack_png, SIGNATURE
 from boot_layout import (AMIGA_PNG_MAX, AMIGA_PNG_BASE, AMIGA_PNG_END, amiga_png_lba,
-                         amiga_logo_lba, reactos_logo_lba, net235_lba, NET235_BYTES)
+                         amiga_logo_lba, reactos_logo_lba, c64_logo_lba, net235_lba, NET235_BYTES,
+                         C64_LOGO_BASE, C64_LOGO_MAX, C64_ROM_BASE, C64_ROM_SECTORS)
 from tools.pack_kernel import packed_info, unpack_kernel_image
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -57,6 +58,20 @@ def filtered(rows, bpp):
 
 
 class AmigaAsset(unittest.TestCase):
+    def test_c64_logo_preserves_resolution_and_has_room_beside_rom(self):
+        source = (ROOT/'src/apps/c64/boot.png').read_bytes()
+        dimensions = struct.unpack_from('>II', source, 16)
+        blob = load_c64_logo(ROOT, compressed=True)
+        magic, length, width, height = struct.unpack_from('<4sIHH', blob)
+        self.assertEqual((magic, (width, height)), (b'RZ65', dimensions))
+        self.assertEqual(len(unpack_kernel_image(blob[12:8+length])), width*height*2)
+        self.assertEqual(C64_LOGO_BASE, C64_ROM_BASE + C64_ROM_SECTORS * 512)
+        self.assertEqual(c64_logo_lba(30), reactos_logo_lba(30) +
+                         (AMIGA_PNG_END-AMIGA_PNG_BASE)//512)
+        for asset in (blob, load_c64_logo(ROOT, compressed=False)):
+            self.assertLessEqual(len(asset), C64_LOGO_MAX + 8)
+            self.assertEqual(struct.unpack_from('<HH', asset, 8), dimensions)
+
     def test_reactos_logo_uses_full_resolution_and_separate_disk_slot(self):
         blob = load_reactos_logo(ROOT, compressed=True)
         magic, length, width, height = struct.unpack_from('<4sIHH', blob)

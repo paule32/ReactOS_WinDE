@@ -67,6 +67,8 @@ def amiga_png_lba(stage):
 C64_ROM_BYTES = 4096
 C64_ROM_BASE = AMIGA_PNG_BASE
 C64_ROM_SECTORS = (8 + C64_ROM_BYTES + SECTOR_BYTES - 1) // SECTOR_BYTES
+C64_LOGO_BASE = C64_ROM_BASE + C64_ROM_SECTORS * SECTOR_BYTES
+C64_LOGO_MAX = AMIGA_PNG_END - C64_LOGO_BASE - 8
 
 def c64_rom_lba(stage):
     return amiga_png_lba(stage) + (AMIGA_PNG_END-AMIGA_PNG_BASE)//SECTOR_BYTES
@@ -129,3 +131,7 @@ def amiga_logo_lba(stage):
 
 def reactos_logo_lba(stage):
     return amiga_logo_lba(stage) + (AMIGA_PNG_END - AMIGA_PNG_BASE) // SECTOR_BYTES
+
+
+def c64_logo_lba(stage):
+    return reactos_logo_lba(stage) + (AMIGA_PNG_END - AMIGA_PNG_BASE) // SECTOR_BYTES
