@@ -573,6 +573,31 @@ static void clipboard247(int op)
                 pic[j * iw + i] = bg;
     sel = 0;
 }
+static int shape_inset(int j, int a, int b, int c, int d, int r)
+{
+    if (tool == 14 && b != d)
+    {
+        int q = (2 * j - b - d) * 1024 / (d - b);
+        int m = 0, n = 1025;
+        while (n - m > 1)
+        {
+            int k = (m + n) / 2;
+            if (k * k + q * q <= 1048576)
+                m = k;
+            else
+                n = k;
+        }
+        return (c - a) * (1024 - m) / 2048;
+    }
+    if (tool == 15)
+    {
+        int inset = 0, v = high(0, r - low(j - b, d - j));
+        while ((r - inset) * (r - inset) + v * v > r * r)
+            inset++;
+        return inset;
+    }
+    return 0;
+}
 static void shape247(int x, int y)
 {
     int a = low(x, sx), b = low(y, sy), c = high(x, sx), d = high(y, sy);
@@ -596,33 +621,19 @@ static void shape247(int x, int y)
         return;
     }
     int r = low(10, low(c - a, d - b) / 3), prevL = 0, prevR = 0;
+    if (solid)
+        for (int j = b; j <= d; j++)
+        {
+            int inset = shape_inset(j, a, b, c, d, r);
+            line(a + inset, j, c - inset, j, 1, bg, 0);
+        }
     for (int j = b; j <= d; j++)
     {
-        int inset = 0;
-        if (tool == 14 && b != d)
-        {
-            int q = (2 * j - b - d) * 1024 / (d - b);
-            int m = 0, n = 1025;
-            while (n - m > 1)
-            {
-                int k = (m + n) / 2;
-                if (k * k + q * q <= 1048576)
-                    m = k;
-                else
-                    n = k;
-            }
-            inset = (c - a) * (1024 - m) / 2048;
-        }
-        else if (tool == 15)
-        {
-            int v = high(0, r - low(j - b, d - j));
-            while ((r - inset) * (r - inset) + v * v > r * r)
-                inset++;
-        }
+        int inset = shape_inset(j, a, b, c, d, r);
         int l = a + inset, u = c - inset;
-        if (solid || j == b || j == d)
+        if (j == b || j == d)
             line(l, j, u, j, pen, fg, 0);
-        if (!solid && j > b)
+        if (j > b)
         {
             line(prevL, j - 1, l, j, pen, fg, 0);
             line(prevR, j - 1, u, j, pen, fg, 0);

@@ -221,7 +221,7 @@ ul_boot_env50:
 %ifdef SHELL54
  dd wm_messagebox193,ul_poll_break263
  dd ul_video_map275,ul_video_unmap275
- dd ul_pci_claim278,ul_pci_release278,ul_pci_size278,ul_video_stats296,ul_video_catalog351,input_cursor_yield357,cm_next,ul_video_prepare391,ul_video_bind391,BI_EDID
+ dd ul_pci_claim278,ul_pci_release278,ul_pci_size278,ul_video_stats296,ul_video_catalog351,input_cursor_yield357,cm_next,ul_video_prepare391,ul_video_bind391,BI_EDID,amiga_irq_callback
 %else
  dd 0,0,0,0,0,0,0,0,0,0,0,0,0,0
 %endif

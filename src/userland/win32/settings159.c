@@ -327,7 +327,7 @@ static void ftp_panel234(const panel159_wire *w)
             ftp233.index = ftp233.cfg.count - 1;
     }
     else if (w->op == 2 || w->op == 3)
-        done = event233(button, ch, scan);
+        done = event233(button, ch, scan, 0);
 
     view.mode = done ? 0 : 3;
     if (done || closing234)

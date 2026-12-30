@@ -33,6 +33,7 @@ typedef struct
     int (*video_prepare391)(unsigned,unsigned);
     void (*video_bind391)(unsigned,unsigned);
     const ul8 *monitor_edid391;
+    void (**amiga_irq)(const void *);
 } boot_env50;
 typedef struct
 {

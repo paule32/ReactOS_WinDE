@@ -1,12 +1,11 @@
 /* Amiga boot has a separate process set and a strictly scoped ISO namespace. */
 #include "../../../userland/amiga/amiga174.h"
-static shell_state54 *amiga_state174;
 static app_slot117 format_slot179;
 static unsigned format_steps179,transfer_slot298;
 static app_slot117 amiga_transfer300;
 static unsigned amiga_changed300;
 static char amiga_notice300[80];
-static app_slot117 utility_slots181[2];
+static app_slot117 *utility_slots181[A174_WINDOWS];
 #define AMIGA_DIR174 "AMIGA      /APPS       "
 static int amiga_image174(void *ctx, const char *path, const ul_backend *b, ul8 **out, ul32 *n)
 {
@@ -121,6 +120,8 @@ static int boot_amiga174(boot_env50 *e)
     s->service.read = ata_pio_read;
     s->service.write = ata_pio_write;
     s->service.probe = probe;
+    s->service.registry_live336=(u8 *)(uintptr_t)0x30000u;
+    s->service.registry_next336=e->registry_next336;
     s->service.date = date;
     s->service.time296 = fat_time296;
     s->service.beep = beep;
@@ -173,8 +174,8 @@ static int amiga_output174(shell_state54 *s, amiga174 *r, rede_app70 *q)
     r->op = A174_RESULT;
     return amiga_exchange174(s, r);
 }
-/* One foreground network job per AmigaShell. STEP runs from idle, never
- * inside a blocking command loop. FTPSRV may stay alive after the shell closes. */
+/* Foreground network and background FTP run in their own address spaces.
+ * The idle loop dispatches each runnable process for a bounded IRQ0 slice. */
 static int amiga_network232(shell_state54 *s, amiga174 *r, unsigned op)
 {
     rede_app70 q = {.version = REDE_APP70_ABI, .op = op};
@@ -325,9 +326,7 @@ static int amiga_command174(shell_state54 *s, amiga174 *r)
     return ok && amiga_output174(s, r, &q);
 }
 
-/* Cooperative utility processes are independent of AMISHELL.EXE. Reuse
- * each loaded PE while a window of that type exists; every window has its
- * own state and gets a private copy of the input/output structure. */
+/* Each open utility owns its PE instance, address space and wire state. */
 static int utility_valid181(amiga_util181 *u)
 {
     u->display[23] = 0;
@@ -340,8 +339,15 @@ static void utility_call181(shell_state54 *s, amiga174 *r, int n, int key, unsig
 {
     int kind = r->wm.win[n].kind;
     unsigned index = kind == A181_CLOCK ? 0 : 1;
-    app_slot117 *slot = &utility_slots181[index];
+    app_slot117 *slot = utility_slots181[n];
     amiga_util181 *u = &r->utilities[n];
+    if (!slot)
+    {
+        slot = allocate(s->env, sizeof *slot);
+        if (!slot) goto fail;
+        zero(slot, sizeof *slot);
+        utility_slots181[n] = slot;
+    }
     if (!slot->pid)
     {
         slot->loader = allocate(s->env, sizeof(*slot->loader));
@@ -369,7 +375,12 @@ static void utility_call181(shell_state54 *s, amiga174 *r, int n, int key, unsig
         goto fail;
     return;
 fail:
-    app_release117(s, slot);
+    if (slot)
+    {
+        app_release117(s, slot);
+        release(s->env, slot);
+        utility_slots181[n] = 0;
+    }
     zero(u, sizeof *u);
     u->rtc = rtc_value;
     const char *msg = "Unavailable";
@@ -378,7 +389,7 @@ fail:
 }
 static void utility_update181(shell_state54 *s, amiga174 *r, int tick)
 {
-    int open[2] = {0, 0}, changed = 0, last = -1;
+    int changed = 0, last = -1;
     unsigned rtc_value = 0;
     if (tick || (r->utility_slot >= 0 && r->wm.win[r->utility_slot].kind == A181_CLOCK))
         rtc_value = clock_read152();
@@ -386,8 +397,15 @@ static void utility_update181(shell_state54 *s, amiga174 *r, int tick)
     {
         amiga_window174 *v = &r->wm.win[i];
         if (!v->open || !amiga_util_kind181(v->kind))
+        {
+            if (utility_slots181[i])
+            {
+                app_release117(s, utility_slots181[i]);
+                release(s->env, utility_slots181[i]);
+                utility_slots181[i] = 0;
+            }
             continue;
-        open[v->kind == A181_CLOCK ? 0 : 1] = 1;
+        }
         if (i == r->utility_slot ||
             (tick && v->kind == A181_CLOCK && rtc_value && r->utilities[i].rtc != rtc_value))
         {
@@ -396,9 +414,6 @@ static void utility_update181(shell_state54 *s, amiga174 *r, int tick)
             last = i;
         }
     }
-    for (int i = 0; i < 2; i++)
-        if (!open[i])
-            app_release117(s, &utility_slots181[i]);
     r->utility_slot = -1;
     if (changed)
     {
@@ -413,7 +428,10 @@ static void utility_update181(shell_state54 *s, amiga174 *r, int tick)
 }
 static int amiga_snapshot174(amiga174 *r)
 {
-    if (r->ftp_open233 > 1 || r->ftp_action233 > 2) return 0;
+    if (r->ftp_open233 > 1 || r->ftp_action233 > 3 || r->ftp_slot233 < -1 ||
+        r->ftp_slot233 >= A174_WINDOWS || r->cursor_edges > 10 || r->environment_target > 3 ||
+        (r->environment_target && r->wm.front >= 0)) return 0;
+    if (r->shell_anchor < 0 || r->shell_anchor > r->len) r->shell_anchor = r->caret;
     for (unsigned i = 0; i < 12; i++) r->ftp_lines233[i][47] = 0;
     r->ftp_status233[79] = 0;
     amiga_wm174 *m = &r->wm;
@@ -438,7 +456,7 @@ static int amiga_snapshot174(amiga174 *r)
         amiga_window174 *v = &m->win[i];
         if (v->open != 0 && v->open != 1)
             return 0;
-        if (v->open && (v->kind < 0 || v->kind > A181_CALC || v->x < -800 || v->x > 800 ||
+        if (v->open && (v->kind < 0 || v->kind > A233_FTP_WINDOW || v->x < -800 || v->x > 800 ||
                         v->y < -600 || v->y > 600 || v->w < 150 || v->w > 800 || v->h < 90 ||
                         v->h > 600 || v->sx < 0 || v->sx > 10000 || v->sy < 0 || v->sy > 20000 ||
                         v->selected < -1 || v->selected >= A177_ENTRY_ID + A177_ENTRIES))
@@ -477,10 +495,15 @@ static int amiga_snapshot174(amiga174 *r)
                 return 0;
         }
     }
+    if (r->ftp_slot233 >= 0 &&
+        (!m->win[r->ftp_slot233].open || m->win[r->ftp_slot233].kind != A233_FTP_WINDOW ||
+         m->win[r->ftp_slot233].w < A233_FTP_WIDTH || m->win[r->ftp_slot233].h < A233_FTP_HEIGHT))
+        return 0;
     if (r->gui_slot < -1 || r->gui_slot >= A174_WINDOWS || r->context_slot < -1 ||
-        r->context_slot >= A174_WINDOWS || r->dialog < 0 || r->dialog > 2 || r->dialog_len < 0 ||
+        r->context_slot >= A174_WINDOWS || r->dialog < 0 || r->dialog > A174_ENV_DIALOG || r->dialog_len < 0 ||
         r->dialog_len > 30 || r->dialog_caret < 0 || r->dialog_caret > r->dialog_len)
         return 0;
+    if (r->dialog_anchor < 0 || r->dialog_anchor > r->dialog_len) r->dialog_anchor = r->dialog_caret;
     if (r->transfer_drive < 0 || r->transfer_drive >= A177_DRIVES || r->transfer_dest_drive < 0 ||
         r->transfer_dest_drive >= A177_DRIVES || r->transfer_mode < 0 || r->transfer_mode > 2 ||
         r->transfer_count < 0 || r->transfer_count > A177_ENTRIES || r->transfer_index < 0 ||
@@ -557,6 +580,7 @@ static int boot_amiga_event174(amiga174 *r)
     {
         if (!format_slot179.pid)
             return 0;
+        ftp_tick232(s);
         rede_app70 q = {0};
         q.version = REDE_APP70_ABI;
         q.op = op==A298_TRANSFER_CANCEL&&transfer_slot298?APP70_STOP:APP70_STEP;

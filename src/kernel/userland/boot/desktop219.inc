@@ -83,16 +83,18 @@ static int gui_available220(void)
 }
 static int boot_start_gui219(boot_env50 *e)
 {
-    shell_state54 *s=active;
+    shell_state54 *s=active?active:amiga_state174;
+    int from_amiga=s && s==amiga_state174;
     if(!s || s->env!=e || !s->service.cd || desktop153 || desktop_policy219.loader)return REDE219_GUI_RESOURCES;
     if(!gui_idle219(s))return REDE219_GUI_BUSY;
     const volatile ul32 *bi=(const volatile ul32*)0x4000u;
     ul32 fb=bi[11];
-    if(!gui_available220())return REDE219_GUI_UNSUPPORTED;
+    if(from_amiga ? bi[4]!=1u || bi[6]!=1600u || bi[7]!=800u || bi[8]!=600u : !gui_available220())
+        return REDE219_GUI_UNSUPPORTED;
     if(!gui_policy_prepare219(s))return REDE219_GUI_RESOURCES;
     /* No shell state is changed unless the hardware accepts the new mode. */
     restore248(&s->display211.bold);
-    if(!vga_graph_start219((volatile ul16*)(uintptr_t)fb)){
+    if(!from_amiga && !vga_graph_start219((volatile ul16*)(uintptr_t)fb)){
         gui_policy_abort219(s);return REDE219_GUI_UNSUPPORTED;
     }
     /* Reuse the supervisor, disk and existing module bindings. */
@@ -117,7 +119,7 @@ static int boot_start_gui219(boot_env50 *e)
     boot_video_init351(s);
     ul_registry_restore336(&s->service);
     wallpaper_restore336(s);
-    active=0;desktop153=s;desktop_policy_failed159=0;
+    active=0;amiga_state174=0;desktop153=s;desktop_policy_failed159=0;
     desktop_font156(s);desktop_assets157(s);desktop_mono158(s);
     message("GUI219 LIVE DESKTOP READY\n");
     return 1;

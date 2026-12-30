@@ -1,5 +1,5 @@
 /* Run only build-bound cooperative PE32 applications. Untrusted arbitrary
- * executables cannot be run on this non-preemptive ring-3 trampoline. */
+ * executables cannot run on the supervisor's application trampoline. */
 enum { NET_DBASE232, NET_WIN232, NET_AMIGA232 };
 static const char net_prefix232[][25] = {
     "DBASE      /NET        /", "WIN32      /NET        /", "AMIGA      /NET        /"
@@ -229,6 +229,7 @@ static void app_release117(shell_state54 *s, app_slot117 *slot)
     }
     else if (slot->pid && s->service.foreground141)
         s->service.foreground141--;
+    if (slot->slice) release(s->env, slot->slice);
     release(s->env, slot->loader);
     zero(slot, sizeof *slot);
 }
@@ -246,15 +247,37 @@ static int app_run117(shell_state54 *s, app_slot117 *slot, rede_app70 *r)
     r->status = APP70_RUNNING;
     r->length = 0;
     r->prompt[0] = 0;
-    if (!ul_copy46(&s->shared.platform, p->space, va, r, sizeof *r, 1) ||
-        !ul_call_entry50(&slot->invoke, p->pid, p->entry, &va, 1, 0, &result) || result ||
-        !ul_copy46(&s->shared.platform, p->space, va, r, sizeof *r, 0) ||
+    int resume=slot->slice && slot->slice->resume;
+    if (resume && r->op!=APP70_STEP)
+    {
+        if (r->op==APP70_STOP) slot->stop_pending=1;
+        if (slot->background) r->status=APP70_BACKGROUND;
+        zero(r->input,sizeof r->input);
+        return 0;
+    }
+    int sliced=s==amiga_state174 && (r->op==APP70_STEP ||
+        (r->op==APP70_START && (slot==&s->ftp117 || slot==&s->app70)));
+    if (sliced && !slot->slice)
+    {
+        slot->slice=allocate(s->env,sizeof *slot->slice);
+        if (slot->slice) zero(slot->slice,sizeof *slot->slice);
+    }
+    if ((sliced && !slot->slice) ||
+        (!resume && !ul_copy46(&s->shared.platform, p->space, va, r, sizeof *r, 1)))
+        goto failed;
+    int returned=sliced ? ul_call_slice_amiga(&slot->invoke,p->pid,p->entry,va,slot->slice,&result) :
+                         ul_call_entry50(&slot->invoke,p->pid,p->entry,&va,1,0,&result);
+    if (!returned || result) goto failed;
+    if (sliced && slot->slice->resume)
+    {
+        if (slot->background) r->status=APP70_BACKGROUND;
+        zero(r->input,sizeof r->input);
+        return 0;
+    }
+    if (!ul_copy46(&s->shared.platform, p->space, va, r, sizeof *r, 0) ||
         r->length > sizeof r->output || r->status < APP70_RUNNING || r->status > APP70_BACKGROUND ||
         (r->status == APP70_BACKGROUND && slot != &s->ftp117))
-    {
-        app_release117(s, slot);
-        return app_error70(r, "Network program stopped after execution error.\n");
-    }
+        goto failed;
     /* Never return password input to the shell or retain it on the stack. */
     zero(r->input, sizeof r->input);
     ul8 wiped[sizeof(rede_app70)] = {0};
@@ -270,7 +293,16 @@ static int app_run117(shell_state54 *s, app_slot117 *slot, rede_app70 *r)
             r->status = APP70_DONE;
         app_release117(s, slot);
     }
+    else if (slot->stop_pending)
+    {
+        slot->stop_pending=0;
+        r->op=APP70_STOP;
+        return app_run117(s,slot,r);
+    }
     return 0;
+failed:
+    app_release117(s, slot);
+    return app_error70(r, "Network program stopped after execution error.\n");
 }
 static void app_cleanup70(shell_state54 *s)
 {
@@ -299,7 +331,7 @@ static void app_stop_slot141(shell_state54 *s, app_slot117 *t)
         r.op = APP70_STOP;
         (void)app_run117(s, t, &r);
     }
-    app_release117(s, t);
+    if (!t->stop_pending) app_release117(s, t);
 }
 static app_slot117 *app_owner_slot141(shell_state54 *s, ul32 space)
 {

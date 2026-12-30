@@ -1,13 +1,15 @@
 #ifndef REDE_FTP_EDITOR233_H
 #define REDE_FTP_EDITOR233_H
 #include "share.h"
+#include "../amiga/edit.h"
 
 /* Process-private draft shared by the two PE front ends. Only the masked
  * display projection crosses the window boundary. No passwords in history. */
 static struct {
     share122_config cfg;
     char port[6], address[16], low[6], high[6], timeout[5];
-    unsigned page, row, pos, index, confirm, auto_range, dirty;
+    unsigned page, row, index, confirm, auto_range, dirty;
+    int pos, anchor;
     uint8_t original[32];
     const char *status;
 } ftp233;
@@ -34,6 +36,7 @@ static void focus233(unsigned page, unsigned row, const char *status)
     ftp233.row = row;
     char *s = rows233() ? field233(row) : 0;
     ftp233.pos = s ? len70(s) : 0;
+    ftp233.anchor = ftp233.pos;
     ftp233.status = status;
     ftp233.confirm = 0;
 }
@@ -136,7 +139,11 @@ static void toggle233(void)
     else if (ftp233.page == 2 && ftp233.cfg.count)
         ftp233.cfg.users[ftp233.index].blocked ^= 1;
 }
-static void edit233(unsigned ch, unsigned scan)
+static int edit_origin233(void)
+{
+    return ftp233.pos > 20 ? ftp233.pos - 20 : 0;
+}
+static void edit233(unsigned ch, unsigned scan, int shift)
 {
     unsigned page = ftp233.page, row = ftp233.row;
     if (!rows233())
@@ -152,45 +159,47 @@ static void edit233(unsigned ch, unsigned scan)
         if (ch == ' ') toggle233();
         return;
     }
-    unsigned n = len70(s);
+    int n = (int)len70(s);
     if (ftp233.pos > n) ftp233.pos = n;
-    unsigned p = ftp233.pos;
-    const unsigned limits[3][4] = {{5,120,0,0},{15,5,5,4},{32,32,32,24}};
-    if (scan == 0x47) ftp233.pos = 0;
-    else if (scan == 0x4f) ftp233.pos = n;
-    else if (scan == 0x4b && p) ftp233.pos--;
-    else if (scan == 0x4d && p < n) ftp233.pos++;
-    else
+    if (ftp233.anchor > n) ftp233.anchor = n;
+    if (amiga_edit_move(scan, shift, n, &ftp233.pos, &ftp233.anchor)) return;
+    int p = ftp233.pos, selected = p != ftp233.anchor;
+    const int limits[3][4] = {{5,120,0,0},{15,5,5,4},{32,32,32,24}};
+    if (ch == 8 || scan == 0x53 || ch == 127)
     {
-        if ((ch == 8 && p) || ((scan == 0x53 || ch == 127) && p < n))
+        if (!selected)
         {
-            if (ch == 8) --p;
-            for (unsigned j = p; j < n; j++) s[j] = s[j+1];
+            if (ch == 8 && p) ftp233.anchor = p - 1;
+            else if (ch != 8 && p < n) ftp233.anchor = p + 1;
+            else return;
         }
-        else if ((ch >= 32 && ch <= 126) || umlaut122(ch))
+        amiga_edit_erase(s, n, &ftp233.pos, &ftp233.anchor);
+    }
+    else if ((ch >= 32 && ch <= 126) || umlaut122(ch))
+    {
+        if (n >= limits[page][row] && !selected)
         {
-            if (n >= limits[page][row])
-            {
-                ftp233.status = "Field full";
-                return;
-            }
-            for (unsigned j = n + 1; j > p; --j) s[j] = s[j-1];
-            s[p++] = (char)ch;
+            ftp233.status = "Field full";
+            return;
         }
-        else return;
-        ftp233.pos = p;
-        ftp233.dirty = 1;
-        ftp233.status = "";
-        if (page == 1 && (row == 1 || row == 2))
-            ftp233.auto_range = 0;
-        if (!page && !row && ftp233.auto_range)
+        n = amiga_edit_erase(s, n, &ftp233.pos, &ftp233.anchor);
+        p = ftp233.pos;
+        for (int j = n + 1; j > p; --j) s[j] = s[j-1];
+        s[p++] = (char)ch;
+        ftp233.pos = ftp233.anchor = p;
+    }
+    else return;
+    ftp233.dirty = 1;
+    ftp233.status = "";
+    if (page == 1 && (row == 1 || row == 2))
+        ftp233.auto_range = 0;
+    if (!page && !row && ftp233.auto_range)
+    {
+        unsigned port;
+        if (number70(s, &port, 65535) && port)
         {
-            unsigned port;
-            if (number70(s, &port, 65535) && port)
-            {
-                unsigned lo = passive_default129(port);
-                range233(lo, lo + FTP129_SLOTS - 1);
-            }
+            unsigned lo = passive_default129(port);
+            range233(lo, lo + FTP129_SLOTS - 1);
         }
     }
 }
@@ -210,7 +219,7 @@ static unsigned hit233(unsigned x, unsigned y)
 #define FTP233_SAVED "FTP saved - restart FTPSRV to apply"
 #define FTP233_CANCEL "FTP changes discarded"
 /* Returns a completion message, or NULL while editing. */
-static const char *event233(unsigned button, unsigned ch, unsigned scan)
+static const char *event233(unsigned button, unsigned ch, unsigned scan, int shift)
 {
     share122_config *c = &ftp233.cfg;
     int confirm = ftp233.confirm;
@@ -225,7 +234,7 @@ static const char *event233(unsigned button, unsigned ch, unsigned scan)
         return button == 4 ? FTP233_SAVED : FTP233_CANCEL;
     }
     if (!button)
-        edit233(ch, scan);
+        edit233(ch, scan, shift);
     else if (button <= 3)
         focus233(button-1, 0, button == 3 ? "Blank password keeps existing password" :
                  button == 2 ? "NAT uses the advertised PASV address" : "F5 saves all pages");
@@ -310,11 +319,22 @@ static void project233(char lines[12][48], char *status)
             shcopy122(out, on ? "[x] On" : "[ ] Off");
             continue;
         }
-        unsigned j = active && ftp233.pos > 20 ? ftp233.pos-20 : 0;
+        int j = active ? edit_origin233() : 0;
+        int start = ftp233.anchor < ftp233.pos ? ftp233.anchor : ftp233.pos;
+        int end = ftp233.anchor > ftp233.pos ? ftp233.anchor : ftp233.pos;
         while (out-lines[i] < 22)
         {
-            if (active && j == ftp233.pos) *out++ = '|';
+            if (active && j == ftp233.pos)
+            {
+                *out++ = '|';
+                if (out-lines[i] == 22) break;
+            }
             if (!s[j]) break;
+            if (active && j >= start && j < end)
+            {
+                if (!lines[11][3]) lines[11][2] = (char)(out - lines[i]);
+                lines[11][3] = (char)(out - lines[i] + 1);
+            }
             *out++ = page == 2 && i == 3 ? '*' : s[j];
             ++j;
         }

@@ -34,29 +34,9 @@ retro_boot:
  jb .alloc
  cmp dword [retro_target],BOOT_TARGET_C64
  jne .wb
- cmp dword [C64_ROM_BASE],C64_ROM_MAGIC
- jne .release_bad
- cmp dword [C64_ROM_BASE+4],C64_ROM_BYTES
- jne .release_bad
- ; The C64 BASIC interpreter uses x87 binary64 arithmetic.
- mov eax,cr0
- and eax,0xfffffff3
- or eax,2
- mov cr0,eax
- fninit
- NC_ENTER
- push dword [gfx_pitch]
- push dword [gfx_base]
- push dword RETRO_SURFACE
- push dword C64_ROM_BASE+8
- call [RETRO_C64]
- NC_EXIT
+ call retro_c64_begin
  test eax,eax
  jnz .release_bad
- mov byte [retro_c64_active],1
- mov eax,[timer_ticks]
- mov [retro_run_last185],eax
- mov dword [retro_blink_phase185],0
  mov esi,retro_c64_ok
  call debug_string
  popad
@@ -134,6 +114,35 @@ retro_boot:
  popfd
  stc
  ret
+
+retro_c64_begin:
+ cmp dword [C64_ROM_BASE],C64_ROM_MAGIC
+ jne .bad
+ cmp dword [C64_ROM_BASE+4],C64_ROM_BYTES
+ jne .bad
+ mov eax,cr0
+ and eax,0xfffffff3
+ or eax,2
+ mov cr0,eax
+ fninit
+ NC_ENTER
+ push dword [gfx_pitch]
+ push dword [gfx_base]
+ push dword RETRO_SURFACE
+ push dword C64_ROM_BASE+8
+ call [RETRO_C64]
+ NC_EXIT
+ test eax,eax
+ jnz .done
+ mov byte [retro_c64_active],1
+ mov edx,[timer_ticks]
+ mov [retro_run_last185],edx
+ mov dword [retro_blink_phase185],0
+.done:
+ ret
+.bad:
+ mov eax,1
+ ret
 ; EDI common input event, only from idle, no window manager call.
 retro_wb_event:
  pushad
@@ -197,6 +206,8 @@ retro_exchange174:
  cmp byte [retro_pe174],1
  jne .done
 .next:
+ cmp byte [retro_switch_pending],0
+ jne .done
  NC_ENTER
  push dword 1
  call [RETRO_EXCHANGE174]
@@ -217,11 +228,132 @@ retro_exchange174:
  push edx
  call [RETRO_EXCHANGE174]
  NC_EXIT
+ cmp eax,1
+ jb .again
+ cmp eax,3
+ ja .again
+ mov [retro_switch_pending],al
+ ret
+.again:
  cmp byte [retro_pe174],1
  je .next
 .done:
 %endif
  ret
+
+%ifdef SHELL54
+; Run the transition on the idle stack, after the last Workbench callback.
+retro_environment_switch:
+ pushfd
+ cli
+ pushad
+ movzx ebp,byte [retro_switch_pending]
+ mov byte [retro_switch_pending],0
+ cmp dword [BI+BI_TARGET],BOOT_TARGET_AMIGA
+ jne .done
+ test ebp,ebp
+ jz .done
+ cmp ebp,BOOT_TARGET_DESKTOP
+ jne .other
+ call comp_init
+ jc .failed
+ call ui_font_init
+ mov eax,ebp
+ call ul_switch_environment221
+ cmp eax,1
+ jne .gui_failed
+ call .leave
+ mov [BI+BI_TARGET],ebp
+ call gfx_init
+ jc fatal
+ mov dword [gfx_base],COMP353_BOOT
+ mov byte [wdm_ready153],1
+ call desktop_remove_fixture237
+ call wm_paint
+ call comp_boot_finish
+ jc fatal
+ call ui_font_finish156
+ call ul_video_restore394
+ jmp .done
+.gui_failed:
+ mov byte [comp_ready],0
+ call comp_release_graphics353
+ mov ebx,COMP353_BOOT
+ mov ecx,[comp_surface_bytes260]
+ call comp_free_region353
+ mov eax,[BI+BI_FB]
+ mov [gfx_base],eax
+ jmp .failed
+.other:
+ mov eax,ebp
+ call ul_switch_environment221
+ cmp eax,1
+ jne .failed
+ cmp ebp,BOOT_TARGET_C64
+ jne .text
+ call retro_c64_begin
+ test eax,eax
+ jnz .c64_failed
+ mov eax,0x100+BOOT_TARGET_C64
+ call ul_switch_environment221
+ mov byte [retro_pe174],0
+ mov byte [retro_wb_active],0
+ mov [BI+BI_TARGET],ebp
+ mov eax,[input_head]
+ mov [input_tail],eax
+ mov esi,retro_c64_ok
+ call debug_string
+ jmp .done
+.c64_failed:
+ mov eax,0x200+BOOT_TARGET_C64
+ call ul_switch_environment221
+ jmp .failed
+.text:
+ call .leave
+ mov ebx,[BI+BI_FB]
+ mov ecx,235
+.unmap:
+ mov eax,ebx
+ call unmap_page
+ add ebx,4096
+ loop .unmap
+ mov dword [BI+BI_VIDEO],0
+ mov [BI+BI_TARGET],ebp
+ mov dword [BI+BI_FB],0xb8000
+ mov dword [BI+BI_PITCH],160
+ mov dword [BI+BI_WIDTH],80
+ mov dword [BI+BI_HEIGHT],25
+ mov byte [gfx_active],0
+ mov byte [native_ready],0
+ call textui30_init
+ jmp .done
+.leave:
+ mov byte [retro_pe174],0
+ mov byte [retro_wb_active],0
+ mov eax,[input_head]
+ mov [input_tail],eax
+ mov ebx,RETRO_SURFACE
+.free:
+ mov eax,ebx
+ call unmap_page
+ jc .next_page
+ mov eax,edx
+ call free_page
+.next_page:
+ add ebx,4096
+ cmp ebx,RETRO_END
+ jb .free
+ ret
+.failed:
+ NC_ENTER
+ push dword 16
+ call [RETRO_EXCHANGE174]
+ NC_EXIT
+.done:
+ popad
+ popfd
+ ret
+%endif
 ; Called from idle (not the IRQ). Poll at 4 Hz, the supervisor only
 ; updates an open clock when its decoded RTC seconds actually change.
 retro_tick181:
@@ -302,6 +434,7 @@ retro_net_last232 dd 0
 retro_pe174 db 0
 retro_target dd 0
 retro_wb_active db 0
+retro_switch_pending db 0
 retro_c64_active db 0
 retro_wb_mouse_seen db 0
 retro_c64_mouse_seen191 db 0

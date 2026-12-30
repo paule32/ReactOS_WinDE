@@ -1,4 +1,5 @@
-/* IA-32 only. cdecl. Single active context, no scheduler. */
+/* IA-32 cdecl. The Workbench supervisor dispatches one private guest
+ * continuation at a time; IRQ0 can return a Workbench slice to idle. */
 .intel_syntax noprefix
 .code32
 .text
@@ -52,11 +53,21 @@ ul_cpu_enter46:
     mov eax,[esp+32] /* user EIP */
     mov edx,[esp+36] /* user ESP */
     mov cr3,ecx
+    mov esi,[edi+44]
+    mov ecx,2
+    test esi,esi
+    jz .Lfresh
+    or ecx,0x200
+    cmp DWORD PTR [esi+68],0
+    jne .Lresume_slice
+    mov ebx,cr0
+    test ebx,12                  /* no FPU instructions with EM or TS */
+    jnz .Lfresh
+    fninit
+.Lfresh:
     push 0x23
     push edx
- /* IF stays zero: this serialized bootstrap path must never preempt.
-    A separate production scheduler/watchdog is needed before untrusted use. */
-    push 2
+    push ecx
     push 0x1b
     push eax
     mov ax,0x23
@@ -71,6 +82,23 @@ ul_cpu_enter46:
     xor esi,esi
     xor edi,edi
     xor ebp,ebp
+    iretd
+.Lresume_slice:
+    mov DWORD PTR [esi+68],0
+    mov eax,cr0
+    test eax,12
+    jnz .Lresume_frame
+    frstor [esi+72]
+.Lresume_frame:
+    sub esp,68
+    mov edi,esp
+    mov ecx,17
+    rep movsd
+    pop gs
+    pop fs
+    pop es
+    pop ds
+    popad
     iretd
 .Lfail:
     xor eax,eax
@@ -163,6 +191,35 @@ ul_cpu_gate46:
     popad
     iretd
 .size ul_cpu_gate46,.-ul_cpu_gate46
+
+.globl ul_cpu_tick_amiga
+.type ul_cpu_tick_amiga,@function
+ul_cpu_tick_amiga:
+    mov edx,[ul_cpu_current46]
+    test edx,edx
+    jz .Ltick_done
+    mov eax,[edx+44]
+    test eax,eax
+    jz .Ltick_done
+    dec DWORD PTR [edx+48]
+    jnz .Ltick_done
+    mov ebx,edx
+    mov esi,[esp+4]              /* segments, PUSHAD, IRQ number, IRET frame */
+    mov edi,eax
+    mov ecx,12
+    rep movsd
+    add esi,4
+    mov ecx,5
+    rep movsd
+    mov DWORD PTR [edi],1
+    mov edx,cr0
+    test edx,12
+    jnz .Lreturn
+    fnsave [edi+4]
+    jmp .Lreturn
+.Ltick_done:
+    ret
+.size ul_cpu_tick_amiga,.-ul_cpu_tick_amiga
 .type ul_cpu_abort46,@function
 ul_cpu_abort46:
     cli

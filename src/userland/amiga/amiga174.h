@@ -4,6 +4,19 @@
 #define A233_FTP_ICON 15
 #define A233_FTP_X 200
 #define A233_FTP_Y 155
+#define A233_FTP_WINDOW 19
+#define A233_FTP_WIDTH 400
+#define A233_FTP_HEIGHT 270
+#define A233_FTP_CLOSE 13
+#define A174_ENV_DIALOG 3
+#define A174_ENV_X 210
+#define A174_ENV_WIDTH 380
+#define A174_ENV_HEIGHT 160
+static inline int amiga_environment_y(int screen_top)
+{
+    int y = screen_top + 23;
+    return y < 238 ? 238 : y;
+}
 #define A174_ROWS 32
 #define A174_COLS 248
 #define A174_INPUT 240
@@ -132,6 +145,9 @@ typedef struct
     char net_prompt232[32];
     unsigned ftp_open233, ftp_action233; /* WDM: 1 open, 2 click */
     char ftp_lines233[12][48], ftp_status233[80];
+    int ftp_slot233, ftp_double_click;
+    int shell_anchor, dialog_anchor;
+    unsigned cursor_edges, environment_target; /* 1 text, 2 GUI, 3 C64 */
 } amiga174;
 #ifdef _WIN32
 #ifdef AMIGA_WDM_BUILD

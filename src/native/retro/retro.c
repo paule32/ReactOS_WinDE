@@ -74,6 +74,7 @@ static amiga174 request174;
 static int external174, pending174;
 static int damage_l, damage_t, damage_r = W, damage_b = H;
 static int shell_count, shell_len, shell_caret;
+static unsigned cursor_edges;
 static int screen_top;
 static int clip_l, clip_t, clip_r, clip_b;
 static char memory_text[32];
@@ -657,6 +658,18 @@ static void shell_render(const Win *v)
         shell_row182(x, y + (row + j / cols) * 16, line + j, k);
     }
     int caret = external174 ? shell_caret : shell_len, pos = 8 + caret;
+    if (external174 && !request174.net_status232)
+    {
+        int anchor = request174.shell_anchor;
+        int first = anchor < caret ? anchor : caret, last = anchor > caret ? anchor : caret;
+        for (int j = first; j < last; ++j)
+        {
+            int cell = 8 + j, cx = x + (cell % cols) * 7, cy = y + (row + cell / cols) * 16;
+            char glyph[2] = {shell_input[j], 0};
+            box(cx, cy, 7, 14, CURSOR_COLOR);
+            text(cx, cy, glyph, BLACK);
+        }
+    }
     if (front == shell_slot)
     {
         int cx = x + (pos % cols) * 7, cy = y + (row + pos / cols) * 16;
@@ -746,12 +759,60 @@ static void utility_render181(int n, int x, int y, int w, int h)
         box(x + w - 7, y + h - 7 - q, 1, q + 1, BLACK);
     }
 }
+static void draw_ftp_window(const Win *v, int y, int focused)
+{
+    const unsigned mocha = RGB(218, 183, 151), navy = RGB(0, 0, 128),
+                   yellow = RGB(255, 255, 0), selection_blue = RGB(45, 70, 180);
+    int x = v->x, w = v->w, h = v->h;
+    char (*lines)[48] = request174.ftp_lines233;
+    static const char *const buttons[] = {"Server", "PASV", "Users", "Save", "Cancel",
+                                          "Prev", "Next", "Add", "Delete"};
+    box(x, y, w, h, mocha);
+    frame(x, y, w, h, BLACK);
+    frame(x + 2, y + 2, w - 4, h - 4, BLACK);
+    gadget(x + 3, y + 3, 0);
+    gadget(x + w - 40, y + 3, 1);
+    gadget(x + w - 21, y + 3, 2);
+    text(x + 26, y + 4, "FTP Server", BLACK);
+    box(x + 4, y + 23, w - 8, 1, GRAY);
+    text(x + 12, y + 30, lines[10], BLACK);
+    for (int i = 0; i < (lines[11][0] == 2 ? 9 : 5); ++i)
+    {
+        int bx = x + 12 + 76 * (i % 5), by = y + (i < 5 ? 50 : 220);
+        bevel(bx, by, 66, 20);
+        if (i == lines[11][0]) box(bx + 2, by + 2, 61, 15, ORANGE);
+        text(bx + 8, by + 3, buttons[i], BLACK);
+    }
+    for (int i = 0; i < 5 && lines[i + 5][0]; ++i)
+    {
+        int fy = y + 94 + i * 24, info = !lines[11][0] && i >= 2;
+        text(x + 12, fy + 3, lines[i + 5], BLACK);
+        if (!info) box(x + 132, fy, w - 140, 20, navy);
+        if (focused && i == lines[11][1])
+        {
+            int start = lines[11][2], end = lines[11][3];
+            frame(x + 131, fy - 1, w - 138, 22, ORANGE);
+            if (start >= 0 && end <= 22 && end > start)
+                box(x + 139 + start * 7, fy + 2, (end - start) * 7, 16, selection_blue);
+        }
+        text(x + 139, fy + 3, lines[i], info ? BLACK : yellow);
+    }
+    clip(clamp(x + 12, WB_LEFT, WB_RIGHT), clamp(y + h - 22, screen_top + WB_BAR, WB_BOTTOM),
+         clamp(x + w - 12, WB_LEFT, WB_RIGHT), clamp(y + h - 4, screen_top + WB_BAR, WB_BOTTOM));
+    text(x + 12, y + h - 22, request174.ftp_status233, BLACK);
+    desktop_clip();
+}
 static void draw_window(int n)
 {
     Win *v = win + n;
     int x = v->x, y = v->y + screen_offset(), w = v->w, h = v->h;
     if (!v->open || x >= damage_r || x + w <= damage_l || y >= damage_b || y + h <= damage_t)
         return;
+    if (v->kind == A233_FTP_WINDOW)
+    {
+        draw_ftp_window(v, y, n == front);
+        return;
+    }
     box(x, y, w, h, WHITE);
     frame(x, y, w, h, BLACK);
     frame(x + 2, y + 2, w - 4, h - 4, BLACK);
@@ -970,6 +1031,20 @@ static void draw_scene(void)
             text(385, y + 86, value, BLACK);
             if(request174.transfer_progress298){bevel(470,y+84,87,22);text(488,y+88,"Cancel",BLACK);}
         }
+        else if (request174.dialog == A174_ENV_DIALOG)
+        {
+            int y = amiga_environment_y(screen_top);
+            static const char *const options[] = {"ReactOS DE GUI", "dBASE Text Domain",
+                                                   "Commodore C64", "Cancel"};
+            bevel(A174_ENV_X, y, A174_ENV_WIDTH, A174_ENV_HEIGHT);
+            text(A174_ENV_X + 18, y + 9, "Leave Workbench", BLACK);
+            for (int i = 0; i < 4; ++i)
+            {
+                int yy = y + 36 + i * 28;
+                bevel(A174_ENV_X + 18, yy, 344, 24);
+                text(A174_ENV_X + 190 - slen(options[i]) * 7 / 2, yy + 5, options[i], BLACK);
+            }
+        }
         else if (request174.dialog == 2)
         {
             int y = clamp(260, screen_top + WB_BAR, WB_BOTTOM - 112);
@@ -988,6 +1063,9 @@ static void draw_scene(void)
             bevel(229, y, 342, 112);
             text(240, y + 5, "New Folder", BLACK);
             box(242, y + 26, 312, 27, BLUE);
+            int a = request174.dialog_anchor, b = request174.dialog_caret;
+            if (a > b) { int tmp = a; a = b; b = tmp; }
+            if (b > a) box(247 + a * 7, y + 31, (b - a) * 7, 16, BLACK);
             text(247, y + 32, request174.folder, WHITE);
             box(247 + request174.dialog_caret * 7, y + 32, 7, 14, CURSOR_COLOR);
             const char *buttons[] = {"Ok", "Cancel", "Help"};
@@ -998,33 +1076,6 @@ static void draw_scene(void)
             }
             if (request174.notice[0])
                 text(240, y + 95, request174.notice, BLACK);
-        }
-        else if (request174.ftp_open233)
-        {
-            const int x = A233_FTP_X, y = A233_FTP_Y;
-            const char *buttons[] = {"Server", "PASV", "Users", "Save", "Cancel",
-                                      "Prev", "Next", "Add", "Delete"};
-            char (*lines)[48] = request174.ftp_lines233;
-            bevel(x, y, 400, 270);
-            box(x+4, y+4, 392, 23, BLUE);
-            text(x+12, y+8, lines[10], WHITE);
-            for (int i = 0; i < (lines[11][0] == 2 ? 9 : 5); i++)
-            {
-                int bx = x+12+76*(i%5), by = y+(i<5 ? 50 : 220);
-                bevel(bx, by, 66, 20);
-                if (i == lines[11][0]) box(bx+2, by+2, 61, 15, ORANGE);
-                text(bx+8, by+3, buttons[i], BLACK);
-            }
-            for (int i = 0; i < 5 && lines[i+5][0]; i++)
-            {
-                int fy = y+94+i*24;
-                text(x+12, fy+3, lines[i+5], BLACK);
-                int info = !lines[11][0] && i >= 2;
-                if (!info) box(x+132, fy, 260, 20, BLUE);
-                if (i == lines[11][1]) frame(x+131, fy-1, 262, 22, ORANGE);
-                text(x+139, fy+3, lines[i], info ? BLACK : WHITE);
-            }
-            text(x+12, y+248, request174.ftp_status233, BLACK);
         }
         else if (request174.notice[0])
         {
@@ -1052,6 +1103,21 @@ static const char pointer[16][17] = {
     ".........KOOOK..", "..........KKK...", "................", "................"};
 static void cursor(void)
 {
+    if (cursor_edges)
+    {
+        int dx = (cursor_edges & 3) != 0, dy = (cursor_edges & 12) != 0;
+        if (dx && dy && (cursor_edges == 6 || cursor_edges == 9)) dy = -1;
+        for (int i = -7; i <= 7; ++i)
+            for (int j = -3; j <= 3; ++j)
+            {
+                int along = i < 0 ? -i : i, across = j < 0 ? -j : j;
+                if (across > (along >= 4 ? 7 - along : 1)) continue;
+                int x = mx + i * dx - j * dy, y = my + i * dy + j * dx;
+                if (x >= WB_LEFT && x < WB_RIGHT && y >= screen_top && y < WB_BOTTOM)
+                    screen[(u32)y * stride + (u32)x] = across == 0 && along < 7 ? WHITE : BLACK;
+            }
+        return;
+    }
     for (int y = 0; y < 16 && my + y < WB_BOTTOM; y++)
         for (int x = 0; x < 16 && mx + x < WB_RIGHT; x++)
         {
@@ -1061,6 +1127,10 @@ static void cursor(void)
                                                                  : c == 'W' ? WHITE
                                                                             : RGB(238, 71, 29);
         }
+}
+static void erase_cursor(int x, int y)
+{
+    copy_rect(x - 10, y - 10, 26, 26);
 }
 static void publish(void)
 {
@@ -1087,7 +1157,7 @@ static void redraw_region183(int l, int t, int r, int b)
 static void publish_region182(int l, int t, int r, int b, int ox, int oy)
 {
     redraw_region183(l, t, r, b);
-    copy_rect(ox, oy, 16, 16);
+    erase_cursor(ox, oy);
     cursor();
 }
 static void publish_icon183(int n, int ox, int oy)
@@ -1111,7 +1181,7 @@ static void publish_icon183(int n, int ox, int oy)
         redraw_region183(v->x + 34, y + v->h - 18, v->x + v->w - 41, y + v->h - 6);
     if (request174.icon_tracks & 2u)
         redraw_region183(v->x + v->w - 18, y + 42, v->x + v->w - 6, y + v->h - 42);
-    copy_rect(ox, oy, 16, 16);
+    erase_cursor(ox, oy);
     cursor();
 }
 static void publish_drag(Win old, Win now, int ox, int oy)
@@ -1541,9 +1611,16 @@ void *retro_wb_exchange174(unsigned op)
     {
         if (external174 && !pending174)
         {
-            request_shell174(A232_NET_STEP);
+            request_shell174(request174.format_progress ? A179_FORMAT_STEP : A232_NET_STEP);
             return &request174;
         }
+        return 0;
+    }
+    if (op == 16 && external174)
+    {
+        const char notice[] = "Cannot switch environment. Check active jobs and display support.";
+        for (unsigned i = 0; i < sizeof notice; ++i) request174.notice[i] = notice[i];
+        publish();
         return 0;
     }
     if (op == 5)
@@ -1620,6 +1697,8 @@ void *retro_wb_exchange174(unsigned op)
     }
     amiga_wm174 *m = &request174.wm;
     int ox = mx, oy = my, n = m->dirty_slot;
+    unsigned old_edges = cursor_edges;
+    cursor_edges = request174.cursor_edges;
     Win old = {0};
     if (n >= 0 && n < WB_WINDOWS)
         old = win[n];
@@ -1638,11 +1717,11 @@ void *retro_wb_exchange174(unsigned op)
     selected_window = m->selected_window;
     screen_top = m->screen_top;
     shell_slot = m->shell_slot;
+    shell_caret = clamp(request174.caret, 0, request174.len);
     if ((request174.op != A174_MOUSE && request174.op != A181_TICK) || m->shell_opened)
     {
         shell_count = clamp(request174.count, 0, SHELL_ROWS);
         shell_len = clamp(request174.len, 0, A174_INPUT);
-        shell_caret = clamp(request174.caret, 0, shell_len);
         for (int i = 0; i < shell_count; i++)
             for (int j = 0; j <= SHELL_COLS; j++)
                 shell_lines[i][j] = request174.lines[i][j];
@@ -1662,17 +1741,14 @@ void *retro_wb_exchange174(unsigned op)
         int x = request174.context_x, y = request174.context_y;
         publish_region182(x, y, x + (request174.context_new ? 308 : 210), y + 144, ox, oy);
     }
-    else if (mx != ox || my != oy)
+    else if (mx != ox || my != oy || old_edges != cursor_edges)
     {
-        copy_rect(ox, oy, 16, 16);
+        erase_cursor(ox, oy);
         cursor();
     }
-    if (request174.format_progress)
-    {
-        request174.op = A179_FORMAT_STEP;
-        pending174 = 1;
-    }
-    return 0;
+    unsigned target = request174.environment_target;
+    request174.environment_target = 0;
+    return (void *)(uintptr_t)target;
 }
 
 int retro_wb_start(u16 *surface, volatile u16 *fb, u32 pitch, const u8 *chars, const u8 *rows,
@@ -1686,6 +1762,7 @@ int retro_wb_start(u16 *surface, volatile u16 *fb, u32 pitch, const u8 *chars, c
     font_chars = chars;
     font_rows = rows;
     c64_active = 0;
+    cursor_edges = 0;
     format_memory(free_pages);
     free177 = free_pages;
     total177 = 0;
@@ -1713,7 +1790,7 @@ void retro_wb_mouse(int dx, int dy, u32 buttons, u32 ticks)
         int ox=mx,oy=my,y=clamp(260,screen_top+WB_BAR,WB_BOTTOM-112);
         mx=clamp(mx+clamp(dx,-W,W),WB_LEFT,WB_RIGHT-1);my=clamp(my+clamp(dy,-H,H),screen_top,WB_BOTTOM-1);
         if(request174.transfer_progress298&&(buttons&1)&&!(previous&1)&&mx>=470&&mx<557&&my>=y+84&&my<y+106){request174.op=A298_TRANSFER_CANCEL;pending174=1;}
-        request174.wm.mx=mx;request174.wm.my=my;previous=buttons&7;copy_rect(ox,oy,16,16);cursor();return;
+        request174.wm.mx=mx;request174.wm.my=my;previous=buttons&7;erase_cursor(ox,oy);cursor();return;
     }
     if (external174)
     {
@@ -1729,7 +1806,7 @@ void retro_wb_mouse(int dx, int dy, u32 buttons, u32 ticks)
     int ox = mx, oy = my;
     mx = clamp(mx + clamp(dx, -W, W), WB_LEFT, WB_RIGHT - 1);
     my = clamp(my + clamp(dy, -H, H), screen_top, WB_BOTTOM - 1);
-    copy_rect(ox, oy, 16, 16);
+    erase_cursor(ox, oy);
     cursor();
 #else
     int oldx = mx, oldy = my, dirty = 0, partial = 0;
@@ -1895,7 +1972,7 @@ void retro_wb_mouse(int dx, int dy, u32 buttons, u32 ticks)
         publish_drag(oldwin, newwin, oldx, oldy);
     else if (mx != oldx || my != oldy)
     {
-        copy_rect(oldx, oldy, 16, 16);
+        erase_cursor(oldx, oldy);
         cursor();
     }
 #endif

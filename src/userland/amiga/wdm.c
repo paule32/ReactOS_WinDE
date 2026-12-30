@@ -1,4 +1,5 @@
 #include "amiga174.h"
+#include "edit.h"
 static int clamp(int x, int a, int b)
 {
     return x < a ? a : x > b ? b : x;
@@ -75,6 +76,8 @@ static int order[WB_WINDOWS], front, mx, my, selection, drag, dragx, dragy, menu
 static int scroll_window, scroll_axis, scroll_grab, shell_slot, screen_top, resize_edges,
     shell_opened;
 static u32 previous, last_click;
+static u32 last_text_click;
+static int last_text_field;
 static int icon_window, icon_id, icon_x, icon_y, ctrl177, drag_ctrl, icon_moved183;
 static int clip_drive, clip_count, clip_mode;
 static char clip_image[13], clip_parent[128], clip_names[A177_ENTRIES][31];
@@ -126,6 +129,8 @@ static void close_window(int n)
     if (n < 0)
         return;
     win[n].open = 0;
+    if (win[n].kind == A233_FTP_WINDOW)
+        wire->ftp_action233 = 3;
     wire->drawers[n].count = 0;
     wire->marks[n] = 0;
     if (n == shell_slot)
@@ -155,6 +160,7 @@ static void defaults(void)
         wire->marks[i] = 0;
     wire->gui_slot = wire->context_slot = -1;
     wire->gui_action = wire->dialog = wire->dialog_len = wire->context_new = 0;
+    wire->shell_anchor = wire->dialog_anchor = 0;
     wire->notice[0] = 0;
     for (int i = 0; i < WB_WINDOWS; i++)
     {
@@ -171,6 +177,7 @@ static void defaults(void)
     menu = -1;
     hover = -1;
     last_id = -1;
+    last_text_field = -1;
     last_window = -2;
     screen_top = WB_MARGIN;
     resize_edges = 0;
@@ -288,7 +295,23 @@ static void open_icon(int id)
 {
     if (id == A233_FTP_ICON)
     {
-        wire->ftp_action233 = 1;
+        for (int n = 0; n < WB_WINDOWS; ++n)
+            if (win[n].open && win[n].kind == A233_FTP_WINDOW)
+            {
+                raise_window(n);
+                return;
+            }
+        for (int n = 0; n < WB_WINDOWS; ++n)
+            if (!win[n].open)
+            {
+                int y = clamp(A233_FTP_Y, WB_MARGIN + WB_BAR, WB_BOTTOM - A233_FTP_HEIGHT);
+                if (y + screen_offset() + 24 >= WB_BOTTOM) return;
+                win[n] = (Win){A233_FTP_X, y, A233_FTP_WIDTH, A233_FTP_HEIGHT, 1,
+                               A233_FTP_WINDOW, 0, 0, -1};
+                raise_window(n);
+                wire->ftp_action233 = 1;
+                return;
+            }
         return;
     }
     if (amiga_starter_id181(id))
@@ -351,7 +374,7 @@ static void open_icon(int id)
         shell_slot = n;
         shell_count = shell_len = 0;
         shell_input[0] = 0;
-        wire->count = wire->len = wire->caret = 0;
+        wire->count = wire->len = wire->caret = wire->shell_anchor = 0;
         wire->input[0] = 0;
         shell_opened = 1;
     }
@@ -684,7 +707,7 @@ static int scrollbar_drag(void)
 static int resize_hit(const Win *v)
 {
     int x = mx - v->x, y = my - v->y - screen_offset(), e = 0;
-    if (x >= v->w - 21 && y >= v->h - 21)
+    if (x >= v->w - 21 && y >= v->h - 21 && v->kind != A233_FTP_WINDOW)
         return EDGE_R | EDGE_B;
     if (x < 4)
         e |= EDGE_L;
@@ -721,6 +744,19 @@ static int update_window_drag(void)
     o.y = wire->y;
     o.w = wire->w;
     o.h = wire->h;
+    if (o.kind == A233_FTP_WINDOW)
+    {
+        if (o.w < A233_FTP_WIDTH)
+        {
+            if (resize_edges & EDGE_L) o.x += o.w - A233_FTP_WIDTH;
+            o.w = A233_FTP_WIDTH;
+        }
+        if (o.h < A233_FTP_HEIGHT)
+        {
+            if (resize_edges & EDGE_T) o.y += o.h - A233_FTP_HEIGHT;
+            o.h = A233_FTP_HEIGHT;
+        }
+    }
     if (amiga_util_kind181(o.kind) && o.h < 174)
     {
         if (resize_edges & EDGE_T)
@@ -740,7 +776,14 @@ static void command(int tab, int row)
         if (row == 0)
             open_icon(selection);
         else if (row == 1)
-            close_window(front);
+        {
+            if (front >= 0) close_window(front);
+            else
+            {
+                screen_top = clamp(screen_top, WB_MARGIN, WB_BOTTOM - WB_BAR - A174_ENV_HEIGHT);
+                wire->dialog = A174_ENV_DIALOG;
+            }
+        }
     }
     else if (tab == 1)
     {
@@ -756,7 +799,11 @@ static void command(int tab, int row)
         if (row == 0)
             open_icon(14);
         else if (row == 1)
+        {
+            for (int i = 0; i < WB_WINDOWS; ++i)
+                if (win[i].open && win[i].kind == A233_FTP_WINDOW) close_window(i);
             defaults();
+        }
     }
 }
 static void copystr177(char *d, const char *s, int cap)
@@ -911,7 +958,7 @@ static void folder_dialog(void)
         return;
     }
     wire->dialog = 1;
-    wire->dialog_len = wire->dialog_caret = 0;
+    wire->dialog_len = wire->dialog_caret = wire->dialog_anchor = 0;
     wire->folder[0] = 0;
     wire->notice[0] = 0;
     wire->context_new = 0;
@@ -942,13 +989,31 @@ static void delete_ok178(void)
     save_clip177(n, 2);
     paste177(n, "", 2);
 }
-static int dialog_mouse(unsigned press)
+static int text_double_click(int field, u32 ticks)
+{
+    int fast = last_text_field == field && ticks - last_text_click <= 40;
+    last_text_field = fast ? -1 : field;
+    last_text_click = ticks;
+    return fast;
+}
+static int dialog_mouse(unsigned press, u32 ticks)
 {
     if (!wire->dialog)
         return 0;
     int y = dialog_y177();
     if (press & 1)
     {
+        if (wire->dialog == A174_ENV_DIALOG)
+        {
+            int top = amiga_environment_y(screen_top);
+            if (inside(mx, my, A174_ENV_X + 18, top + 36, 344, 112))
+            {
+                const unsigned targets[] = {2, 1, 3, 0};
+                wire->environment_target = targets[(my - top - 36) / 28];
+                wire->dialog = 0;
+            }
+            return 1;
+        }
         if (wire->dialog == 2)
         {
             if (inside(mx, my, 246, y + 68, 90, 25))
@@ -975,7 +1040,8 @@ static int dialog_mouse(unsigned press)
                 i++;
         }
         else if (inside(mx, my, 242, y + 26, 312, 27))
-            wire->dialog_caret = clamp((mx - 247) / 7, 0, wire->dialog_len);
+            amiga_edit_click(wire->folder, wire->dialog_len, (mx - 247) / 7,
+                             text_double_click(0, ticks), &wire->dialog_caret, &wire->dialog_anchor);
     }
     return 1;
 }
@@ -988,13 +1054,7 @@ static void mouse(int dx, int dy, u32 buttons, u32 ticks)
     int wheel = (int)(signed char)(buttons >> 8);
     buttons &= 7;
     u32 press = buttons & ~previous, release = previous & ~buttons;
-    if (wire->ftp_open233)
-    {
-        previous = buttons;
-        if (press & 1) wire->ftp_action233 = 2;
-        return;
-    }
-    if (dialog_mouse(press))
+    if (dialog_mouse(press, ticks))
     {
         previous = buttons;
         wire->wm.dirty = (press & 1) ? 1 : 0;
@@ -1122,7 +1182,14 @@ static void mouse(int dx, int dy, u32 buttons, u32 ticks)
                         start_window_drag(n, e);
                         id = -1;
                     }
-                    else if (scrollbar_press(n))
+                    else if (v->kind == A233_FTP_WINDOW && my >= y + 22)
+                    {
+                        wire->ftp_action233 = 2;
+                        if (mx >= v->x + 132 && my >= y + 94 && my < y + 214)
+                            wire->ftp_double_click = text_double_click(1 + (my - y - 94) / 24, ticks);
+                        id = -1;
+                    }
+                    else if (v->kind != A233_FTP_WINDOW && scrollbar_press(n))
                     {
                         id = -1;
                         if (was_front)
@@ -1140,6 +1207,17 @@ static void mouse(int dx, int dy, u32 buttons, u32 ticks)
                         wire->utility_slot = n;
                         wire->utility_key = amiga_calc_key181(row, col);
                         id = -1;
+                    }
+                    else if (v->kind == 15 && !wire->net_status232 && my >= y + 25)
+                    {
+                        int cols = shell_cols(v), row = 0;
+                        for (int i = 0; i < shell_count; ++i)
+                            row += shell_wrap(slen(shell_lines[i]), cols);
+                        int target = (my - y - 25 + v->sy) / 16 - row;
+                        int column = clamp((mx - v->x - 17) / 7, 0, cols - 1);
+                        if (target >= 0 && target <= (8 + shell_len) / cols)
+                            amiga_edit_click(wire->input, shell_len, target * cols + column - 8,
+                                             text_double_click(6, ticks), &wire->caret, &wire->shell_anchor);
                     }
                     else if (my < y + 22)
                     {
@@ -1262,7 +1340,7 @@ static void mouse(int dx, int dy, u32 buttons, u32 ticks)
         int n = hit_window();
         if (n < 0 && front == shell_slot)
             n = shell_slot;
-        if (n >= 0 && !amiga_util_kind181(win[n].kind))
+        if (n >= 0 && !amiga_util_kind181(win[n].kind) && win[n].kind != A233_FTP_WINDOW)
         {
             Win *v = win + n;
             int old = v->sy;
@@ -1287,8 +1365,12 @@ static void mouse(int dx, int dy, u32 buttons, u32 ticks)
 
 static void snapshot(amiga174 *r)
 {
+    int n = menu >= 0 || r->dialog || r->format_progress ? -1 : hit_window();
+    r->cursor_edges = drag >= 0 ? resize_edges : n >= 0 ? resize_hit(&win[n]) : 0;
+    r->ftp_slot233 = -1;
     for (int i = 0; i < WB_WINDOWS; i++)
     {
+        if (win[i].open && win[i].kind == A233_FTP_WINDOW) r->ftp_slot233 = i;
         r->wm.win[i] = win[i];
         r->wm.order[i] = order[i];
     }
@@ -1313,6 +1395,7 @@ void AmigaWindowEvent174(amiga174 *r)
     r->wm.dirty_slot = -1;
     r->icon_tracks = 0;
     r->ftp_action233 = 0;
+    r->ftp_double_click = 0;
     if (r->op == A174_WM_INIT)
     {
         defaults();
@@ -1325,6 +1408,11 @@ void AmigaWindowEvent174(amiga174 *r)
     else if (r->op == A181_START)
     {
         open_icon(r->utility_key);
+        r->wm.dirty = 1;
+    }
+    else if (r->op == A233_FTP_CLOSE)
+    {
+        close_window(r->ftp_slot233);
         r->wm.dirty = 1;
     }
     else if (r->op == A174_MOUSE)
@@ -1387,7 +1475,16 @@ void AmigaWindowEvent174(amiga174 *r)
         if (r->dialog && r->op == A174_KEY && !(r->flags & 1))
         {
             unsigned a = r->ascii;
-            if (r->dialog == 2)
+            if (r->dialog == A174_ENV_DIALOG)
+            {
+                if (a == 27) r->dialog = 0;
+                if (a >= '1' && a <= '3')
+                {
+                    r->environment_target = a == '1' ? 2 : a == '2' ? 1 : 3;
+                    r->dialog = 0;
+                }
+            }
+            else if (r->dialog == 2)
             {
                 if (a == 13)
                     delete_ok178();
@@ -1396,26 +1493,21 @@ void AmigaWindowEvent174(amiga174 *r)
                     r->dialog = 0;
                     r->context_slot = -1;
                 }
-                r->wm.dirty = 1;
-                snapshot(r);
-                wire = 0;
-                return;
             }
-            if (a == 13)
+            else if (a == 13)
                 folder_ok();
             else if (a == 27)
             {
                 r->dialog = 0;
                 r->context_slot = -1;
             }
-            else if ((r->scan & 255) == 0x4b)
-                r->dialog_caret = clamp(r->dialog_caret - 1, 0, r->dialog_len);
-            else if ((r->scan & 255) == 0x4d)
-                r->dialog_caret = clamp(r->dialog_caret + 1, 0, r->dialog_len);
-            else if ((r->scan & 255) == 0x47)
-                r->dialog_caret = 0;
-            else if ((r->scan & 255) == 0x4f)
-                r->dialog_caret = r->dialog_len;
+            else if (amiga_edit_move(r->scan & 255, r->flags & 8, r->dialog_len,
+                                     &r->dialog_caret, &r->dialog_anchor))
+            {
+                /* The anchor remains fixed while Shift is held. */
+            }
+            else if ((a == 8 || (r->scan & 255) == 0x53) && r->dialog_anchor != r->dialog_caret)
+                r->dialog_len = amiga_edit_erase(r->folder, r->dialog_len, &r->dialog_caret, &r->dialog_anchor);
             else if (a == 8 && r->dialog_caret)
             {
                 r->dialog_caret--;
@@ -1429,13 +1521,16 @@ void AmigaWindowEvent174(amiga174 *r)
                     r->folder[i] = r->folder[i + 1];
                 r->dialog_len--;
             }
-            else if (a >= 32 && a < 127 && a != '/' && a != ':' && r->dialog_len < 30)
+            else if (a >= 32 && a < 127 && a != '/' && a != ':' &&
+                     (r->dialog_len < 30 || r->dialog_anchor != r->dialog_caret))
             {
+                r->dialog_len = amiga_edit_erase(r->folder, r->dialog_len, &r->dialog_caret, &r->dialog_anchor);
                 for (int i = r->dialog_len; i >= r->dialog_caret; i--)
                     r->folder[i + 1] = r->folder[i];
                 r->folder[r->dialog_caret++] = (char)a;
                 r->dialog_len++;
             }
+            if (!(r->flags & 8)) r->dialog_anchor = r->dialog_caret;
             r->wm.dirty = 1;
             snapshot(r);
             wire = 0;

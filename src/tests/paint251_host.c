@@ -120,6 +120,23 @@ static void input(const char *s)
 int main(void)
 {
     send(0, 0, 0);
+    for (int primitive = 12; primitive <= 15; ++primitive)
+    {
+        if (primitive == 13) continue; /* Polygon tool currently draws connected lines. */
+        blank(64, 42);
+        fg = rgba(0x000000);
+        bg = rgba(0xffff00);
+        pen = 2;
+        tool = primitive;
+        solid = 1;
+        stroke247(7, 7, MDI_DOWN);
+        stroke247(50, 34, MDI_UP);
+        assert(pic[20 * iw + 29] == bg && pic[7 * iw + 29] == fg);
+        assert(pic[20 * iw + 7] == fg && pic[0] == 0xffffffffu);
+        swap247(0);
+        assert(pic[20 * iw + 29] == 0xffffffffu);
+    }
+    send(0, 0, 0);
     /* The fixture passes a 32-bit wire address on a 64-bit, non-PIE host. */
     static byte247 staging[FILE_MAX247];
     FREE247(encoded);

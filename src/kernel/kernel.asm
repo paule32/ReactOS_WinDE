@@ -395,6 +395,7 @@ idle:
 %ifdef SHELL54
  call textui30_switch219
  call environment_switch221
+ call retro_environment_switch
 %endif
 %endif
 %endif

@@ -181,13 +181,88 @@ static int power_prepare228(shell_state54 *s)
     message("POWER228 REGISTRY AND STORAGE SYNC OK\n");
     return (int)port;
 }
+static void retire_amiga_shell(shell_state54 *s, ul_loader50 *loader, ul32 pid)
+{
+    ul_process *old=ul_process_find(&s->processes,pid);
+    if (!old) return;
+    ul_net_release117(&s->service,old->space);
+    (void)ul_process_exit(&s->processes,pid,0);
+    if (ul_loader_destroy50(loader)) (void)ul_process_reap(&s->processes,pid);
+}
+static int amiga_to_text(shell_state54 *s)
+{
+    if (!text_hardware221()) return 0;
+    ul_loader50 *old=allocate(s->env,sizeof *old);
+    if (!old) return 0;
+    *old=s->loader;
+    ul32 old_pid=s->pid,old_space=s->service.shell_space70;
+    zero(&s->loader,sizeof s->loader);
+    environment_shell_callbacks221(s);
+    environment_text_callbacks221(s);
+    ul_process *p=ul_spawn_source50(&s->loader,&s->processes,&s->shared.platform,&s->shared,
+        &s->service.fs,"DBASE      /SHELL32 EXE",0,"DBASE      ",ul_dll_invoke50,&s->invoke,iso_image55,&s->iso);
+    if (p) {
+        s->pid=p->pid;
+        s->service.shell_space70=p->space;
+        zero(&s->display211,sizeof s->display211);
+        ul32 result,init[4]={0};
+        clock_last152=clock_read152();init[1]=clock_last152;init[2]=(ul32)gui_available220();
+        clock_next152=s->env->ticks?*s->env->ticks+100u:0;
+        if (text_restore221() && call(s,REDE54_INIT,init,&result) && !result) {
+            s->invoke.service.loader=old;
+            retire_amiga_shell(s,old,old_pid);
+            s->invoke.service.loader=&s->loader;
+            release(s->env,old);
+            amiga_state174=0;
+            active=s;
+            message("AMIGA WORKBENCH TO DBASE\n");
+            return 1;
+        }
+        restore248(&s->display211.bold);
+        retire_amiga_shell(s,&s->loader,s->pid);
+        (void)vga_graph_start219((volatile ul16*)(uintptr_t)((const volatile ul32*)0x4000u)[5]);
+    }
+    s->loader=*old;
+    release(s->env,old);
+    s->pid=old_pid;
+    s->service.shell_space70=old_space;
+    s->service.present=0;s->service.present50=0;s->service.present60=0;s->service.present213=0;
+    s->service.gui_call=0;s->service.app_call70=0;s->service.swap_call144=0;
+    return 0;
+}
+static int switch_from_amiga(shell_state54 *s,unsigned op)
+{
+    unsigned target=op&255u;
+    if (op==C64221+ABORT221 && environment_prepared221==C64221) {
+        environment_prepared221=0;
+        return 1;
+    }
+    if (op==C64221+COMMIT221 && environment_prepared221==C64221) {
+        retire_amiga_shell(s,&s->loader,s->pid);
+        s->pid=s->service.shell_space70=0;
+        amiga_state174=0;
+        environment_prepared221=0;
+        message("AMIGA WORKBENCH TO C64\n");
+        return 1;
+    }
+    if (op!=target || environment_prepared221 || target<1 || target>3 ||
+        format_slot179.pid || ul_transfer_busy300(&s->service)) return 0;
+    app_stop_slot141(s,&s->app70);
+    app_stop_slot141(s,&s->ftp117);
+    if (!gui_idle219(s)) return 0;
+    if (target==TEXT221) return amiga_to_text(s);
+    if (target==2) return boot_start_gui219(s->env)==1;
+    if (!environment_c64221(s)) return 0;
+    environment_prepared221=C64221;
+    return 1;
+}
 static int boot_switch_environment221(unsigned op)
 {
     shell_state54 *s=desktop153;
     unsigned target=op&255u;
     if(target==POWER228 && op==POWER228 && active && !s)
         return gui_idle219(active)?power_prepare228(active):0;
-    if(!s)return 0;
+    if(!s)return amiga_state174?switch_from_amiga(amiga_state174,op):0;
     if(op&ABORT221){
         if(environment_prepared221!=target)return 0;
         if(target==AMIGA221)environment_retire_target221(s);

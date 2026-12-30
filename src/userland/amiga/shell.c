@@ -1,4 +1,5 @@
 #include "amiga174.h"
+#include "edit.h"
 #include "../shell32/app.h"
 #ifdef _WIN32
 #include "../shell32/pcm.h"
@@ -462,19 +463,39 @@ static void network_key232(amiga174 *r)
 }
 #ifdef REDE_FTP233
 #include "../netapps/ftp_editor233.h"
-static void ftp_dialog233(amiga174 *r, int start, unsigned button, unsigned key, unsigned scan)
+static void ftp_dialog233(amiga174 *r, unsigned action, unsigned key, unsigned scan)
 {
     const char *done = 0;
     r->ftp_action233 = 0;
     r->wm.dirty = 1;
     r->wm.dirty_slot = -1;
-    if (start)
+    if (action == 1)
     {
-        if (r->wm.screen_top > A233_FTP_Y - 24)
-            done = "Move the Workbench screen up before opening FTP Server";
-        else if (!open233()) done = FTP233_ERROR;
+        if (!open233()) done = FTP233_ERROR;
     }
-    else done = event233(button, key, scan);
+    else if (action == 3)
+        done = event233(5, 0, 0, 0);
+    else if (action == 2 && r->ftp_slot233 >= 0)
+    {
+        const amiga_window174 *v = &r->wm.win[r->ftp_slot233];
+        int x = r->wm.mx - v->x, y = r->wm.my - v->y - (r->wm.screen_top - 36);
+        unsigned button = x >= 392 && x < v->w - 5 && y >= 94 && y < 214 ?
+                          hit233(391, y) : hit233(x, y);
+        unsigned row = button - 20;
+        if (row < rows233() && field233(row))
+        {
+            int origin = row == ftp233.row ? edit_origin233() : 0;
+            int column = (x - 139) / 7;
+            if (row == ftp233.row && origin + column > ftp233.pos) --column;
+            focus233(ftp233.page, row, "");
+            const char *field = field233(row);
+            amiga_edit_click(field, len70(field), origin + column, r->ftp_double_click,
+                             &ftp233.pos, &ftp233.anchor);
+        }
+        else if (button)
+            done = event233(button, 0, 0, 0);
+    }
+    else done = event233(0, key, scan, r->flags & 8);
     r->ftp_open233 = !done;
     if (!done) project233(r->ftp_lines233, r->ftp_status233);
     else
@@ -482,6 +503,14 @@ static void ftp_dialog233(amiga174 *r, int start, unsigned button, unsigned key,
         wipe70(r->ftp_lines233, sizeof r->ftp_lines233);
         wipe70(r->ftp_status233, sizeof r->ftp_status233);
         cp(r->notice, sizeof r->notice, done);
+        if (r->ftp_slot233 >= 0)
+        {
+            unsigned op = r->op;
+            r->op = A233_FTP_CLOSE;
+            AmigaWindowEvent174(r);
+            r->op = op;
+            r->ftp_action233 = 0;
+        }
     }
 }
 #endif
@@ -529,24 +558,19 @@ int amiga_entry(amiga174 *r)
         prompt179(r);
         AmigaWindowEvent174(r);
 #ifdef REDE_FTP233
-        if (r->ftp_open233 || r->ftp_action233)
-        {
-            if (r->ftp_action233)
-                ftp_dialog233(r, r->ftp_action233 == 1,
-                    hit233(r->wm.mx-A233_FTP_X, r->wm.my-A233_FTP_Y), 0, 0);
-            return 0;
-        }
+        if (r->ftp_action233)
+            ftp_dialog233(r, r->ftp_action233, 0, 0);
 #endif
         if (r->wm.shell_slot < 0 && r->net_status232)
         {
             clear_secret232();
-            r->len = r->caret = 0;
+            r->len = r->caret = r->shell_anchor = 0;
             r->input[0] = 0;
         }
         if (r->wm.shell_opened)
         {
             pending_kind = 0;
-            r->caret = 0;
+            r->caret = r->shell_anchor = 0;
         }
         r->program[0] = 0;
         gui_command(r);
@@ -651,9 +675,9 @@ int amiga_entry(amiga174 *r)
     if (r->op != A174_KEY)
         return 0;
 #ifdef REDE_FTP233
-    if (r->ftp_open233)
+    if (r->ftp_open233 && r->ftp_slot233 == r->wm.front && !r->dialog)
     {
-        if (!(r->flags & 1)) ftp_dialog233(r, 0, 0, r->ascii, r->scan & 255);
+        if (!(r->flags & 1)) ftp_dialog233(r, 0, r->ascii, r->scan & 255);
         return 0;
     }
 #endif
@@ -680,6 +704,8 @@ int amiga_entry(amiga174 *r)
     }
     if (r->caret < 0 || r->caret > r->len)
         r->caret = r->len;
+    if (r->shell_anchor < 0 || r->shell_anchor > r->len)
+        r->shell_anchor = r->caret;
     unsigned scan = r->scan & 0xff;
     int cols = 1, slot = r->wm.shell_slot;
     if (slot >= 0 && slot < A174_WINDOWS)
@@ -688,67 +714,51 @@ int amiga_entry(amiga174 *r)
         if (cols < 1)
             cols = 1;
     }
+    if ((!a || (r->flags & 2)) &&
+        amiga_edit_move(scan, r->flags & 8, r->len, &r->caret, &r->shell_anchor))
+        goto changed;
     if (!a || (r->flags & 2) || a == 127)
         switch (scan)
         {
-        case 0x4b:
-            if (r->caret > 0)
-                r->caret--;
-            goto changed;
-        case 0x4d:
-            if (r->caret < r->len)
-                r->caret++;
-            goto changed;
         case 0x48:
             if (history_pos179 == history_count179 && r->len + 8 >= cols && r->caret + 8 >= cols)
                 r->caret = r->caret > cols ? r->caret - cols : 0;
             else
                 history_move179(r, 1);
+            r->shell_anchor = r->caret;
             goto changed;
         case 0x50:
             if (history_pos179 == history_count179 && r->len + 8 >= cols && r->caret < r->len)
                 r->caret = r->caret + cols < r->len ? r->caret + cols : r->len;
             else
                 history_move179(r, 0);
-            goto changed;
-        case 0x47:
-            r->caret = 0;
-            goto changed;
-        case 0x4f:
-            r->caret = r->len;
+            r->shell_anchor = r->caret;
             goto changed;
         case 0x49:
         case 0x51:
             goto changed;
         case 0x53:
-            if (r->caret < r->len)
-            {
-                for (int i = r->caret; i < r->len; i++)
-                    r->input[i] = r->input[i + 1];
-                r->len--;
-            }
+            if (r->shell_anchor == r->caret && r->caret < r->len) ++r->shell_anchor;
+            r->len = amiga_edit_erase(r->input, r->len, &r->caret, &r->shell_anchor);
             goto changed;
         default:
             break;
         }
     if (a == 8 || scan == 14)
     {
-        if (r->caret > 0)
-        {
-            r->caret--;
-            for (int i = r->caret; i < r->len; i++)
-                r->input[i] = r->input[i + 1];
-            r->len--;
-        }
+        if (r->shell_anchor == r->caret && r->caret > 0) --r->shell_anchor;
+        r->len = amiga_edit_erase(r->input, r->len, &r->caret, &r->shell_anchor);
         goto changed;
     }
     if (a != 13 && scan != 0x1c)
     {
-        if (a >= 32 && a <= 255 && r->len < A174_INPUT)
+        if (a >= 32 && a <= 255 && (r->len < A174_INPUT || r->shell_anchor != r->caret))
         {
+            r->len = amiga_edit_erase(r->input, r->len, &r->caret, &r->shell_anchor);
             for (int i = r->len; i >= r->caret; i--)
                 r->input[i + 1] = r->input[i];
             r->input[r->caret++] = (char)a;
+            r->shell_anchor = r->caret;
             r->len++;
         }
         goto changed;
@@ -790,11 +800,20 @@ execute:;
     if (network)
     {
         cp(r->program, sizeof r->program, network);
-        cp(r->argument, sizeof r->argument, arg);
+        cp(r->argument, sizeof r->argument, !*arg && eq(network, "FTPSRV.EXE") ? "/config /bg" : arg);
     }
 #ifdef REDE_FTP233
     else if (eq(s, "FTPSET"))
-        ftp_dialog233(r, 1, 0, 0, 0);
+    {
+        r->len = r->caret = r->shell_anchor = 0;
+        r->input[0] = 0;
+        r->op = A181_START;
+        r->utility_key = A233_FTP_ICON;
+        AmigaWindowEvent174(r);
+        r->op = A174_KEY;
+        if (r->ftp_action233) ftp_dialog233(r, r->ftp_action233, 0, 0);
+        return 0;
+    }
 #endif
     else if (eq(s, "CLEAR") || eq(s, "CLS"))
         r->count = 0;

@@ -95,11 +95,14 @@ void usb_key(const u8*r,u32 now){hid_event e;hid_report(&test_hid,r,now);while(h
 int state(int n,int f){Win*v=win+n;switch(f){case 0:return v->x;case 1:return v->y;case 2:return v->w;case 3:return v->h;case 4:return v->sx;case 5:return v->sy;default:return v->kind;}}
 int slot(void){return shell_slot;}int rows(void){return shell_slot>=0?shell_rows(win+shell_slot):0;}int cols(void){return shell_slot>=0?shell_cols(win+shell_slot):0;}
 int caret(void){return shell_caret;}
+int anchor(void){return request174.shell_anchor;}
+unsigned resize_cursor(void){return request174.cursor_edges;}
+int modal(void){return request174.dialog;}
 const char*input(void){return shell_input;}const char*line(int i){return shell_lines[i];}int count(void){return shell_count;}
 const char*program(void){return request174.program;}const char*argument(void){return request174.argument;}
 int active_drive179(void){return request174.active_drive;}
 int progress179(void){return request174.format_progress;}
-int continuation179(void){return pending174&&request174.op==A179_FORMAT_STEP;}
+int continuation179(void){return retro_wb_exchange174(13)&&request174.op==A179_FORMAT_STEP;}
 void progress_result179(int percent){request174.op=A174_RESULT;request174.success=2;request174.output[0]='P';int i=1;if(percent==100)request174.output[i++]='1';if(percent>=10)request174.output[i++]=(char)('0'+percent/10%10);request174.output[i++]=(char)('0'+percent%10);request174.output[i]=0;amiga_entry(&request174);pending174=1;retro_wb_exchange174(2);}
 int wheel179(int delta){u8 r[4]={0,0,0,(u8)delta},previous=0;hid_event e;if(!hid_mouse_report(r,4,&previous,&e))return 0;retro_wb_mouse(e.scan,e.ascii,e.flags,123);return dispatch();}
 void net_reply232(unsigned status){request174.net_result232=1;request174.net_status232=status;request174.op=A174_RESULT;request174.output[0]=0;request174.argument[0]=0;amiga_entry(&request174);pending174=1;retro_wb_exchange174(2);}
@@ -144,6 +147,28 @@ void result(int success){request174.op=A174_RESULT;request174.success=success;re
         self.assertEqual(self.lib.program(),b'NETSTOP')
         self.lib.net_reply232(0)
         self.assertFalse(any(b'sample' in self.lib.line(j) for j in range(self.lib.count())))
+        self.guards()
+    def test_edit_selection_and_resize_cursor(self):
+        self.start();self.lib.activate();self.click(130,200,10)
+        self.type(b'abc def')
+        for _ in range(3):
+            self.lib.retro_wb_key(0x4b,0,10);self.lib.dispatch()
+        self.assertEqual((self.lib.anchor(),self.lib.caret()),(7,4))
+        self.type(b'X');self.assertEqual(self.lib.input(),b'abc X')
+        n=self.lib.slot()
+        x,y,w,h=[self.lib.state(n,i) for i in range(4)]
+        for px,py,edges in [(x,y+30,1),(x+w-1,y+30,2),(x+40,y,4),(x+40,y+h-1,8),
+                            (x,y,5),(x+w-1,y,6),(x,y+h-1,9),(x+w-1,y+h-1,10)]:
+            self.move(px,py)
+            self.assertEqual(self.lib.resize_cursor(),edges)
+        # Close the shell and both initial drawers, then open the domain chooser.
+        self.click(x+10,y+12,100)
+        self.click(238,322,110)
+        self.click(76,102,120)
+        self.move(85,85,2,130);self.move(85,85,0,131)
+        self.assertEqual(self.lib.modal(),3)
+        self.lib.retro_wb_key(1,27,0);self.lib.dispatch()
+        self.assertEqual(self.lib.modal(),0)
         self.guards()
     def test_external_shell_wrap_and_commands(self):
         self.start();self.lib.activate();self.click(130,200,10);self.assertGreaterEqual(self.lib.slot(),0)

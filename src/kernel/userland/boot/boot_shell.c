@@ -35,6 +35,8 @@ typedef struct
     ul_invoker50 invoke;
     ul32 pid, owner141;
     int background;
+    int stop_pending;
+    ul_slice46 *slice;
 } app_slot117;
 #ifdef REDE_RDP278
 typedef struct {
@@ -220,6 +222,7 @@ static int mount_atapi235(shell_state54 *s)
     return 0;
 }
 static shell_state54 *desktop153;
+static shell_state54 *amiga_state174;
 #include "netapps.inc"
 #include "remote278.inc"
 #include "dbbridge267.inc"
@@ -482,6 +485,7 @@ static void install_gate(shell_state54 *s)
     ul32 *idt = s->env->idt, handler = (ul32)ul_cpu_gate46;
     s->gate_lo = idt[0x80 * 2];
     s->gate_hi = idt[0x80 * 2 + 1];
+    *s->env->amiga_irq=ul_cpu_tick_amiga;
     idt[0x80 * 2] = (handler & 65535u) | (8u << 16);
     idt[0x80 * 2 + 1] = (handler & 0xffff0000u) | 0xee00u;
     s->dos21_lo287=idt[0x21*2];s->dos21_hi287=idt[0x21*2+1];

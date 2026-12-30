@@ -136,6 +136,21 @@ int main(void)
         assert(!amiga_entry(&wb));
     }
     assert(wb.ftp_open233 && !strcmp(wb.ftp_lines233[0], "2125|"));
+    int ftp_slot=wb.ftp_slot233;
+    assert(ftp_slot>=0 && wb.wm.win[ftp_slot].kind==A233_FTP_WINDOW);
+    wb.op=A174_KEY;wb.scan=0x4b;wb.flags=10;
+    assert(!amiga_entry(&wb) && wb.ftp_lines233[11][3]>wb.ftp_lines233[11][2]);
+    wb.flags=0;wb.scan=0x4f;
+    assert(!amiga_entry(&wb) && !strcmp(wb.ftp_lines233[0],"2125|"));
+    /* A click outside the FTP window focuses the other window without closing FTP. */
+    wb.op=A174_MOUSE;wb.dx=116-wb.wm.mx;wb.dy=116-wb.wm.my;wb.flags=1;wb.scan=150;
+    assert(!amiga_entry(&wb) && wb.ftp_open233 && wb.wm.front!=ftp_slot);
+    wb.dx=wb.dy=0;wb.flags=0;
+    assert(!amiga_entry(&wb));
+    wb.dx=580-wb.wm.mx;wb.dy=240-wb.wm.my;wb.flags=1;
+    assert(!amiga_entry(&wb) && wb.ftp_open233 && wb.wm.front==ftp_slot);
+    wb.dx=wb.dy=0;wb.flags=0;
+    assert(!amiga_entry(&wb));
     wb.op = A174_KEY;
     wb.scan = 0x3d;
     assert(!amiga_entry(&wb));

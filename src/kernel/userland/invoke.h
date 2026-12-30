@@ -12,6 +12,7 @@ typedef struct
     ul32 *esp0;
 } ul_invoker50;
 int ul_call_entry50(ul_invoker50 *, ul32, ul32, const ul32 *, ul32, int, ul32 *);
+int ul_call_slice_amiga(ul_invoker50 *, ul32, ul32, ul32, ul_slice46 *, ul32 *);
 int ul_dll_invoke50(void *, ul32, ul32, ul32, ul32, ul32 *);
 int ul_exec50(ul_invoker50 *, ul32, ul32 *);
 #endif

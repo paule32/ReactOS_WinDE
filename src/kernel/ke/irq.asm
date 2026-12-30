@@ -12,7 +12,28 @@ irq_%1:
 irq_common:
  pushad
  cld
+%ifdef SHELL54
+ xor edi,edi
+ test byte [esp+40],3
+ jz .kernel
+ push ds
+ push es
+ push fs
+ push gs
+ mov edi,esp
+ mov ax,0x10
+ mov ds,ax
+ mov es,ax
+ mov fs,ax
+ mov gs,ax
+ mov ebx,[esp+48]
+ jmp .vector
+.kernel:
+%endif
  mov ebx,[esp+32]
+%ifdef SHELL54
+.vector:
+%endif
  ; Spurious IRQ7: no EOI. Spurious IRQ15: master EOI only.
  cmp ebx,7
  jne .slave_check
@@ -44,7 +65,6 @@ irq_common:
  jmp .ack
 .input:
  call ps2_irq
- mov ebx,[esp+32]
 %endif
 .ack:
  cmp ebx,8
@@ -55,6 +75,24 @@ irq_common:
  mov al,0x20
  out 0x20,al
 .done:
+%ifdef SHELL54
+ test edi,edi
+ jz .schedule
+ cmp ebx,0
+ jne .guest_restore
+ cmp dword [amiga_irq_callback],0
+ je .guest_restore
+ push edi
+ call [amiga_irq_callback]
+ add esp,4
+.guest_restore:
+ pop gs
+ pop fs
+ pop es
+ pop ds
+ jmp .restore
+.schedule:
+%endif
 %if STAGE >= 7
  cmp ebx,0
  jne .restore
@@ -68,3 +106,6 @@ irq_common:
  iretd
 align 4
 irq_counts: times 16 dd 0
+%ifdef SHELL54
+amiga_irq_callback dd 0
+%endif
