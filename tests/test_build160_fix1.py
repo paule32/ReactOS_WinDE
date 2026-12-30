@@ -3,6 +3,7 @@ The xorriso boundary is mocked for failure-path tests; no BIOS is emulated.
 """
 import _repo  # Set up project imports for direct test execution.
 from pathlib import Path
+from hashlib import sha256
 import sys
 import runpy
 import random
@@ -25,6 +26,8 @@ from native_layout119 import CODE_BYTES, CODE_END, META_MAGIC, META_OFFSET
 from tools.pack_kernel import checksum, pack_kernel_image
 from tools.pack_pe120 import pack_full299
 from tools.shell_bundle54 import RECOVERY235, build_bundle
+from tools.build_shell54 import DOS21_IMAGES386, NET_NAMES
+from tools.net_manifest70 import header as network_header
 from tools.build_stamp160 import (source_digest, finish, verify, invalidate,
                                  stamp_path, RELEASE, KERNEL_MARKER)
 
@@ -160,16 +163,17 @@ class PackedShellIso(unittest.TestCase):
     # The reported build appended the supervisor at 0x127860.
     module_offset = 0x127860 - KERNEL_BASE_30
 
-    def kernel(self, *, version=5, offset=None, last_entry=None, legacy=False):
+    def kernel(self, *, version=5, offset=None, last_entry=None, legacy=False,
+               rdp_magic=b'RDP1', accounts=16):
         if offset is None:
             offset = self.module_offset
-        kernel = bytearray(pad_kernel(KERNEL_MARKER + b'\n\0RDP278 LISTEN 3389\0', 30))
-        first_entry = KERNEL_BASE_30 + offset + 72
+        kernel = bytearray(pad_kernel(KERNEL_MARKER + b'\n\0RDP280 TRAY PIXEL OK\0', 30))
+        first_entry = KERNEL_BASE_30 + offset + 80
         entries = [first_entry + 4*i for i in range(16)]
         if last_entry is not None:
             entries[-1] = last_entry
-        struct.pack_into('<4sI16I', kernel, offset, b'ULB5', version, *entries)
-        kernel[offset + 72:offset + 128] = b'\xc3' * 56
+        struct.pack_into('<4sI16I4sI', kernel, offset, b'ULB5', version, *entries, rdp_magic, accounts)
+        kernel[offset + 80:offset + 144] = b'\xc3' * 64
         if legacy:
             kernel[TEXTUI_OFFSET:TEXTUI_OFFSET + 8] = b'TUI1\x04\0\0\0'
         return kernel
@@ -207,6 +211,13 @@ class PackedShellIso(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'embedded legacy text UI'):
             build_iso.validate_shell_kernel(self.kernel(legacy=True))
 
+    def test_api_reads_exact_rdp_count_without_debug_output(self):
+        for count in (0, 1, 16):
+            self.assertEqual(build_iso.validate_shell_kernel(self.kernel(accounts=count)), count)
+        for options in ({'accounts': 17}, {'rdp_magic': b'\0'*4}):
+            with self.assertRaisesRegex(ValueError, 'RDP build profile'):
+                build_iso.validate_shell_kernel(self.kernel(**options))
+
     def test_reported_rebuild_profile_reaches_iso_staging(self):
         # Synthetic disk with real LZMA envelopes and real recovery bundle
         # framing. Only the toolchain and the ISO staging boundary are mocked.
@@ -219,8 +230,11 @@ class PackedShellIso(unittest.TestCase):
             shell = root/'dist/shell54'
             shell.mkdir(parents=True)
             packed_pe = pack_full299(make_pe())
-            for name in RECOVERY235:
+            for name in set(RECOVERY235) | set(NET_NAMES) | set(DOS21_IMAGES386) | {'RDPSRV.EXE'}:
                 (shell/name).write_bytes(packed_pe)
+            self.assertNotIn('#define REDE_RDP278', network_header(shell))
+            (shell/'rdp278.on').write_text('16', encoding='ascii')
+            self.assertTrue(network_header(shell).startswith('#define REDE_RDP278 16\n'))
 
             disk = bytearray(FLOPPY_BYTES)
             disk[510:512] = b'\x55\xaa'
@@ -229,7 +243,9 @@ class PackedShellIso(unittest.TestCase):
                 disk[offset:offset + len(payload)] = payload
 
             kernel=self.kernel()
-            start=self.module_offset+128
+            start=self.module_offset+144
+            kernel[start:start+32] = sha256(packed_pe).digest()
+            start += 32
             noise=random.Random(330).randbytes(198700)
             kernel[start:start+len(noise)]=noise
             packed=pack_kernel_image(kernel,'lzma')
@@ -262,16 +278,18 @@ class PackedShellIso(unittest.TestCase):
                 image.write_bytes(expected)
                 finish(root, image, source_digest(root), rdp_accounts=16)
 
-            def verify_staging(data, stage, tree):
-                self.assertEqual(stage, 30)
-                self.assertEqual(data, expected)
+            def verify_staging(tree, shell_files):
                 self.assertEqual((tree/'boot.img').read_bytes(), expected)
+                self.assertEqual(shell_files['RDPSRV.EXE'], packed_pe)
                 raise ReachedStaging
 
             with patch.object(build_iso, 'ROOT', root), patch.object(sys, 'argv', ['build_iso.py', *flags]), \
                  patch.object(build_iso.shutil, 'which', return_value='xorriso'), \
                  patch.object(build_iso.subprocess, 'run', side_effect=simulate_build), \
-                 patch.object(build_iso, 'export_fixtures', side_effect=verify_staging):
+                 patch.object(build_iso, 'export_fixtures'), \
+                 patch('tools.desktop_assets156.stage_iso_assets'), \
+                 patch('tools.kmod_manifest91.verify_kernel', return_value={}), \
+                 patch.object(build_iso, 'stage_win32_apps', side_effect=verify_staging):
                 with self.assertRaises(ReachedStaging):
                     build_iso.main()
 

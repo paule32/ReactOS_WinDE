@@ -830,6 +830,9 @@ __attribute__((section(".ul_api"), used)) const struct
     int (*switch_environment221)(unsigned);
     int (*video_present280)(const unsigned *);
     void (*wallpaper_paint)(ul16 *,unsigned,unsigned,unsigned);
+    /* Build metadata follows the v5 entry table without changing its offsets. */
+    char rdp_magic[4];
+    ul32 rdp_accounts;
 } ul_boot_api = {REDE_BOOT_API_MAGIC, REDE_BOOT_SHELL_VERSION,
                  boot_main,       ul_cpu_abort46,
                  boot_event,      swap_fault144,
@@ -837,7 +840,13 @@ __attribute__((section(".ul_api"), used)) const struct
                  boot_editor159,  boot_panel159,
                  boot_launch160,  boot_graph_tick160,
                  boot_amiga174,   boot_amiga_event174, boot_start_gui219, boot_switch_environment221, vmware_bridge280,
-                 wallpaper_paint361};
+                 wallpaper_paint361, "RDP1",
+#ifdef REDE_RDP278
+                 REDE_RDP278
+#else
+                 0
+#endif
+};
 
-_Static_assert(sizeof(ul_boot_api)==(2u+REDE_BOOT_SHELL_ENTRIES)*sizeof(ul32),
-               "Ring-3 boot module API table size");
+_Static_assert(sizeof(ul_boot_api)==(4u+REDE_BOOT_SHELL_ENTRIES)*sizeof(ul32),
+               "Ring-3 boot module API and build metadata size");

@@ -11,3 +11,5 @@ __pycache__/
 # Private RDP account codes survive dist/ cleanup.
 /.rdp-local/
 /tmp
+/dist
+/dist

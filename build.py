@@ -184,6 +184,11 @@ for name, source, size in modules:
                 from boot_layout import KERNEL_BASE_30
                 base = KERNEL_BASE_30 + len(data)
                 ul = build_ul50(base, shell=shell_mode, iso_only=args.iso_only, usb_storage=args.usb_storage, usb_boot=args.usb_boot)
+                if shell_mode:
+                    from tools.boot_api50 import shell_rdp_accounts
+                    accounts = shell_rdp_accounts(ul)
+                    if accounts != args.rdp:
+                        raise ValueError(f'SHELL32 supervisor has {accounts} RDP accounts, build requested {args.rdp}')
                 data += ul
                 print(f'Ring-3 {"shell service" if shell_mode else "selftest"} module: {len(ul)} bytes at {base:#x}')
                 used = len(data)

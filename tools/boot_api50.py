@@ -22,6 +22,18 @@ _PROBE_BOOT_API_SIGNATURE = struct.pack(
 )
 _SHELL_BOOT_API_ENTRIES = struct.Struct(f"<{_DEFINITIONS['REDE_BOOT_SHELL_ENTRIES']}I")
 _PROBE_BOOT_API_ENTRIES = struct.Struct(f"<{_DEFINITIONS['REDE_BOOT_PROBE_ENTRIES']}I")
+_SHELL_RDP_PROFILE = struct.Struct('<4sI')
+
+
+def shell_rdp_accounts(module):
+    """Read the exact RDP account count after the validated SHELL32 API table."""
+    at = len(SHELL_BOOT_API_SIGNATURE) + _SHELL_BOOT_API_ENTRIES.size
+    if len(module) < at + _SHELL_RDP_PROFILE.size:
+        raise ValueError('truncated SHELL32 RDP build profile')
+    magic, accounts = _SHELL_RDP_PROFILE.unpack_from(module, at)
+    if magic != b'RDP1' or not 0 <= accounts <= 16:
+        raise ValueError('invalid SHELL32 RDP build profile')
+    return accounts
 
 
 def validate_boot_api(module, base, *, shell):

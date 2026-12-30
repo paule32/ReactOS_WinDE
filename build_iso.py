@@ -24,7 +24,7 @@ from boot_layout import (
 )
 from tools.boot_api50 import (
     SHELL_BOOT_API_ALIGNMENT, SHELL_BOOT_API_SIGNATURE, SHELL_BOOT_API_VERSION,
-    validate_boot_api,
+    shell_rdp_accounts, validate_boot_api,
 )
 from amiga_asset import SIGNATURE
 from tools.pack_kernel import unpack_kernel_image, packed_info, METHODS, MAGICS
@@ -108,17 +108,20 @@ def rdp_rebuild280(root, image, requested):
         return 0
     if type(count) is not int or not 1 <= count <= 16:
         return 0
-    at = KERNEL_LBA * SECTOR_BYTES
-    blob = image.read_bytes()[at:at + kernel_disk_bytes(30)]
-    kernel = unpack_kernel_image(blob[:packed_info(blob).packed_size])
-    if b'RDP278 LISTEN 3389' not in kernel:
+    try:
+        at = KERNEL_LBA * SECTOR_BYTES
+        blob = image.read_bytes()[at:at + kernel_disk_bytes(30)]
+        kernel = unpack_kernel_image(blob[:packed_info(blob).packed_size])
+        if validate_shell_kernel(kernel) != count:
+            return 0
+    except (OSError, ValueError):
         return 0
     print(f'RDP280: retaining --rdp {count} from verified boot image. Use --rdp 0 to disable.', flush=True)
     return count
 
 
 def validate_shell_kernel(kernel_image):
-    """Check the aligned supervisor table in the unpacked Stage 30 kernel."""
+    """Validate the supervisor table and return its RDP account count."""
     if kernel_image[TEXTUI_OFFSET:TEXTUI_OFFSET + len(TEXTUI_SIGNATURE)] == TEXTUI_SIGNATURE:
         raise ValueError('SHELL32 kernel contains embedded legacy text UI')
     module = memoryview(kernel_image)
@@ -129,8 +132,25 @@ def validate_shell_kernel(kernel_image):
             validate_boot_api(module[offset:], KERNEL_BASE_30 + offset, shell=True)
         except ValueError:
             continue
-        return
+        return shell_rdp_accounts(module[offset:])
     raise ValueError(f'kernel lacks a valid SHELL32 supervisor API v{SHELL_BOOT_API_VERSION} table')
+
+
+def validate_rdp_build(kernel_accounts, record, requested, verified, server_dir):
+    from tools.net_manifest70 import rdp_accounts
+    count = record.get('rdp_accounts', 0)
+    if type(count) is not int or not 0 <= count <= 16:
+        raise ValueError('Invalid RDP account count in build stamp')
+    if requested is not None and count != requested:
+        raise ValueError(f'Boot image has {count} RDP accounts. Use --rebuild --rdp {requested}.')
+    if kernel_accounts != count:
+        raise ValueError(f'RDP account mismatch: supervisor has {kernel_accounts}, build stamp has {count}')
+    server_accounts = rdp_accounts(server_dir)
+    if server_accounts != count:
+        raise ValueError(f'RDP account mismatch: server build has {server_accounts}, build stamp has {count}')
+    if bool(count) != ('RDPSRV.EXE' in verified):
+        raise ValueError(f'RDP server PE mismatch for {count} accounts; rebuild with build.py')
+    return count
 
 
 def main():
@@ -220,7 +240,7 @@ def main():
                         raise ValueError('kernel lacks ISO-only shell startup')
                 else:
                     shell_files=parse_bundle(data[at:at+SHELL_BUNDLE_MAX])
-                validate_shell_kernel(kernel_image)
+                kernel_accounts = validate_shell_kernel(kernel_image)
             except (ValueError, OSError) as exc:
                 raise SystemExit(f'Stage 30 shell image invalid: {exc}; rebuild with build.py --stage 30') from exc
         elif kernel_image[TEXTUI_OFFSET:TEXTUI_OFFSET + len(TEXTUI_SIGNATURE)] != TEXTUI_SIGNATURE:
@@ -280,15 +300,9 @@ def main():
                     raise ValueError('GMP32 DLL/build stamp mismatch')
                 if args.gmp is not None and args.gmp!=bool(gmp_enabled):
                     raise ValueError('GMP32 build option mismatch; use --rebuild')
-                count = record.get('rdp_accounts', 0)
-                if args.rdp is not None and count != args.rdp:
-                    raise ValueError(f'Boot image has {count} RDP accounts. Use --rebuild --rdp {args.rdp}.')
                 if b'RDP280 TRAY PIXEL OK' not in kernel_image:
                     raise ValueError('Missing Project 280 taskbar code. Check the kernel sources.')
-                if bool(count) != (b'RDP278 LISTEN 3389' in kernel_image) or bool(count) != ('RDPSRV.EXE' in verified):
-                    raise ValueError('RDP mismatch between boot image, build stamp and server PE.')
-                if count and int((ROOT/'dist/shell54/rdp278.on').read_text()) != count:
-                    raise ValueError('RDP account count differs between boot image and server build.')
+                count = validate_rdp_build(kernel_accounts, record, args.rdp, verified, ROOT/'dist/shell54')
             except (ValueError,OSError) as exc: raise SystemExit(f'Network PE images invalid: {exc}') from exc
             from tools.kmod_manifest91 import verify_kernel as verify_kmods
             try: modules=verify_kmods(ROOT/'dist/kmods',kernel_image)
