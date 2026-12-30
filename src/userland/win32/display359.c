@@ -12,7 +12,7 @@
 
 enum { BACKGROUND, SAVER, APPEARANCE, SETTINGS, ADVANCED, SAVE_PROMPT, MODE_TRIAL, SMALL_VIEW, PATTERN_VIEW361 };
 enum { CLOSE=1, ABOUT=2, TABS=10, CHOICE, SPIN, PREVIEW, DEPTH, RESOLUTION, ADVANCE, BACK,
-       ACTIVE=20, DIMENSIONS, MONITOR, POSITION, HARDWARE, STATUS, TRIAL_COUNTDOWN,
+       ACTIVE=20, DIMENSIONS, MONITOR, POSITION, HARDWARE, STATUS, TRIAL_COUNTDOWN, RESTORE_DEFAULT,
        BROWSE361=111, PATTERN361, APPLY_WALL361, WALL_FIT361,
        PAT_BLACK361=124, PAT_WHITE361, PAT_INVERT361, PAT_CLEAR361,
        PAT_LOAD361, PAT_SAVE361, PAT_CANCEL361, PAT_USE361, ACTION=400 };
@@ -163,8 +163,9 @@ static void make_page(unsigned next)
             label(ACTIVE,"",25,293,240,23);
             button(ADVANCE,"Advanced...",276,293,119,27);
             button(ACTION+'V',"Test mode",8,344,103,23);
-            button(CLOSE,"Close",210,344,94,23);
-            button(ACTION+'S',"Apply",311,344,97,23);
+            button(RESTORE_DEFAULT,"Standard wiederherstellen",116,344,164,23);
+            button(CLOSE,"Close",281,344,48,23);
+            button(ACTION+'S',"Apply",333,344,75,23);
         } else if (next==ADVANCED) {
             for (unsigned i=0;i<sizeof advanced_buttons/sizeof advanced_buttons[0];++i) {
                 const display_button *b=&advanced_buttons[i];
@@ -480,7 +481,8 @@ static REDE_LPARAM REDE_GDI_CALL display_proc(REDE_HWND h,uint32_t msg,REDE_WPAR
         } else if (id==DEPTH && view==SETTINGS) {
             unsigned choice=(unsigned)SendMessageA((REDE_HWND)b,REDE_CB_GETCURSEL,0,0);
             if (choice<3) { draft350.bpp=depths[choice]; status350="Color depth draft updated"; }
-        } else if (id==ADVANCE) advanced=1;
+        } else if (id==RESTORE_DEFAULT && view==SETTINGS) display351_restore_default();
+        else if (id==ADVANCE) advanced=1;
         else if (id==BACK) advanced=0;
         else if (id>=ACTION) display350_command(id-ACTION);
         return 0;

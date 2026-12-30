@@ -5,7 +5,7 @@ static video351_catalog modes={
     .flags=V351_SWITCH,.count=2,.adapter=~0u,
     .modes={{1,800,600,16,1600,V351_RGB565},{2,1024,768,32,4096,V351_XRGB8888}}
 };
-static unsigned now351,save_count351,revision351;
+static unsigned now351,save_count351,revision351,default_count;
 static vs297_config persisted351;
 static int query(void *ctx,video351_catalog *out){(void)ctx;*out=modes;return 0;}
 static int set(void *ctx,const video351_mode *m){
@@ -27,6 +27,12 @@ uint32_t RedeFsCall(rede_request54 *r){
     if(r->op==R54_VIDEO_BEGIN351)r->result=v351_begin(&driver,1,now351,r->offset,r->flags);
     else if(r->op==R54_VIDEO_CANCEL351||r->op==R54_VIDEO_CONFIRM351)
         r->result=v351_finish(&driver,1,r->offset,now351,r->op==R54_VIDEO_CONFIRM351);
+    else if(r->op==R54_VIDEO_DEFAULT){
+        assert(!r->offset && !r->flags && driver.state==V351_IDLE);
+        assert(!set(0,&modes.modes[0]));
+        ++default_count;
+        r->result=V351_DEFAULT_RESTORED;
+    }
     else assert(r->op==R54_VIDEO_QUERY351);
     v351_view(&driver,1,now351,(video351_view*)(uintptr_t)r->buffer);
     return 0;
@@ -64,7 +70,11 @@ int main(void)
     event(0,0,0);
     assert(draft350.monitors[0].width==1024 && label_has(DIMENSIONS,"1024 x 768"));
     assert(status_has("Saved display mode restored"));
+    click(180,352);
+    assert(default_count==1 && modes.active==0 && view==SETTINGS && !owned351);
+    assert(label_has(DIMENSIONS,"800 x 600") && label_has(ACTIVE,"800 x 600"));
+    assert(status_has("saved mode cleared") && save_count351==1);
     event(7,0,0);
     assert(!test_allocations);
-    puts("Project 351: DISPLAY mode selection, countdown, confirmation, cancellation, expiry and independent save OK");
+    puts("Project 351: DISPLAY selection, timed trial and default reset OK");
 }

@@ -25,6 +25,9 @@ static const char *display351_status(unsigned rc){
     case V351_CONFIRMED_UNSAVED:return "Display mode kept for this session; registry save failed";
     case V351_RESTORED:return "Saved display mode restored";
     case V351_SAVED_MODE_UNAVAILABLE:return "Saved display mode unavailable; using the current mode";
+    case V351_DEFAULT_RESTORED:return "Default 800 x 600 restored; saved mode cleared";
+    case V351_DEFAULT_UNSAVED:return "800 x 600 active; could not clear the saved mode";
+    case V351_DEFAULT_UNAVAILABLE:return "The 800 x 600 default mode is unavailable";
     case V351_RECOVERY_FAILED:return "Recovery failed; switching disabled until reboot";
     case V351_LOST:return "Mode changed unexpectedly; previous mode restored";
     default:return "Mode unavailable or invalid";
@@ -63,6 +66,13 @@ static int display351_draft(unsigned index)
     m->scanout=c->scanout;
     draft350.bpp=c->modes[index].bpp;
     return 0;
+}
+static void display351_restore_default(void)
+{
+    unsigned rc=display351_call(R54_VIDEO_DEFAULT,0,0);
+    if (rc==V351_DEFAULT_RESTORED || rc==V351_DEFAULT_UNSAVED)
+        (void)display351_draft(capabilities351.catalog.active);
+    status350=display351_status(rc);
 }
 static void display351_select(void){
     const video351_catalog *c=&capabilities351.catalog;

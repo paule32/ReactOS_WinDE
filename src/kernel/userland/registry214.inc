@@ -162,6 +162,28 @@ unsigned ul_registry_import378(ul_shell54 *s, u8 *live, u32 *next, const u8 *dat
 #define VIDEO_MODE_VALUE394 "ConfirmedDesktopMode"
 enum { VIDEO_MODE_VERSION394=1, VIDEO_MODE_BYTES394=28 };
 
+static int video_clear_saved(ul_shell54 *s)
+{
+    u8 *live=s->registry_live336, *snap=registry_scratch214;
+    u32 seq;
+    int which;
+    if (!live || !regedit_mount377(s) || !reg375_load_stage(&s->fs,live,snap,&seq,&which))
+        return -1;
+
+    reg214_copy(registry_live_stage378+4,live,REG160_BYTES);
+    u8 *memory_value=reg214_value(registry_live_stage378,VIDEO_MODE_VALUE394,0);
+    u8 *disk_value=reg214_value(snap,VIDEO_MODE_VALUE394,0);
+    if (disk_value) {
+        reg214_zero(disk_value,108);
+        if (reg214_commit(&s->fs,snap,seq,which)<0) return -1;
+    }
+    if (memory_value) {
+        reg214_zero(memory_value,108);
+        reg214_copy(live,registry_live_stage378+4,REG160_BYTES);
+    }
+    return 0;
+}
+
 static unsigned video_mode_index394(const video351_catalog *catalog,const u8 *record)
 {
     if (reg214_get(record)!=VIDEO_MODE_VERSION394 || reg214_get(record+4)!=catalog->backend ||

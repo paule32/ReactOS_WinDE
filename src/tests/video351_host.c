@@ -201,6 +201,55 @@ static void persistence394(fake351 *backend)
     ul_video_restore394(&service);
     assert(!backend->cat.active && service.video351.last==V351_SAVED_MODE_UNAVAILABLE);
     assert(writes394==written);
+    backend->wrong_readback=0;
+    ul_video_restore394(&service);
+    assert(backend->cat.active==1);
+
+    rede_registry336 other={
+        .version=REDE_REGISTRY_ABI336,.operation=REG336_SET,.key=REDE_HKCU336,
+        .type=REG336_DWORD,.size=4,.path="SOFTWARE",.name="UnrelatedValue",
+        .data={42}
+    };
+    assert(ul_registry_api336(&service,&other,1)==REG336_OK);
+    written=writes394;
+
+    req351(&r,R54_VIDEO_DEFAULT,0,0);
+    backend->fail_restore=1;
+    assert(!call(&r) && r.result==V351_APPLY_FAILED && backend->cat.active==1);
+    backend->fail_restore=0;
+    assert(writes394==written);
+
+    deny_write394=1;
+    req351(&r,R54_VIDEO_DEFAULT,0,0);
+    assert(!call(&r) && r.result==V351_DEFAULT_UNSAVED && !backend->cat.active);
+    deny_write394=0;
+    assert(writes394==written);
+    restart394(backend);
+    ul_video_restore394(&service);
+    assert(backend->cat.active==1);
+
+    req351(&r,R54_VIDEO_DEFAULT,0,0);
+    assert(!call(&r) && r.result==V351_DEFAULT_RESTORED && !backend->cat.active);
+    assert(response351().state==V351_IDLE && writes394>written);
+    for (unsigned i=0;i<2;++i) {
+        assert(!fat_open(&service.fs,i?REG214_B:REG214_A,&file) &&
+               !reg214_slot(&file,0,saved,&seq));
+        assert(!reg214_value(saved,"ConfirmedDesktopMode",0));
+        value=reg214_value(saved,"UnrelatedValue",0);
+        assert(value && reg214_get(value+44)==42);
+    }
+    rede_registry336 query={
+        .version=REDE_REGISTRY_ABI336,.operation=REG336_QUERY,.key=other.key,
+        .name="ConfirmedDesktopMode"
+    };
+    assert(ul_registry_api336(&service,&query,0)==REG336_NOT_FOUND);
+
+    written=writes394;
+    req351(&r,R54_VIDEO_DEFAULT,0,0);
+    assert(!call(&r) && r.result==V351_DEFAULT_RESTORED && writes394==written);
+    restart394(backend);
+    ul_video_restore394(&service);
+    assert(!backend->cat.active && !service.video351.last && writes394==written);
     free(disk394);
 }
 int main(void){
@@ -216,6 +265,7 @@ int main(void){
     video351_view v=response351();assert(v.catalog.count==2);
     unsigned gen=v.generation;
     req351(&r,R54_VIDEO_BEGIN351,gen,1);assert(call(&r)&&!f.sets); /* no privileged scope */
+    req351(&r,R54_VIDEO_DEFAULT,0,0);assert(call(&r)&&!f.sets);
     service.video_ui_space351=space;
     req351(&r,R54_VIDEO_BEGIN351,gen,1);r.buffer=0;assert(call(&r)&&!f.sets);
     req351(&r,R54_VIDEO_BEGIN351,gen,1);r.length--;assert(call(&r)&&!f.sets);
@@ -223,6 +273,8 @@ int main(void){
     req351(&r,R54_VIDEO_BEGIN351,gen,1);memcpy(r.path,"C:",3);assert(call(&r)&&!f.sets);
     req351(&r,R54_VIDEO_BEGIN351,gen,1);assert(!call(&r)&&r.result==V351_OK&&f.cat.active==1);
     v=response351();assert(v.owned&&v.state==V351_TRIAL);
+    req351(&r,R54_VIDEO_DEFAULT,0,0);
+    assert(!call(&r)&&r.result==V351_BUSY&&f.cat.active==1&&response351().token==v.token);
     service.video_ui_space351=0;req351(&r,R54_VIDEO_CONFIRM351,v.token,0);assert(call(&r));
     ticks351=V351_TIMEOUT;req351(&r,R54_VIDEO_QUERY351,0,0);assert(!call(&r));
     v=response351();assert(v.last==V351_EXPIRED&&v.state==V351_IDLE&&f.cat.active==0);
@@ -230,5 +282,5 @@ int main(void){
     req351(&r,R54_VIDEO_BEGIN351,v.generation,1);assert(!call(&r));v=response351();
     req351(&r,R54_VIDEO_CONFIRM351,v.token,0);assert(!call(&r)&&r.result==V351_CONFIRMED_UNSAVED&&f.cat.active==1);
     persistence394(&f);
-    puts("Project 351: mode trials, owner/token, rollback, durable confirmation and startup restore OK");
+    puts("Project 351: mode trials, durable confirmation, startup restore and default reset OK");
 }

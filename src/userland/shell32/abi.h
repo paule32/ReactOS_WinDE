@@ -97,7 +97,8 @@ enum
     /* The trusted FTP process submits a copy of the input. Poll/cancel use
      * the same temporary path. A zero result means busy/pending. */
     R54_FTP_CREATE370, R54_FTP_APPEND370, R54_FTP_RENAME370, R54_FTP_REPLACE370,
-    R54_FTP_POLL370, R54_FTP_CANCEL370
+    R54_FTP_POLL370, R54_FTP_CANCEL370,
+    R54_VIDEO_DEFAULT /* DISPLAY.EXE only: restore 800x600 and clear the saved mode */
 };
 #define REDE54_METADATA354 2u /* DATE193 query: result=date/time, size=bytes, attr=attribute bits */
 enum { FTP_IO_READY370 = 1, FTP_IO_FAILED370 };

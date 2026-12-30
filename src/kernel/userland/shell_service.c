@@ -395,6 +395,31 @@ static unsigned video_save_confirmed394(ul_shell54 *s,const video351_control *co
     return ul_registry_api336(s,&r,1);
 }
 
+static unsigned video_restore_default(ul_shell54 *s,ul32 owner,uint32_t now)
+{
+    video351_control *c=&s->video351;
+    (void)v351_poll(c,now);
+    if (c->state==V351_FAULT) return V351_RECOVERY_FAILED;
+    if (c->state==V351_TRIAL) return V351_BUSY;
+    if (v351_refresh(c)) return V351_UNAVAILABLE;
+
+    const video351_catalog *catalog=&c->catalog;
+    unsigned index=V351_MAX;
+    for (unsigned i=0;i<catalog->count;++i) {
+        const video351_mode *mode=&catalog->modes[i];
+        if (mode->width!=800 || mode->height!=600) continue;
+        if (index==V351_MAX || i==catalog->active) index=i;
+        if (mode->bpp==16) { index=i; break; }
+    }
+    if (index==V351_MAX) return V351_DEFAULT_UNAVAILABLE;
+
+    unsigned rc=v351_begin(c,owner,now,c->generation,index);
+    if (rc==V351_OK) rc=v351_finish(c,owner,c->token,now,1);
+    if (rc!=V351_SAME && rc!=V351_CONFIRMED) return rc;
+    c->last=video_clear_saved(s)?V351_DEFAULT_UNSAVED:V351_DEFAULT_RESTORED;
+    return c->last;
+}
+
 /* Mode transaction has no filesystem or direct hardware pointer in its ABI.
  * The view buffer is checked before performing any mutation. */
 static int video_service351(ul_shell54 *s,ul_platform43 *p,ul32 space,rede_request54 *r){
@@ -410,6 +435,9 @@ static int video_service351(ul_shell54 *s,ul_platform43 *p,ul32 space,rede_reque
         if(op==R54_VIDEO_BEGIN351){
             rc=v351_begin(c,space,now,r->offset,r->flags);
             if(rc==V351_OK) c->started=now=*s->video_ticks351;
+        }else if(op==R54_VIDEO_DEFAULT){
+            if(r->offset||r->flags)return -1;
+            rc=video_restore_default(s,space,now);
         }else {
             if(r->flags)return -1;
             rc=v351_finish(c,space,r->offset,now,op==R54_VIDEO_CONFIRM351);
@@ -1173,7 +1201,7 @@ ul32 ul_shell_service54(void *ctx, ul_platform43 *p, ul32 space, ul32 fn, ul32 a
             return REDE54_ERR;
         if(r.op==R54_TRANSFER300)return transfer_service300(s,p,space,&r);
         r.result = r.size = r.attr = 0;
-        if(r.op>=R54_VIDEO_QUERY351&&r.op<=R54_VIDEO_CANCEL351){
+        if((r.op>=R54_VIDEO_QUERY351&&r.op<=R54_VIDEO_CANCEL351)||r.op==R54_VIDEO_DEFAULT){
             /* The reply structure and reply buffer must not overlap. */
             if((uint64_t)r.buffer<(uint64_t)a+sizeof r&&
                (uint64_t)a<(uint64_t)r.buffer+r.length)return REDE54_ERR;
