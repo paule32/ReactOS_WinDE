@@ -22,6 +22,157 @@ def section(s, start, end):
 
 @unittest.skipUnless(platform.system()=='Linux' and platform.machine() in ('x86_64','i686','i386') and shutil.which('as') and shutil.which('ld'), 'Linux x86 GNU assembler/linker required')
 class Desktop154(unittest.TestCase):
+    @unittest.skipUnless(platform.machine() == 'x86_64' and shutil.which('nasm'),
+                         'x86-64 NASM host required for mouse dispatch')
+    def test_right_click_promotes_the_window_before_client_damage(self):
+        window = (WM/'window.asm').read_text()
+        shell = (WM/'shell30.asm').read_text()
+        panel = (WM/'panel159.asm').read_text()
+        source = '\n'.join([
+            'bits 64\n%define STAGE 30\n%define SHELL54 1\nsection .text',
+            section(window, 'WM_X equ', '; EAX=x EBX=y ECX=w EDX=h ESI=trusted title'),
+            section(window, 'wm_hit:', '%if STAGE >= 30\nwm_windows times'),
+            section((WM/'shell28.asm').read_text(), 'sh_visible:', '; Activate/restore'),
+            section(shell, 'wm_raise:', 'wm_pick_focus:'),
+            section(shell, 'wm_click_reset:', 'wm_click_motion:'),
+            section(panel, 'PN_MODE equ', 'DISPLAY_KIND359 equ'),
+            section((WM/'mdi240.asm').read_text(), 'mdi_right241:', 'mdi_right_state241 dd'),
+            section((WM/'mdi242.asm').read_text(), 'mdi_changed242:', '; Borrow the existing drag'),
+            '''
+global _start
+%macro press_at 2
+ mov dword [mdi_right_state241],0
+ mov byte [comp_dirty],0
+ mov dword [gfx_cursor_x],%1
+ mov dword [gfx_cursor_y],%2
+ call mdi_right241
+%endmacro
+_start:
+ mov edi,event
+ mov esi,1
+ ; Hosted window 4 is partly covered by foreground window 5.
+ press_at 90,150
+ jnc fail
+ cmp byte [wm_zorder+WM_MAX155-1],4
+ jne fail
+ cmp byte [comp_dirty],1
+ jne fail
+ call mdi_right241      ; a held button must not send a second right-click
+ jc fail
+ cmp dword [calls],1
+ jne fail
+
+ inc esi
+ press_at 90,150        ; same window still uses the client dirty rectangle
+ jnc fail
+ cmp byte [comp_dirty],14
+ jne fail
+ cmp dword [mdi_owner242],4
+ jne fail
+
+ inc esi
+ mov dword [reply+PN_SELECTED],0
+ press_at 530,150       ; Registry 6 returns no changed client pixels
+ jnc fail
+ cmp byte [wm_zorder+WM_MAX155-1],6
+ jne fail
+ cmp byte [comp_dirty],1
+ jne fail
+
+ inc esi
+ mov dword [save_owner362],4
+ press_at 90,150        ; a modal dialog blocks its owner
+ jc fail
+ cmp dword [wm_focus],6
+ jne fail
+ cmp byte [comp_dirty],0
+ jne fail
+ cmp dword [calls],3
+ jne fail
+
+ inc esi
+ press_at 370,150       ; native console still gets the original event
+ jc fail
+ cmp dword [wm_focus],3
+ jne fail
+ cmp byte [comp_dirty],1
+ jne fail
+ cmp dword [calls],3
+ jne fail
+ xor esi,esi
+fail:
+ mov edi,esi
+ mov eax,60
+ syscall
+
+btn_focus_change167: ret
+mdi_focus_leave359: ret
+panel_call159:
+ cmp ebp,[wm_focus]
+ jne fail
+ cmp eax,2
+ jne fail
+ cmp edx,-1
+ jne fail
+ inc dword [calls]
+ mov eax,reply
+ ret
+panel_changed159: jmp mdi_changed242
+
+section .data
+wm_windows: times 2*WM_SIZE db 0
+ dd 350,80,170,170,0,1, 60,60,220,180,0,1
+ dd 130,120,180,150,0,1, 520,80,160,165,0,1
+ times (WM_MAX155-6)*WM_SIZE db 0
+wm_zorder: db 1,2,3,4,6
+ times WM_MAX155-6 db 0
+ db 5
+wm_focus dd 5
+sm_window_kind155 db 0,0,0,23,6,5
+ times WM_MAX155-6 db 0
+event dd 2,0,0,2
+reply: times PN_AVAILABLE db 0
+ dd 0x00180004
+ times PN_SELECTED-PN_AVAILABLE-4 db 0
+ dd 0x0020000c
+comp_work_h352 dd 566
+calls dd 0
+comp_dirty db 0
+sh_menu db 0
+console_menu db 0
+section .bss
+wm_button resd 1
+wm_click_target resd 1
+sh_hidden resd 4
+save_owner362 resd 1
+save_child362 resd 1
+app_menu_owner resd 1
+wm_system_menu resd 1
+gfx_cursor_x resd 1
+gfx_cursor_y resd 1
+mdi_right_state241 resd 1
+mdi_owner242 resd 1
+mdi_l242 resd 1
+mdi_t242 resd 1
+mdi_r242 resd 1
+mdi_b242 resd 1
+mdi_limit242 resb WM_MAX155
+mdi_work242 resb WM_MAX155
+comp_valid resb WM_MAX155
+'''])
+        # These routines use no implicit saved-register stack offsets.
+        registers = ('rax','rcx','rdx','rbx','rbp','rsi','rdi')
+        source = source.replace('pushad', '\n'.join('push '+r for r in registers))
+        source = source.replace('popad', '\n'.join('pop '+r for r in reversed(registers)))
+        source = re.sub(r'\b(push|pop) e(ax|bx|cx|dx|si|di|bp)\b', r'\1 r\2', source)
+        with tempfile.TemporaryDirectory() as d:
+            p=Path(d)
+            (p/'focus.asm').write_text(source)
+            subprocess.run(['nasm','-f','elf64',str(p/'focus.asm'),'-o',str(p/'focus.o')],check=True)
+            subprocess.run(['ld','-m','elf_x86_64',str(p/'focus.o'),'-o',str(p/'focus')],check=True)
+            result=subprocess.run([str(p/'focus')],timeout=5)
+            self.assertEqual(result.returncode,0,f'right-click host case {result.returncode}')
+
     def test_real_state_and_pixels(self):
         ts=(WM/'taskswitch154.asm').read_text()
         dlg=(WM/'dialog.asm').read_text()

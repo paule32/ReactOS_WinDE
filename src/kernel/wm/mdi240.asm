@@ -228,7 +228,8 @@ mdi_base240 dd 0
 mdi_stride247 dd 0
 mdi_capture_id240 dd 0
 
-; Forward the first right-button edge to the active hosted client.
+; Activate the hit window on the first right-button edge, then forward
+; the click when it has a hosted client.
 ; A signed x,y pair uses the same coordinate system as left-button events.
 mdi_right241:
  pushad
@@ -256,30 +257,32 @@ mdi_right241:
  cmp ebx,[comp_work_h352]
  jae .pass
  call wm_hit
- cmp eax,4
- jb .pass
- cmp byte [sm_window_kind155+eax-1],5
- je .paint247
- cmp byte [sm_window_kind155+eax-1],19
- je .paint247
- cmp byte [sm_window_kind155+eax-1],HOSTWIN_KIND359
- jae .paint247
- cmp byte [sm_window_kind155+eax-1],17
- jne .pass
-.paint247:
+ test eax,eax
+ jz .pass
  cmp eax,[save_owner362]
  je .pass
  call sh_visible
  jc .pass
- mov ebp,eax
- cmp byte [sm_window_kind155+ebp-1],5
- je .keep_z_order383
+ cmp eax,[wm_focus]
+ je .focused
  call wm_raise
-.keep_z_order383:
+ ; A change in stacking order needs a new desktop composition before
+ ; publishing any client damage. The old focus and taskbar also change.
+ mov byte [comp_dirty],1
+.focused:
  call wm_click_reset
- mov eax,ebp
- call wm_get
- jc .pass
+ cmp eax,4
+ jb .pass
+ cmp byte [sm_window_kind155+eax-1],5
+ je .forward
+ cmp byte [sm_window_kind155+eax-1],19
+ je .forward
+ cmp byte [sm_window_kind155+eax-1],HOSTWIN_KIND359
+ jae .forward
+ cmp byte [sm_window_kind155+eax-1],17
+ jne .pass
+.forward:
+ mov ebp,eax
  mov ecx,[gfx_cursor_y]
  sub ecx,[edi+WM_Y]
  mov eax,2
