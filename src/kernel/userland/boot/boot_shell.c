@@ -840,7 +840,7 @@ __attribute__((section(".ul_api"), used)) const struct
                  boot_editor159,  boot_panel159,
                  boot_launch160,  boot_graph_tick160,
                  boot_amiga174,   boot_amiga_event174, boot_start_gui219, boot_switch_environment221, vmware_bridge280,
-                 wallpaper_paint361, "RDP1",
+                 wallpaper_paint361, {'R', 'D', 'P', '1'},
 #ifdef REDE_RDP278
                  REDE_RDP278
 #else

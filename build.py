@@ -41,7 +41,8 @@ parser.add_argument('--usb-boot', action='store_true', help='Stage 30 BIOS EDD b
 parser.add_argument('--rdp',type=int,default=0,choices=range(17),metavar='N',help='Stage 30: enable 1..16 native TLS RDP accounts')
 parser.add_argument('--gmp', action=argparse.BooleanOptionalAction, default=None, help='Enable NASM GMP32 in text and GUI dBASE and CALC (default: normal Stage 30 shell)')
 parser.add_argument('--pack-pe', action='store_true', help='Project 361: one packed initialized image per PE32 application or DLL')
-parser.add_argument('--pack-kernel', type=str.lower, choices=METHODS, default=None, help='Kernel compression (Stage 30 shell default: deflate)')
+parser.add_argument('--pack-kernel', type=str.lower, choices=METHODS, default=None,
+                    help='Kernel compression (Stage 30 shell default: deflate with lzma fallback)')
 parser.add_argument('--pack-native', type=str.lower, choices=('none', *METHODS), default='none', help='Stage 30 native kernel module compression (default: none)')
 # Source audit operations run without NASM and never invalidate a boot image.
 for flag,help_text in (
@@ -58,9 +59,9 @@ args = parser.parse_args()
 shell_mode = args.stage == 30 and not (args.legacy_textui or args.userland_test or args.test_fault or args.test_pagefault)
 if args.gmp and not shell_mode: parser.error('--gmp requires Stage 30 shell')
 if args.gmp is None:args.gmp=shell_mode
-# The GUI kernel now exceeds the fixed BIOS staging slot with LZSS.
-# Retain the old loader for earlier stages and diagnostic boot profiles.
-if args.pack_kernel is None:
+# The boot decoder supports both codecs in the default Stage 30 shell profile.
+default_kernel_compression = args.pack_kernel is None
+if default_kernel_compression:
     args.pack_kernel = 'deflate' if shell_mode else 'lzss'
 if args.stage != 30 and (args.pack_kernel != 'lzss' or args.pack_native != 'none'):
     parser.error('new kernel/native compression methods require Stage 30')
@@ -207,6 +208,11 @@ for name, source, size in modules:
         packed = pack_kernel_image(data, args.pack_kernel)
         info = packed_info(packed)
         disk_size = kernel_disk_bytes(args.stage)
+        if shell_mode and default_kernel_compression and info.packed_size > disk_size:
+            print(f'Deflate kernel needs {info.packed_size} bytes for the {disk_size}-byte BIOS slot; trying LZMA')
+            packed = pack_kernel_image(data, 'lzma')
+            info = packed_info(packed)
+            profile['pack_kernel'] = info.method
         if info.unpacked_size != size or info.packed_size > disk_size:
             raise SystemExit(f'Packed kernel needs {info.packed_size} bytes; BIOS staging budget is {disk_size} bytes')
         if unpack_kernel_image(packed) != data:
