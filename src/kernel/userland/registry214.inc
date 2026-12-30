@@ -156,3 +156,57 @@ unsigned ul_registry_import378(ul_shell54 *s, u8 *live, u32 *next, const u8 *dat
     return regedit_mount377(s) ? reg378_import(&s->fs,live,next,registry_scratch214,
                                              registry_live_stage378,data,size) : REG378_IO;
 }
+
+/* Only a confirmed live mode is eligible at startup. The independent
+ * GraphicsConfig values still hold the editor's logical preferences. */
+#define VIDEO_MODE_VALUE394 "ConfirmedDesktopMode"
+enum { VIDEO_MODE_VERSION394=1, VIDEO_MODE_BYTES394=28 };
+
+static unsigned video_mode_index394(const video351_catalog *catalog,const u8 *record)
+{
+    if (reg214_get(record)!=VIDEO_MODE_VERSION394 || reg214_get(record+4)!=catalog->backend ||
+        reg214_get(record+8)!=catalog->adapter || reg214_get(record+12)!=catalog->scanout)
+        return V351_MAX;
+    for (unsigned i=0;i<catalog->count;++i) {
+        const video351_mode *mode=&catalog->modes[i];
+        if (reg214_get(record+16)==mode->width && reg214_get(record+20)==mode->height &&
+            reg214_get(record+24)==mode->bpp)
+            return i;
+    }
+    return V351_MAX;
+}
+
+void ul_video_restore394(ul_shell54 *s)
+{
+    video351_control *control=&s->video351;
+    if (!s->video_ticks351 || control->state!=V351_IDLE || s->format_pending) return;
+    if (!s->mounted) {
+        rede_request54 request={0};
+        if (mount(s,&request)) return;
+    }
+    u32 seq;
+    int which;
+    if (reg214_load(&s->fs,registry_scratch214,&seq,&which)) return;
+    const u8 *value=reg214_value(registry_scratch214,VIDEO_MODE_VALUE394,0);
+    if (!value) return;
+    control->last=V351_SAVED_MODE_UNAVAILABLE;
+    if (reg214_get(value+4)!=REG336_BINARY || reg214_get(value+8)!=VIDEO_MODE_BYTES394 ||
+        v351_refresh(control))
+        return;
+
+    unsigned mode=video_mode_index394(&control->catalog,value+44);
+    if (mode>=control->catalog.count) return;
+    if (mode==control->catalog.active) {
+        control->last=V351_RESTORED;
+        return;
+    }
+
+    /* Use the same verified transition and rollback as Test Mode. This is
+     * an internal request for a mode the user has already confirmed. */
+    unsigned now=*s->video_ticks351;
+    unsigned rc=v351_begin(control,UINT32_MAX,now,control->generation,mode);
+    if (rc==V351_OK)
+        rc=v351_finish(control,UINT32_MAX,control->token,now,1);
+    control->last=rc==V351_CONFIRMED?V351_RESTORED:
+        rc==V351_RECOVERY_FAILED?rc:V351_SAVED_MODE_UNAVAILABLE;
+}

@@ -96,6 +96,7 @@ fat32 *ul_shell_dos_volume288(ul_shell54 *, const char *, int, ul32 *);
 ul32 ul_shell_service54(void *, ul_platform43 *, ul32, ul32, ul32, ul32);
 unsigned ul_network_restore231(ul_shell54 *);
 int ul_registry_flush228(ul_shell54 *);
+void ul_video_restore394(ul_shell54 *);
 struct reg375_edit;
 void ul_registry_restore336(ul_shell54 *);
 unsigned ul_registry_api336(ul_shell54 *,rede_registry336 *,int);

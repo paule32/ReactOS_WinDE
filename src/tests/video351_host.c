@@ -1,4 +1,5 @@
 #include "../drivers/video/monitor_edid.h"
+#include "../native/registry214.h"
 /* Real supervisor transport plus deterministic mock mode backend.
  * No host graphics hardware is touched. */
 #define main storage_main351
@@ -101,6 +102,107 @@ static void req351(rede_request54 *r,unsigned op351,unsigned offset,unsigned fla
 static video351_view response351(void){
     video351_view v;assert(ul_copy46(&p,space,buffer351,&v,sizeof v,0));return v;
 }
+static u8 *disk394;
+static unsigned writes394;
+static int deny_write394;
+
+static int read394(void *ctx,u32 sector,void *buffer)
+{
+    (void)ctx;
+    if (sector>=SECTORS) return -1;
+    memcpy(buffer,disk394+(size_t)sector*512u,512);
+    return 0;
+}
+
+static int write394(void *ctx,u32 sector,void *buffer)
+{
+    (void)ctx;
+    if (sector>=SECTORS || deny_write394) return -1;
+    memcpy(disk394+(size_t)sector*512u,buffer,512);
+    ++writes394;
+    return 0;
+}
+
+static void restart394(fake351 *backend)
+{
+    backend->cat.active=0;
+    service.video351=(video351_control){.ctx=backend,.query=query351,.set=set351};
+    service.mounted=0;
+}
+
+static void persistence394(fake351 *backend)
+{
+    disk394=calloc(SECTORS,512);
+    assert(disk394);
+    reset_disk();
+    memcpy(disk394,boot,512);
+    memcpy(disk394+FAT1*512u,fat1,512);
+    memcpy(disk394+FAT2*512u,fat2,512);
+    u8 live[REG214_SIZE],saved[REG214_SIZE];
+    reg214_defaults(live);
+    u32 next=reg214_get(live);
+    service.registry_live336=live+4;
+    service.registry_next336=&next;
+    service.probe=probe;
+    service.read=read394;
+    service.write=write394;
+    restart394(backend);
+
+    /* Startup and an unconfirmed trial must leave a blank disk alone. */
+    ul_video_restore394(&service);
+    rede_request54 r;
+    req351(&r,R54_VIDEO_QUERY351,0,0);assert(!call(&r));
+    video351_view v=response351();
+    req351(&r,R54_VIDEO_BEGIN351,v.generation,1);
+    assert(!call(&r) && r.result==V351_OK && !writes394);
+    v=response351();
+    req351(&r,R54_VIDEO_CANCEL351,v.token,0);
+    assert(!call(&r) && r.result==V351_CANCELLED && !writes394);
+    v=response351();
+    req351(&r,R54_VIDEO_BEGIN351,v.generation,1);
+    assert(!call(&r) && r.result==V351_OK && !writes394);
+    v=response351();
+    req351(&r,R54_VIDEO_CONFIRM351,v.token,0);
+    assert(!call(&r) && r.result==V351_CONFIRMED && writes394);
+
+    unsigned written=writes394;
+    fatfile file;
+    u32 seq;
+    assert(!fat_open(&service.fs,REG214_A,&file) && !reg214_slot(&file,0,saved,&seq));
+    assert(!fat_open(&service.fs,REG214_B,&file) && !reg214_slot(&file,0,saved,&seq));
+    const u8 *value=reg214_value(saved,"ConfirmedDesktopMode",0);
+    assert(value && reg214_get(value+4)==REG336_BINARY && reg214_get(value+8)==28);
+    assert(reg214_get(value+60)==1024 && reg214_get(value+64)==768);
+
+    restart394(backend);
+    ul_video_restore394(&service);
+    assert(backend->cat.active==1 && service.video351.last==V351_RESTORED &&
+           service.video351.state==V351_IDLE && writes394==written);
+
+    /* A mode kept on a read-only volume is session-only. */
+    deny_write394=1;
+    req351(&r,R54_VIDEO_QUERY351,0,0);assert(!call(&r));v=response351();
+    req351(&r,R54_VIDEO_BEGIN351,v.generation,0);assert(!call(&r));v=response351();
+    req351(&r,R54_VIDEO_CONFIRM351,v.token,0);
+    assert(!call(&r) && r.result==V351_CONFIRMED_UNSAVED && !backend->cat.active);
+    deny_write394=0;
+    assert(writes394==written);
+    restart394(backend);
+    ul_video_restore394(&service);
+    assert(backend->cat.active==1 && writes394==written);
+
+    /* A mismatched adapter or a failed hardware readback leaves boot mode. */
+    restart394(backend);
+    ++backend->cat.adapter;
+    ul_video_restore394(&service);
+    assert(!backend->cat.active && service.video351.last==V351_SAVED_MODE_UNAVAILABLE);
+    --backend->cat.adapter;
+    backend->wrong_readback=1;
+    ul_video_restore394(&service);
+    assert(!backend->cat.active && service.video351.last==V351_SAVED_MODE_UNAVAILABLE);
+    assert(writes394==written);
+    free(disk394);
+}
 int main(void){
     monitor_edid391();
     transactions351();
@@ -126,6 +228,7 @@ int main(void){
     v=response351();assert(v.last==V351_EXPIRED&&v.state==V351_IDLE&&f.cat.active==0);
     service.video_ui_space351=space;
     req351(&r,R54_VIDEO_BEGIN351,v.generation,1);assert(!call(&r));v=response351();
-    req351(&r,R54_VIDEO_CONFIRM351,v.token,0);assert(!call(&r)&&r.result==V351_CONFIRMED&&f.cat.active==1);
-    puts("Project351: verified catalog, owner/token, stale/invalid, confirmation, timeout wrap, rollback, failure latch and real syscall isolation OK");
+    req351(&r,R54_VIDEO_CONFIRM351,v.token,0);assert(!call(&r)&&r.result==V351_CONFIRMED_UNSAVED&&f.cat.active==1);
+    persistence394(&f);
+    puts("Project 351: mode trials, owner/token, rollback, durable confirmation and startup restore OK");
 }

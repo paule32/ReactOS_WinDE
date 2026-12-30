@@ -75,6 +75,7 @@ textui30_switch219:
  call comp_boot_finish
  jc fatal
  call ui_font_finish156
+ call ul_video_restore394
  mov esi,wm_ready
  call debug_string
  jmp .done

@@ -21,7 +21,10 @@ static const char *display351_status(unsigned rc){
     case V351_APPLY_FAILED:return "Switch failed; previous mode verified";
     case V351_CANCELLED:return "Previous mode restored";
     case V351_EXPIRED:return "Time expired; previous mode restored";
-    case V351_CONFIRMED:return "Current display mode kept";
+    case V351_CONFIRMED:return "Display mode kept and saved";
+    case V351_CONFIRMED_UNSAVED:return "Display mode kept for this session; registry save failed";
+    case V351_RESTORED:return "Saved display mode restored";
+    case V351_SAVED_MODE_UNAVAILABLE:return "Saved display mode unavailable; using the current mode";
     case V351_RECOVERY_FAILED:return "Recovery failed; switching disabled until reboot";
     case V351_LOST:return "Mode changed unexpectedly; previous mode restored";
     default:return "Mode unavailable or invalid";

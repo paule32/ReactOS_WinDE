@@ -377,6 +377,24 @@ static int writes300(const rede_request54 *r){
         r->op==R54_RENAME_DIR130||r->op==R54_REMOVE_DIR130||r->op==R54_STORE250||
         (r->op==R54_ATTR&&r->flags)||(r->op==R54_DATE193&&r->length);
 }
+static unsigned video_save_confirmed394(ul_shell54 *s,const video351_control *control)
+{
+    const video351_mode *mode=&control->target;
+    rede_registry336 r={
+        .version=REDE_REGISTRY_ABI336,.operation=REG336_SET,.key=REDE_HKCU336,
+        .type=REG336_BINARY,.size=VIDEO_MODE_BYTES394,
+        .path="SOFTWARE",.name=VIDEO_MODE_VALUE394
+    };
+    reg214_put(r.data,VIDEO_MODE_VERSION394);
+    reg214_put(r.data+4,control->backend);
+    reg214_put(r.data+8,control->adapter);
+    reg214_put(r.data+12,control->scanout);
+    reg214_put(r.data+16,mode->width);
+    reg214_put(r.data+20,mode->height);
+    reg214_put(r.data+24,mode->bpp);
+    return ul_registry_api336(s,&r,1);
+}
+
 /* Mode transaction has no filesystem or direct hardware pointer in its ABI.
  * The view buffer is checked before performing any mutation. */
 static int video_service351(ul_shell54 *s,ul_platform43 *p,ul32 space,rede_request54 *r){
@@ -395,6 +413,8 @@ static int video_service351(ul_shell54 *s,ul_platform43 *p,ul32 space,rede_reque
         }else {
             if(r->flags)return -1;
             rc=v351_finish(c,space,r->offset,now,op==R54_VIDEO_CONFIRM351);
+            if(rc==V351_CONFIRMED && video_save_confirmed394(s,c)!=REG336_OK)
+                c->last=rc=V351_CONFIRMED_UNSAVED;
         }
     }
     v351_view(c,space,now,&view);

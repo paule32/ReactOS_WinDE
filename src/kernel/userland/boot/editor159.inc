@@ -1157,6 +1157,10 @@ static int boot_graph_tick160(const ul32 *unused)
         return 0;
     unsigned now = *s->env->ticks;
     if((uintptr_t)unused==351){(void)v351_poll(&s->service.video351,now);return 0;}
+    if ((uintptr_t)unused==394) {
+        ul_video_restore394(&s->service);
+        return 0;
+    }
     (void)v351_poll(&s->service.video351,now);
 #ifdef REDE_RDP278
     unsigned command=(uintptr_t)unused;

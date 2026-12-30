@@ -57,6 +57,20 @@ ul_amiga_event174:
  mov edx,edi
  jmp ul_shell_call54
 
+ ; Both desktop entry paths call this once the real framebuffer is bound.
+ul_video_restore394:
+ pushad
+ mov eax,44
+ mov edx,394
+ call ul_shell_call54
+ cmp byte [comp_relayout392],0
+ je .done
+ mov byte [comp_dirty],0
+ call wm_paint
+.done:
+ popad
+ ret
+
 ul_video_tick351:
  pushad
  cmp byte [ul_boot_active50],0

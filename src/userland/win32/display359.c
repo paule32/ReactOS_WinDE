@@ -536,6 +536,10 @@ static int initialize(const dev295_snapshot *pci)
     wallpaper_load336();
     display350_load();
     display351_poll();
+    if (capabilities351.catalog.flags&V351_SWITCH)
+        (void)display351_draft(capabilities351.catalog.active);
+    if (capabilities351.last==V351_RESTORED || capabilities351.last==V351_SAVED_MODE_UNAVAILABLE)
+        status350=display351_status(capabilities351.last);
     return 1;
 }
 

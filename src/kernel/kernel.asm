@@ -261,6 +261,7 @@ start:
  jne .no_wdm153
  call wdm_start153
  call ui_font_finish156
+ call ul_video_restore394
 .no_wdm153:
 %endif
 %endif
