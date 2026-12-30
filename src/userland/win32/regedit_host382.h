@@ -162,7 +162,7 @@ uint32_t panel_entry159(panel159_wire *p)
         RedeHostInput(reg_root382,REDE_WM_CANCELMODE,0,0);
         reg_host382.captured=reg_close382=0;
     } else if (op==1) {
-        p->a=min(p->a,800); p->b=min(p->b,600);
+        p->a=min(p->a,REDE_DESKTOP_WIDTH); p->b=min(p->b,REDE_DESKTOP_HEIGHT);
     } else if (op==MDI_DOWN && reg_is_reply382(p->a) && p->b!=UINT32_MAX) {
         p->a&=~REG382_REPLY;
     } else if (op==MDI_KEY) {
@@ -202,11 +202,12 @@ uint32_t panel_entry159(panel159_wire *p)
     p->help=RedeHostHorizontalResize(reg_root382);
     p->focus=reg_host382.captured;
     unsigned width=reg_host382.width;
+    uint16_t *pixels=frame565_pixels(&reg_host382.expanded,reg_pixels382,width,reg_host382.height);
     REDE_RECT dirty;
-    if (!RedeHostUpdate565(reg_root382,reg_pixels382+24*width+4,width,reg_host382.height-24,&dirty) ||
+    if (!pixels || !RedeHostUpdate565(reg_root382,pixels+24*width+4,width,reg_host382.height-24,&dirty) ||
         !RedeHostPopupLayer(reg_root382,&w->popups))
         return 1;
-    w->frame=(reg382_frame){.pixels=(uint32_t)(uintptr_t)reg_pixels382,.close=reg_close382};
+    w->frame=(reg382_frame){.pixels=(uint32_t)(uintptr_t)pixels,.close=reg_close382};
     if (dirty.left<dirty.right && dirty.top<dirty.bottom) {
         w->frame.dirty_from=(unsigned)(dirty.left+4)|((unsigned)(dirty.top+24)<<16);
         w->frame.dirty_to=(unsigned)(dirty.right+4)|((unsigned)(dirty.bottom+24)<<16);

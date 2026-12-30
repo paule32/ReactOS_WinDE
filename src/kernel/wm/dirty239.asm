@@ -50,16 +50,16 @@ cal_fast239:
  cmp dword [edi+WM_H],253
  jb .full
  mov eax,[edi+WM_X]
- cmp eax,800
+ cmp eax,[comp_width259]
  jae .full
  add eax,[edi+WM_W]
- cmp eax,800
+ cmp eax,[comp_width259]
  ja .full
  mov eax,[edi+WM_Y]
- cmp eax,SH_BAR
+ cmp eax,[comp_work_h352]
  jae .full
  add eax,[edi+WM_H]
- cmp eax,SH_BAR
+ cmp eax,[comp_work_h352]
  ja .full
  ; The supervisor returns the cached calculator snapshot (no Ring-3 call).
  push edi
@@ -72,8 +72,10 @@ cal_fast239:
  jz .full
  mov [cal_snapshot239],eax
  ; Calculate local bounding rectangle. Only selected controls are drawn.
- mov dword [cal_x0239],800
- mov dword [cal_y0239],600
+ mov eax,[edi+WM_W]
+ mov [cal_x0239],eax
+ mov eax,[edi+WM_H]
+ mov [cal_y0239],eax
  mov dword [cal_x1239],0
  mov dword [cal_y1239],0
  mov ecx,[cal_pending239]
@@ -131,11 +133,14 @@ cal_fast239:
  add eax,[edi+WM_Y]
  mov [comp_move_y1],eax
  mov eax,[edi+WM_Y]
- imul eax,1600
+ imul eax,[comp_pitch259]
  mov ecx,[edi+WM_X]
  lea eax,[COMP_DESK+eax+ecx*2]
  mov [gfx_base],eax
- mov dword [gfx_pitch],1600
+ push eax
+ mov eax,[comp_pitch259]
+ mov [gfx_pitch],eax
+ pop eax
  mov eax,[edi+WM_W]
  mov [gfx_width],eax
  mov eax,[edi+WM_H]
@@ -190,7 +195,8 @@ task_fast239:
  jz .clock
  call sh_tasks_paint239
  mov dword [exp_pub_x0238],SM155_TASK_X
- mov dword [exp_pub_x1238],SM155_TASK_END
+ mov eax,[sm_task_end392]
+ mov [exp_pub_x1238],eax
  test dword [task_pending239],2
  jz .publish
 .clock:
@@ -198,15 +204,22 @@ task_fast239:
  cmp dword [task_pending239],2
  jne .both
 %ifdef RDP_TRAY280
- mov dword [exp_pub_x0238],RDP_X280
+ mov eax,RDP_X280
 %else
- mov dword [exp_pub_x0238],698
+ mov eax,698
 %endif
+ add eax,[desktop_dx392]
+ mov [exp_pub_x0238],eax
 .both:
- mov dword [exp_pub_x1238],796
+ mov eax,[comp_width259]
+ sub eax,4
+ mov [exp_pub_x1238],eax
 .publish:
- mov dword [comp_move_y0],571
- mov dword [comp_move_y1],595
+ mov eax,[comp_work_h352]
+ add eax,5
+ mov [comp_move_y0],eax
+ add eax,24
+ mov [comp_move_y1],eax
  call wm_cursor_update
  mov byte [comp_only_cursor],3
  call comp_publish

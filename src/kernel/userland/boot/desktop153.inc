@@ -2,7 +2,7 @@
  * hash-bound PE images from the ISO are admitted. It owns no hardware
  * mappings, and has no access to the shell's disk/network/clipboard API. */
 #include "../../../userland/wdm/wdm.h"
-_Static_assert(sizeof(wdm_request153) == 68, "WDM153 wire layout");
+_Static_assert(sizeof(wdm_request153) == 76, "WDM153 wire layout");
 /* Normal GUI boot uses the primary loader. A live text-to-GUI handoff
  * prepares a separate WDM host before the text shell is retired. */
 static app_slot117 desktop_policy219;
@@ -66,6 +66,8 @@ static int desktop_exchange153(shell_state54 *s, wdm_request153 *r)
     for (unsigned i = 0; i < 48; i++)
         if (a[i] != b[i])
             return 0;
+    if (r->work_width != q.work_width || r->work_height != q.work_height)
+        return 0;
     r->result = q.result;
     r->rx = q.rx;
     r->ry = q.ry;
@@ -75,8 +77,8 @@ static int desktop_exchange153(shell_state54 *s, wdm_request153 *r)
 }
 static int desktop_rect153(const wdm_request153 *r)
 {
-    return r->rx >= 0 && r->rx <= WDM153_MAX_X && r->ry >= 0 && r->ry <= WDM153_MAX_Y &&
-           r->rw >= 64 && r->rw <= WDM153_WORK_W && r->rh >= 26 && r->rh <= 600;
+    return r->rx >= 0 && r->rx <= r->work_width-21 && r->ry >= 0 && r->ry <= r->work_height-21 &&
+           r->rw >= 64 && r->rw <= r->work_width && r->rh >= 26 && r->rh <= r->work_height+REDE_TASKBAR_HEIGHT;
 }
 static int desktop_reply153(const wdm_request153 *r)
 {
@@ -90,7 +92,7 @@ static int desktop_reply153(const wdm_request153 *r)
     case WDM153_TOGGLE:
         return n == 1 && desktop_rect153(r) &&
                (r->flags ? (r->rx == r->a && r->ry == r->b && r->rw == r->c && r->rh == r->d)
-                         : (!r->rx && !r->ry && r->rw == 800 && r->rh == 566));
+                         : (!r->rx && !r->ry && r->rw == r->work_width && r->rh == r->work_height));
     case WDM153_MOVE:
         return n <= 1 && desktop_rect153(r) && r->rw == r->w && r->rh == r->h;
     case WDM153_SIZE:

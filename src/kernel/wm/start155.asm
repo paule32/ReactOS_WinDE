@@ -3,14 +3,15 @@
 SM155_X equ 4
 SM155_W equ 220
 SM155_H equ 256
+; Boot self-tests exercise the BIOS start geometry.
 SM155_Y equ SH_BAR-SM155_H
+SM155_BRAND_Y equ SH_BAR-12
 SM155_ROW equ 36
 SM155_SUB_X equ SM155_X+SM155_W+2
 SM155_SUB_W equ 184
 SM155_SUB_ROW equ 24
 SM155_THIRD_X equ SM155_SUB_X+SM155_SUB_W+2
 SM155_BRAND_X equ 12
-SM155_BRAND_Y equ SH_BAR-12
 SM155_TASK_X equ 92
 SM155_TASK_END equ 690
 SM155_TASK_MAX equ 144
@@ -191,7 +192,8 @@ sm_panel155:
  test ebp,ebp
  jnz .sub
  mov eax,SM155_X+32
- mov ebx,SM155_Y+2
+ mov ebx,[comp_work_h352]
+ sub ebx,SM155_H-2
  mov ecx,SM155_W-34
  mov esi,SM155_ROW
  mov edi,sm_main155
@@ -207,7 +209,8 @@ sm_panel155:
  movzx ebx,byte [sh_hover]
  dec ebx
  imul ebx,SM155_ROW
- add ebx,SM155_Y+2
+ add ebx,[comp_work_h352]
+ sub ebx,SM155_H-2
  mov eax,SM155_SUB_X+2
  jmp .bounds
 .third:
@@ -225,9 +228,11 @@ sm_panel155:
  mov ecx,[edi]
  imul ecx,esi
  add ecx,ebx
- cmp ecx,SH_BAR-2
+ mov edx,[comp_work_h352]
+ sub edx,2
+ cmp ecx,edx
  jbe .fits
- sub ecx,SH_BAR-2
+ sub ecx,edx
  sub ebx,ecx
 .fits:
  mov ecx,SM155_SUB_W-4
@@ -394,15 +399,18 @@ sm_cache_capture157:
  mov byte [sm_cache_valid157],0
  call sm_safe157
  jc .done
- mov esi,COMP_DESK
- add esi,SM155_Y*1600
+ mov esi,[comp_work_h352]
+ sub esi,SM155_H
+ imul esi,[comp_pitch259]
+ add esi,COMP_DESK
  mov edi,COMP_MOVE_BG
  mov edx,SM155_H
  cld
 .row157:
  mov ecx,SM157_CACHE_W/2
  rep movsd
- add esi,(800-SM157_CACHE_W)*2
+ add esi,[comp_pitch259]
+ sub esi,SM157_CACHE_W*2
  dec edx
  jnz .row157
  mov byte [sm_cache_valid157],1
@@ -436,20 +444,26 @@ sm_fast_paint157:
  jc .full
  call comp_target
  mov esi,COMP_MOVE_BG
- mov edi,COMP_DESK
- add edi,SM155_Y*1600
+ mov edi,[comp_work_h352]
+ sub edi,SM155_H
+ imul edi,[comp_pitch259]
+ add edi,COMP_DESK
  mov edx,SM155_H
  cld
 .row157:
  mov ecx,SM157_CACHE_W/2
  rep movsd
- add edi,(800-SM157_CACHE_W)*2
+ add edi,[comp_pitch259]
+ sub edi,SM157_CACHE_W*2
  dec edx
  jnz .row157
  call sh_start_button157
  call sh_menu_paint157
- mov dword [comp_move_y0],SM155_Y
- mov dword [comp_move_y1],600
+ mov eax,[comp_work_h352]
+ sub eax,SM155_H
+ mov [comp_move_y0],eax
+ mov eax,[comp_height259]
+ mov [comp_move_y1],eax
  mov byte [comp_only_cursor],2
  call comp_publish
  inc dword [sm_fast_frames157]
@@ -540,7 +554,8 @@ sm_tasks155:
  mov eax,150
  cmp ecx,4
  jbe .stride
- mov eax,SM155_TASK_END-SM155_TASK_X
+ mov eax,[sm_task_end392]
+ sub eax,SM155_TASK_X
  xor edx,edx
  div ecx
 .stride:
@@ -552,7 +567,7 @@ sm_tasks155:
 ; EAX,EBX fresh left click. CF if handled by shell.
 sh_click155:
  pushad
- cmp ebx,SH_BAR
+ cmp ebx,[comp_work_h352]
  jb .menu
  cmp eax,84
  jae .task
@@ -584,14 +599,17 @@ sh_click155:
 %endif
  cmp eax,SM155_TASK_X
  jb .task_noop239
- cmp eax,SM155_TASK_END
+ cmp eax,[sm_task_end392]
  jae .task_noop239
  call sm_tasks155
  cmp dword [sm_task_total238],12
  jbe .task_button238
- cmp eax,650
+ mov ecx,[sm_task_end392]
+ sub ecx,40
+ cmp eax,ecx
  jb .task_button238
- cmp eax,670
+ add ecx,20
+ cmp eax,ecx
  jae .next_page238
  cmp dword [sm_task_first238],0
  je .task_noop239
@@ -1051,13 +1069,13 @@ sm_action155:
  mov edx,360
 .create159:
  ; Keep cascaded windows inside the usable desktop.
- mov edi,800
+ mov edi,[comp_width259]
  sub edi,ecx
  cmp eax,edi
  jbe .clamp_y238
  mov eax,edi
 .clamp_y238:
- mov edi,SH_BAR
+ mov edi,[comp_work_h352]
  sub edi,edx
  cmp ebx,edi
  jbe .clamped238
@@ -1517,7 +1535,8 @@ sm_signed_text155:
 sh_brand155:
  pushad
  mov eax,SM155_X+2
- mov ebx,SM155_Y+2
+ mov ebx,[comp_work_h352]
+ sub ebx,SM155_H-2
  mov ecx,28
  mov esi,SM155_H-4
  mov dx,WIN95_ACTIVE_TITLE
@@ -1525,7 +1544,8 @@ sh_brand155:
  cmp byte [COMP_BRAND_READY157],1
  jne .old156
  mov eax,SM155_X+4
- mov ebx,SM155_Y+6
+ mov ebx,[comp_work_h352]
+ sub ebx,SM155_H-6
  mov ecx,24
  mov esi,240
  mov ebp,COMP_BRAND157
@@ -1559,7 +1579,8 @@ sh_brand155:
  mov eax,SM155_X+8
  mov ebp,16
 .ttfrow156:
- mov ebx,SM155_BRAND_Y
+ mov ebx,[comp_work_h352]
+ sub ebx,12
  mov ecx,120
 .ttfpixel156:
  mov dx,[edi]
@@ -1602,7 +1623,8 @@ sh_brand155:
  mov eax,SM155_BRAND_X
  mov ebp,7
 .row:
- mov ebx,SM155_BRAND_Y
+ mov ebx,[comp_work_h352]
+ sub ebx,12
  mov ecx,90
 .pixel:
  cmp word [edi],0xffe0
@@ -1795,8 +1817,10 @@ sh_paint155:
 sh_tasks_paint239:
  pushad
  mov eax,SM155_TASK_X
- mov ebx,571
- mov ecx,SM155_TASK_END-SM155_TASK_X
+ mov ebx,[comp_work_h352]
+ add ebx,5
+ mov ecx,[sm_task_end392]
+ sub ecx,SM155_TASK_X
  mov esi,24
  mov dx,WIN95_FACE
  call gfx_fillrect
@@ -1808,7 +1832,8 @@ sh_tasks_paint239:
  mov eax,ebp
  imul eax,[sm_task_stride155]
  add eax,SM155_TASK_X
- mov ebx,571
+ mov ebx,[comp_work_h352]
+ add ebx,5
  mov ecx,[sm_task_stride155]
  sub ecx,6
  mov esi,24
@@ -1826,7 +1851,8 @@ sh_tasks_paint239:
  call sm_window_icon155
  pop eax
  add eax,4
- mov ebx,575
+ mov ebx,[comp_work_h352]
+ add ebx,9
  mov ecx,1
  call sm_icon155
  mov eax,edi
@@ -1847,16 +1873,20 @@ sh_tasks_paint239:
 .page_arrows238:
  cmp dword [sm_task_total238],12
  jbe .clock
- mov eax,650
- mov ebx,571
+ mov eax,[sm_task_end392]
+ sub eax,40
+ mov ebx,[comp_work_h352]
+ add ebx,5
  mov ecx,19
  mov esi,24
  call wm_bevel
  add eax,4
  add ebx,7
  call sm_left_arrow155
- mov eax,670
- mov ebx,571
+ mov eax,[sm_task_end392]
+ sub eax,20
+ mov ebx,[comp_work_h352]
+ add ebx,5
  mov ecx,19
  mov esi,24
  call wm_bevel
@@ -1871,25 +1901,31 @@ sh_clock_paint239:
  pushad
 %ifdef RDP_TRAY280
  ; The clock and the RDP button own disjoint rectangles.
- mov eax,746
+ mov eax,[comp_width259]
+ sub eax,54
  mov ecx,50
 %else
- mov eax,698
+ mov eax,[comp_width259]
+ sub eax,102
  mov ecx,98
 %endif
- mov ebx,571
+ mov ebx,[comp_work_h352]
+ add ebx,5
  mov esi,24
  mov dx,WIN95_FACE
  call gfx_fillrect
  call wm_sunken
 %ifdef RDP_TRAY280
- mov eax,751
- mov ecx,793
+ mov eax,[comp_width259]
+ sub eax,49
+ mov ecx,[comp_width259]
+ sub ecx,7
  add ebx,4
 %else
  add eax,12
  add ebx,4
- mov ecx,790
+ mov ecx,[comp_width259]
+ sub ecx,10
 %endif
  mov esi,sm_clock155
  xor edx,edx
@@ -1905,7 +1941,8 @@ sh_clock_paint239:
 sh_start_button157:
  pushad
  mov eax,4
- mov ebx,571
+ mov ebx,[comp_work_h352]
+ add ebx,5
  mov ecx,80
  mov esi,24
  mov dx,WIN95_FACE
@@ -1917,12 +1954,14 @@ sh_start_button157:
 .start_down: call wm_sunken
 .start_content:
  mov eax,8
- mov ebx,575
+ mov ebx,[comp_work_h352]
+ add ebx,9
  mov edx,SM_ICON_START
  mov ecx,1
  call sm_icon155
  mov eax,27
- mov ebx,575
+ mov ebx,[comp_work_h352]
+ add ebx,9
  mov ecx,81
  mov esi,sm_start_title155
  xor edx,edx
@@ -1935,7 +1974,8 @@ sh_menu_paint157:
  cmp byte [sh_menu],1
  jne .done
  mov eax,SM155_X
- mov ebx,SM155_Y
+ mov ebx,[comp_work_h352]
+ sub ebx,SM155_H
  mov ecx,SM155_W
  mov esi,SM155_H
  mov dx,WIN95_FACE
@@ -2072,11 +2112,13 @@ wm_switch_draw155:
  imul eax,SM155_TS_ROW
  add eax,54
  mov [sm_switch_h155],eax
- mov ebx,SH_BAR
+ mov ebx,[comp_work_h352]
  sub ebx,eax
  shr ebx,1
  mov [sm_switch_y155],ebx
- mov eax,(800-SM155_TS_W)/2
+ mov eax,[comp_width259]
+ sub eax,SM155_TS_W
+ shr eax,1
  mov [wm_switch_x154],eax
  mov ecx,SM155_TS_W
  mov esi,[sm_switch_h155]
@@ -2091,7 +2133,8 @@ wm_switch_draw155:
  call gfx_fillrect
  add eax,6
  add ebx,2
- mov ecx,(800+SM155_TS_W)/2-8
+ mov ecx,[wm_switch_x154]
+ add ecx,SM155_TS_W-8
  mov esi,sm_switch_title155
  mov dx,WIN95_HIGHLIGHT
  call ui_title_text
@@ -2519,7 +2562,7 @@ sm_help_line3 db 'Alt+Tab - select a window; release Alt.',0
 sm_help_line4 db 'Double click title to maximize or restore.',0
 sm_help_line5 db 'Mouse wheel scrolls the console.',0
 sm_info_line1 db 'ReactOS DE 2026 / IA-32',0
-sm_info_line2 db 'Desktop: 800 x 600 RGB565',0
+sm_info_line2 db 'Desktop: RGB565',0
 %ifdef SHELL54
 sm_info_line3 db 'Window slots: 128 (3 reserved)',0
 %else
@@ -2548,6 +2591,7 @@ sm_third_sel155 dd 0
 sm_sub_y155 dd 0
 sm_third_y155 dd 0
 sm_key_level155 dd 1
+sm_task_end392 dd SM155_TASK_END
 sm_task_count155 dd 0
 sm_task_stride155 dd 150
 sm_task_total238 dd 0

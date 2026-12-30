@@ -269,9 +269,9 @@ wm_menu_layout:
  mov ebx,[edi+WM_X]
  add ebx,[edi+WM_W]
  sub ebx,4
- cmp ebx,800
+ cmp ebx,[comp_width259]
  jbe .right
- mov ebx,800
+ mov ebx,[comp_width259]
 .right:
  sub ebx,[app_menu_w158]
  jc .bad
@@ -294,7 +294,7 @@ wm_menu_layout:
 .x_ready161:
  pop ebx
  pop edx
- cmp ecx,800
+ cmp ecx,[comp_width259]
  jae .bad
  mov [app_menu_tab_x],ecx
  push eax
@@ -322,9 +322,9 @@ wm_menu_layout:
  mov ebx,[edi+WM_Y]
  add ebx,[edi+WM_H]
  sub ebx,4
- cmp ebx,SH_BAR
+ cmp ebx,[comp_work_h352]
  jbe .ctx_bound161
- mov ebx,SH_BAR
+ mov ebx,[comp_work_h352]
 .ctx_bound161:
  sub ebx,edx
  jc .bad
@@ -334,7 +334,7 @@ wm_menu_layout:
 .normal_y161:
  mov [app_menu_y],eax
  add eax,edx
- cmp eax,SH_BAR
+ cmp eax,[comp_work_h352]
  ja .bad
  mov ebx,[edi+WM_Y]
  add ebx,[edi+WM_H]
@@ -1326,7 +1326,7 @@ wm_menu_copy161:
  pushad
  mov ebp,eax
  mov eax,[app_menu_cache_y161]
- imul eax,1600
+ imul eax,[comp_pitch259]
  mov ecx,[app_menu_cache_x161]
  lea eax,[COMP_DESK+eax+ecx*2]
  mov ebx,[app_menu_cache_w161]
@@ -1348,7 +1348,7 @@ wm_menu_copy161:
  movsw
 .even161:
  pop ecx
- mov eax,800
+ mov eax,[comp_width259]
  sub eax,ebx
  shl eax,1
  test ebp,ebp
@@ -1392,13 +1392,13 @@ wm_menu_capture161:
  jae .clip
  mov ecx,esi
 .clip:
- cmp ecx,800
+ cmp ecx,[comp_width259]
  jbe .right
- mov ecx,800
+ mov ecx,[comp_width259]
 .right:
- cmp edx,SH_BAR
+ cmp edx,[comp_work_h352]
  jbe .bottom
- mov edx,SH_BAR
+ mov edx,[comp_work_h352]
 .bottom:
  sub ecx,eax
  jbe .done
@@ -1424,7 +1424,8 @@ wm_menu_fast161:
  call wm_menu_safe161
  jc .full
  call comp_target
- mov dword [comp_move_y0],600
+ mov ecx,[comp_height259]
+ mov [comp_move_y0],ecx
  mov dword [comp_move_y1],0
  cmp byte [app_menu_cache161],1
  jne .new

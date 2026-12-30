@@ -185,8 +185,8 @@ int REDE_GDI_CALL SetMenu(REDE_HWND h,REDE_HMENU id)
 
 int REDE_GDI_CALL RedeSetMenuBarRect(REDE_HWND h,const REDE_RECT *r)
 {
-    if (!h || h!=root || (r && (r->left<0 || r->top<0 || r->right>800 ||
-        r->bottom>600 || r->right<=r->left || r->bottom-r->top<9))) return 0;
+    if (!h || h!=root || (r && (r->left<0 || r->top<0 || r->right>REDE_DESKTOP_WIDTH ||
+        r->bottom>REDE_DESKTOP_HEIGHT || r->right<=r->left || r->bottom-r->top<9))) return 0;
     if (attached_menu) mark(menu_bar());
     dismiss_popup();
     custom_bar=r!=0;

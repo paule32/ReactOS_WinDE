@@ -71,9 +71,9 @@ console_paint152:
  mov [comp_move_y0],eax
  mov eax,[edi+WM_Y]
  add eax,[edi+WM_H]
- cmp eax,SH_BAR
+ cmp eax,[comp_work_h352]
  jbe .end
- mov eax,SH_BAR
+ mov eax,[comp_work_h352]
 .end:
  mov [comp_move_y1],eax
  call wm_cursor_update
@@ -101,17 +101,17 @@ console_copy_rect152:
  pop ebx
  add eax,[edi+WM_X]
  add ebx,[edi+WM_Y]
- cmp eax,800
+ cmp eax,[comp_width259]
  jae .done
- cmp ebx,SH_BAR
+ cmp ebx,[comp_work_h352]
  jae .done
- mov edi,800
+ mov edi,[comp_width259]
  sub edi,eax
  cmp ecx,edi
  jbe .width
  mov ecx,edi
 .width:
- mov edi,SH_BAR
+ mov edi,[comp_work_h352]
  sub edi,ebx
  cmp esi,edi
  jbe .height
@@ -121,7 +121,8 @@ console_copy_rect152:
  jz .done
  test esi,esi
  jz .done
- imul edi,ebx,1600
+ mov edi,ebx
+ imul edi,[comp_pitch259]
  lea edi,[COMP_DESK+edi+eax*2]
  mov ebx,esi
  mov esi,ebp
@@ -135,7 +136,7 @@ console_copy_rect152:
  pop edi
  pop esi
  add esi,edx
- add edi,1600
+ add edi,[comp_pitch259]
  dec ebx
  jnz .row
 .done:

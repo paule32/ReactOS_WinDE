@@ -19,6 +19,7 @@ typedef struct graph_slot159
     remote_slot278 *remote;
 #endif
     void *pixels247;
+    unsigned pixel_capacity392;
     u8 *wordpad_atlas;
     unsigned wordpad_atlas_capacity;
     u8 *wordpad_draw;
@@ -213,6 +214,7 @@ static void graph_release159(shell_state54 *s, graph_slot159 *g)
     if (!g)
         return;
     if(g->pixels247){release(s->env,g->pixels247);g->pixels247=0;}
+    g->pixel_capacity392=0;
     if (g->wordpad_atlas)
     {
         release(s->env,g->wordpad_atlas);
@@ -570,6 +572,23 @@ static editor158 *boot_editor159(const ul32 *q)
     return v;
 }
 
+/* Shared staging surface for trusted-size PE32 output. A resize is followed
+ * by a complete client raster, so old strides must not be copied. */
+static int graph_pixels392(shell_state54 *s,graph_slot159 *g,unsigned width,unsigned height)
+{
+    if (!width || width>REDE_DESKTOP_WIDTH || !height || height>REDE_DESKTOP_HEIGHT)
+        return 0;
+    unsigned bytes=width*height*2u;
+    if (bytes>g->pixel_capacity392) {
+        void *pixels=allocate(s->env,bytes);
+        if (!pixels) return 0;
+        if (g->pixels247) release(s->env,g->pixels247);
+        g->pixels247=pixels;
+        g->pixel_capacity392=bytes;
+    }
+    return 1;
+}
+
 #include "mdi240.inc"
 /* A nested NC32 owns a distinct PE process, but shares its parent DOS
  * window. The supervisor temporarily routes the same slot to that child.
@@ -605,10 +624,7 @@ static int reg_frame382(shell_state54 *s,graph_slot159 *g,ul32 space,ul32 va,
     if (f.dirty_from || f.dirty_to) {
         if (left<4 || top<24 || left>=right || top>=bottom || right>width-4 || bottom>height-4)
             return 0;
-        if (!g->pixels247) {
-            g->pixels247=allocate(s->env,800u*600u*2u);
-            if (!g->pixels247) return 0;
-        }
+        if (!graph_pixels392(s,g,width,height)) return 0;
         unsigned line_bytes=2u*(right-left);
         for (unsigned y=top;y<bottom;++y) {
             unsigned off=2u*(y*width+left);
@@ -716,7 +732,7 @@ static panel159_wire *boot_panel159(const ul32 *q)
         save_complete362(s,REDE_SAVE_FAILED);
     if (op==1 && kind==REG160_KIND &&
         (q[2]<64 || q[3]<48 ||
-         (g->view_w168==(q[2]>800?800:q[2]) && g->view_h168==(q[3]>600?600:q[3])))) {
+         (g->view_w168==(q[2]>REDE_DESKTOP_WIDTH?REDE_DESKTOP_WIDTH:q[2]) && g->view_h168==(q[3]>REDE_DESKTOP_HEIGHT?REDE_DESKTOP_HEIGHT:q[3])))) {
         popup_present383 output={0};
         if (popup_owner383==slot && popup_scene383.count)
             output.scene=(uint32_t)(uintptr_t)&popup_scene383;
@@ -889,8 +905,8 @@ static panel159_wire *boot_panel159(const ul32 *q)
     }
     if (kind == REG160_KIND)
     {
-        unsigned width=op==1?(q[2]>800?800:q[2]):op?g->view_w168:REG374_DEFAULT_W;
-        unsigned height=op==1?(q[3]>600?600:q[3]):op?g->view_h168:REG374_DEFAULT_H;
+        unsigned width=op==1?(q[2]>REDE_DESKTOP_WIDTH?REDE_DESKTOP_WIDTH:q[2]):op?g->view_w168:REG374_DEFAULT_W;
+        unsigned height=op==1?(q[3]>REDE_DESKTOP_HEIGHT?REDE_DESKTOP_HEIGHT:q[3]):op?g->view_h168:REG374_DEFAULT_H;
         reg375_dialog local_dialog;
         reg375_dialog *dialog=&local_dialog;
         if (!ul_copy46(&s->shared.platform,p->space,va+offsetof(registry160_wire,dialog),

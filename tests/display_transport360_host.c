@@ -16,6 +16,7 @@ typedef struct {
     union { mdi240 mdi; panel159_wire panel; };
     struct { ul_invoker50 invoke; ul_process *loader; ul32 pid; } app;
     void *pixels247;
+    unsigned pixel_capacity392;
     unsigned origin247,pid247,kind,view_w168,view_h168;
     char catalog247[96];
 } graph_slot159;
@@ -133,7 +134,7 @@ ul_process *ul_process_find(ul_processes *processes,ul32 pid)
 static void *allocate(boot_env50 *env,ul32 n)
 {
     (void)env;
-    if (n!=sizeof compositor_pixels) return malloc(n);
+    if (n!=DISPLAY359_WIDTH*DISPLAY359_HEIGHT*2u && n!=500u*450u*2u) return malloc(n);
     memset(compositor_pixels,0,sizeof compositor_pixels);
     return compositor_pixels;
 }
@@ -141,7 +142,7 @@ static void *allocate(boot_env50 *env,ul32 n)
 static void release(boot_env50 *env,void *block)
 {
     (void)env;
-    free(block);
+    if (block!=compositor_pixels) free(block);
 }
 static int deny_pattern_write336;
 static wallpaper336_pattern durable_pattern336;
@@ -171,6 +172,7 @@ static void graph_release159(shell_state54 *s,graph_slot159 *g)
     ++released;
     g->app.loader=0;
     g->pixels247=0;
+    g->pixel_capacity392=0;
 }
 
 static void zero(void *buffer,ul32 n) { memset(buffer,0,n); }

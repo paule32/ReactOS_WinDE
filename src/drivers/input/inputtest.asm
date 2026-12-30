@@ -342,6 +342,12 @@ input_idle:
 .no_graph_tick160:
 %endif
 %endif
+%ifdef SHELL54
+ cmp byte [comp_relayout392],0
+ je .same_layout392
+ mov byte [comp_dirty],1
+.same_layout392:
+%endif
  cmp byte [comp_dirty],0
  je .cursor
 %if STAGE >= 30

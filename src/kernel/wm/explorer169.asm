@@ -54,16 +54,16 @@ exp_fast169:
  cmp dword [edi+WM_H],108
  jb .full
  mov eax,[edi+WM_X]
- cmp eax,800
+ cmp eax,[comp_width259]
  jae .full
  add eax,[edi+WM_W]
- cmp eax,800
+ cmp eax,[comp_width259]
  ja .full
  mov eax,[edi+WM_Y]
- cmp eax,SH_BAR
+ cmp eax,[comp_work_h352]
  jae .full
  add eax,[edi+WM_H]
- cmp eax,SH_BAR
+ cmp eax,[comp_work_h352]
  ja .full
  ; Geometry is unchanged. Read the cached, validated PE snapshot.
  push edi
@@ -109,11 +109,14 @@ exp_fast169:
  sub eax,38
  mov [comp_move_y1],eax
  mov eax,[edi+WM_Y]
- imul eax,1600
+ imul eax,[comp_pitch259]
  mov ecx,[edi+WM_X]
  lea eax,[eax+ecx*2+COMP_DESK]
  mov [gfx_base],eax
- mov dword [gfx_pitch],1600
+ push eax
+ mov eax,[comp_pitch259]
+ mov [gfx_pitch],eax
+ pop eax
  mov eax,[edi+WM_W]
  mov [gfx_width],eax
  mov eax,[edi+WM_H]

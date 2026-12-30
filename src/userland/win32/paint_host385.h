@@ -2,7 +2,6 @@
 enum { PAINT_HBAR=1, PAINT_VBAR, PAINT_STATUS, PAINT_SIZE, PAINT_TOOL, PAINT_MENU=100 };
 static hosted359 paint_host385;
 static REDE_HWND paint_bars385[2],paint_labels385[3];
-static uint16_t paint_front385[800*600];
 static char paint_title385[96];
 static struct {
     int ox,oy,zoom,tool,pen;
@@ -170,6 +169,8 @@ static uint32_t paint_present385(void)
 {
     panel159_wire *p=&wire->panel;
     bounds();
+    screen=frame565_pixels(&paint_host385.expanded,boot_screen247,W,H);
+    if (!screen) return 1;
     if (!paint_window385 && !paint_open385()) return 1;
     if (!RedeHostResize(paint_window385,W-8,H-28)) return 1;
     paint_controls385();
@@ -200,8 +201,8 @@ static uint32_t paint_present385(void)
     }
 
     REDE_RECT changed;
-    if (!RedeHostUpdate565(paint_window385,paint_front385+24*W+4,W,H-24,&changed)) return 1;
-    p->adapter=(uint32_t)(uintptr_t)paint_front385;
+    if (!RedeHostUpdate565(paint_window385,screen+24*W+4,W,H-24,&changed)) return 1;
+    p->adapter=(uint32_t)(uintptr_t)screen;
     p->help=job250.phase?2u:(unsigned)RedeHostPopupActive(paint_window385);
     p->focus=job250.phase || dialog || picture_dialog364?0:hold || paint_host385.captured;
     p->available=p->selected=0;

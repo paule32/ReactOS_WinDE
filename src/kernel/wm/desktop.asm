@@ -198,6 +198,9 @@ wm_paint:
  call launch_message_draw160
 %endif
  call wm_cursor_update
+%ifdef SHELL54
+ mov byte [comp_relayout392],0
+%endif
 %endif
  call comp_present
 %else

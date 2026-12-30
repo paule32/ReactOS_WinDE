@@ -14,7 +14,10 @@ def run():
         # Compile its production body with the process boundary stubbed out.
         bridge = (ROOT / 'src/kernel/userland/boot/mdi240.inc').read_text()
         start = bridge.index('static panel159_wire *mdi_panel240(')
-        (path / 'mdi_panel360_fixture.inc').write_text(bridge[start:])
+        editor = (ROOT / 'src/kernel/userland/boot/editor159.inc').read_text()
+        first = editor.index('static int graph_pixels392(')
+        last = editor.index('#include "mdi240.inc"', first)
+        (path / 'mdi_panel360_fixture.inc').write_text(editor[first:last] + bridge[start:])
         sources = ('tests/user32_clipboard_host.c', 'src/userland/user32/window357.c',
                    'src/userland/user32/controls356.c', 'src/userland/gdi32/gdi32.c')
         for fixture in ('display_widgets359_host', 'display_transport360_host', 'savefile362_host'):

@@ -568,6 +568,10 @@ comp_present:
  mov byte [comp_only_cursor],0
 
 comp_publish:
+%ifdef SHELL54
+ cmp byte [comp_relayout392],0
+ jne .wait_layout392
+%endif
  pushad
 %if STAGE >= 30
  mov eax,[timer_ticks]
@@ -687,10 +691,6 @@ comp_publish:
 %endif
  mov esi,COMP_CURSOR_ROW
 .compare:
-%ifdef SHELL54
- cmp dword [comp_output_width391],800
- jne .scaled391
-%endif
  cmp byte [comp_first],0
  je .copy
 %ifdef SHELL54
@@ -815,24 +815,6 @@ comp_publish:
  pop eax
  jmp .row_done
 %endif
-%ifdef SHELL54
-.scaled391:
- cmp byte [comp_first],0
- je .write_scaled391
- push esi
- mov edi,ebx
- mov ecx,[comp_dwords259]
- repe cmpsd
- pop esi
- je .row_done
-.write_scaled391:
- inc dword [comp_changed]
- call comp_scale_row391
- mov edi,ebx
- mov ecx,[comp_dwords259]
- rep movsd
- jmp .row_done
-%endif
 
 .copy:
  inc dword [comp_changed]
@@ -888,6 +870,9 @@ comp_publish:
  call video292_record
 %endif
  popad
+%ifdef SHELL54
+.wait_layout392:
+%endif
  ret
 ; Raised classic 2-pixel bevel: EAX x, EBX y, ECX w, ESI h.
 ; Caller supplies dimensions >= 4; drawing clipped by existing primitives.
@@ -1322,6 +1307,8 @@ comp_max_x352 dd 779
 comp_max_y352 dd 545
 comp_hw_base dd 0
 comp_hw_pitch dd 0
+desktop_dx392 dd 0
+desktop_dy392 dd 0
 comp_ready db 0
 comp_first db 0
 %if STAGE >= 30
@@ -1367,8 +1354,6 @@ comp_mark280:
  ret
 ; Full-width bounding rectangle; software writes already completed.
 comp_notify280:
- cmp dword [comp_output_width391],800
- jne .done
  ; A cooperative load callback is already inside the supervisor. Never
  ; re-enter a PE or the video acceleration service from its cursor blit.
  cmp byte [input_yield_active357],0

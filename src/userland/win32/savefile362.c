@@ -908,6 +908,7 @@ uint32_t panel_entry159(panel159_wire *p)
     if (!p || p->version!=PANEL159_ABI || p->kind!=SAVE362_KIND) return 1;
     slot362=p->slot;
     if (p->op==7) {
+        frame565_release(&host.expanded);
         if (IsWindow(dialog)) DestroyWindow(dialog);
         return 0;
     }

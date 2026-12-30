@@ -1,14 +1,14 @@
 #include "../../../drivers/video/monitor_edid.h"
 
 /* The Bochs adapter owns a virtual display. Restrict its modes to the
- * RGB565 output sizes handled by the compositor's scanout scaler. */
+ * RGB565 sizes supported by the native desktop compositor. */
 static const struct { unsigned width,height; } bochs_resolutions391[]={
     {800,600},{1024,768},{1280,720},{1280,1024},{1600,900},{1920,1080}
 };
 
 static const bochs264_service *boot_video_driver391(boot_env50 *e)
 {
-    if(!boot_kmods || !e->video_prepare391 || e->video_prepare391(0)) return 0;
+    if(!boot_kmods || !e->video_prepare391 || e->video_prepare391(0,0)) return 0;
     const bochs264_service *driver=kmod_service_acquire91(&boot_kmods->broker,BOCHS263_SERVICE);
     if(!driver) return 0;
     if(driver->size==sizeof(*driver) && driver->abi==BOCHS264_ABI &&
@@ -67,10 +67,10 @@ static int boot_video_set391(void *ctx,const video351_mode *mode)
     bochs264_caps caps={.size=sizeof(caps)};
     int result=-1;
     if(!driver->get_caps(&caps) && caps.dispi==0xb0c5 &&
-       w*h*2u<=caps.vram_bytes && !e->video_prepare391(w*h*2u)){
+       w*h*2u<=caps.vram_bytes && !e->video_prepare391(w,h)){
         bochs264_mode next={sizeof(next),w,h,16,0x41,w,h,0,0};
         result=driver->set_mode(&next);
-        if(!result) e->video_bind391(w,h);
+        e->video_bind391(result?0:w,result?0:h);
     }
     (void)kmod_service_release91(&boot_kmods->broker,BOCHS263_SERVICE);
     return result;

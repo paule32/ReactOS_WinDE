@@ -141,16 +141,20 @@ desk_capture_event237:
  sub eax,[desk_dx237]
  jns .x0
  xor eax,eax
-.x0: cmp eax,800-DESK_W237
+.x0: mov ecx,[comp_width259]
+ sub ecx,DESK_W237
+ cmp eax,ecx
  jbe .x1
- mov eax,800-DESK_W237
+ mov eax,ecx
 .x1: mov ebx,[gfx_cursor_y]
  sub ebx,[desk_dy237]
  jns .y0
  xor ebx,ebx
-.y0: cmp ebx,SH_BAR-DESK_H237
+.y0: mov ecx,[comp_work_h352]
+ sub ecx,DESK_H237
+ cmp ebx,ecx
  jbe .y1
- mov ebx,SH_BAR-DESK_H237
+ mov ebx,ecx
 .y1:
  cmp eax,[desk_x237]
  jne .move
@@ -225,7 +229,7 @@ desk_row237:
  jae .none
  mov ebp,eax
  mov edi,COMP_CURSOR_ROW
- mov ecx,400
+ mov ecx,[comp_dwords259]
  cld
  rep movsd
  mov eax,[desk_id237]

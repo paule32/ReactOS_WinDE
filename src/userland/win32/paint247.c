@@ -42,7 +42,8 @@ static char disk250 = 'C';
 static unsigned ticket250;
 static int original = -1, protectOriginal, snapshotSize250;
 static char path[PATH241], name[13], cdTitle251[64], cdPath364[256];
-static unsigned short screen[800 * 600];
+static unsigned short boot_screen247[800 * 600];
+static unsigned short *screen=boot_screen247;
 static mdi240 *wire;
 #ifndef REDE_LEGACY_FILE_PICKER_TEST
 static REDE_RECT artwork_clip385={0,0,800,600};
@@ -1562,8 +1563,8 @@ uint32_t panel_entry159(panel159_wire *p)
     else if (p->op!=1)
         paint_event385(p);
     if (p->op==1 && p->a && p->b) {
-        W=limit(p->a,10,800);
-        H=limit(p->b,30,600);
+        W=limit(p->a,10,REDE_DESKTOP_WIDTH);
+        H=limit(p->b,30,REDE_DESKTOP_HEIGHT);
     }
     return paint_present385();
 #else

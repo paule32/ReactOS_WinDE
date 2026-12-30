@@ -1,6 +1,7 @@
 #ifndef REDE_HOSTED359_H
 #define REDE_HOSTED359_H
 #include "mdi240.h"
+#include "frame565.h"
 #include "../user32/window357.h"
 
 /* Convert desktop coordinates once. The front buffer uses the window's
@@ -8,6 +9,7 @@
 typedef struct {
     unsigned width,height,captured;
     uint8_t pressed_keys[256];
+    frame565 expanded;
 } hosted359;
 
 static unsigned hosted_key_code359(unsigned code,unsigned ch)
@@ -78,7 +80,7 @@ static void hosted_pointer359(hosted359 *host,REDE_HWND hwnd,const panel159_wire
 
 static inline int hosted_size359(hosted359 *host,unsigned width,unsigned height)
 {
-    if (width<64 || width>800 || height<48 || height>600) return 0;
+    if (width<64 || width>REDE_DESKTOP_WIDTH || height<48 || height>REDE_DESKTOP_HEIGHT) return 0;
     host->width=width;
     host->height=height;
     return 1;
@@ -89,6 +91,7 @@ static inline uint32_t hosted_present359(hosted359 *host,REDE_HWND hwnd,mdi240 *
     panel159_wire *p=&view->panel;
     REDE_RECT changed={0};
     if (!IsWindow(hwnd)) {
+        frame565_release(&host->expanded);
         p->mode=1;
         p->focus=p->help=0;
         view->run.action=0;
@@ -98,7 +101,8 @@ static inline uint32_t hosted_present359(hosted359 *host,REDE_HWND hwnd,mdi240 *
         p->adapter=(uint32_t)(uintptr_t)frame;
         return 0;
     }
-    if (!RedeHostResize(hwnd,(int)host->width-8,(int)host->height-28) ||
+    frame=frame565_pixels(&host->expanded,frame,host->width,host->height);
+    if (!frame || !RedeHostResize(hwnd,(int)host->width-8,(int)host->height-28) ||
         !RedeHostUpdate565(hwnd,frame+24*host->width+4,host->width,host->height-24,&changed)) return 1;
     p->adapter=(uint32_t)(uintptr_t)frame;
     p->automatic=0;

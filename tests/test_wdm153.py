@@ -14,32 +14,42 @@ from tools.pack_pe120 import PE, u32
 ROOT=Path(__file__).resolve().parents[1]
 WM=ROOT/'src/kernel/wm'
 class Wire(C.Structure):
-    _fields_=[(k,C.c_uint32 if k in ('version','op','flags','id') else C.c_int32) for k in 'version op x y w h a b c d flags id result rx ry rw rh'.split()]
+    _fields_=[(k,C.c_uint32 if k in ('version','op','flags','id') else C.c_int32) for k in 'version op x y w h a b c d flags id result rx ry rw rh work_width work_height'.split()]
 
 @unittest.skipUnless(shutil.which('cc'),'C compiler needed')
 class DesktopPolicy(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.tmp=tempfile.TemporaryDirectory(); p=Path(cls.tmp.name)
-        (p/'gate.c').write_text('#include <stdint.h>\nuint32_t RedeDesktopVersion(void){return 1;}\n')
+        (p/'gate.c').write_text('#include <stdint.h>\nuint32_t RedeDesktopVersion(void){return 2;}\n')
         subprocess.run(['cc','-shared','-fPIC','-O2','-Wall','-Wextra','-Werror',str(p/'gate.c'),*(str(ROOT/x) for x in ('src/userland/wdm/policy.c','src/userland/wdm/host.c','src/userland/user32/user32.c')),'-o',str(p/'wdm.so')],check=True)
         cls.lib=C.CDLL(str(p/'wdm.so'));cls.entry=cls.lib.desktop_entry;cls.entry.argtypes=[C.POINTER(Wire)];cls.entry.restype=C.c_uint32
     @classmethod
     def tearDownClass(cls):cls.tmp.cleanup()
     def request(self,op,valid=True,**kw):
-        q=Wire(version=1,op=op,x=100,y=60,w=300,h=260)
+        q=Wire(version=2,op=op,x=100,y=60,w=300,h=260,work_width=800,work_height=566)
         for k,v in kw.items():setattr(q,k,v)
-        before=bytes(q)[:48];self.assertEqual(self.entry(C.byref(q)),0 if valid else 1);self.assertEqual(bytes(q)[:48],before);return q
+        before=bytes(q)[:48]+bytes(q)[68:];self.assertEqual(self.entry(C.byref(q)),0 if valid else 1);self.assertEqual(bytes(q)[:48]+bytes(q)[68:],before);return q
     def test_wire_and_wheel(self):
-        self.assertEqual(C.sizeof(Wire),68);self.request(0)
+        self.assertEqual(C.sizeof(Wire),76);self.request(0)
         for n in (-128,-2,0,1,127):self.assertEqual(self.request(1,a=n).result,n*3)
-        self.request(1,False,a=128);self.request(1,False,version=2)
+        self.request(1,False,a=128);self.request(1,False,version=1)
     def test_frame(self):
         for x,y,z,result in [(244,7,0,1),(262,7,0,2),(280,7,0,3),(0,0,0,21),(298,250,0,26),(10,100,0,0),(0,0,1,0)]:
             self.assertEqual(self.request(2,x=x,y=y,flags=z).result,result)
     def test_toggle(self):
         q=self.request(3);self.assertEqual((q.rx,q.ry,q.rw,q.rh),(0,0,800,566))
         q=self.request(3,x=0,y=0,w=800,h=566,flags=1,a=100,b=60,c=300,d=260);self.assertEqual((q.rx,q.ry,q.rw,q.rh),(100,60,300,260))
+    def test_native_work_area(self):
+        geometry=dict(work_width=1920,work_height=1046)
+        q=self.request(3,**geometry)
+        self.assertEqual((q.rx,q.ry,q.rw,q.rh),(0,0,1920,1046))
+        q=self.request(4,x=1100,y=700,a=1800,b=1200,**geometry)
+        self.assertEqual((q.rx,q.ry),(1800,1025))
+        q=self.request(5,x=1000,y=500,a=1600,b=800,flags=10,id=3,**geometry)
+        self.assertEqual((q.rw,q.rh),(920,546))
+        self.request(3,False,work_width=1921,work_height=1046)
+
     def test_move(self):
         self.assertEqual(self.request(4,a=107,b=60).result,0)
         self.assertEqual(self.request(4,a=108,b=60).result,1)
@@ -86,7 +96,7 @@ event: .long 2,0,0,0x100
 .equ WM_W,8
 .equ WM_H,12
 .equ CON_CLIENT_TOP,43
-.equ SH_BAR,566
+comp_work_h352: .long 566
 '''
         harness='''
 .global _start

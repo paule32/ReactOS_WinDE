@@ -237,25 +237,16 @@ ul_video_catalog351:
  mov dword [ecx+24],-1 ; no verified PCI identity
  mov dword [ecx+28],0 ; boot scanout
  mov dword [ecx+32],1 ; mode ID
- mov edx,[eax+12]
- mov [ecx+36],edx ; width
- mov edx,[eax+16]
- mov [ecx+40],edx ; height
- mov edx,[eax+24]
- mov [ecx+44],edx ; bpp
- mov edx,[eax+8]
- mov [ecx+48],edx ; physical pitch
- mov edx,[eax+28]
- mov [ecx+52],edx ; format
- mov edx,[comp_output_width391]
- cmp edx,800
- je .done
+ mov edx,[comp_width259]
  mov [ecx+36],edx
- add edx,edx
- mov [ecx+48],edx
- mov edx,[comp_output_height391]
+ mov edx,[comp_height259]
  mov [ecx+40],edx
-.done:
+ mov edx,[eax+24]
+ mov [ecx+44],edx
+ mov edx,[comp_hw_pitch]
+ mov [ecx+48],edx
+ mov edx,[eax+28]
+ mov [ecx+52],edx
  xor eax,eax
  ret
 .bad:

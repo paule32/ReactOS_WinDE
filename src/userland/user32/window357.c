@@ -1,3 +1,4 @@
+#include "../../include/desktop_geometry.h"
 #include "window357.h"
 #include "paint358.h"
 #include "../shell32/heap.h"
@@ -547,7 +548,7 @@ GDIHANDLE REDE_GDI_CALL BeginPaint(REDE_HWND h,REDE_PAINTSTRUCT *ps)
 int REDE_GDI_CALL RedePaintPixels565(REDE_HWND h,const uint16_t *pixels,uint32_t stride,uint32_t rows)
 {
     if (!h || h!=root || !painting || !pixels || stride<(unsigned)surface.width ||
-        rows<(unsigned)surface.height || stride>800 || rows>600) return 0;
+        rows<(unsigned)surface.height || stride>REDE_DESKTOP_WIDTH || rows>REDE_DESKTOP_HEIGHT) return 0;
     for (int y=paint_rect.top;y<paint_rect.bottom;++y) {
         uint32_t *out=surface.pixels+y*surface.width;
         const uint16_t *in=pixels+y*stride;
@@ -608,7 +609,7 @@ int REDE_GDI_CALL EndPaint(REDE_HWND h,const REDE_PAINTSTRUCT *ps)
 int REDE_GDI_CALL RedeHostResize(REDE_HWND h,int32_t w,int32_t height)
 {
     window *owner=get(h);
-    if (!owner || h!=root || painting || w<1 || height<1 || w>800 || height>600) return 0;
+    if (!owner || h!=root || painting || w<1 || height<1 || w>REDE_DESKTOP_WIDTH || height>REDE_DESKTOP_HEIGHT) return 0;
     if (surface.dc && w==surface.width && height==surface.height) return 1;
     GDI_BITMAPINFOHEADER info={.size=sizeof info,.width=w,.height=-height,.planes=1,.bit_count=32};
     GDIHANDLE dc=CreateCompatibleDC(0);
@@ -660,7 +661,7 @@ int REDE_GDI_CALL RedeHostPopupRect(REDE_HWND h,REDE_RECT *r)
 int REDE_GDI_CALL RedeSetChildRect(REDE_HWND h,int32_t x,int32_t y,int32_t width,int32_t height)
 {
     window *w=get(h);
-    if (!w || !w->parent || width<1 || height<1 || width>800 || height>600 ||
+    if (!w || !w->parent || width<1 || height<1 || width>REDE_DESKTOP_WIDTH || height>REDE_DESKTOP_HEIGHT ||
         x<0 || y<0 || x>surface.width-width || y>surface.height-height) return 0;
     REDE_CONTROL *c=&w->control;
     if (x==c->x && y==c->y && width==c->w && height==c->h) return 1;
@@ -786,8 +787,8 @@ int REDE_GDI_CALL RedeHostInput(REDE_HWND host,uint32_t m,REDE_WPARAM a,REDE_LPA
 
 static int paint_pending(REDE_HWND h,uint16_t *out,uint32_t stride,uint32_t rows)
 {
-    if (!h || h!=root || !out || stride<(uint32_t)surface.width || stride>800 ||
-        rows<(uint32_t)surface.height || rows>600 || !surface.pixels || painting) return 0;
+    if (!h || h!=root || !out || stride<(uint32_t)surface.width || stride>REDE_DESKTOP_WIDTH ||
+        rows<(uint32_t)surface.height || rows>REDE_DESKTOP_HEIGHT || !surface.pixels || painting) return 0;
     REDE_MSG msg;
     for (unsigned i=0;i<MESSAGE_COUNT && PeekMessageA(&msg,0,0,0,REDE_PM_REMOVE);++i) {
         DispatchMessageA(&msg);

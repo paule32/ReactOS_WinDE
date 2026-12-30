@@ -76,10 +76,35 @@ rdp_call279:
  call ui_menu_normal
 %endmacro
 
+ ; Tray controls share a fixed pixel layout anchored at the bottom right.
+; Keep the actual desktop pitch for all drawing and dirty rectangles.
+%macro rdp_target392 1
+ push eax
+ push dword [gfx_base]
+ push dword [gfx_width]
+ push dword [gfx_height]
+ mov eax,[desktop_dy392]
+ imul eax,[gfx_pitch]
+ add eax,[gfx_base]
+ add eax,[desktop_dx392]
+ add eax,[desktop_dx392]
+ mov [gfx_base],eax
+ mov dword [gfx_width],800
+ mov dword [gfx_height],600
+ call %1
+ pop dword [gfx_height]
+ pop dword [gfx_width]
+ pop dword [gfx_base]
+ pop eax
+ ret
+%endmacro
+
 ; Reserve a full button independently of font metrics or account state.
 RDP_X280 equ 694
 RDP_W280 equ 50
 rdp_icon279:
+ rdp_target392 rdp_icon_body392
+rdp_icon_body392:
  pushad
  rdp_rect279 RDP_X280,571,RDP_W280,24,WIN95_FACE
  cmp dword [rdp_page279],0
@@ -179,6 +204,8 @@ rdp_disabled279:
  jmp .ok
 
 rdp_paint279:
+ rdp_target392 rdp_paint_body392
+rdp_paint_body392:
 %ifdef RDP278
  cmp dword [rdp_page279],7
  je stats_paint284
@@ -357,7 +384,9 @@ rdp_mouse279:
  mov edx,[rdp_prev279]
  mov [rdp_prev279],eax
  mov ecx,[gfx_cursor_x]
+ sub ecx,[desktop_dx392]
  mov ebx,[gfx_cursor_y]
+ sub ebx,[desktop_dy392]
  cmp dword [rdp_page279],0
  jne .open
  test eax,eax
@@ -592,28 +621,34 @@ rdp_check280:
  jb .done
  mov eax,[timer_ticks]
  mov [rdp_checked280],eax
- cmp dword [comp_output_width391],800
- jne .done
  mov edi,[comp_hw_base]
  cmp edi,[BI+BI_FB]
  jne .done
  ; The shadow may contain a pointer, unlike the desktop backbuffer.
- mov eax,707
+ mov eax,[desktop_dx392]
+ add eax,707
  sub eax,[gfx_cursor_draw_x]
  cmp eax,32
  jae .check
- mov eax,584
+ mov eax,[desktop_dy392]
+ add eax,584
  sub eax,[gfx_cursor_draw_y]
  cmp eax,32
  jb .done
 .check:
  mov eax,[rdp_state279]
  mov dx,[rdp_colors279+eax*2]
- cmp dx,[COMP_DESK+584*1600+707*2]
+ mov ebp,[desktop_dx392]
+ add ebp,707
+ mov ecx,[desktop_dy392]
+ add ecx,584
+ mov ebx,ecx
+ imul ebx,[comp_pitch259]
+ cmp dx,[COMP_DESK+ebx+ebp*2]
  jne .repair
- imul ecx,[comp_hw_pitch],584
+ imul ecx,[comp_hw_pitch]
  add edi,ecx
- cmp dx,[edi+707*2]
+ cmp dx,[edi+ebp*2]
  jne .repair
  cmp eax,[rdp_logged280]
  je .done
@@ -630,12 +665,17 @@ rdp_check280:
 .redraw:
  ; Force both ends of each button row to differ from the new frame
  ; even when the last shadow image is already up to date.
- mov edi,COMP_SHADOW+571*1600+RDP_X280*2
+ mov edi,[desktop_dy392]
+ add edi,571
+ imul edi,[comp_pitch259]
+ add edi,[desktop_dx392]
+ add edi,[desktop_dx392]
+ add edi,COMP_SHADOW+RDP_X280*2
  mov ecx,24
 .row:
  mov word [edi],0xf81f
  mov word [edi+(RDP_W280-1)*2],0xf81f
- add edi,1600
+ add edi,[comp_pitch259]
  loop .row
  mov edx,2
  call task_mark239

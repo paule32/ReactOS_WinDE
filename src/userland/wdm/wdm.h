@@ -1,15 +1,14 @@
 #ifndef REDE_WDM153_H
 #define REDE_WDM153_H
 #include <stdint.h>
+#include "../../include/desktop_geometry.h"
 /* Private desktop protocol, not Microsoft's Windows Driver Model. All
  * fields are values, never kernel addresses or process-local pointers. */
-#define WDM153_ABI 1u
+#define WDM153_ABI 2u
 #define WDM155_MAX_WINDOWS 128u
 #define REDE_WDM153_VERSION 0x014fu
 #define WDM153_WORK_W 800
 #define WDM153_WORK_H 566
-#define WDM153_MAX_X 779
-#define WDM153_MAX_Y 545
 #define WDM153_LEFT 1u
 #define WDM153_RIGHT 2u
 #define WDM153_TOP 4u
@@ -34,6 +33,7 @@ typedef struct
     int32_t a, b, c, d; /* per-operation input (see policy.c) */
     uint32_t flags, id;
     int32_t result, rx, ry, rw, rh; /* response only */
+    int32_t work_width, work_height; /* trusted work area, excluding the taskbar */
 } wdm_request153;
 /* Cycle only: a,b,c,d,flags contain handle-indexed bitset (1..128). */
 static inline int wdm_cycle_visible238(const wdm_request153 *r, unsigned id)

@@ -21,8 +21,10 @@ mdi_changed242:
  jmp .union
 .new:
  mov [mdi_owner242],ebp
- mov dword [mdi_l242],800
- mov dword [mdi_t242],600
+ mov ebx,[comp_width259]
+ mov [mdi_l242],ebx
+ mov ebx,[comp_height259]
+ mov [mdi_t242],ebx
  mov dword [mdi_r242],0
  mov dword [mdi_b242],0
 .union:
@@ -73,21 +75,21 @@ mdi_fast242:
 .raster382:
  mov eax,[edi+WM_X]
  mov ebx,[edi+WM_Y]
- cmp eax,800
+ cmp eax,[comp_width259]
  jae .full
- cmp ebx,SH_BAR
+ cmp ebx,[comp_work_h352]
  jae .full
  mov ecx,[edi+WM_W]
  mov edx,[edi+WM_H]
- cmp ecx,800
+ cmp ecx,[comp_width259]
  ja .full
- cmp edx,600
+ cmp edx,[comp_height259]
  ja .full
  add ecx,eax
  add edx,ebx
- cmp ecx,800
+ cmp ecx,[comp_width259]
  ja .full
- cmp edx,SH_BAR
+ cmp edx,[comp_work_h352]
  ja .full
  mov ecx,[mdi_l242]
  mov edx,[mdi_t242]
@@ -123,7 +125,10 @@ mdi_fast242:
  mov edx,[edi+WM_H]
  mov [gfx_width],ecx
  mov [gfx_height],edx
- mov dword [gfx_pitch],1600
+ push eax
+ mov eax,[comp_pitch259]
+ mov [gfx_pitch],eax
+ pop eax
  mov dword [gfx_base],COMP_MOVE_BG
  mov byte [sm_cache_valid157],0
  mov edi,eax
@@ -131,10 +136,12 @@ mdi_fast242:
  call mdi_draw240
  mov byte [mdi_partial242],0
  call comp_target
- imul esi,[mdi_t242],1600
+ mov esi,[mdi_t242]
+ imul esi,[comp_pitch259]
  mov eax,[mdi_l242]
  lea esi,[COMP_MOVE_BG+esi+eax*2]
- imul edi,[comp_move_y0],1600
+ mov edi,[comp_move_y0]
+ imul edi,[comp_pitch259]
  mov eax,[exp_pub_x0238]
  lea edi,[COMP_DESK+edi+eax*2]
  mov edx,[mdi_r242]
@@ -149,8 +156,8 @@ mdi_fast242:
  rep movsw
  pop edi
  pop esi
- add esi,1600
- add edi,1600
+ add esi,[comp_pitch259]
+ add edi,[comp_pitch259]
  dec ebx
  jnz .row
  call wm_cursor_update

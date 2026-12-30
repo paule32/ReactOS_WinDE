@@ -35,7 +35,7 @@ console_wheel153:
  jne .pass
  mov eax,[gfx_cursor_x]
  mov ebx,[gfx_cursor_y]
- cmp ebx,SH_BAR
+ cmp ebx,[comp_work_h352]
  jae .pass
  call wm_hit
  cmp eax,3

@@ -202,22 +202,14 @@ static panel159_wire *mdi_panel240(shell_state54 *s, graph_slot159 *g, ul_proces
             to[i] = clipText242[i];
         to[n] = 0;
     }
-    if (raster)
-    {
-        if (!op)
-        {
-            g->pixels247 = allocate(s->env, 800 * 600 * 2);
-            if (!g->pixels247)
-                goto bad;
-            if (g->kind == PAINT247)
-            {
-                g->origin247 = pendingPaint247.slot;
-                g->pid247 = pendingPaint247.pid;
-                path247(g->catalog247, pendingPaint247.catalog);
-                m->run.file = pendingPaint247.fresh;
-                path247(m->run.path, pendingPaint247.path);
-                zero(&pendingPaint247, sizeof pendingPaint247);
-            }
+    if (raster) {
+        if (!op && paint) {
+            g->origin247 = pendingPaint247.slot;
+            g->pid247 = pendingPaint247.pid;
+            path247(g->catalog247, pendingPaint247.catalog);
+            m->run.file = pendingPaint247.fresh;
+            path247(m->run.path, pendingPaint247.path);
+            zero(&pendingPaint247, sizeof pendingPaint247);
         }
         m->panel.adapter = 0;
     }
@@ -269,7 +261,7 @@ static panel159_wire *mdi_panel240(shell_state54 *s, graph_slot159 *g, ul_proces
                 w = default_w;
                 h = default_h;
             }
-            if (w > 800 || h > 600 || !g->pixels247)
+            if (!graph_pixels392(s,g,w,h))
                 goto bad;
             if (hosted || paint) {
                 unsigned l=m->panel.available&65535u,t=m->panel.available>>16;
@@ -346,7 +338,7 @@ static panel159_wire *mdi_panel240(shell_state54 *s, graph_slot159 *g, ul_proces
                 (!raster || d->x + d->w > (g->view_w168 ? g->view_w168 : default_w) ||
                  d->y + d->h > (g->view_h168 ? g->view_h168 : default_h)))
                 goto bad;
-            if (d->x < 4 || d->y < 23 || d->x + d->w > 800 || d->y + d->h > 600 ||
+            if (d->x < 4 || d->y < 23 || d->x + d->w > REDE_DESKTOP_WIDTH || d->y + d->h > REDE_DESKTOP_HEIGHT ||
                 (d->style & 0x3fff) > m->used + 3 ||
                 (d->style >= 4 && ((d->h != 16 && d->h != MDI_MENU_LINE361) ||
                                   (d->style & 0x3fff) < 4)))

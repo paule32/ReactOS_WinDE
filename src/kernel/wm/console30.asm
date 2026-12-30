@@ -774,7 +774,7 @@ console_right_event:
  jne .pass
  mov eax,[gfx_cursor_x]
  mov ebx,[gfx_cursor_y]
- cmp ebx,SH_BAR
+ cmp ebx,[comp_work_h352]
  jae .pass
  call wm_hit
  cmp eax,3
@@ -801,14 +801,18 @@ console_right_event:
  call wm_raise
  call wm_click_reset
  mov eax,[gfx_cursor_x]
- cmp eax,800-CON_MENU_W
+ mov ecx,[comp_width259]
+ sub ecx,CON_MENU_W
+ cmp eax,ecx
  jbe .x
- mov eax,800-CON_MENU_W
+ mov eax,ecx
 .x: mov [console_menu_x],eax
  mov eax,[gfx_cursor_y]
- cmp eax,SH_BAR-CON_MENU_H
+ mov ecx,[comp_work_h352]
+ sub ecx,CON_MENU_H
+ cmp eax,ecx
  jbe .y
- mov eax,SH_BAR-CON_MENU_H
+ mov eax,ecx
 .y: mov [console_menu_y],eax
  mov byte [console_menu],1
  mov byte [comp_dirty],1

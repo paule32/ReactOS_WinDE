@@ -343,7 +343,7 @@ dlg_button_event154:
  jc .cancel
  mov eax,[gfx_cursor_x]
  mov ebx,[gfx_cursor_y]
- cmp ebx,SH_BAR
+ cmp ebx,[comp_work_h352]
  jae .cancel
  call wm_hit
  cmp eax,2

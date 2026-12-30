@@ -175,10 +175,12 @@ launch_message_mouse160:
  sub eax,[modal_dy221]
  jns .ylow
  xor eax,eax
-.ylow: mov ecx,SH_BAR-132
+.ylow: mov ecx,[comp_work_h352]
+ sub ecx,132
  cmp byte [launch_modal160],2
  jne .yhigh
- mov ecx,SH_BAR-228
+ mov ecx,[comp_work_h352]
+ sub ecx,228
 .yhigh: cmp eax,ecx
  jbe .sety
  mov eax,ecx

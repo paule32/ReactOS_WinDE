@@ -47,6 +47,7 @@ uint32_t panel_entry159(panel159_wire *p)
     if (!p || p->version!=PANEL159_ABI || p->kind!=HOSTWIN357) return 1;
     mdi240 *view=(mdi240 *)p;
     if (p->op==7) {
+        frame565_release(&host.expanded);
         if (demo) SendMessageA(demo,REDE_WM_CLOSE,0,0);
         return 0;
     }

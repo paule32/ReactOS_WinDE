@@ -20,10 +20,10 @@ static int32_t max(int32_t a, int32_t b)
 {
     return a > b ? a : b;
 }
-static int rect(int32_t x, int32_t y, int32_t w, int32_t h)
+static int rect(int32_t x, int32_t y, int32_t w, int32_t h, int32_t work_w, int32_t work_h)
 {
-    return x >= 0 && x <= WDM153_MAX_X && y >= 0 && y <= WDM153_MAX_Y && w >= 64 && w <= 800 &&
-           h >= 26 && h <= 600;
+    return x >= 0 && x <= work_w-21 && y >= 0 && y <= work_h-21 && w >= 64 && w <= work_w &&
+           h >= 26 && h <= work_h+REDE_TASKBAR_HEIGHT;
 }
 static void output(wdm_request153 *r, int32_t x, int32_t y, int32_t w, int32_t h)
 {
@@ -55,6 +55,11 @@ WDM_API int WdmDispatch(wdm_request153 *r)
 {
     if (!r || r->version != WDM153_ABI)
         return 0;
+    int32_t work_w=r->work_width, work_h=r->work_height;
+    if (work_w<WDM153_WORK_W || work_w>REDE_DESKTOP_WIDTH ||
+        work_h<WDM153_WORK_H || work_h>REDE_DESKTOP_HEIGHT-REDE_TASKBAR_HEIGHT)
+        return 0;
+    int32_t max_x=work_w-21, max_y=work_h-21;
     r->result = r->rx = r->ry = r->rw = r->rh = 0;
     switch (r->op)
     {
@@ -64,28 +69,28 @@ WDM_API int WdmDispatch(wdm_request153 *r)
         r->result = r->a * 3;
         return 1;
     case WDM153_FRAME: /* local pointer x,y; current width/height; flags=zoom */
-        if (r->w < 64 || r->w > 800 || r->h < 26 || r->h > 600 || r->flags > 1)
+        if (r->w < 64 || r->w > work_w || r->h < 26 || r->h > work_h+REDE_TASKBAR_HEIGHT || r->flags > 1)
             return 0;
         r->result = frame(r->x, r->y, r->w, r->h, (int)r->flags);
         return 1;
     case WDM153_TOGGLE: /* current rectangle, a..d saved normal, flags=zoom */
-        if (!rect(r->x, r->y, r->w, r->h) || r->flags > 1)
+        if (!rect(r->x, r->y, r->w, r->h, work_w, work_h) || r->flags > 1)
             return 0;
         if (r->flags)
         {
-            if (!rect(r->a, r->b, r->c, r->d))
+            if (!rect(r->a, r->b, r->c, r->d, work_w, work_h))
                 return 0;
             output(r, r->a, r->b, r->c, r->d);
         }
         else
-            output(r, 0, 0, WDM153_WORK_W, WDM153_WORK_H);
+            output(r, 0, 0, work_w, work_h);
         r->result = 1;
         return 1;
     case WDM153_MOVE:
     { /* current rect; a,b desired x,y; flags=moved/release */
-        if (!rect(r->x, r->y, r->w, r->h) || r->flags > 3)
+        if (!rect(r->x, r->y, r->w, r->h, work_w, work_h) || r->flags > 3)
             return 0;
-        int32_t x = clamp(r->a, 0, WDM153_MAX_X), y = clamp(r->b, 0, WDM153_MAX_Y);
+        int32_t x = clamp(r->a, 0, max_x), y = clamp(r->b, 0, max_y);
         int32_t dx = x - r->x, dy = y - r->y;
         if (dx < 0)
             dx = -dx;
@@ -97,9 +102,9 @@ WDM_API int WdmDispatch(wdm_request153 *r)
     }
     case WDM153_SIZE:
     { /* original rect; a,b pointer deltas; flags=edges */
-        if (!rect(r->x, r->y, r->w, r->h) || r->id < 1 || r->id > WDM155_MAX_WINDOWS || !r->flags ||
-            r->flags > 15 || (r->flags & 3u) == 3u || (r->flags & 12u) == 12u || r->a < -800 ||
-            r->a > 800 || r->b < -600 || r->b > 600)
+        if (!rect(r->x, r->y, r->w, r->h, work_w, work_h) || r->id < 1 || r->id > WDM155_MAX_WINDOWS || !r->flags ||
+            r->flags > 15 || (r->flags & 3u) == 3u || (r->flags & 12u) == 12u || r->a < -work_w ||
+            r->a > work_w || r->b < -work_h-REDE_TASKBAR_HEIGHT || r->b > work_h+REDE_TASKBAR_HEIGHT)
             return 0;
         int32_t x = r->x, y = r->y, w = r->w, h = r->h;
         int32_t mw = r->id == 1   ? 300
@@ -108,7 +113,7 @@ WDM_API int WdmDispatch(wdm_request153 *r)
                 mh = r->id == 1   ? 260
                      : r->id == 3 ? 140
                                   : 172;
-        if (r->c < 0 || r->c > 800 || r->d < 0 || r->d > 566)
+        if (r->c < 0 || r->c > work_w || r->d < 0 || r->d > work_h)
             return 0;
         if (r->c)
             mw = max(64, r->c);
@@ -117,22 +122,22 @@ WDM_API int WdmDispatch(wdm_request153 *r)
         if (r->flags & WDM153_LEFT)
         {
             int32_t right = x + w;
-            mw = max(mw, right - WDM153_MAX_X);
-            w = clamp(w - r->a, mw, min(right, 800));
+            mw = max(mw, right - max_x);
+            w = clamp(w - r->a, mw, min(right, work_w));
             x = right - w;
         }
         else if (r->flags & WDM153_RIGHT)
-            w = clamp(w + r->a, mw, max(mw, 800 - x));
+            w = clamp(w + r->a, mw, max(mw, work_w - x));
         if (r->flags & WDM153_TOP)
         {
             int32_t bottom = y + h;
-            mh = max(mh, bottom - WDM153_MAX_Y);
-            h = clamp(h - r->b, mh, min(bottom, WDM153_WORK_H));
+            mh = max(mh, bottom - max_y);
+            h = clamp(h - r->b, mh, min(bottom, work_h));
             y = bottom - h;
         }
         else if (r->flags & WDM153_BOTTOM)
-            h = clamp(h + r->b, mh, max(mh, WDM153_WORK_H - y));
-        if (!rect(x, y, w, h))
+            h = clamp(h + r->b, mh, max(mh, work_h - y));
+        if (!rect(x, y, w, h, work_w, work_h))
             return 0;
         output(r, x, y, w, h);
         r->result = 1;

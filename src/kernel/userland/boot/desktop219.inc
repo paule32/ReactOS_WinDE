@@ -69,7 +69,8 @@ static int gui_policy_prepare219(shell_state54 *s)
         gui_image386,s);
     if(!p){gui_policy_abort219(s);return 0;}
     w->pid=p->pid;
-    wdm_request153 r={.version=WDM153_ABI,.op=WDM153_INIT};
+    wdm_request153 r={.version=WDM153_ABI,.op=WDM153_INIT,
+        .work_width=WDM153_WORK_W,.work_height=WDM153_WORK_H};
     if(!desktop_exchange153(s,&r)){gui_policy_abort219(s);return 0;}
     return 1;
 }

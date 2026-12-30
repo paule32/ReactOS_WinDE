@@ -1,3 +1,4 @@
+#include "../../include/desktop_geometry.h"
 /* Cooperative PE32 client. A single paint pass builds the drawing list and
  * the matching hit regions in z-order. Only the former crosses Ring 3. */
 #include "mdi240.h"
@@ -2156,8 +2157,8 @@ uint32_t panel_entry159(panel159_wire *p)
     case 1:
         if (p->a && p->b)
         {
-            width = limit(p->a, 32, 800);
-            height = limit(p->b, 48, 600);
+            width = limit(p->a, 32, REDE_DESKTOP_WIDTH);
+            height = limit(p->b, 48, REDE_DESKTOP_HEIGHT);
         }
         break;
     case MDI_DOWN:

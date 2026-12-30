@@ -1473,9 +1473,9 @@ ed_fast_paint161:
  mov ebx,[edi+WM_Y]
  mov [comp_move_y0],ebx
  add ebx,[edi+WM_H]
- cmp ebx,SH_BAR
+ cmp ebx,[comp_work_h352]
  jbe .end161
- mov ebx,SH_BAR
+ mov ebx,[comp_work_h352]
 .end161: mov [comp_move_y1],ebx
  call comp_target
  call comp_window
@@ -2415,9 +2415,9 @@ ed_fast_name166:
  mov edi,[ed_name_win166]
  mov eax,[edi+WM_X]
  add eax,78
- cmp eax,800
+ cmp eax,[comp_width259]
  jae .restored
- mov ecx,800
+ mov ecx,[comp_width259]
  sub ecx,eax
  mov ebx,[ed_dw166]
  sub ebx,90
@@ -2427,10 +2427,10 @@ ed_fast_name166:
 .width:
  mov ebx,[edi+WM_Y]
  add ebx,[ed_namey166]
- cmp ebx,SH_BAR
+ cmp ebx,[comp_work_h352]
  jae .restored
  mov [comp_move_y0],ebx
- mov edx,SH_BAR
+ mov edx,[comp_work_h352]
  sub edx,ebx
  cmp edx,20
  jbe .height
@@ -2438,7 +2438,7 @@ ed_fast_name166:
 .height:
  lea esi,[ebx+edx]
  mov [comp_move_y1],esi
- imul ebx,1600
+ imul ebx,[comp_pitch259]
  lea edi,[COMP_DESK+ebx+eax*2]
  mov esi,[ed_namey166]
  imul esi,[ed_name_pitch166]
@@ -2454,7 +2454,7 @@ ed_fast_name166:
  pop esi
  pop ecx
  add esi,[ed_name_pitch166]
- add edi,1600
+ add edi,[comp_pitch259]
  dec edx
  jnz .copy
  call comp_target
@@ -3557,7 +3557,7 @@ btn_event167:
  jae .cancel
  mov eax,[gfx_cursor_x]
  mov ebx,[gfx_cursor_y]
- cmp ebx,SH_BAR
+ cmp ebx,[comp_work_h352]
  jae .cancel
  call wm_hit
  cmp eax,[btn_handle167]

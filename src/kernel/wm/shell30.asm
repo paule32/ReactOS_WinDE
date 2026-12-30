@@ -181,15 +181,19 @@ wm_system_icon_press:
  mov dword [wm_system_hover164_row],-1
  mov ecx,[edi+WM_X]
  add ecx,3
- cmp ecx,800-180
+ mov edx,[comp_width259]
+ sub edx,180
+ cmp ecx,edx
  jbe .x
- mov ecx,800-180
+ mov ecx,edx
 .x: mov [wm_system_x],ecx
  mov ecx,[edi+WM_Y]
  add ecx,22
- cmp ecx,SH_BAR-78
+ mov edx,[comp_work_h352]
+ sub edx,78
+ cmp ecx,edx
  jbe .y
- mov ecx,SH_BAR-78
+ mov ecx,edx
 .y: mov [wm_system_y],ecx
  popad
  stc
@@ -464,17 +468,21 @@ desktop_icon_motion:
  sub eax,[desktop_icon_dx]
  jns .x
  xor eax,eax
-.x: cmp eax,724
+.x: mov ecx,[comp_width259]
+ sub ecx,76
+ cmp eax,ecx
  jbe .xok
- mov eax,724
+ mov eax,ecx
 .xok:
  mov ebx,[gfx_cursor_y]
  sub ebx,[desktop_icon_dy]
  jns .y
  xor ebx,ebx
-.y: cmp ebx,SH_BAR-48
+.y: mov ecx,[comp_work_h352]
+ sub ecx,48
+ cmp ebx,ecx
  jbe .yok
- mov ebx,SH_BAR-48
+ mov ebx,ecx
 .yok:
  cmp eax,[desktop_icon_x]
  jne .moved

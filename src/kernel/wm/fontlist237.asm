@@ -351,11 +351,11 @@ font_fast237:
  jb .full
  mov eax,[edi+WM_X]
  add eax,[edi+WM_W]
- cmp eax,800
+ cmp eax,[comp_width259]
  ja .full
  mov eax,[edi+WM_Y]
  add eax,[edi+WM_H]
- cmp eax,SH_BAR
+ cmp eax,[comp_work_h352]
  ja .full
  push edi
  mov eax,1
@@ -378,11 +378,14 @@ font_fast237:
  ; Draw into software backbuffer in window-local coordinates. Only list
  ; and scrollbar pixels are touched; compositor publishes changed spans.
  mov eax,[edi+WM_Y]
- imul eax,1600
+ imul eax,[comp_pitch259]
  mov ecx,[edi+WM_X]
  lea eax,[COMP_DESK+eax+ecx*2]
  mov [gfx_base],eax
- mov dword [gfx_pitch],1600
+ push eax
+ mov eax,[comp_pitch259]
+ mov [gfx_pitch],eax
+ pop eax
  mov eax,[edi+WM_W]
  mov [gfx_width],eax
  mov eax,[edi+WM_H]

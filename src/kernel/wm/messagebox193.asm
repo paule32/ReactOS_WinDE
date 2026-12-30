@@ -69,13 +69,15 @@ wm_messagebox193:
  push dword [gfx_width]
  push dword [gfx_height]
  cld
- mov esi,COMP_DESK+MB193_Y*1600+MB193_X*2
+ imul esi,[comp_pitch259],MB193_Y
+ add esi,COMP_DESK+MB193_X*2
  mov edi,COMP_MOVE_BG
  mov edx,MB193_H
 .save:
  mov ecx,MB193_W
  rep movsw
- add esi,1600-MB193_W*2
+ add esi,[comp_pitch259]
+ sub esi,MB193_W*2
  dec edx
  jnz .save
  call mb_draw193
@@ -229,12 +231,14 @@ wm_messagebox193:
  mov [mb_answer193],eax
  ; Restore the original pixels, then request the regular full composition.
  mov esi,COMP_MOVE_BG
- mov edi,COMP_DESK+MB193_Y*1600+MB193_X*2
+ imul edi,[comp_pitch259],MB193_Y
+ add edi,COMP_DESK+MB193_X*2
  mov edx,MB193_H
 .restore:
  mov ecx,MB193_W
  rep movsw
- add edi,1600-MB193_W*2
+ add edi,[comp_pitch259]
+ sub edi,MB193_W*2
  dec edx
  jnz .restore
  call comp_present

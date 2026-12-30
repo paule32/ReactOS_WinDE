@@ -1,7 +1,7 @@
 ; Private Ring-3 window-policy bridge. Trusted kernel records and pixel
 ; surfaces remain in supervisor memory. The wire contains only values.
 ; All callers run serialized in boot/idle context, never in an IRQ.
-WDM_VERSION153 equ 1
+WDM_VERSION153 equ 2
 WDM_WHEEL153 equ 1
 WDM_FRAME153 equ 2
 WDM_TOGGLE153 equ 3
@@ -24,6 +24,8 @@ WD_RX equ 52
 WD_RY equ 56
 WD_RW equ 60
 WD_RH equ 64
+WD_WORK_W equ 68
+WD_WORK_H equ 72
 
 wdm_start153:
  pushad
@@ -40,23 +42,21 @@ wdm_begin153:
  pushad
  mov edi,wdm_wire153
  xor eax,eax
- mov ecx,17
+ mov ecx,19
  cld
  rep stosd
  mov dword [wdm_wire153],WDM_VERSION153
  mov [wdm_wire153+WD_OP],edx
+ mov eax,[comp_width259]
+ mov [wdm_wire153+WD_WORK_W],eax
+ mov eax,[comp_work_h352]
+ mov [wdm_wire153+WD_WORK_H],eax
  popad
  ret
 ; CF set on unavailable host or invalid/failed response. No state applied.
 wdm_send153:
  pushad
  cmp byte [wdm_ready153],1
- jne .bad
- ; ABI 1 policy and supervisor reply validation assume 800x600.
- ; Until the geometry-aware protocol is available, use kernel fallbacks.
- cmp dword [comp_width259],800
- jne .bad
- cmp dword [comp_height259],600
  jne .bad
  mov edi,wdm_wire153
  call ul_desktop_event153
@@ -376,4 +376,4 @@ wm_cycle153:
  jmp wm_cycle
 wdm_ready153 db 0
 align 4
-wdm_wire153 times 17 dd 0
+wdm_wire153 times 19 dd 0

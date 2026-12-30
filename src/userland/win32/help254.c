@@ -1,3 +1,4 @@
+#include "frame565.h"
 /* HELP.EXE - Ring 3, local GNU gettext catalog viewer. */
 #include "mdi240.h"
 #include "project240.h"
@@ -5,7 +6,9 @@
 #include "../tvision/buttons242.h"
 #include "catalog254.h"
 #include "html254.h"
-static unsigned short screen[800 * 600];
+static unsigned short boot_screen254[REDE_BOOT_FRAME_PIXELS];
+static unsigned short *screen=boot_screen254;
+static frame565 expanded254;
 static int clipTop, clipBottom, clipRight, modal, all254, pressed, drag, heldLink;
 static tv_press242 press254;
 static char filename[112];
@@ -401,8 +404,10 @@ uint32_t panel_entry159(panel159_wire *p)
     }
     else if (p->op == 1)
     {
-        W = limit(p->a, 10, 800);
-        H = limit(p->b, 30, 600);
+        W = limit(p->a, 10, REDE_DESKTOP_WIDTH);
+        H = limit(p->b, 30, REDE_DESKTOP_HEIGHT);
+        screen=frame565_pixels(&expanded254,boot_screen254,W,H);
+        if (!screen) return 1;
         drag = heldLink = pressed = 0;
         down258 = splitDrag258 = thumbDrag258 = 0;
         if (topicsN258)
