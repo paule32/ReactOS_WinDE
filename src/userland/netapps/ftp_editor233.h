@@ -143,6 +143,24 @@ static int edit_origin233(void)
 {
     return ftp233.pos > 20 ? ftp233.pos - 20 : 0;
 }
+static int edit_capacity233(void)
+{
+    static const int limits[3][4] = {{5,120,0,0},{15,5,5,4},{32,32,32,24}};
+    return limits[ftp233.page][ftp233.row]; /* Caller has a text field. */
+}
+static void edited233(const char *text)
+{
+    unsigned page = ftp233.page, row = ftp233.row, port;
+    ftp233.dirty = 1;
+    ftp233.status = "";
+    if (page == 1 && (row == 1 || row == 2))
+        ftp233.auto_range = 0;
+    if (!page && !row && ftp233.auto_range && number70(text, &port, 65535) && port)
+    {
+        unsigned lo = passive_default129(port);
+        range233(lo, lo + FTP129_SLOTS - 1);
+    }
+}
 static void edit233(unsigned ch, unsigned scan, int shift)
 {
     unsigned page = ftp233.page, row = ftp233.row;
@@ -164,7 +182,6 @@ static void edit233(unsigned ch, unsigned scan, int shift)
     if (ftp233.anchor > n) ftp233.anchor = n;
     if (amiga_edit_move(scan, shift, n, &ftp233.pos, &ftp233.anchor)) return;
     int p = ftp233.pos, selected = p != ftp233.anchor;
-    const int limits[3][4] = {{5,120,0,0},{15,5,5,4},{32,32,32,24}};
     if (ch == 8 || scan == 0x53 || ch == 127)
     {
         if (!selected)
@@ -177,7 +194,7 @@ static void edit233(unsigned ch, unsigned scan, int shift)
     }
     else if ((ch >= 32 && ch <= 126) || umlaut122(ch))
     {
-        if (n >= limits[page][row] && !selected)
+        if (n >= edit_capacity233() && !selected)
         {
             ftp233.status = "Field full";
             return;
@@ -189,19 +206,7 @@ static void edit233(unsigned ch, unsigned scan, int shift)
         ftp233.pos = ftp233.anchor = p;
     }
     else return;
-    ftp233.dirty = 1;
-    ftp233.status = "";
-    if (page == 1 && (row == 1 || row == 2))
-        ftp233.auto_range = 0;
-    if (!page && !row && ftp233.auto_range)
-    {
-        unsigned port;
-        if (number70(s, &port, 65535) && port)
-        {
-            unsigned lo = passive_default129(port);
-            range233(lo, lo + FTP129_SLOTS - 1);
-        }
-    }
+    edited233(s);
 }
 /* Coordinates relative to a 400px panel. Top row: pages, Save, Cancel.
  * Bottom row (users only): Prev, Next, Add, Delete. */
@@ -319,6 +324,7 @@ static void project233(char lines[12][48], char *status)
             shcopy122(out, on ? "[x] On" : "[ ] Off");
             continue;
         }
+        lines[11][4] |= (char)(1u << i); /* Editable rows for Workbench hit testing. */
         int j = active ? edit_origin233() : 0;
         int start = ftp233.anchor < ftp233.pos ? ftp233.anchor : ftp233.pos;
         int end = ftp233.anchor > ftp233.pos ? ftp233.anchor : ftp233.pos;

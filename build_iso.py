@@ -19,14 +19,14 @@ import argparse
 from export_fixtures import export_fixtures
 from boot_layout import (
     KERNEL_LBA, TEXTUI_OFFSET, TEXTUI_SIGNATURE, KERNEL_BASE_30,
-    native_lba, amiga_png_lba, AMIGA_PNG_MAX, SECTOR_BYTES, c64_rom_lba,
+    native_lba, amiga_png_lba, amiga_logo_lba, reactos_logo_lba, AMIGA_PNG_MAX, SECTOR_BYTES, c64_rom_lba,
     C64_ROM_BYTES, kernel_bytes, kernel_disk_bytes,
 )
 from tools.boot_api50 import (
     SHELL_BOOT_API_ALIGNMENT, SHELL_BOOT_API_SIGNATURE, SHELL_BOOT_API_VERSION,
     shell_rdp_accounts, validate_boot_api,
 )
-from amiga_asset import SIGNATURE
+from amiga_asset import SIGNATURE, load_reactos_logo, pack_logo
 from tools.pack_kernel import unpack_kernel_image, packed_info, METHODS, MAGICS
 import struct
 import hashlib
@@ -267,6 +267,17 @@ def main():
         length = struct.unpack_from('<I', data, asset_offset+4)[0]
         if data[asset_offset:asset_offset+4] != b'APNG' or not 45 <= length <= AMIGA_PNG_MAX or data[asset_offset+8:asset_offset+16] != SIGNATURE:
             raise SystemExit('Stage 30 boot image lacks Amiga PNG; rebuild with build.py --stage 30')
+        logo_offset = amiga_logo_lba(args.stage) * SECTOR_BYTES
+        logo = pack_logo(data[asset_offset+8:asset_offset+8+length])
+        if data[logo_offset:logo_offset+len(logo)] != logo:
+            raise SystemExit('Stage 30 boot image lacks the matching RGB565 Amiga logo')
+        logo_offset = reactos_logo_lba(args.stage) * SECTOR_BYTES
+        try:
+            logo = load_reactos_logo(ROOT, compressed=any(extension))
+        except ValueError as exc:
+            raise SystemExit(str(exc)) from exc
+        if data[logo_offset:logo_offset+len(logo)] != logo:
+            raise SystemExit('Stage 30 boot image lacks the matching RGB565 ReactOS logo')
         rom_offset = c64_rom_lba(args.stage)*SECTOR_BYTES
         if data[rom_offset:rom_offset+8] != b'C64R'+struct.pack('<I',C64_ROM_BYTES):
             raise SystemExit('Stage 30 image lacks C64 ROM; rebuild with build.py --stage 30')

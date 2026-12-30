@@ -64,7 +64,8 @@ class Stage224(unittest.TestCase):
         from tools.build_bootcodec223 import build,verify
         loader=(ROOT/'src/loader.asm').read_text()
         self.assertEqual(loader.count('push dword boot_progress_callback224'),2)
-        self.assertEqual(loader.count('call BOOTCODEC223_BASE+16\n add esp,20'),2)
+        self.assertEqual(loader.count('call BOOTCODEC223_BASE+16\n add esp,20'),3)
+        self.assertLess(loader.index('call boot_draw_logo'), loader.index('call boot_relocate_payloads'))
         self.assertIn('0x34323242 ; B224',loader)
         self.assertIn('mov dword [boot_progress_base224],KERNEL_BYTES',loader)
         self.assertIn('call boot_relocate_native119\n jc pm_fatal',loader)
@@ -114,6 +115,10 @@ class Stage224(unittest.TestCase):
 .equ NATIVE_LOAD_BASE,0
 .equ BI_FB,0
 .equ BI_PITCH,4
+.equ BI_TARGET,8
+.equ BI_AMIGA_SPLASH,12
+.equ BOOT_TARGET_AMIGA,4
+.equ AMIGA_SPLASH_MAGIC,0x474f4c41
 .text
 .global boot_progress_init, report, finish
 report:
@@ -126,19 +131,20 @@ finish:
  jmp boot_progress_update_bytes
 '''+text+'''
 .data
-.global graphics, boot_progress_percent, boot_progress_base224, boot_progress_total224, NATIVE_STAGE_BASE, text_vga, framebuffer, BI
+.global graphics, boot_progress_percent, boot_progress_base224, boot_progress_total224, boot_progress_offset, NATIVE_STAGE_BASE, text_vga, framebuffer, BI
 .balign 4
 graphics: .byte 0
 .balign 4
 boot_progress_percent: .long -1
 boot_progress_base224: .long 0
 boot_progress_total224: .long 0
+boot_progress_offset: .long 0
 NATIVE_STAGE_BASE: .long 0
 progress_status225: .asciz "  0 %  Loading ..."
 boot_font_ptr: .long font
 .global font
 font: .space 4096
-BI: .long framebuffer, 1616
+BI: .long framebuffer, 1616, 0, 0
 .bss
 .balign 16
 text_vga: .space 4000
@@ -154,6 +160,8 @@ extern uint8_t graphics;
 extern uint32_t boot_progress_percent,boot_progress_base224,boot_progress_total224,NATIVE_STAGE_BASE;
 extern uint16_t text_vga[2000],framebuffer[600][808];
 extern unsigned char font[4096];
+extern uint32_t BI[4];
+extern uint32_t boot_progress_offset;
 extern void boot_progress_init(void),report(uint32_t),finish(void);
 static void text_check(unsigned pct){
     unsigned x, i=12*80+14;
@@ -162,44 +170,52 @@ static void text_check(unsigned pct){
     for(x=0;x<50;x++)assert(text_vga[i+1+x]==(x<pct/2?0x0a3d:0x082e));
     for(x=0;x<18;x++)assert(text_vga[14*80+31+x]==(0x0f00|(unsigned char)label[x]));
 }
-static void gfx_check(unsigned pct){
-    unsigned x,y;char label[32];snprintf(label,sizeof(label),"%3u %%  Loading ...",pct);
-    for(y=324;y<340;y++)for(x=328;x<472;x++){
+static void gfx_check(unsigned pct, int amiga){
+    unsigned x,y, offset=boot_progress_offset;
+    unsigned label_y=324+offset, bar_y=288+offset;
+    uint16_t white=0xffff, ink=amiga?0:white, paper=amiga?white:0;
+    char label[32];snprintf(label,sizeof(label),"%3u %%  Loading ...",pct);
+    for(y=label_y;y<label_y+16;y++)for(x=328;x<472;x++){
         unsigned char ch=label[(x-328)/8];
-        uint16_t c=(font[ch*16+y-324]&(0x80>>((x-328)%8)))?0xffff:0;
+        uint16_t c=(font[ch*16+y-label_y]&(0x80>>((x-328)%8)))?ink:paper;
         assert(framebuffer[y][x]==c);
     }
-    assert(framebuffer[323][328]==0x5555 && framebuffer[340][328]==0x5555);
-    for(y=288;y<312;y++)for(x=198;x<602;x++){
-        uint16_t c=(y<290||y>=310||x<200||x>=600)?0xffff:(x<200+4*pct?0x07e0:0x2104);
+    assert(framebuffer[label_y-1][328]==0x5555 && framebuffer[label_y+16][328]==0x5555);
+    for(y=bar_y;y<bar_y+24;y++)for(x=198;x<602;x++){
+        uint16_t c=(y<bar_y+2||y>=bar_y+22||x<200||x>=600)?ink:
+                   (x<200+4*pct?0x07e0:amiga?0xdefb:0x2104);
         assert(framebuffer[y][x]==c);
     }
     for(y=0;y<600;y++)for(x=800;x<808;x++)assert(framebuffer[y][x]==0x5555);
-    assert(framebuffer[287][200]==0x5555 && framebuffer[312][200]==0x5555);
+    assert(framebuffer[bar_y-1][200]==0x5555 && framebuffer[bar_y+24][200]==0x5555);
+    if(amiga)assert(framebuffer[288][200]==0x5555);
 }
 int main(void){
     for(unsigned ch=0;ch<256;ch++)for(unsigned y=0;y<16;y++)font[ch*16+y]=ch;
-    for(unsigned mode=0;mode<2;mode++)for(unsigned raw=0;raw<2;raw++){
-        graphics=mode;NATIVE_STAGE_BASE=raw?0x344e4452:0x334d434b;
+    for(unsigned mode=0;mode<4;mode++)for(unsigned raw=0;raw<2;raw++){
+        int amiga=mode==2, kernel_only=raw;
+        graphics=mode!=0;NATIVE_STAGE_BASE=raw?0x344e4452:0x334d434b;
+        BI[2]=amiga?4:0;BI[3]=amiga?0x474f4c41:0;
+        boot_progress_offset=amiga?176:mode==3?172:0;
         memset(framebuffer,0x55,sizeof(framebuffer));boot_progress_init();
-        assert(boot_progress_total224==(raw?327680:524288));
-        assert(boot_progress_percent==0);if(mode)gfx_check(0);else text_check(0);
+        assert(boot_progress_total224==(kernel_only?327680:524288));
+        assert(boot_progress_percent==0);if(mode)gfx_check(0,amiga);else text_check(0);
         for(unsigned n=1024;n<=327680;n+=1024){
             report(n);unsigned p=(uint64_t)n*100/boot_progress_total224;if(p==100)p=99;
-            assert(boot_progress_percent==p);if(mode)gfx_check(p);else text_check(p);
+            assert(boot_progress_percent==p);if(mode)gfx_check(p,amiga);else text_check(p);
         }
-        if(!raw){boot_progress_base224=327680;report(0);assert(boot_progress_percent==62);
+        if(!kernel_only){boot_progress_base224=327680;report(0);assert(boot_progress_percent==62);
             for(unsigned n=1024;n<=196608;n+=1024){report(n);unsigned p=(uint64_t)(327680+n)*100/524288;if(p==100)p=99;
-                assert(boot_progress_percent==p);if(mode)gfx_check(p);else text_check(p);}}
+                assert(boot_progress_percent==p);if(mode)gfx_check(p,amiga);else text_check(p);}}
         assert(boot_progress_percent==99);finish();assert(boot_progress_percent==100);
-        if(mode)gfx_check(100);else text_check(100);
+        if(mode)gfx_check(100,amiga);else text_check(100);
     }
     return 0;
 }
 '''
         if legacy:
             asm=asm.replace('push rdi\n call boot_progress_callback224\n add rsp,8\n ret','mov eax,edi\n jmp boot_progress_update_bytes').replace('mov eax,[boot_progress_total224]\n jmp boot_progress_update_bytes','mov eax,327680\n jmp boot_progress_update_bytes')
-            c=c.replace('raw=0;raw<2','raw=1;raw<2').replace('assert(boot_progress_total224==(raw?327680:524288));','boot_progress_total224=327680;').replace('if(p==100)p=99;','').replace('assert(boot_progress_percent==99);','assert(boot_progress_percent==100);')
+            c=c.replace('raw=0;raw<2','raw=1;raw<2').replace('assert(boot_progress_total224==(kernel_only?327680:524288));','boot_progress_total224=327680;').replace('if(p==100)p=99;','').replace('assert(boot_progress_percent==99);','assert(boot_progress_percent==100);')
         # Exercise the actual current output reservation, including both
         # legacy progress and combined native-code decompression progress.
         size = kernel_bytes(30)

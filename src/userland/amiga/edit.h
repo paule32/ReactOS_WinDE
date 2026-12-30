@@ -1,6 +1,27 @@
 #ifndef AMIGA_EDIT_H
 #define AMIGA_EDIT_H
 
+enum { AMIGA_EDIT_CUT = 1, AMIGA_EDIT_COPY, AMIGA_EDIT_PASTE };
+
+static inline unsigned amiga_edit_shortcut(unsigned scan, unsigned ascii, unsigned flags)
+{
+    if (flags & 1) return 0;
+    if ((scan & 255) == 0x52 && (!ascii || (flags & 2)))
+        return flags & 32 ? AMIGA_EDIT_COPY : flags & 8 ? AMIGA_EDIT_PASTE : 0;
+    if (flags & 32)
+    {
+        if (ascii == 24 || ascii == 'x' || ascii == 'X') return AMIGA_EDIT_CUT;
+        if (ascii == 3 || ascii == 'c' || ascii == 'C') return AMIGA_EDIT_COPY;
+        if (ascii == 22 || ascii == 'v' || ascii == 'V') return AMIGA_EDIT_PASTE;
+    }
+    return 0;
+}
+
+static inline int amiga_edit_position(int pos, int len)
+{
+    return pos < 0 ? 0 : pos > len ? len : pos;
+}
+
 static inline int amiga_edit_word(unsigned char ch)
 {
     return ch >= 128 || (ch >= '0' && ch <= '9') || (ch >= 'A' && ch <= 'Z') ||
@@ -10,9 +31,7 @@ static inline int amiga_edit_word(unsigned char ch)
 static inline void amiga_edit_click(const char *text, int len, int pos, int twice,
                                     int *caret, int *anchor)
 {
-    if (pos < 0) pos = 0;
-    if (pos > len) pos = len;
-    *caret = *anchor = pos;
+    *caret = *anchor = pos = amiga_edit_position(pos, len);
     if (!twice || !len) return;
     if (pos == len) --pos;
     int start = pos, end = pos + 1;

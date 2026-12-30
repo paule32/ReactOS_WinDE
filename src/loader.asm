@@ -165,6 +165,10 @@ boot_graphics220 db 0
 
 desktop_mode:
  mov byte [boottarget],BOOT_TARGET_DESKTOP
+%ifdef NATIVE28
+ call load_reactos_logo
+ setnc byte [reactos_logo_ready]
+%endif
  jmp try_graphics
 
 c64_mode:
@@ -178,6 +182,8 @@ c64_mode:
 amiga_mode:
  mov byte [boottarget],BOOT_TARGET_AMIGA
 %ifdef NATIVE28
+ call load_amiga_logo
+ jnc try_graphics
  call load_amiga_png
  jc menu_asset_error
 %endif
@@ -726,6 +732,8 @@ kernel_load_end dw FAT_LBA
 align 4
 boot_font_ptr dd 0
 boot_progress_percent dd 0xffffffff
+boot_progress_offset dd 0
+reactos_logo_ready db 0
 progress_status225 db '  0 %  Loading ...',0
 %ifdef PACK223
 codec_error223 db 'BOOT CODEC ERROR',0
@@ -1166,24 +1174,54 @@ load_shell54:
  ret
 %endif
 
+load_amiga_logo:
+ mov ax,AMIGA_LOGO_LBA
+ mov edx,AMIGA_LOGO_MAGIC
+ mov cx,8
+ jmp load_amiga_asset
+
+load_reactos_logo:
+ mov ax,REACTOS_LOGO_LBA
+ mov edx,AMIGA_LOGO_MAGIC
+ mov cx,8
+ jmp load_amiga_asset
+
 load_amiga_png:
- pusha
+ mov ax,AMIGA_PNG_LBA
+ mov edx,AMIGA_PNG_MAGIC
+ mov cx,45
+load_amiga_asset:
+ pushad
  push es
+ mov [amiga_lba],ax
+ push ecx
+ push edx
  push ds
  int 0x12
  pop ds
  cmp ax,AMIGA_PNG_END/1024
- jb .bad
- mov word [amiga_lba],AMIGA_PNG_LBA
+ jb .no_memory
  mov word [amiga_seg],AMIGA_PNG_BASE/16
  call amiga_read_sector
+ pop edx
+ pop ecx
  jc .bad
  mov ax,[amiga_seg]
  mov es,ax
- cmp dword [es:0],AMIGA_PNG_MAGIC
+ cmp dword [es:0],edx
+ je .magic_ok
+%ifdef PACK223
+ cmp byte [boottarget],BOOT_TARGET_DESKTOP
  jne .bad
+ cmp dword [es:0],BOOT_LOGO_PACKED_MAGIC
+ jne .bad
+%else
+ jmp .bad
+%endif
+.magic_ok:
  mov eax,[es:4]
- cmp eax,45
+ movzx ecx,cx
+ cmp eax,ecx
  jb .bad
  cmp eax,AMIGA_PNG_MAX
  ja .bad
@@ -1199,12 +1237,15 @@ load_amiga_png:
  jnc .next
 .bad:
  pop es
- popa
+ popad
  stc
  ret
+.no_memory:
+ add sp,8
+ jmp .bad
 .ok:
  pop es
- popa
+ popad
  clc
  ret
 
@@ -1306,6 +1347,7 @@ protected:
 %if STAGE >= 30
  movzx eax,byte [boottarget]
  mov [BI+BI_TARGET],eax
+ mov dword [BI+BI_AMIGA_SPLASH],0
 %ifdef SHELL54
  mov dword [BI+BI_GUI219_FB],0
  mov dword [BI+BI_GUI219_MAGIC],0
@@ -1335,6 +1377,18 @@ protected:
  mov dword [BI+BI_WIDTH],800
  mov dword [BI+BI_HEIGHT],600
 %if STAGE >= 30
+%ifdef NATIVE28
+ cmp dword [BI+BI_TARGET],BOOT_TARGET_AMIGA
+ je .logo
+ cmp dword [BI+BI_TARGET],BOOT_TARGET_DESKTOP
+ jne .clear
+ cmp byte [reactos_logo_ready],1
+ jne .clear
+.logo:
+ call boot_draw_logo
+ jnc .enter
+.clear:
+%endif
  ; VBE mode set did not request preservation. Explicitly clear the visible
  ; RGB565 area in protected mode, before any kernel initialization.
  call boot_clear_graphics
@@ -1524,6 +1578,150 @@ boot_relocate_native119:
  popad
  clc
  ret
+.bad:
+ popad
+ stc
+ ret
+
+; Paint the logo before unpacking either kernel image. Compressed RGB565
+; uses the verified boot codec and the still unused kernel destination.
+boot_draw_logo:
+ pushad
+ mov ecx,[AMIGA_PNG_BASE+4]
+ cmp ecx,8
+ jb .bad
+ cmp ecx,AMIGA_PNG_MAX
+ ja .bad
+ movzx ebx,word [AMIGA_PNG_BASE+8]
+ lea eax,[ebx-1]
+ cmp eax,AMIGA_LOGO_W-1
+ ja .bad
+ movzx edx,word [AMIGA_PNG_BASE+10]
+ lea eax,[edx-1]
+ cmp eax,AMIGA_LOGO_H-1
+ ja .bad
+ mov esi,AMIGA_PNG_BASE+12
+ cmp dword [AMIGA_PNG_BASE],AMIGA_LOGO_MAGIC
+ je .rle
+%ifdef PACK223
+ cmp dword [AMIGA_PNG_BASE],BOOT_LOGO_PACKED_MAGIC
+ jne .bad
+ cmp ecx,4+PACKED_KERNEL_HEADER+1
+ jb .bad
+ call verify_codec223
+ jc .bad
+ mov eax,ebx
+ imul eax,edx
+ add eax,eax
+ cmp eax,KERNEL_BYTES
+ ja .bad
+ push edx
+ push dword 0
+ push eax
+ push dword KERNEL_BASE
+ sub ecx,4
+ push ecx
+ push esi
+ call BOOTCODEC223_BASE+16
+ add esp,20
+ pop edx
+ test eax,eax
+ jz .bad
+ mov esi,KERNEL_BASE
+ xor ebp,ebp
+ jmp .draw
+%else
+ jmp .bad
+%endif
+.rle:
+ test cl,3
+ jnz .bad
+ lea ebp,[AMIGA_PNG_BASE+8+ecx]
+
+.draw:
+ push ebx
+ push edx
+ push esi
+ xor eax,eax
+ xor ebx,ebx
+ mov ecx,800
+ mov edx,600
+ xor esi,esi
+ cmp dword [BI+BI_TARGET],BOOT_TARGET_AMIGA
+ jne .fill
+ mov esi,0xffff
+.fill:
+ call boot_gfx_fill_rect
+ pop esi
+ pop ecx
+ pop ebx
+ push ecx
+ mov edi,[BI+BI_FB]
+ mov edx,AMIGA_LOGO_H+8
+ sub edx,ecx
+ cmp dword [BI+BI_TARGET],BOOT_TARGET_AMIGA
+ je .offset
+ mov edx,600
+ sub edx,ecx
+ shr edx,1
+.offset:
+ imul edx,[BI+BI_PITCH]
+ add edi,edx
+ mov edx,800
+ sub edx,ebx
+ and edx,-2
+ add edi,edx
+.row:
+ test ebp,ebp
+ jnz .runs
+ mov ecx,ebx
+ rep movsw
+ jmp .next_row
+.runs:
+ mov edx,ebx
+.run:
+ cmp esi,ebp
+ jae .bad_row
+ lodsd
+ movzx ecx,ax
+ test ecx,ecx
+ jz .bad_row
+ cmp ecx,edx
+ ja .bad_row
+ sub edx,ecx
+ shr eax,16
+ rep stosw
+ test edx,edx
+ jnz .run
+.next_row:
+ add edi,[BI+BI_PITCH]
+ sub edi,ebx
+ sub edi,ebx
+ dec dword [esp]
+ jnz .row
+ pop eax
+ test ebp,ebp
+ jz .ready
+ cmp esi,ebp
+ jne .bad
+.ready:
+ cmp dword [BI+BI_TARGET],BOOT_TARGET_AMIGA
+ jne .desktop
+ mov dword [BI+BI_AMIGA_SPLASH],AMIGA_SPLASH_MAGIC
+ mov dword [boot_progress_offset],176
+ jmp .done
+.desktop:
+ movzx eax,word [AMIGA_PNG_BASE+10]
+ add eax,600
+ shr eax,1
+ add eax,20-288
+ mov [boot_progress_offset],eax
+.done:
+ popad
+ clc
+ ret
+.bad_row:
+ pop eax
 .bad:
  popad
  stc
@@ -1808,20 +2006,29 @@ boot_draw_progress_text:
 
 boot_draw_progress_graphics:
  pushad
+ mov edi,[boot_progress_offset]
  ; Initialize the frame once. Afterwards fill just the newly completed columns.
  cmp ebp,0xffffffff
  jne .advance
  mov eax,198
- mov ebx,288
+ lea ebx,[288+edi]
  mov ecx,404
  mov edx,24
  mov esi,0xffff
+ cmp dword [BI+BI_AMIGA_SPLASH],AMIGA_SPLASH_MAGIC
+ jne .border
+ xor esi,esi
+.border:
  call boot_gfx_fill_rect
  mov eax,200
- mov ebx,290
+ lea ebx,[290+edi]
  mov ecx,400
  mov edx,20
  mov esi,0x2104
+ cmp dword [BI+BI_AMIGA_SPLASH],AMIGA_SPLASH_MAGIC
+ jne .track
+ mov esi,0xdefb
+.track:
  call boot_gfx_fill_rect
  xor ebp,ebp
 .advance:
@@ -1830,7 +2037,7 @@ boot_draw_progress_graphics:
  jbe .status
  shl ecx,2
  lea eax,[200+ebp*4]
- mov ebx,290
+ lea ebx,[290+edi]
  mov edx,20
  mov esi,0x07e0
  call boot_gfx_fill_rect
@@ -1838,13 +2045,18 @@ boot_draw_progress_graphics:
  call boot_make_loading_string
  ; Clear only the status label, not the progress bar or full screen.
  mov eax,328
- mov ebx,324
+ lea ebx,[324+edi]
  mov ecx,144
  mov edx,16
  xor esi,esi
+ mov ebp,0xffff
+ cmp dword [BI+BI_AMIGA_SPLASH],AMIGA_SPLASH_MAGIC
+ jne .label
+ mov esi,0xffff
+ xor ebp,ebp
+.label:
  call boot_gfx_fill_rect
  mov eax,328
- mov ebx,324
  mov esi,progress_status225
  call boot_gfx_draw_text
  popad
@@ -1877,18 +2089,16 @@ boot_gfx_draw_char:
  cmp ecx,16
  jae .done
  movzx edx,byte [esi+ecx]
- mov edi,[BI+BI_FB]
- mov ebp,ebx
- add ebp,ecx
- imul ebp,dword [BI+BI_PITCH]
- add edi,ebp
+ lea edi,[ebx+ecx]
+ imul edi,dword [BI+BI_PITCH]
+ add edi,[BI+BI_FB]
  lea edi,[edi+eax*2]
  push ebx
  mov ebx,8
 .bits:
  test dl,0x80
  jz .skip
- mov word [edi],0xffff
+ mov [edi],bp
 .skip:
  add edi,2
  shl dl,1

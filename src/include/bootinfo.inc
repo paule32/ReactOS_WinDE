@@ -18,6 +18,9 @@
 %define BI_GUI219_FB 44
 %define BI_GUI219_MAGIC 48
 %define GUI219_MAGIC 0x39313247
+; Optional loader splash handoff after the firmware font pointer at offset 52.
+%define BI_AMIGA_SPLASH 56
+%define AMIGA_SPLASH_MAGIC 0x474f4c41
 %define BOOT_TARGET_TEXTUI 1
 %define BOOT_TARGET_DESKTOP 2
 %define BOOT_TARGET_C64 3

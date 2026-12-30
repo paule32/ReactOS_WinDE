@@ -120,3 +120,12 @@ def bootcodec223_lba(stage):
 NET235_BYTES = 28 * 1024
 def net235_lba(stage):
     return bootcodec223_lba(stage) + BOOTCODEC223_SECTORS
+
+
+def amiga_logo_lba(stage):
+    """Early RGB565 logo after the reserved recovery network slot."""
+    return net235_lba(stage) + NET235_BYTES // SECTOR_BYTES
+
+
+def reactos_logo_lba(stage):
+    return amiga_logo_lba(stage) + (AMIGA_PNG_END - AMIGA_PNG_BASE) // SECTOR_BYTES

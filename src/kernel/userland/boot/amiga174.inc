@@ -428,7 +428,7 @@ static void utility_update181(shell_state54 *s, amiga174 *r, int tick)
 }
 static int amiga_snapshot174(amiga174 *r)
 {
-    if (r->ftp_open233 > 1 || r->ftp_action233 > 3 || r->ftp_slot233 < -1 ||
+    if (r->ftp_open233 > 1 || r->ftp_action233 > A233_FTP_CONTEXT || r->ftp_slot233 < -1 ||
         r->ftp_slot233 >= A174_WINDOWS || r->cursor_edges > 10 || r->environment_target > 3 ||
         (r->environment_target && r->wm.front >= 0)) return 0;
     if (r->shell_anchor < 0 || r->shell_anchor > r->len) r->shell_anchor = r->caret;
@@ -442,10 +442,16 @@ static int amiga_snapshot174(amiga174 *r)
         m->selection >= A177_ENTRY_ID + A177_ENTRIES || m->menu < -1 || m->menu > 2 ||
         m->hover < -1 || m->hover > 2 || m->drag < -4 || m->drag >= A174_WINDOWS ||
         m->screen_top < 36 || m->screen_top > 541 || m->mx < 36 || m->mx >= 764 ||
-        m->my < m->screen_top || m->my >= 564 || m->dirty < 0 || m->dirty > A183_DIRTY_ICON ||
+        m->my < m->screen_top || m->my >= 564 || m->dirty < 0 || m->dirty > A174_DIRTY_FOLDER_EDIT ||
         m->dirty_slot < -1 || m->dirty_slot >= A174_WINDOWS ||
         ((m->dirty == 2 || m->dirty == A182_DIRTY_CONTENT || m->dirty == A183_DIRTY_ICON) &&
          m->dirty_slot < 0))
+        return 0;
+    if (r->edit_menu_open > 1 || r->edit_menu_enabled > 7 || r->edit_command > 3 ||
+        r->edit_menu_hover < -1 || r->edit_menu_hover > 2 ||
+        ((r->edit_menu_open || m->dirty == A174_DIRTY_EDIT_MENU) &&
+         (r->edit_menu_x < 36 || r->edit_menu_x > 764 - A174_EDIT_MENU_W ||
+          r->edit_menu_y < 36 || r->edit_menu_y >= 564)))
         return 0;
     for (int i = 0; i < A174_WINDOWS; i++)
     {
